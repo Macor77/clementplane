@@ -3,12 +3,16 @@ import { test, expect } from '@playwright/test';
 const missionId = '40000000-0000-0000-0000-000000000001';
 const trainerId = '10000000-0000-0000-0000-000000000001';
 async function setup(context, { dual = false, activeSpace = 'organization', organization = true } = {}) {
+  // Keep the mission visible in both the current planning month and the upcoming list.
+  const missionDate = '2026-11-30';
+  const now = new Date(missionDate + 'T12:00:00Z');
+  await context.clock.setFixedTime(now);
   // External font CSS can block deferred SPA startup in popup tabs.
   // This navigation contract must not depend on Google's font CDN.
   await context.route('https://fonts.googleapis.com/**', route => route.fulfill({contentType:'text/css',body:''}));
   await context.route('https://fonts.gstatic.com/**', route => route.abort());
   const user = { id: '20000000-0000-0000-0000-000000000001', email: 'demo@example.invalid', aud: 'authenticated', role: 'authenticated' };
-  const token = [Buffer.from('{"alg":"HS256"}').toString('base64url'), Buffer.from(JSON.stringify({ sub: user.id, exp: Math.floor(Date.now()/1000)+36000, role: 'authenticated' })).toString('base64url'), 'fake'].join('.');
+  const token = [Buffer.from('{"alg":"HS256"}').toString('base64url'), Buffer.from(JSON.stringify({ sub: user.id, exp: Math.floor(now.getTime()/1000)+36000, role: 'authenticated' })).toString('base64url'), 'fake'].join('.');
   await context.addInitScript(({ user, token, activeSpace }) => {
     // Popup initialization also runs in an opaque about:blank document.
     // Seed only the real local app document, where Web Storage is accessible.
@@ -17,8 +21,7 @@ async function setup(context, { dual = false, activeSpace = 'organization', orga
     if (activeSpace) sessionStorage.setItem('timeforma_active_space', activeSpace);
     localStorage.setItem('clementplane_pwa_install_dismissed_at', String(Date.now()));
   }, { user, token, activeSpace });
-  const day = new Date(); day.setDate(28);
-  const mission = { id: missionId, reference: 'DEMO-ONGLETS', formation: 'Formation fictive onglets', client: 'Client fictif', statut: 'active', mission_dates: [{ id: 'date-demo', date: `${day.getFullYear()}-${String(day.getMonth()+1).padStart(2,'0')}-28`, heure_debut: '09:00', heure_fin: '12:00' }], mission_formateurs: [] };
+  const mission = { id: missionId, reference: 'DEMO-ONGLETS', formation: 'Formation fictive onglets', client: 'Client fictif', statut: 'active', mission_dates: [{ id: 'date-demo', date: missionDate, heure_debut: '09:00', heure_fin: '12:00' }], mission_formateurs: [] };
   await context.route('https://example.supabase.co/**', async route => {
     const url = new URL(route.request().url()), path = url.pathname;
     let data = [];

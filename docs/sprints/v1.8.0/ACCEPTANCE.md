@@ -18,7 +18,9 @@ La [vérification automatisée du 30 novembre](https://github.com/Macor77/clemen
 
 Vincent a ensuite exécuté la recette HTTPS depuis le VPS sur `https://dossiers.clementplane.fr`. Le client a validé le certificat public. Le service d’envoi a préparé l’invitation et le code pour un destinataire fictif. Le test a utilisé ce code, obtenu un aperçu JPEG et vérifié l’empreinte SHA-256 du PDF téléchargé. Après révocation, une nouvelle demande de téléchargement a reçu HTTP 404. Le script a fermé la recette et indiqué qu’aucun courriel réel n’avait été envoyé.
 
-La livraison de l’invitation et du code dans une boîte réelle depuis PulseHeberg, la supervision de cette machine et la restauration d’une sauvegarde de la configuration finale restent à vérifier.
+Lors d’un second essai depuis PulseHeberg, le service d’envoi a transmis à Brevo une invitation et un code pour un dossier fictif. Brevo a accepté chacun des deux envois. La boîte Gmail professionnelle autorisée a reçu les deux messages en boîte de réception le 30 novembre à 12 h 30 min 12 s (heure de Paris). Leurs objets étaient « Invitation à consulter un dossier professionnel » et « Votre code Clementplane », tous deux envoyés par `contact@clementplane.fr`. Le script a fermé la recette et supprimé ses conteneurs et son réseau. La clé temporaire « Test PulseHeberg » a ensuite été vérifiée à l’état désactivé dans Brevo.
+
+La réception des alertes de supervision de PulseHeberg et la restauration isolée d’une sauvegarde de la configuration finale restent à vérifier.
 
 ## Résultats sur le VPS FirstHeberg · 30 novembre 2026
 

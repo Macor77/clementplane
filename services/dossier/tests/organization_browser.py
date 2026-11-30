@@ -100,6 +100,46 @@ def browser_accounts(gateway, db):
     return credentials
 
 
+def configure_test_database(stack, compose, env, db, conn):
+    """Use the inactive service role and a certificate made only for this disposable stack."""
+    db.execute((SERVICE / "operations/prepare-service-role.sql").read_text())
+    role = "clementplane_dossier_service"
+    assert db.execute("select rolcanlogin from pg_roles where rolname=%s", (role,)).fetchone() == (False,)
+    db.execute("alter role clementplane_dossier_service login password 'fixture-app'")
+
+    exec_db = [*compose, "exec", "-T", "--user", "postgres", "db"]
+    directory = "/var/lib/postgresql/data"
+    subprocess.run([*exec_db, "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
+                    "-keyout", directory + "/server.key", "-out", directory + "/server.crt"],
+                   env=env, check=True, stderr=subprocess.DEVNULL)
+    subprocess.run([*exec_db, "chmod", "600", directory + "/server.key"], env=env, check=True)
+    ca = Path(stack.enter_context(tempfile.TemporaryDirectory())) / "database.crt"
+    ca.write_bytes(subprocess.check_output([*exec_db, "cat", directory + "/server.crt"], env=env))
+    subprocess.run(["docker", "compose", "-f", str(SERVICE / "compose.yaml"),
+                    "-f", str(SERVICE / "compose.supabase.yaml"), "config", "--quiet"],
+                   env=dict(env, DOSSIER_API_ENV_FILE="/dev/null", DOSSIER_WORKER_ENV_FILE="/dev/null",
+                            DOSSIER_DB_CA_FILE=str(ca)), check=True)
+    db.execute("alter system set ssl='on'")
+    db.execute("select pg_reload_conf()")
+    for _ in range(50):
+        if db.execute("show ssl").fetchone() == ("on",):
+            break
+        time.sleep(0.1)
+    else:
+        raise RuntimeError("Le TLS de la base de recette est indisponible")
+    os.environ["PGSSLROOTCERT"] = str(ca)
+    dsn = make_conninfo(**{**conn, "host": "localhost"}, hostaddr="127.0.0.1",
+                        user=role, password="fixture-app", sslmode="verify-full")
+    try:
+        bad_host_dsn = make_conninfo(dsn, host="autre.example.invalid")
+        with psycopg.connect(bad_host_dsn):
+            raise AssertionError("Le certificat de recette ne correspond pas à cet hôte")
+    except psycopg.OperationalError:
+        pass
+    return dsn
+
+
 def run(stack):
     compose = ["docker", "compose", "-p", "dossier-browser-" + uuid4().hex[:12],
                "-f", str(SERVICE / "recette/browser-trial.compose.yaml")]
@@ -123,15 +163,16 @@ def run(stack):
     db = stack.enter_context(psycopg.connect(**conn, user="postgres", password="browser-fixture-only", autocommit=True))
     db.execute((ROOT / "supabase/migrations/20261118104552_professional_dossier.sql").read_text())
     db.execute((ROOT / "supabase/migrations/20261121173000_dossier_agreements.sql").read_text())
-    db.execute("create role browser_runtime login password 'fixture-app'; grant dossier_runtime to browser_runtime")
+    service_dsn = configure_test_database(stack, compose, env, db, conn)
     creds = browser_accounts(gateway, db)
     os.environ.update(
         DOSSIER_AGREEMENT_SHA256=hashlib.sha256((ROOT / "docs/sprints/v1.8.0/ANNEXE_DOSSIER_PROFESSIONNEL.md").read_bytes()).hexdigest(),
         DOSSIER_ENABLED="1", DOSSIER_MAIL_MODE="off", DOSSIER_WEB_ORIGIN="http://127.0.0.1:4173",
         DOSSIER_CURRENT_KEY_ID="fixture", DOSSIER_FILE_KEYS=json.dumps({"fixture": base64.b64encode(secrets.token_bytes(32)).decode()}),
         DOSSIER_HMAC_KEY=secrets.token_hex(32), SUPABASE_URL=gateway, SUPABASE_PUBLISHABLE_KEY="browser-fixture",
-        DOSSIER_DSN=make_conninfo(**conn, user="browser_runtime", password="fixture-app"),
+        DOSSIER_DSN=service_dsn,
     )
+    subprocess.run([sys.executable, SERVICE / "check_connection.py"], check=True)
     import api
     if not os.environ.get("DOSSIER_SCANNER_SOCKET"):
         # CI uses the real file parser, with a local test adapter in place of ClamAV.

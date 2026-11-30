@@ -43,6 +43,19 @@ Au 20 novembre 2026, le serveur FirstHeberg de 8 Go exécute l’API sur la bouc
 
 ## Architecture et limites
 
+### Connexion de l’API documentaire à Supabase
+
+Le compte prévu s’appelle `clementplane_dossier_service`. Sa préparation lui attribue uniquement le rôle `dossier_runtime`, avec la connexion désactivée. L’activation de la connexion et la remise de son secret au VPS interviennent séparément. Utiliser un fichier d’environnement privé hors du dépôt. Les clients web continuent d’utiliser Supabase Auth.
+
+Pour la connexion depuis PulseHeberg, utiliser le nom de serveur fourni par le projet Supabase et `sslmode=verify-full` dans `DOSSIER_DSN`. Placer le certificat CA du projet à un chemin absolu indiqué par `DOSSIER_DB_CA_FILE`. Ce certificat public doit être lisible par l’UID 10001 des conteneurs. L’extension Compose le monte en lecture seule pour l’API et le worker.
+
+Lorsque le compte possède ses identifiants définitifs, le contrôle suivant s’exécute depuis le répertoire `services/dossier`, avec les deux chemins de fichiers d’environnement du projet Compose. Il lance le vérificateur seul, sans démarrer le service HTTP ni le worker. Il contrôle l’identité de connexion, les droits documentaires et l’absence de droits directs sur les tables métier et les comptes Auth, en lisant les catalogues PostgreSQL.
+
+```bash
+docker compose -f compose.yaml -f compose.supabase.yaml config --quiet
+docker compose -f compose.yaml -f compose.supabase.yaml run --build --rm --no-deps api python check_connection.py
+```
+
 ### Raccordement du site et des invitations
 
 Le site des formateurs et des OF utilise `https://www.clementplane.fr`. La page invitée et l’API sont servies en HTTPS sur `https://dossiers.clementplane.fr`. Pour cette configuration, préparer les valeurs suivantes dans les environnements ciblés.

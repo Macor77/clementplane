@@ -102,7 +102,7 @@ def browser_accounts(gateway, db):
 
 def configure_test_database(stack, compose, env, db, conn):
     """Use the inactive service role and a certificate made only for this disposable stack."""
-    db.execute((SERVICE / "operations/prepare-service-role.sql").read_text())
+    db.execute((ROOT / "supabase/migrations/20261130183043_prepare_dossier_service_role.sql").read_text())
     role = "clementplane_dossier_service"
     assert db.execute("select rolcanlogin from pg_roles where rolname=%s", (role,)).fetchone() == (False,)
     db.execute("alter role clementplane_dossier_service login password 'fixture-app'")

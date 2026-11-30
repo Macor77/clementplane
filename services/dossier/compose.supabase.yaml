@@ -1,7 +1,7 @@
 # Overlay for the remote database. The CA is public, credentials stay in the private env files.
 x-database-ca: &database-ca
   type: bind
-  source: ${DOSSIER_DB_CA_FILE:?absolute path to the project's Supabase CA certificate}
+  source: ${DOSSIER_DB_CA_FILE:-./certificates/supabase-root-2021.crt}
   target: /run/dossier-db-ca.crt
   read_only: true
   bind:

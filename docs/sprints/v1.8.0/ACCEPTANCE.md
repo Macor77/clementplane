@@ -14,7 +14,9 @@ Vincent a exécuté le script sur le VPS Debian 13 `clementplane-dossiers`. Le s
 | Dépôts simultanés | Les deux PDF de 4 500 526 octets chacun ont été téléchargés à l’identique. Les deux requêtes ont coïncidé pendant 1,24 s avec le rechargement de ClamAV, qui a duré 11,8 s. |
 | Mémoire du VPS | 6 768 Mio disponibles sur 8 336 Mio au départ. Pic échantillonné de 34,4 %, minimum disponible de 5 467 Mio et hausse maximale du swap de 0 Mio. |
 
-La surveillance par e-mail sur le nouveau VPS, le parcours navigateur en HTTPS et la restauration d’une sauvegarde de la configuration finale restent à vérifier avant l’ouverture aux formateurs.
+La [vérification automatisée du 30 novembre](https://github.com/Macor77/clementplane/actions/runs/46399395784) a réussi sur la révision `3a3a575`. Dans Chromium, la page invitée a ouvert le dossier avec le code issu du service d’envoi, téléchargé le PDF à l’identique et reçu HTTP 404 après la révocation. Cet essai utilisait HTTPS en boucle locale, une base temporaire et des courriels interceptés en mémoire.
+
+L’enregistrement DNS public du nouveau VPS a été vérifié. Le parcours sur cette adresse avec son certificat public, la livraison par e-mail depuis ce VPS, la supervision et la restauration d’une sauvegarde de la configuration finale restent à vérifier.
 
 ## Résultats sur le VPS FirstHeberg · 30 novembre 2026
 

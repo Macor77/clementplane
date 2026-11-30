@@ -4,7 +4,7 @@
 
 Le VPS de Marseille héberge l’actualiseur de signatures, ClamAV et le validateur de fichiers. Les quatre [essais privés](ACCEPTANCE.md) ont abouti. Pour la suite, configurer l’API, le service d’envoi et le nom HTTPS définitif sous accès restreint. Vérifier la supervision sur cette machine et le parcours navigateur avec des pièces fictives avant d’autoriser les dépôts réels.
 
-Le nom prévu pour les essais externes est `dossiers.clementplane.fr`. Le 30 novembre, le contrôle DNS trouve les serveurs de noms IONOS pour la zone et aucune adresse IPv4 ni CNAME pour ce sous-domaine. Créer l’entrée A dédiée chez le gestionnaire de la zone et vérifier la résolution vers le VPS de Marseille avant de demander le certificat. L’entrée du site principal et les enregistrements de messagerie ont un autre usage.
+IONOS a confirmé le 30 novembre la création de l’enregistrement A de `dossiers.clementplane.fr` vers `193.168.145.206`, avec un TTL d’une heure. Le même jour, la vérification DNS depuis Vercel a renvoyé cette IPv4. La prochaine vérification porte sur le certificat public et le parcours invité sur cette adresse avec une pièce fictive.
 
 Le contrôle `python services/dossier/tests/guest_browser.py` parcourt la page invitée compilée avec Chromium derrière le proxy Nginx de recette, sur la boucle locale. Il utilise une base temporaire, un certificat de test et récupère en mémoire les deux messages préparés par le service d’envoi. La livraison dans Gmail et le certificat public de PulseHeberg se vérifient séparément.
 

@@ -4,7 +4,7 @@
 
 ## Situation au 30 novembre 2026
 
-Le VPS retenu pour l’ouverture est le Classic-8 de PulseHeberg à Marseille. Les [essais de téléchargement, révocation, antivirus, restauration et dépôts concurrents](ACCEPTANCE.md) sont validés sur cette machine. Le [projet d’annexe](ANNEXE_DOSSIER_PROFESSIONNEL.md) reflète ce choix. Le raccordement sous accès restreint, les vérifications de la configuration finale et l’adoption du texte restent à faire. Les résultats FirstHeberg ci-dessous se rapportent aux essais précédents.
+Le VPS retenu pour l’ouverture est le Classic-8 de PulseHeberg à Marseille. Les [essais de téléchargement, révocation, antivirus, restauration et dépôts concurrents](ACCEPTANCE.md) sont validés sur cette machine. Le [projet d’annexe](ANNEXE_DOSSIER_PROFESSIONNEL.md) reflète ce choix. Vincent a validé le parcours invité sur `dossiers.clementplane.fr` avec le certificat public, l’aperçu et le téléchargement d’une pièce fictive, puis un refus d’accès après révocation. La recette temporaire a été fermée. La livraison des courriels depuis ce VPS, les contrôles de supervision et de restauration sur la configuration finale ainsi que l’adoption du texte restent à vérifier avant l’ouverture. Les résultats FirstHeberg ci-dessous se rapportent aux essais précédents.
 
 ## Préparation du passage en production · 21 novembre 2026
 

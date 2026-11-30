@@ -16,7 +16,9 @@ Vincent a exécuté le script sur le VPS Debian 13 `clementplane-dossiers`. Le s
 
 La [vérification automatisée du 30 novembre](https://github.com/Macor77/clementplane/actions/runs/46399395784) a réussi sur la révision `3a3a575`. Dans Chromium, la page invitée a ouvert le dossier avec le code issu du service d’envoi, téléchargé le PDF à l’identique et reçu HTTP 404 après la révocation. Cet essai utilisait HTTPS en boucle locale, une base temporaire et des courriels interceptés en mémoire.
 
-L’enregistrement DNS public du nouveau VPS a été vérifié. Le parcours sur cette adresse avec son certificat public, la livraison par e-mail depuis ce VPS, la supervision et la restauration d’une sauvegarde de la configuration finale restent à vérifier.
+Vincent a ensuite exécuté la recette HTTPS depuis le VPS sur `https://dossiers.clementplane.fr`. Le client a validé le certificat public. Le service d’envoi a préparé l’invitation et le code pour un destinataire fictif. Le test a utilisé ce code, obtenu un aperçu JPEG et vérifié l’empreinte SHA-256 du PDF téléchargé. Après révocation, une nouvelle demande de téléchargement a reçu HTTP 404. Le script a fermé la recette et indiqué qu’aucun courriel réel n’avait été envoyé.
+
+La livraison de l’invitation et du code dans une boîte réelle depuis PulseHeberg, la supervision de cette machine et la restauration d’une sauvegarde de la configuration finale restent à vérifier.
 
 ## Résultats sur le VPS FirstHeberg · 30 novembre 2026
 

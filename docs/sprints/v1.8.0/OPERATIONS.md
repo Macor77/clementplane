@@ -8,13 +8,13 @@ IONOS a confirmé le 30 novembre la création de l’enregistrement A de `dossie
 
 Le contrôle `python services/dossier/tests/guest_browser.py` parcourt la page invitée compilée avec Chromium derrière le proxy Nginx de recette, sur la boucle locale. Il utilise une base temporaire, un certificat de test et récupère en mémoire les deux messages préparés par le service d’envoi. Le test distinct sur PulseHeberg a validé son certificat public. Un second essai a confirmé la livraison de l’invitation et du code dans la boîte Gmail de l’opérateur depuis ce VPS. La clé API temporaire a été désactivée après le contrôle.
 
-La version en production est la V1.7.0. La livraison de la V1.8.0 se prépare depuis la PR 29. Le contrôle en lecture seule des catalogues de la base de production a retrouvé les 29 colonnes référencées ou nécessaires aux deux premières migrations, la fonction d’enregistrement des acceptations et son déclencheur actif. Le schéma et le rôle documentaires sont absents. L’historique des migrations ne contient ni la migration documentaire ni celle de la notice. La répétition sur deux bases isolées a couvert ces deux premières migrations. Le test d’inscription a accepté les versions prévues, actuelles et antérieures, et rejeté les versions inconnues ou l’absence de prise de connaissance. La suite documentaire sur PostgreSQL temporaire a exécuté 11 scénarios avec succès, dont le contrôle des accès, la révocation, la panne du scanner et la reprise. Les deux scénarios dépendant d’un antivirus réel n’ont pas été exécutés dans cette répétition. Les essais antérieurs sur le VPS sont consignés séparément.
+La version en production est la V1.7.0. La livraison de la V1.8.0 se prépare depuis la PR 29. Le contrôle en lecture seule des catalogues de la base de production a retrouvé les 29 colonnes référencées ou nécessaires aux deux premières migrations, la fonction d’enregistrement des acceptations et son déclencheur actif. Ce relevé précédait la création du schéma et du rôle documentaires. Le 30 novembre, après accord de Vincent, les trois migrations ont été appliquées au projet en service dans l’ordre ci-dessous. L’historique distant et la présence des objets ont été vérifiés après exécution. La répétition sur deux bases isolées a couvert ces deux premières migrations. Le test d’inscription a accepté les versions prévues, actuelles et antérieures, et rejeté les versions inconnues ou l’absence de prise de connaissance. La suite documentaire sur PostgreSQL temporaire a exécuté 11 scénarios avec succès, dont le contrôle des accès, la révocation, la panne du scanner et la reprise. Les deux scénarios dépendant d’un antivirus réel n’ont pas été exécutés dans cette répétition. Les essais antérieurs sur le VPS sont consignés séparément.
 
-| Ordre de livraison | Migration candidate | SHA-256 du fichier contrôlé |
-|---|---|---|
-| 1 | `20261118104552_professional_dossier.sql` | `59337514932b60f18b903951c213a8a185cf8a83dd369ce3c493f827a7068dc6` |
-| 2 | `20261118111329_dossier_legal_notice.sql` | `5515fe2c234b2cc92ef4b456920be08ecdf5eaee38ea8ba425739fab9f25bcdb` |
-| 3 | `20261121173000_dossier_agreements.sql` | `7c108276d611ec3a7015bd486a49f8fcbb5bb1f0ed972d3ba36765db8189d033` |
+| Ordre | Fichier source | Version enregistrée par Supabase | SHA-256 du fichier contrôlé |
+|---|---|---|---|
+| 1 | `20261118104552_professional_dossier.sql` | `20261130125728` | `59337514932b60f18b903951c213a8a185cf8a83dd369ce3c493f827a7068dc6` |
+| 2 | `20261118111329_dossier_legal_notice.sql` | `20261130125755` | `5515fe2c234b2cc92ef4b456920be08ecdf5eaee38ea8ba425739fab9f25bcdb` |
+| 3 | `20261121173000_dossier_agreements.sql` | `20261130125759` | `7c108276d611ec3a7015bd486a49f8fcbb5bb1f0ed972d3ba36765db8189d033` |
 
 Après adoption du projet d’annexe par ALTER PREVENTION, conserver le texte exact dans la version livrée. Calculer son empreinte avec `sha256sum docs/sprints/v1.8.0/ANNEXE_DOSSIER_PROFESSIONNEL.md` et renseigner `DOSSIER_AGREEMENT_SHA256` dans le fichier d’environnement de l’API. Conserver la révision Git correspondant à chaque texte proposé. Le texte daté « Projet du 30 novembre 2026 » sert à la recette. Tant que l’empreinte est absente, les dépôts et remplacements sont suspendus. Une nouvelle empreinte demande un nouvel accord avant le prochain dépôt ou remplacement. Dans la configuration finale, vérifier avec un compte de contrôle la lecture du texte livré, l’acceptation explicite puis le dépôt d’une pièce fictive.
 
@@ -22,9 +22,22 @@ Le 30 novembre 2026, le tableau des [sauvegardes de la base Clementplane](https:
 
 La version candidate stocke le contenu chiffré des pièces dans la colonne PostgreSQL `dossier.versions.bytes`. Après les premiers dépôts, la sauvegarde de la base contiendra les pièces présentes à la date du point de sauvegarde. Pour pouvoir les relire, il faudra aussi récupérer les clés conservées séparément. Une répétition sur PostgreSQL 17 a vérifié la sauvegarde physique, le démarrage d’une instance distincte et le retour sous contrôle des accès et suppressions postérieurs au point restauré. Le scénario et ses limites figurent dans la [recette](ACCEPTANCE.md). La restauration isolée d’une sauvegarde issue de la configuration finale reste à vérifier.
 
+Pour la prochaine répétition, choisir une sauvegarde terminée dont le point de récupération est postérieur au **30 novembre 2026 à 13 h 02 min 47,053250 s UTC**. Utiliser une cible de restauration distincte de la production et isolée du trafic et des envois. Sur cette cible, relever la version témoin avec la requête suivante.
+
+```sql
+SELECT encode(v.bytes, 'hex') AS enveloppe_temoin
+FROM dossier.documents d
+JOIN dossier.versions v ON v.doc_id = d.id AND v.id = d.current_version
+WHERE d.id = 'f64da481-d279-4f56-88a2-7cf3f57b7b99'
+  AND v.id = 'd3cafa6b-8e7f-4a3b-abeb-7bf39e657e26'
+  AND v.key_id = 'temoin-restauration-20261130';
+```
+
+Transmettre uniquement la valeur hexadécimale au vérificateur privé `verifier-temoin-clementplane-20261130.py` sur son entrée standard. Il contient la clé aléatoire de cette seule pièce fictive et compare le PDF à l’empreinte d’origine. Le fichier est conservé par Vincent séparément de la base. La clé de ce témoin reste hors de la configuration du service documentaire. Consigner l’identifiant de la cible, le point restauré, le résultat du déchiffrement et les contrôles de partage dans le dossier de recette.
+
 Avant la bascule, comparer de nouveau ces empreintes et l’historique, relever la dernière sauvegarde Supabase utilisable et utiliser le jeu de clés dont la récupération locale est confirmée ci-dessous. Le contrôle de catalogue ne fournit aucune preuve des privilèges qu’aura le futur compte de service. Préparer les accès de production et le certificat définitif, avec des secrets distincts de la recette. Les contrôles de privilèges, de capacité et d’alertes portent sur la configuration réellement retenue. La preuve d’une restauration de données fictives et le détail des alertes déjà reçues figurent dans [la recette](ACCEPTANCE.md).
 
-Après accord de mise en service, appliquer les migrations ciblées dans l’ordre indiqué et vérifier leur inscription dans l’historique. Livrer les services et l’interface avec l’ouverture publique désactivée. Sur la configuration finale sous accès restreint, exécuter le parcours sur une pièce fictive, observer la charge pendant des dépôts concurrents et un rechargement des signatures, puis vérifier le refus après révocation. Ouvrir ensuite le périmètre autorisé avec les conditions adoptées. Si un contrôle échoue, suivre le retour arrière décrit ci-dessous en préservant les données et les clés.
+Pour la livraison, identifier ces trois migrations par leur nom et leur version distante dans le tableau. Elles sont déjà en place. Après accord de mise en service, livrer les services et l’interface avec l’ouverture publique désactivée. Sur la configuration finale sous accès restreint, exécuter le parcours sur une pièce fictive, observer la charge pendant des dépôts concurrents et un rechargement des signatures, puis vérifier le refus après révocation. Ouvrir ensuite le périmètre autorisé avec les conditions adoptées. Si un contrôle échoue, suivre le retour arrière décrit ci-dessous en préservant les données et les clés.
 
 Au 20 novembre 2026, le serveur FirstHeberg de 8 Go exécute l’API sur la boucle locale, le validateur, ClamAV et FreshClam. Les estimations OVHcloud ci-dessous retracent la préparation du 18 novembre. [Tests sur le serveur](ACCEPTANCE.md)
 

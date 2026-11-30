@@ -2,7 +2,7 @@
 
 ## Préparation de l’ouverture sur PulseHeberg · actualisée le 30 novembre 2026
 
-Le VPS de Marseille héberge l’actualiseur de signatures, ClamAV et le validateur de fichiers. Les quatre [essais privés](ACCEPTANCE.md) ont abouti. Le parcours invité a également abouti sur le nom HTTPS définitif dans un environnement temporaire. Les contrôles de supervision et de restauration restent à effectuer sur la configuration retenue pour l’ouverture.
+Le VPS de Marseille héberge l’actualiseur de signatures, ClamAV et le validateur de fichiers. Les quatre [essais privés](ACCEPTANCE.md) ont abouti. Le parcours invité a également abouti sur le nom HTTPS définitif dans un environnement temporaire. Monit est actif et démarre automatiquement sur ce VPS. Le service utilise `/var/lib/clementplane-alertes-ram` pour son état. La configuration systemd `71-clementplane-etat.conf` lui accorde l’écriture dans ce répertoire. Le cycle de mesure est de 60 secondes. La préalerte est configurée à 70 % sur cinq mesures consécutives, l’alerte haute à 90 % sur une mesure et les retours sous seuil sur trois mesures. Le mail de test du relais a été reçu dans Gmail. La restauration isolée d’une sauvegarde de la configuration finale reste à vérifier.
 
 IONOS a confirmé le 30 novembre la création de l’enregistrement A de `dossiers.clementplane.fr` vers `193.168.145.206`, avec un TTL d’une heure. Le même jour, la vérification DNS depuis Vercel a renvoyé cette IPv4. Le test exécuté par Vincent sur cette adresse a validé le certificat public, le code d’accès, l’aperçu et le téléchargement de la pièce fictive, puis le refus du téléchargement après révocation. La recette a été fermée à l’issue de l’essai.
 

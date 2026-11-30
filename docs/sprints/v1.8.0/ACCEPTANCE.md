@@ -28,7 +28,9 @@ Le [contrôle de reprise et de supervision du 30 novembre](https://github.com/Ma
 | Droits et suppressions intervenus après la sauvegarde | Le test a réappliqué une suppression connue, invalidé les partages, sessions et codes restaurés, puis vidé la file d’envoi sur la copie. Le propriétaire a retrouvé le PDF conservé à l’identique avec sa clé témoin. La pièce supprimée, l’accès de l’OF, l’ancienne session invitée et la demande de code sur l’ancienne invitation ont reçu HTTP 404. Le service d’envoi n’avait aucun message à traiter. |
 | Alertes mémoire Monit | Le profil a passé la validation de syntaxe TLS et lu la mémoire de l’hôte de test. Avec un compteur témoin, un relais SMTP local a reçu les alertes aux seuils de 70 et 90, puis les deux messages de retour sous les seuils. Aucun doublon observé pendant les périodes de stabilité contrôlées. |
 
-Les sauvegardes physiques déjà visibles dans Supabase précèdent l’installation du dossier professionnel. La restauration d’un point contenant un dossier témoin de la configuration finale et la livraison effective d’une alerte mémoire depuis PulseHeberg restent à vérifier.
+Sur le VPS PulseHeberg, Monit 5.34.3 a validé sa configuration, puis systemd a confirmé le service actif et activé au démarrage. Le script a envoyé le message « Clementplane - PulseHeberg - test alerte RAM » par le relais SMTP configuré. Gmail l’a reçu en boîte de réception le 30 novembre 2026 à 13 h 18 min 29 s (heure de Paris). Cet envoi vérifie le relais sans provoquer de surcharge. Le déclenchement aux seuils et le retour sous les seuils ont été exercés par le test isolé ci-dessus.
+
+Les sauvegardes physiques déjà visibles dans Supabase précèdent l’installation du dossier professionnel. La restauration isolée d’un point contenant un dossier témoin sur la configuration finale reste à vérifier.
 
 ## Résultats sur le VPS FirstHeberg · 30 novembre 2026
 

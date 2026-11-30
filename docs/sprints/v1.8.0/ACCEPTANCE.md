@@ -2,6 +2,20 @@
 
 Données fictives uniquement. Chaque niveau de vérification ci-dessous est à lire dans son environnement. Les fichiers de tests sont dans services/dossier/tests, les scénarios Playwright 20 et 21 de tests/e2e/specs et la configuration Quality.
 
+## Qualification privée sur PulseHeberg à Marseille · 30 novembre 2026
+
+Vincent a exécuté le script sur le VPS Debian 13 `clementplane-dossiers`. Le script a vérifié la cible. Le journal se termine par `VALIDÉ PULSEHEBERG`. Le validateur et ClamAV ont traité les pièces fictives du [code testé](https://github.com/Macor77/clementplane/tree/39bcf7e3ec4019b1ee8527067f59a6670f143d4f), avec une base PostgreSQL temporaire.
+
+| Essai | Résultat |
+|---|---|
+| Téléchargement et révocation | L’organisme a reçu le PDF à l’identique. Après révocation, une nouvelle demande a reçu HTTP 404. |
+| Antivirus | ClamAV a détecté le fichier témoin EICAR. L’API a refusé le dépôt avant son enregistrement. |
+| Restauration | Après restauration avec la clé témoin, le PDF était identique et le partage révoqué restait inaccessible. |
+| Dépôts simultanés | Les deux PDF de 4 500 526 octets chacun ont été téléchargés à l’identique. Les deux requêtes ont coïncidé pendant 1,24 s avec le rechargement de ClamAV, qui a duré 11,8 s. |
+| Mémoire du VPS | 6 768 Mio disponibles sur 8 336 Mio au départ. Pic échantillonné de 34,4 %, minimum disponible de 5 467 Mio et hausse maximale du swap de 0 Mio. |
+
+La surveillance par e-mail sur le nouveau VPS, le parcours navigateur en HTTPS et la restauration d’une sauvegarde de la configuration finale restent à vérifier avant l’ouverture aux formateurs.
+
 ## Résultats sur le VPS FirstHeberg · 30 novembre 2026
 
 Vincent a exécuté le contrôle privé sur `vps-103849`. Le journal PowerShell confirme le nom de la machine, la réussite des deux tests et le code de sortie 0. Le programme de qualification et les pièces fictives correspondent à la [révision testée](https://github.com/Macor77/clementplane/tree/f182fcdcac77be89cfe1a92ed382ac3779ae9e96).

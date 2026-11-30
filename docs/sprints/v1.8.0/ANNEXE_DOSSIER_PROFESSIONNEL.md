@@ -1,6 +1,6 @@
 # Traitement des données du dossier professionnel
 
-Projet du 21 novembre 2026 · Clementplane · Annexe destinée au professionnel déposant
+Projet du 30 novembre 2026 · Clementplane · Annexe destinée au professionnel déposant
 
 ## 1. Parties et instructions
 
@@ -28,7 +28,7 @@ ALTER PREVENTION limite les accès aux personnes habilitées qui en ont besoin e
 
 Le professionnel donne une autorisation générale pour les prestataires nécessaires au service identifiés ci-dessous. ALTER PREVENTION leur impose par écrit des obligations de protection équivalentes et demeure responsable de leur exécution à l’égard du professionnel. Elle l’informe activement, avant tout ajout ou remplacement, du prestataire, de sa mission, des lieux concernés et de la date prévue. Le professionnel dispose d’un délai raisonnable avant cette date pour soulever une objection motivée à contact@clementplane.fr. Les parties recherchent une solution. À défaut, le professionnel peut récupérer ses données et arrêter la fonctionnalité concernée avant le changement.
 
-- **FirstHeberg (Techcréa Solutions)** héberge à Valenciennes le service documentaire qui ouvre temporairement les fichiers pour les vérifier et les traiter.
+- **PulseHeberg** héberge à Marseille le service documentaire qui ouvre temporairement les fichiers pour les vérifier et les traiter. SERVERD SAS assure en France l’exploitation de l’infrastructure et le support technique. Les éventuelles sauvegardes du VPS réalisées par PulseHeberg sont chiffrées et conservées en Allemagne pendant six mois au maximum.
 - **Supabase** fournit l’authentification et la base de données. Le projet utilise la région de Stockholm pour la base qui contient les pièces chiffrées.
 - **Vercel** sert l’interface web. Le navigateur échange le contenu des pièces directement avec le service documentaire.
 - **Brevo** achemine les invitations, codes et rappels. Il reçoit l’adresse du destinataire et le contenu du message. Le service documentaire transmet un refus de suivi nominatif pour ces envois.

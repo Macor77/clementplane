@@ -1,6 +1,8 @@
 # Préparation de livraison · V1.8.0
 
-## Préparation de l’ouverture sur FirstHeberg · 21 novembre 2026
+## Préparation de l’ouverture sur PulseHeberg · actualisée le 30 novembre 2026
+
+Le VPS de Marseille héberge l’actualiseur de signatures, ClamAV et le validateur de fichiers. Les quatre [essais privés](ACCEPTANCE.md) ont abouti. Pour la suite, configurer l’API, le service d’envoi et le nom HTTPS définitif sous accès restreint. Vérifier la supervision sur cette machine et le parcours navigateur avec des pièces fictives avant d’autoriser les dépôts réels.
 
 La version en production est la V1.7.0. La livraison de la V1.8.0 se prépare depuis la PR 29. Le contrôle en lecture seule des catalogues de la base de production a retrouvé les 29 colonnes référencées ou nécessaires aux deux premières migrations, la fonction d’enregistrement des acceptations et son déclencheur actif. Le schéma et le rôle documentaires sont absents. L’historique des migrations ne contient ni la migration documentaire ni celle de la notice. La répétition sur deux bases isolées a couvert ces deux premières migrations. Le test d’inscription a accepté les versions prévues, actuelles et antérieures, et rejeté les versions inconnues ou l’absence de prise de connaissance. La suite documentaire sur PostgreSQL temporaire a exécuté 11 scénarios avec succès, dont le contrôle des accès, la révocation, la panne du scanner et la reprise. Les deux scénarios dépendant d’un antivirus réel n’ont pas été exécutés dans cette répétition. Les essais antérieurs sur le VPS sont consignés séparément.
 
@@ -10,7 +12,7 @@ La version en production est la V1.7.0. La livraison de la V1.8.0 se prépare de
 | 2 | `20261118111329_dossier_legal_notice.sql` | `5515fe2c234b2cc92ef4b456920be08ecdf5eaee38ea8ba425739fab9f25bcdb` |
 | 3 | `20261121173000_dossier_agreements.sql` | `7c108276d611ec3a7015bd486a49f8fcbb5bb1f0ed972d3ba36765db8189d033` |
 
-Après examen de l’accord FirstHeberg et adoption des clauses par ALTER PREVENTION, conserver le texte exact dans la version livrée. Calculer son empreinte avec `sha256sum docs/sprints/v1.8.0/ANNEXE_DOSSIER_PROFESSIONNEL.md` et renseigner `DOSSIER_AGREEMENT_SHA256` dans le fichier d’environnement de l’API. Conserver la révision Git correspondant à chaque texte proposé. Le texte daté « Projet du 21 novembre 2026 » sert à la recette. Tant que l’empreinte est absente, les dépôts et remplacements sont suspendus. Une nouvelle empreinte demande un nouvel accord avant le prochain dépôt ou remplacement. Dans la configuration finale, vérifier avec un compte de contrôle la lecture du texte livré, l’acceptation explicite puis le dépôt d’une pièce fictive.
+Après adoption du projet d’annexe par ALTER PREVENTION, conserver le texte exact dans la version livrée. Calculer son empreinte avec `sha256sum docs/sprints/v1.8.0/ANNEXE_DOSSIER_PROFESSIONNEL.md` et renseigner `DOSSIER_AGREEMENT_SHA256` dans le fichier d’environnement de l’API. Conserver la révision Git correspondant à chaque texte proposé. Le texte daté « Projet du 30 novembre 2026 » sert à la recette. Tant que l’empreinte est absente, les dépôts et remplacements sont suspendus. Une nouvelle empreinte demande un nouvel accord avant le prochain dépôt ou remplacement. Dans la configuration finale, vérifier avec un compte de contrôle la lecture du texte livré, l’acceptation explicite puis le dépôt d’une pièce fictive.
 
 Avant la bascule, comparer de nouveau ces empreintes et l’historique, relever la dernière sauvegarde Supabase utilisable et utiliser le jeu de clés dont la récupération locale est confirmée ci-dessous. Le contrôle de catalogue ne fournit aucune preuve des privilèges qu’aura le futur compte de service. Préparer les accès de production et le certificat définitif, avec des secrets distincts de la recette. Les contrôles de privilèges, de capacité et d’alertes portent sur la configuration réellement retenue. La preuve d’une restauration de données fictives et le détail des alertes déjà reçues figurent dans [la recette](ACCEPTANCE.md).
 
@@ -54,7 +56,7 @@ Le résultat détaille les scénarios terminés et omis. Le témoin EICAR utilis
 
 ### Essai HTTPS depuis un téléphone sur le VPS de recette
 
-Utiliser le nom DNS du VPS FirstHeberg et un certificat public valide pour ce nom. Le serveur HTTPS sert une copie dédiée de la page invitée. Construire depuis la racine du dépôt, avec une origine identique pour la page, l’API et les liens des courriels. Le répertoire de sortie doit être neuf et réservé à cette page.
+Utiliser le nom DNS destiné à la recette et un certificat public valide pour ce nom. Le serveur HTTPS sert une copie dédiée de la page invitée. Construire depuis la racine du dépôt, avec une origine identique pour la page, l’API et les liens des courriels. Le répertoire de sortie doit être neuf et réservé à cette page.
 
 ```bash
 VITE_DOSSIER_ENABLED=true VITE_DOSSIER_API="https://${DOSSIER_GUEST_HOST}" \

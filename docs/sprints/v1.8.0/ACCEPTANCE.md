@@ -20,7 +20,15 @@ Vincent a ensuite exécuté la recette HTTPS depuis le VPS sur `https://dossiers
 
 Lors d’un second essai depuis PulseHeberg, le service d’envoi a transmis à Brevo une invitation et un code pour un dossier fictif. Brevo a accepté chacun des deux envois. La boîte Gmail professionnelle autorisée a reçu les deux messages en boîte de réception le 30 novembre à 12 h 30 min 12 s (heure de Paris). Leurs objets étaient « Invitation à consulter un dossier professionnel » et « Votre code Clementplane », tous deux envoyés par `contact@clementplane.fr`. Le script a fermé la recette et supprimé ses conteneurs et son réseau. La clé temporaire « Test PulseHeberg » a ensuite été vérifiée à l’état désactivé dans Brevo.
 
-La réception des alertes de supervision de PulseHeberg et la restauration isolée d’une sauvegarde de la configuration finale restent à vérifier.
+Le [contrôle de reprise et de supervision du 30 novembre](https://github.com/Macor77/clementplane/actions/runs/46411438242/job/141823087819) a exécuté les essais suivants dans un conteneur isolé du réseau extérieur.
+
+| Contrôle | Résultat observé |
+|---|---|
+| Sauvegarde physique PostgreSQL 17 | Une base fictive contenant deux PDF et des partages actifs a été copiée avec `pg_basebackup`. `pg_verifybackup` a vérifié le manifeste SHA-256 et les fichiers. Une seconde instance a démarré à partir de cette copie. |
+| Droits et suppressions intervenus après la sauvegarde | Le test a réappliqué une suppression connue, invalidé les partages, sessions et codes restaurés, puis vidé la file d’envoi sur la copie. Le propriétaire a retrouvé le PDF conservé à l’identique avec sa clé témoin. La pièce supprimée, l’accès de l’OF, l’ancienne session invitée et la demande de code sur l’ancienne invitation ont reçu HTTP 404. Le service d’envoi n’avait aucun message à traiter. |
+| Alertes mémoire Monit | Le profil a passé la validation de syntaxe TLS et lu la mémoire de l’hôte de test. Avec un compteur témoin, un relais SMTP local a reçu les alertes aux seuils de 70 et 90, puis les deux messages de retour sous les seuils. Aucun doublon observé pendant les périodes de stabilité contrôlées. |
+
+Les sauvegardes physiques déjà visibles dans Supabase précèdent l’installation du dossier professionnel. La restauration d’un point contenant un dossier témoin de la configuration finale et la livraison effective d’une alerte mémoire depuis PulseHeberg restent à vérifier.
 
 ## Résultats sur le VPS FirstHeberg · 30 novembre 2026
 

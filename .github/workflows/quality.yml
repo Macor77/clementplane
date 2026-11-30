@@ -66,6 +66,15 @@ jobs:
           python -m pip install -r services/dossier/requirements.txt -r services/dossier/requirements-validator.txt pgserver==0.1.4
           python services/dossier/tests/acceptance.py
 
+      - name: Restore a physical PostgreSQL 17 backup and exercise the RAM alerts offline
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/trainer-professional-dossier'
+        run: |
+          docker build --target validator -t clementplane-dossier-validator-test services/dossier
+          docker build -f services/dossier/tests/Dockerfile.recovery -t clementplane-dossier-recovery-test services/dossier/tests
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            -v "$PWD:/checkout:ro" -w /checkout clementplane-dossier-recovery-test \
+            sh -ec 'python services/dossier/tests/physical_restore.py && python services/dossier/tests/ram_monitor.py'
+
       - name: Build production bundle
         run: npm run build
 

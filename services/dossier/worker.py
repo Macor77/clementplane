@@ -67,7 +67,8 @@ def message(db, j):
         return None
     address = s["email"]
     if address:
-        link = origin + "/dossier-invite.html#" + invitation(s["id"])
+        guest_origin = os.getenv("DOSSIER_GUEST_ORIGIN") or origin
+        link = guest_origin + "/dossier-invite.html#" + invitation(s["id"])
     else:
         manager = db.execute(
             """select a.email from managers m join accounts a on a.id=m.user_id where organization_id=%s

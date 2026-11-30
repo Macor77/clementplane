@@ -17,17 +17,17 @@ from uuid import uuid4
 
 import httpx
 
-from acceptance import DossierTest, ROOT, SERVICE, api, worker
+from acceptance import DossierTest, ROOT, SERVICE, api, pdf_sample, worker
 from organization_browser import serve_local
 
 
-def open_https(stack, directory):
+def open_https(stack, directory, *, member_routes=False):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     origin = f"https://127.0.0.1:{port}"
-    stack.enter_context(patch.dict(os.environ, DOSSIER_WEB_ORIGIN=origin))
-    stack.enter_context(patch.object(api, "ORIGIN", origin))
+    stack.enter_context(patch.dict(os.environ, DOSSIER_GUEST_ORIGIN=origin))
+    stack.enter_context(patch.object(api, "GUEST_ORIGIN", origin))
     backend = serve_local(stack, api.app)
     cert, key = directory / "test.crt", directory / "test.key"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
@@ -50,9 +50,11 @@ def open_https(stack, directory):
     (directory / "guest.conf").write_text(template)
     directory.chmod(0o755)  # Nginx workers must be able to traverse the mounted static directory.
     name = "cp-guest-https-" + uuid4().hex[:12]
+    member_mount = (["-v", f"{SERVICE}/nginx-member-routes.conf:/etc/nginx/dossier-enabled/members.conf:ro"]
+                    if member_routes else [])
     subprocess.run(["docker", "run", "--detach", "--rm", "--name", name, "--network", "host",
                     "--read-only", "--tmpfs", "/var/run", "--tmpfs", "/var/cache/nginx",
-                    "-v", f"{directory}:/trial:ro", "-v", f"{directory}/guest.conf:/etc/nginx/conf.d/default.conf:ro",
+                    "-v", f"{directory}:/trial:ro", "-v", f"{directory}/guest.conf:/etc/nginx/conf.d/default.conf:ro", *member_mount,
                     "--entrypoint", "nginx", "nginx:stable-alpine", "-g", "daemon off;"], check=True)
     stack.callback(subprocess.run, ["docker", "stop", "-t", "2", name], stdout=subprocess.DEVNULL)
     tls = ssl.create_default_context(cafile=str(cert))
@@ -67,8 +69,9 @@ def open_https(stack, directory):
         else:
             raise RuntimeError("La passerelle HTTPS de recette est inaccessible")
         assert "no-store" in response.headers["cache-control"]
-        assert client.post("/v1/upload", json={}).status_code == 404
-    return origin, pin
+        if not member_routes:
+            assert client.post("/v1/upload", json={}).status_code == 404
+    return origin, pin, tls
 
 
 class GuestBrowser(DossierTest):
@@ -79,7 +82,7 @@ class GuestBrowser(DossierTest):
         expected = hashlib.sha256(base64.b64decode(self.b["file"])).hexdigest()
         with ExitStack() as stack:
             directory = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-            origin, pin = open_https(stack, directory)
+            origin, pin, _ = open_https(stack, directory)
             stack.enter_context(patch.dict(os.environ, DOSSIER_MAIL_MODE="test",
                                             DOSSIER_TEST_MAILBOXES=mailbox, BREVO_API_KEY="fixture"))
             def receive(subject):
@@ -116,6 +119,47 @@ class GuestBrowser(DossierTest):
             self.assertEqual(proc.wait(timeout=45), 0)
             self.assertFalse(worker.process_one())
 
+    def test_member_gateway(self):
+        with ExitStack() as stack:
+            directory = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+            origin, _, tls = open_https(stack, directory, member_routes=True)
+            web = api.ORIGIN
+            client = stack.enter_context(httpx.Client(base_url=origin, verify=tls, trust_env=False, timeout=30))
+            owner = {"Origin": web, "Authorization": "Bearer " + str(self.owner)}
+            manager = {"Origin": web, "Authorization": "Bearer " + str(self.of)}
+            preflight = client.options("/v1/upload", headers={
+                "Origin": web, "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "authorization, content-type",
+            })
+            self.assertEqual(preflight.status_code, 200)
+            self.assertEqual(preflight.headers["access-control-allow-origin"], web)
+            pdf = pdf_sample(pages=85)
+            upload = {**self.b, "file": base64.b64encode(pdf).decode()}
+            self.assertGreater(len(upload["file"]), 8192)
+            receipt = client.post("/v1/upload", headers=owner, json=upload)
+            self.assertEqual(receipt.status_code, 200)
+            self.assertEqual(receipt.json()["id"], self.doc)
+            self.assertIn("no-store", receipt.headers["cache-control"])
+            self.assertEqual(receipt.headers["access-control-allow-origin"], web)
+
+            share = str(uuid4())
+            org = str(self.org)
+            self.assertEqual(client.post("/v1/share", headers=owner, json={
+                "request": share, "docs": [self.doc], "org": org,
+            }).status_code, 200)
+            with worker.database() as db:
+                envelope = worker.message(db, {"kind": "invite", "share_id": share})
+                self.assertEqual(envelope[2].splitlines()[-1], web + "/dossiers-recus")
+            inbox = client.post("/v1/inbox", headers=manager, json={"org": org})
+            self.assertEqual([entry["id"] for entry in inbox.json()], [share])
+            target = {"org": org, "share": share, "doc": self.doc, "version": self.version, "download": True}
+            download = client.post("/v1/file", headers=manager, json=target)
+            self.assertEqual(download.content, pdf)
+            self.assertEqual(client.post("/v1/revoke", headers=owner, json={"share": share}).status_code, 200)
+            self.assertEqual(client.post("/v1/file", headers=manager, json=target).status_code, 404)
+            self.assertEqual(client.post("/v1/overview", headers={"Origin": web}, json={}).status_code, 401)
+            self.assertEqual(client.post("/v1/overview", headers={**owner, "Origin": origin}, json={}).status_code, 403)
+
 
 if __name__ == "__main__":
-    unittest.main(defaultTest="GuestBrowser.test_https_invitation", verbosity=2)
+    unittest.main(defaultTest=["GuestBrowser.test_https_invitation", "GuestBrowser.test_member_gateway"], verbosity=2)

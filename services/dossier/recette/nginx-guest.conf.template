@@ -1,5 +1,8 @@
 # Include the rendered file in the existing Nginx http context.
 limit_req_zone $binary_remote_addr zone=dossier_guest:1m rate=5r/s;
+upstream dossier_api {
+    server 127.0.0.1:${DOSSIER_API_PORT};
+}
 
 server {
     listen ${DOSSIER_HTTPS_LISTEN} ssl;
@@ -18,6 +21,18 @@ server {
     add_header X-Robots-Tag "noindex, nofollow" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    limit_req_status 429;
+    proxy_request_buffering off;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_connect_timeout 3s;
+    proxy_send_timeout 10s;
+    proxy_read_timeout 45s;
+    proxy_pass_request_headers off;
+    proxy_hide_header Cache-Control;
+    proxy_hide_header Referrer-Policy;
+    proxy_hide_header X-Robots-Tag;
+    proxy_hide_header X-Content-Type-Options;
 
     if ($host != ${DOSSIER_GUEST_HOST}) { return 404; }
     if ($args != "") { return 404; }
@@ -41,26 +56,17 @@ server {
     location ~ ^/v1/(request-code|verify-code|guest-list|guest-file|guest-close)$ {
         if ($request_method !~ ^(POST|OPTIONS)$) { return 405; }
         limit_req zone=dossier_guest burst=15 nodelay;
-        limit_req_status 429;
         client_max_body_size 8k;
         client_body_buffer_size 8k;
-        proxy_request_buffering off;
-        proxy_buffering off;
-        proxy_connect_timeout 3s;
-        proxy_send_timeout 10s;
-        proxy_read_timeout 45s;
-        proxy_pass_request_headers off;
         proxy_set_header Host $host;
         proxy_set_header Content-Type $content_type;
         proxy_set_header Origin $http_origin;
         proxy_set_header Access-Control-Request-Method $http_access_control_request_method;
         proxy_set_header Access-Control-Request-Headers $http_access_control_request_headers;
-        proxy_hide_header Cache-Control;
-        proxy_hide_header Referrer-Policy;
-        proxy_hide_header X-Robots-Tag;
-        proxy_hide_header X-Content-Type-Options;
-        proxy_pass http://127.0.0.1:${DOSSIER_API_PORT};
+        proxy_pass http://dossier_api;
     }
 
+    # The guest-only trial installs no member route.
+    include /etc/nginx/dossier-enabled/*.conf;
     location / { return 404; }
 }

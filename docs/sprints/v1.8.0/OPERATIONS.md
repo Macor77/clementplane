@@ -43,6 +43,22 @@ Au 20 novembre 2026, le serveur FirstHeberg de 8 Go exécute l’API sur la bouc
 
 ## Architecture et limites
 
+### Raccordement du site et des invitations
+
+Le site des formateurs et des OF utilise `https://www.clementplane.fr`. La page invitée et l’API sont servies en HTTPS sur `https://dossiers.clementplane.fr`. Pour cette configuration, préparer les valeurs suivantes dans les environnements ciblés.
+
+| Paramètre | Service | Valeur |
+|---|---|---|
+| `DOSSIER_WEB_ORIGIN` | API et worker | `https://www.clementplane.fr` |
+| `DOSSIER_GUEST_ORIGIN` | API et worker | `https://dossiers.clementplane.fr` |
+| `VITE_DOSSIER_API` | Compilation du site et de la page invitée | `https://dossiers.clementplane.fr` |
+
+Le worker envoie le formateur et les membres d’un OF vers le site principal. Le lien d’un invité ouvre la page dédiée sur le domaine des dossiers. En recette sur une origine unique, omettre `DOSSIER_GUEST_ORIGIN` conserve le comportement existant.
+
+Le [modèle Nginx](../../../services/dossier/recette/nginx-guest.conf.template) sert le site invité seul par défaut. Pour la configuration avec membres, rendre ce modèle avec le port de l’API cible (`8260` pour le Compose principal) et installer le [fichier des routes authentifiées](../../../services/dossier/nginx-member-routes.conf) en lecture seule dans `/etc/nginx/dossier-enabled/members.conf` **dans cette instance Nginx**. Utiliser le certificat du domaine et la compilation dédiée à la page invitée. Vérifier la configuration avec `nginx -t` avant le rechargement. Le formulaire de dépôt et la boîte des OF sont servis par le site principal.
+
+Ce raccordement ne modifie aucun drapeau d’activation. Pour retirer les routes membres, retirer le fichier inclus puis valider et recharger Nginx. Pour suspendre aussi les accès invités et les envois, désactiver l’API et le worker selon la procédure de retour arrière.
+
 Le navigateur Clementplane parle en HTTPS à l’API documentaire. Le front Vercel ne transporte pas les octets. Le lien invité arrive sur dossier-invite.html sans initialiser Supabase Auth. Le fragment est retiré de la barre d’adresse. Le service vérifie les utilisateurs auprès de l’Auth de Clementplane et recoupe le session_id en base. L’OF sélectionné doit correspondre à une adhésion active dont le rôle figure dans dossier.managers. Le formateur peut posséder un deuxième rôle OF et reste limité à ses propres dépôts.
 
 PDF passifs lisibles, JPEG et PNG simples. Maximum 5 Mio à l’entrée et après réencodage, 100 pages par PDF, 24 mégapixels par photo, 30 pièces actuelles, 64 Mio par formateur (historique compris), 512 Mio global pour le pilote, 100 partages actifs par formateur. Le PDF accepté conserve ses octets. Le validateur refuse notamment PDF chiffrés, formulaires, pièces jointes, actions et liens interactifs. Pour une pièce refusée, choisir une version PDF simple ou une photo lisible. Les images sont réencodées et leurs métadonnées retirées. Seul un aperçu en image est présenté au navigateur. Les octets déjà reçus peuvent être conservés par le destinataire.

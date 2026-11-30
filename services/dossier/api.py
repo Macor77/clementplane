@@ -14,6 +14,7 @@ from access import challenge, contents, file_content, inbox, verify
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 ORIGIN = os.environ["DOSSIER_WEB_ORIGIN"]
+GUEST_ORIGIN = os.getenv("DOSSIER_GUEST_ORIGIN") or ORIGIN
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[ORIGIN],
@@ -145,8 +146,10 @@ def dispatch(action, b, bearer):
 async def endpoint(action: str, req: Request):
     if os.getenv("DOSSIER_ENABLED") != "1" or action not in ACTIONS:
         raise HTTPException(404)
+    # The dedicated invitation page calls this API on its own origin.
+    expected_origin = GUEST_ORIGIN if action in GUEST else ORIGIN
     if (
-        req.headers.get("origin", ORIGIN) != ORIGIN
+        req.headers.get("origin", expected_origin) != expected_origin
         or req.headers.get("content-type", "").split(";")[0] != "application/json"
     ):
         raise HTTPException(403)

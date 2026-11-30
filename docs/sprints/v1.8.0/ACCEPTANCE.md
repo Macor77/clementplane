@@ -30,7 +30,13 @@ Le [contrôle de reprise et de supervision du 30 novembre](https://github.com/Ma
 
 Sur le VPS PulseHeberg, Monit 5.34.3 a validé sa configuration, puis systemd a confirmé le service actif et activé au démarrage. Le script a envoyé le message « Clementplane - PulseHeberg - test alerte RAM » par le relais SMTP configuré. Gmail l’a reçu en boîte de réception le 30 novembre 2026 à 13 h 18 min 29 s (heure de Paris). Cet envoi vérifie le relais sans provoquer de surcharge. Le déclenchement aux seuils et le retour sous les seuils ont été exercés par le test isolé ci-dessus.
 
-Les sauvegardes physiques déjà visibles dans Supabase précèdent l’installation du dossier professionnel. La restauration isolée d’un point contenant un dossier témoin sur la configuration finale reste à vérifier.
+Le 30 novembre, une relecture du projet Supabase en service (PostgreSQL 17.6) a confirmé l’absence du schéma documentaire, du rôle `dossier_runtime` et des trois migrations de la candidate. Le tableau de bord affichait sept sauvegardes physiques du 23 au 29 novembre, la dernière le 29 à 23 h 39 min 12 s (heure de Paris). Ces points précèdent le dépôt d’un dossier témoin.
+
+Une répétition locale a repris les types des colonnes nécessaires au dossier et les valeurs des trois énumérations d’organisation relevées dans le catalogue, avec des comptes et des pièces fictifs. Les trois migrations se sont appliquées. Après sauvegarde puis ouverture de la copie dans une seconde base PGlite, les reçus d’inscription et le reçu d’accord pour la version acceptée étaient identiques. Aucun reçu n’existait pour la nouvelle empreinte témoin. Les droits de lecture des pièces ont été contrôlés pour les quatre rôles `anon`, `authenticated`, `service_role` et `dossier_runtime`.
+
+Dans cette même répétition, deux versions d’un PDF ont été chiffrées avec deux générations de clés fictives en utilisant le module de l’application. Après restauration, les deux versions étaient identiques octet par octet aux originaux et la version courante était correctement désignée. La génération la plus récente à elle seule ne permettait pas de relire la version historique. La [vérification automatisée de PostgreSQL 17](https://github.com/Macor77/clementplane/actions/runs/46417819314/job/141844910761) couvre séparément la restauration physique, les suppressions et la révocation des partages.
+
+La restauration isolée d’une sauvegarde Supabase contenant un dossier témoin sur la configuration finale reste à vérifier.
 
 ## Résultats sur le VPS FirstHeberg · 30 novembre 2026
 

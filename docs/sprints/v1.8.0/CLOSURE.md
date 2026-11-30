@@ -6,6 +6,8 @@ Le 20 novembre, la liaison entre l’API, le validateur et ClamAV a été vérif
 
 Le 21 novembre, Vincent a vérifié sur le VPS FirstHeberg le partage et la révocation dans Chromium avec deux comptes fictifs et le validateur antivirus du serveur. Le téléchargement était identique avant révocation. La tentative suivante, depuis le même onglet, a reçu HTTP 404. La récupération des clés fictives depuis le Dropbox professionnel et la réception de l’alerte RAM du VPS ont réussi. Vincent a récupéré les premières clés de production depuis la copie Dropbox sur son poste. L’empreinte correspond à l’original, le déchiffrement du témoin a réussi et sa signature HMAC a été validée. Lors de l’essai réel du 21 novembre, le journal Brevo et la fiche du contact ont enregistré uniquement l’envoi et la livraison après le chargement du pixel et l’ouverture du lien. L’annexe de sous-traitance FirstHeberg reste attendue. La branche candidate reste en brouillon. [Point de pilotage](RETOUR_PILOTAGE.md)
 
+Le 30 novembre, la restauration et les deux dépôts simultanés pendant le rechargement de ClamAV ont réussi sur le VPS de 8 Go. Au point le plus chargé mesuré, il restait 5 008 Mio disponibles. La restauration portait sur une sauvegarde de la base temporaire. La vérification de la sauvegarde de la configuration finale reste à faire avant l’ouverture. [Mesures et périmètre de l’essai](ACCEPTANCE.md#résultats-sur-le-vps-firstheberg--30-novembre-2026)
+
 | Obligation | État au 18 novembre 2026 |
 |---|---|
 | Périmètre, réalisation et sécurité | Candidate développée. Propriétaire seul en écriture, OF et invités en lecture sélective. [Audit, risques et décisions](AUDIT.md). Hors périmètre IA, fiche/planning, signature, authentification officielle et autres modules métier. |

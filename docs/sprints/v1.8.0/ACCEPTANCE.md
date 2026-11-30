@@ -2,11 +2,23 @@
 
 Données fictives uniquement. Chaque niveau de vérification ci-dessous est à lire dans son environnement. Les fichiers de tests sont dans services/dossier/tests, les scénarios Playwright 20 et 21 de tests/e2e/specs et la configuration Quality.
 
+## Résultats sur le VPS FirstHeberg · 30 novembre 2026
+
+Vincent a exécuté le contrôle privé sur `vps-103849`. Le journal PowerShell confirme le nom de la machine, la réussite des deux tests et le code de sortie 0. Le programme de qualification et les pièces fictives correspondent à la [révision testée](https://github.com/Macor77/clementplane/tree/f182fcdcac77be89cfe1a92ed382ac3779ae9e96).
+
+| Contrôle | Résultat observé |
+|---|---|
+| Restauration sur le VPS | Le formateur a téléchargé le PDF à l’identique après restauration de la base de test avec la copie indépendante de la clé témoin. L’accès de l’organisme précédemment révoqué est resté refusé. |
+| Deux dépôts simultanés | Les deux PDF de 4 500 526 octets chacun ont été téléchargés à l’identique. Les deux requêtes et le rechargement des signatures ClamAV se sont chevauchés pendant 3,97 s. Le rechargement a duré 25,7 s. |
+| Mémoire | Au départ, 5 565 Mio disponibles sur 7 947 Mio. Pic d’utilisation échantillonné de 37,0 %, minimum disponible de 5 008 Mio et hausse maximale de la mémoire d’échange de 0 Mio. |
+
+Ces mesures couvrent deux dépôts concurrents avec la configuration testée. La restauration depuis une sauvegarde de la configuration finale et le parcours sous accès restreint avec une pièce fictive restent à vérifier avant l’ouverture.
+
 ## Qualification mémoire et restauration · 26 novembre 2026
 
 La recette PostgreSQL restaure une sauvegarde dans une autre base isolée. Elle vérifie par l’API que le propriétaire retrouve le PDF avec la copie séparée de la clé fictive et que l’organisme dont le partage a été révoqué reçoit toujours un refus. Un autre scénario charge simultanément deux PDF fictifs de plus de 4 Mio et compare les deux téléchargements aux originaux.
 
-Sur le VPS de recette, le programme `services/dossier/tests/vps_qualification.py` utilise le validateur et le démon ClamAV du projet Docker `clementplane-antivirus`. Il crée un conteneur de test sans réseau avec PostgreSQL temporaire. Il échantillonne la mémoire de l’hôte toutes les 200 ms, mesure le chevauchement des deux requêtes avec le rechargement attesté dans le journal du démon, teste un dépôt après rechargement et contrôle les compteurs d’arrêt mémoire. Les envois de courriel de la recette sont désactivés. Le contrôle du VPS reste à constater sur cet hôte. La restauration d’une sauvegarde de recette sur le VPS reste distincte d’une restauration depuis la sauvegarde de la configuration finale.
+Sur le VPS de recette, le programme `services/dossier/tests/vps_qualification.py` utilise le validateur et le démon ClamAV du projet Docker `clementplane-antivirus`. Il crée un conteneur de test sans réseau avec PostgreSQL temporaire. Il échantillonne la mémoire de l’hôte toutes les 200 ms, mesure le chevauchement des deux requêtes avec le rechargement attesté dans le journal du démon, teste un dépôt après rechargement et contrôle les compteurs d’arrêt mémoire. Les envois de courriel de la recette sont désactivés. Le résultat obtenu sur cet hôte figure dans le relevé du 30 novembre ci-dessus. La restauration d’une sauvegarde de recette sur le VPS reste distincte d’une restauration depuis la sauvegarde de la configuration finale.
 
 ## Reprise d’un dépôt et écritures simultanées · 26 novembre 2026
 

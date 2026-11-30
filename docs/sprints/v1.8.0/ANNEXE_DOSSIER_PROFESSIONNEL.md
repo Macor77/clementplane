@@ -1,6 +1,6 @@
 # Traitement des données du dossier professionnel
 
-Projet du 30 novembre 2026 · Clementplane · Annexe destinée au professionnel déposant
+Version adoptée le 30 novembre 2026 · Clementplane · Annexe destinée au professionnel déposant
 
 ## 1. Parties et instructions
 

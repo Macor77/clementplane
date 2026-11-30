@@ -2,6 +2,10 @@
 
 Données fictives uniquement. Chaque niveau de vérification ci-dessous est à lire dans son environnement. Les fichiers de tests sont dans services/dossier/tests, les scénarios Playwright 20 et 21 de tests/e2e/specs et la configuration Quality.
 
+## Raccordement du site principal et de la page invitée · 30 novembre 2026
+
+En environnement isolé, le parcours formateur et OF s’est terminé sur deux comptes fictifs dans Chromium. Un second essai a traversé la configuration Nginx prévue pour le raccordement. Depuis l’origine du site et avec les identités simulées de la recette, l’API a accepté le dépôt d’un PDF de 85 pages. L’OF a retrouvé le partage, téléchargé le fichier identique octet par octet, puis reçu un refus après révocation. Le lien de l’OF pointait vers le site principal. Sur l’entrée réservée aux invités, Chromium a ouvert le lien à code sur le domaine dédié et vérifié le téléchargement puis la révocation. Les messages étaient interceptés en mémoire. [Exécution de la révision e82b4ba](https://github.com/Macor77/clementplane/actions/runs/46429028393/job/141883502158)
+
 ## Qualification privée sur PulseHeberg à Marseille · 30 novembre 2026
 
 Vincent a exécuté le script sur le VPS Debian 13 `clementplane-dossiers`. Le script a vérifié la cible. Le journal se termine par `VALIDÉ PULSEHEBERG`. Le validateur et ClamAV ont traité les pièces fictives du [code testé](https://github.com/Macor77/clementplane/tree/39bcf7e3ec4019b1ee8527067f59a6670f143d4f), avec une base PostgreSQL temporaire.

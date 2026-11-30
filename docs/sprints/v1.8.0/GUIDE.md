@@ -1,6 +1,6 @@
 # Utiliser le dossier professionnel
 
-**Formateur.** Ouvrez « Mon dossier professionnel », puis « Déposer un document ». Choisissez un PDF simple, une image JPEG/PNG ou prenez une photo avec votre téléphone. Le type propose un intitulé modifiable. Indiquez la date connue ou choisissez « À renseigner » ou « Sans date d’expiration ». Deux certifications du même type peuvent coexister. Une note personnelle reste dans votre espace. Après une coupure, gardez le formulaire ouvert et réessayez.
+**Formateur.** Ouvrez « Mon dossier professionnel », puis « Déposer un document ». Au premier dépôt, lisez l’annexe de traitement des données et acceptez-la pour accéder au choix du fichier. Choisissez un PDF simple, une image JPEG/PNG ou prenez une photo avec votre téléphone. Le type propose un intitulé modifiable. Indiquez la date connue ou choisissez « À renseigner » ou « Sans date d’expiration ». Deux certifications du même type peuvent coexister. Une note personnelle reste dans votre espace. Après une coupure, gardez le formulaire ouvert et réessayez.
 
 **Partager.** Dans « Mes partages », choisissez un de vos OF ou une adresse e-mail. Cochez les pièces souhaitées, ou sélectionnez toutes les pièces présentes. Lisez la liste, le destinataire et la fin d’accès avant de confirmer. Les pièces ajoutées ultérieurement resteront privées. Les membres habilités d’un organisme reçoivent un accès en lecture et téléchargement. Une invitation e-mail vérifie l’accès à la boîte, qui peut être partagée.
 

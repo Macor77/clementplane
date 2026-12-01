@@ -2,6 +2,12 @@
 
 Données fictives uniquement. Chaque niveau de vérification ci-dessous est à lire dans son environnement. Les fichiers de tests sont dans services/dossier/tests, les scénarios Playwright 20 et 21 de tests/e2e/specs et la configuration Quality.
 
+## Sauvegarde dédiée et récupération hors ligne · 1er décembre 2026
+
+En recette locale sur PostgreSQL 16.2, le formateur fictif a déposé puis remplacé un PDF. Le service d’export a lu les documents via PostgREST 14.1 et produit une archive age. Le test a refusé la lecture avant inscription du jeton et après sa révocation. Sur un poste de récupération simulé sans connexion à la base, les deux versions extraites avaient la même empreinte SHA-256 que les originaux. La sélection d’un autre propriétaire, une archive tronquée et l’écrasement d’un fichier existant ont été refusés. Une modification concurrente du document pendant un nouvel export a laissé intacts l’archive valide et son indicateur de succès. Le remplacement a nécessité plusieurs fragments de lecture. Le test vérifie aussi la rotation à sept jours et le format du témoin à remettre au vérificateur indépendant. [Essai reproductible](../../../services/dossier/tests/document_backup.py)
+
+Le point physique du 30 novembre n’a pas été restauré. L’essai local de l’export dédié doit être complété par la récupération du témoin depuis une archive produite sur PulseHeberg. [Procédure](OPERATIONS.md#sauvegarde-dédiée-des-pièces-et-récupération-hors-ligne)
+
 ## Raccordement du site principal et de la page invitée · 30 novembre 2026
 
 En environnement isolé, le parcours formateur et OF s’est terminé sur deux comptes fictifs dans Chromium. Un second essai a traversé la configuration Nginx prévue pour le raccordement. Depuis l’origine du site et avec les identités simulées de la recette, l’API a accepté le dépôt d’un PDF de 85 pages. L’OF a retrouvé le partage, téléchargé le fichier identique octet par octet, puis reçu un refus après révocation. Le lien de l’OF pointait vers le site principal. Sur l’entrée réservée aux invités, Chromium a ouvert le lien à code sur le domaine dédié et vérifié le téléchargement puis la révocation. Les messages étaient interceptés en mémoire. [Exécution de la révision e82b4ba](https://github.com/Macor77/clementplane/actions/runs/46429028393/job/141883502158)

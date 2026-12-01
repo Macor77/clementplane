@@ -1,0 +1,8 @@
+check file clementplane-dossier-backup with path /var/lib/clementplane-dossier-backup/last-success
+  if does not exist then alert
+  if timestamp > 26 hours then alert
+  alert operateur@example.invalid with mail-format {
+    subject: Clementplane - sauvegarde du dossier professionnel - $EVENT
+    message: $DESCRIPTION
+             $DATE
+  }

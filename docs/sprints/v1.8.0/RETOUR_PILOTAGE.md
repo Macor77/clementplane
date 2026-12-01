@@ -2,6 +2,10 @@
 
 **Sprint non clôturé.** La V1.8.0 candidate est sur la PR #29 en brouillon. La production observée reste la V1.7.0. La clarification de Vincent réserve toute intégration ou modification des pièces au formateur propriétaire. Le rôle de l’OF est limité à la consultation et au téléchargement de la sélection partagée.
 
+## Sauvegarde documentaire dédiée · 1er décembre 2026
+
+Supabase a répondu dans le ticket SU-576933 qu’une restauration physique ne permet ni l’extraction d’une ligne seule ni le blocage des appels sortants avant le démarrage. Vincent a demandé de poursuivre avec une sauvegarde dédiée. La branche prépare un export quotidien chiffré à Marseille conservé sept jours et une récupération hors ligne. En base temporaire, deux versions d’un PDF ont été récupérées à l’identique. L’installation sur le VPS, l’enregistrement du jeton d’export du VPS et le contrôle de l’empreinte du témoin depuis la première archive réelle restent à réaliser. [Mode opératoire](OPERATIONS.md#sauvegarde-dédiée-des-pièces-et-récupération-hors-ligne)
+
 ## Contrôle du 1er décembre 2026 à 8 h
 
 Le contrôle s’est terminé à 8 h 38 (Paris). Supabase présente le point du **30 novembre à 23 h 39 min 10 s** comme `COMPLETED` dans le [tableau des sauvegardes restaurables](https://supabase.com/dashboard/project/hctvkynrgmnxjynbncdi/database/backups/restore-to-new-project). Ce point est postérieur au dépôt de la pièce fictive à 14 h 02. La restauration logique précédente avait restitué le PDF à l’identique. La relecture depuis cette sauvegarde physique reste à effectuer.

@@ -1,6 +1,11 @@
 FROM clementplane-dossier-validator-test
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends postgresql-17 libpq-dev monit \
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-17 libpq-dev monit age openssh-client curl xz-utils \
     && rm -rf /var/lib/apt/lists/* \
     && python -m pip install --no-cache-dir aiosmtpd==1.4.6
+# Static upstream binary for the isolated x86-64 CI recovery fixture.
+RUN curl -fsSL --retry 3 https://github.com/PostgREST/postgrest/releases/download/v14.1/postgrest-v14.1-linux-static-x86-64.tar.xz -o /tmp/postgrest.tar.xz \
+    && echo 'bdab6ab3389ca0d6c1f3b8363491674dbca71875c3f30261d92d8fecdde35277  /tmp/postgrest.tar.xz' | sha256sum -c - \
+    && tar -xJf /tmp/postgrest.tar.xz -C /usr/local/bin postgrest \
+    && rm /tmp/postgrest.tar.xz
 USER 10001:10001

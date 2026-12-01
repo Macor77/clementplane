@@ -52,6 +52,6 @@ Les objectifs mensuels sont conservés pendant la vie du compte comme préféren
 | Codes, sessions et compteurs | Code 10 minutes, session 20 minutes, compteurs périmés purgés après deux jours. Jamais de code/ticket en clair en base. |
 | Journal de partage/consultation/téléchargement | 180 jours dans la base active, supprimé plus tôt à la suppression du compte. L’événement constate une opération technique et ne démontre pas la lecture par une personne. |
 | File et statuts des e-mails | 30 jours maximum, supprimés plus tôt pour les pièces ou comptes effacés. Envois ambigus à rapprocher avant renvoi. Règles Brevo à vérifier séparément. |
-| Sauvegardes | Cible de rotation 7 jours avec le plan Pro constaté. Vérifier la configuration, les copies supplémentaires et le cycle effectif. Restauration en environnement fermé, invalidation des sessions et réapplication des effacements avant exploitation. |
+| Sauvegardes | Cible de rotation 7 jours avec le plan Pro constaté. La candidate prévoit aussi une archive quotidienne des pièces et métadonnées, chiffrée sur le VPS de Marseille et conservée sept jours. Vérifier la première archive réelle et la rotation. Les éventuelles sauvegardes de l’hébergeur suivent la durée annoncée dans l’annexe. Restauration en environnement fermé, invalidation des sessions et réapplication des effacements avant exploitation. |
 
 Exécution et contrôles détaillés dans [le dossier de livraison](../sprints/v1.8.0/OPERATIONS.md).

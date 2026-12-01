@@ -62,8 +62,46 @@ async def protections(request, call_next):
     return result
 
 
+def file_response(row, b):
+    if not b.get("download") and row["mime"] == "application/pdf":
+        page = b.get("page", 1)
+        if not isinstance(page, int) or not 1 <= page <= 100:
+            raise HTTPException(422)
+        with scanner_client() as renderer:
+            rendered = renderer.post(
+                "/validate", params={"page": page}, content=bytes(row["bytes"])
+            )
+        if rendered.status_code != 200:
+            raise HTTPException(503, "Aperçu indisponible.")
+        content_type = rendered.headers["content-type"].split(";pages=")
+        if (
+            len(content_type) != 2
+            or content_type[0] != "image/jpeg"
+            or not content_type[1].isdigit()
+        ):
+            raise HTTPException(503)
+        return Response(
+            rendered.content,
+            media_type="image/jpeg",
+            headers={"X-Document-Pages": content_type[1]},
+        )
+    ext = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png"}[
+        row["mime"]
+    ]
+    return Response(
+        bytes(row["bytes"]),
+        media_type=row["mime"],
+        headers={
+            "Content-Disposition": f'attachment; filename="document.{ext}"'
+        },
+    )
+
+
 def dispatch(action, b, bearer):
     guest = action in GUEST
+    from gateway import gateway_mode, portal_dispatch
+    if gateway_mode():
+        return portal_dispatch(action, b, bearer, scan_file, file_response)
     user = None if guest else identity(bearer)
     if action == "upload":
         fields(b)
@@ -107,38 +145,7 @@ def dispatch(action, b, bearer):
             return contents(db, uid, b, guest)
         if action in ("file", "guest-file"):
             row = file_content(db, uid, b, guest)
-            if not b.get("download") and row["mime"] == "application/pdf":
-                page = b.get("page", 1)
-                if not isinstance(page, int) or not 1 <= page <= 100:
-                    raise HTTPException(422)
-                with scanner_client() as renderer:
-                    rendered = renderer.post(
-                        "/validate", params={"page": page}, content=bytes(row["bytes"])
-                    )
-                if rendered.status_code != 200:
-                    raise HTTPException(503, "Aperçu indisponible.")
-                content_type = rendered.headers["content-type"].split(";pages=")
-                if (
-                    len(content_type) != 2
-                    or content_type[0] != "image/jpeg"
-                    or not content_type[1].isdigit()
-                ):
-                    raise HTTPException(503)
-                return Response(
-                    rendered.content,
-                    media_type="image/jpeg",
-                    headers={"X-Document-Pages": content_type[1]},
-                )
-            ext = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png"}[
-                row["mime"]
-            ]
-            return Response(
-                bytes(row["bytes"]),
-                media_type=row["mime"],
-                headers={
-                    "Content-Disposition": f'attachment; filename="document.{ext}"'
-                },
-            )
+            return file_response(row, b)
         return owner_action(db, uid, action, b)
 
 

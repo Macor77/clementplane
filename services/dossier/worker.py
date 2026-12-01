@@ -2,9 +2,10 @@
 
 import os
 import time
-from datetime import timedelta
+from datetime import date, timedelta
 import httpx
-from core import code, database, invitation, today
+from core import code, database, digest, invitation, today
+from gateway import gateway_mode, link_hash, rpc
 
 
 def maintain(db):
@@ -30,7 +31,6 @@ def maintain(db):
 
 
 def message(db, j):
-    origin = os.environ["DOSSIER_WEB_ORIGIN"]
     if j["kind"] == "reminder":
         doc = db.execute(
             """select a.email from versions v join documents d on d.current_version=v.id
@@ -45,11 +45,7 @@ def message(db, j):
             ),
         ).fetchone()
         if doc:
-            return (
-                doc["email"],
-                "Échéance de votre dossier professionnel",
-                f"Un document arrive à échéance le {j['expiry'].strftime('%d/%m/%Y')}. {origin}/formateur/dossier",
-            )
+            return format_message("reminder", doc["email"], expiry=j["expiry"])
         return None
     s = db.execute(
         "select * from today_shares where id=%s and state='active'", (j["share_id"],)
@@ -66,10 +62,7 @@ def message(db, j):
     ):
         return None
     address = s["email"]
-    if address:
-        guest_origin = os.getenv("DOSSIER_GUEST_ORIGIN") or origin
-        link = guest_origin + "/dossier-invite.html#" + invitation(s["id"])
-    else:
+    if not address:
         manager = db.execute(
             """select a.email from managers m join accounts a on a.id=m.user_id where organization_id=%s
             order by case m.role when 'owner' then 0 when 'admin' then 1 else 2 end,m.user_id limit 1""",
@@ -78,24 +71,32 @@ def message(db, j):
         if not manager:
             return None
         address = manager["email"]
-        link = origin + "/dossiers-recus"
+
     if j["kind"] == "code":
         c = db.execute(
             "select nonce from challenges where share_id=%s and nonce=%s and expires>now() and attempts<5",
             (s["id"], j["challenge"]),
         ).fetchone()
-        return (
-            (
-                address,
-                "Votre code Clementplane",
-                f"Votre code temporaire est {code(c['nonce'])}.",
-            )
-            if c
-            else None
+        if not c:
+            return None
+    return format_message(j["kind"], address, s["id"], bool(s["email"]), j["challenge"])
+
+
+def format_message(kind, address, share=None, guest=False, nonce=None, expiry=None):
+    origin = os.environ["DOSSIER_WEB_ORIGIN"]
+    if kind == "reminder":
+        return address, "Échéance de votre dossier professionnel", (
+            f"Un document arrive à échéance le {expiry.strftime('%d/%m/%Y')}. {origin}/formateur/dossier"
         )
+    if kind == "code":
+        return address, "Votre code Clementplane", f"Votre code temporaire est {code(nonce)}."
+    if guest:
+        link = (os.getenv("DOSSIER_GUEST_ORIGIN") or origin) + "/dossier-invite.html#" + invitation(share)
+    else:
+        link = origin + "/dossiers-recus"
     subject = (
         "Invitation à consulter un dossier professionnel"
-        if j["kind"] == "invite"
+        if kind == "invite"
         else "Un document partagé a été remplacé"
     )
     return (
@@ -140,7 +141,39 @@ def deliver(j, payload):
     )
 
 
+def register_code(share, nonce):
+    proof = digest("gateway-code", str(share) + "/" + code(nonce))
+    rpc("worker", "bind-code", {"share": share, "nonce": nonce, "code_hash": proof})
+
+
+def maintain_gateway():
+    rpc("worker", "maintain", {})
+    # Fill validators for invitations and unexpired challenges issued by the earlier SQL service.
+    for share in rpc("worker", "legacy-links", {}):
+        rpc("worker", "bind-link", {"share": share, "link_hash": link_hash(share)})
+    for row in rpc("worker", "legacy-codes", {}):
+        register_code(row["share_id"], row["nonce"])
+
+
+def process_gateway_job():
+    job = rpc("worker", "claim", {})
+    if not job:
+        return False
+    data = rpc("worker", "prepare", {"job": job["id"]})
+    outcome = "cancelled"
+    if data:
+        if data["kind"] == "code":
+            register_code(data["share"], data["nonce"])
+        expiry = date.fromisoformat(data["expiry"]) if data["expiry"] else None
+        payload = format_message(data["kind"], data["email"], data["share"], data["guest"], data["nonce"], expiry)
+        outcome = deliver(job, payload)
+    rpc("worker", "finish", {"job": job["id"], "outcome": outcome})
+    return True
+
+
 def process_one():
+    if gateway_mode():
+        return process_gateway_job()
     # Commit an in-flight marker before invoking Brevo. A crash leaves an ambiguous send for reconciliation.
     with database() as db:
         j = db.execute("""update mail set state='sending',attempts=attempts+1 where id=(
@@ -166,8 +199,11 @@ def run():
         if os.getenv("DOSSIER_ENABLED") == "1":
             try:
                 if time.monotonic() - last > 60 or not last:
-                    with database() as db:
-                        maintain(db)
+                    if gateway_mode():
+                        maintain_gateway()
+                    else:
+                        with database() as db:
+                            maintain(db)
                     last = time.monotonic()
                 if process_one():
                     continue

@@ -4,7 +4,7 @@
 
 ## Sauvegarde documentaire dédiée · 1er décembre 2026
 
-Supabase a répondu dans le ticket SU-576933 qu’une restauration physique ne permet ni l’extraction d’une ligne seule ni le blocage des appels sortants avant le démarrage. Vincent a demandé de poursuivre avec une sauvegarde dédiée. La branche prépare un export quotidien chiffré à Marseille conservé sept jours et une récupération hors ligne. En base temporaire, deux versions d’un PDF ont été récupérées à l’identique. L’installation sur le VPS, l’enregistrement du jeton d’export du VPS et le contrôle de l’empreinte du témoin depuis la première archive réelle restent à réaliser. [Mode opératoire](OPERATIONS.md#sauvegarde-dédiée-des-pièces-et-récupération-hors-ligne)
+Supabase a répondu dans le ticket SU-576933 qu’une restauration physique ne permet ni l’extraction d’une ligne seule ni le blocage des appels sortants avant le démarrage. Vincent a demandé de poursuivre avec une sauvegarde dédiée. L’export quotidien chiffré est installé à Marseille, avec une conservation configurée de sept jours. La première archive réelle a été relue sur le PC de Vincent. Le PDF témoin récupéré a l’empreinte de l’original. Le dépôt, le partage et la révocation ont réussi sur la base isolée via les opérations documentaires. La prochaine étape est l’essai privé depuis le VPS vers le projet hébergé. Le compte SQL documentaire est désactivé. Le contrôle de ses droits effectifs a identifié un accès hérité à l’extension réseau des agendas et des missions avant toute activation. [Résultat de la restauration](ACCEPTANCE.md#sauvegarde-dédiée-et-récupération-hors-ligne--1er-décembre-2026) [Mode opératoire](OPERATIONS.md#sauvegarde-dédiée-des-pièces-et-récupération-hors-ligne)
 
 ## Contrôle du 1er décembre 2026 à 8 h
 

@@ -163,16 +163,37 @@ def run(stack):
     db = stack.enter_context(psycopg.connect(**conn, user="postgres", password="browser-fixture-only", autocommit=True))
     db.execute((ROOT / "supabase/migrations/20261118104552_professional_dossier.sql").read_text())
     db.execute((ROOT / "supabase/migrations/20261121173000_dossier_agreements.sql").read_text())
-    service_dsn = configure_test_database(stack, compose, env, db, conn)
     creds = browser_accounts(gateway, db)
     os.environ.update(
         DOSSIER_AGREEMENT_SHA256=hashlib.sha256((ROOT / "docs/sprints/v1.8.0/ANNEXE_DOSSIER_PROFESSIONNEL.md").read_bytes()).hexdigest(),
         DOSSIER_ENABLED="1", DOSSIER_MAIL_MODE="off", DOSSIER_WEB_ORIGIN="http://127.0.0.1:4173",
         DOSSIER_CURRENT_KEY_ID="fixture", DOSSIER_FILE_KEYS=json.dumps({"fixture": base64.b64encode(secrets.token_bytes(32)).decode()}),
-        DOSSIER_HMAC_KEY=secrets.token_hex(32), SUPABASE_URL=gateway, SUPABASE_PUBLISHABLE_KEY="browser-fixture",
-        DOSSIER_DSN=service_dsn,
+        DOSSIER_HMAC_KEY=secrets.token_hex(32), SUPABASE_URL=gateway, SUPABASE_PUBLISHABLE_KEY="sb_publishable_browserfixture",
     )
-    subprocess.run([sys.executable, SERVICE / "check_connection.py"], check=True)
+    if os.getenv("DOSSIER_TEST_GATEWAY") == "1":
+        db.execute((ROOT / "supabase/migrations/20261130183043_prepare_dossier_service_role.sql").read_text())
+        db.execute(next((ROOT / "supabase/migrations").glob("*_dossier_private_gateway.sql")).read_text())
+        assert db.execute("select rolcanlogin from pg_roles where rolname='clementplane_dossier_service'").fetchone() == (False,)
+        token = secrets.token_hex(32)
+        db.execute("insert into dossier.gateway_tokens values ('portal',%s)", (hashlib.sha256(token.encode()).digest(),))
+        os.environ.pop("DOSSIER_DSN", None)
+        os.environ.pop("DOSSIER_WORKER_GATEWAY_TOKEN", None)
+        os.environ.update(DOSSIER_DB_TRANSPORT="postgrest", DOSSIER_API_GATEWAY_TOKEN=token)
+        # Wait for the reload after installing the fixed operations.
+        from gateway import rpc
+        from fastapi import HTTPException
+        for _ in range(60):
+            try:
+                if rpc("guest", "health", {}) == {"scope": "portal"}:
+                    break
+            except HTTPException:
+                pass
+            time.sleep(.2)
+        subprocess.run([sys.executable, SERVICE / "check_connection.py", "api"], check=True)
+    else:
+        os.environ["DOSSIER_DB_TRANSPORT"] = "postgres"
+        os.environ["DOSSIER_DSN"] = configure_test_database(stack, compose, env, db, conn)
+        subprocess.run([sys.executable, SERVICE / "check_connection.py"], check=True)
     import api
     if not os.environ.get("DOSSIER_SCANNER_SOCKET"):
         # CI uses the real file parser, with a local test adapter in place of ClamAV.

@@ -40,6 +40,8 @@ def today():
 def database():
     from psycopg.conninfo import conninfo_to_dict
 
+    if os.getenv("DOSSIER_DB_TRANSPORT", "postgres") != "postgres":
+        raise RuntimeError("SQL connection disabled for this transport")
     params = conninfo_to_dict(os.environ["DOSSIER_DSN"])
     if (
         params.get("host") not in ("localhost", "127.0.0.1", "::1")

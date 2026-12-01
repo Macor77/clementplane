@@ -2,11 +2,17 @@
 
 Données fictives uniquement. Chaque niveau de vérification ci-dessous est à lire dans son environnement. Les fichiers de tests sont dans services/dossier/tests, les scénarios Playwright 20 et 21 de tests/e2e/specs et la configuration Quality.
 
+## Raccordement privé par les opérations du dossier · 1er décembre 2026
+
+Treize scénarios ont réussi sur PostgreSQL et PostgREST isolés, avec des pièces et des identités fictives. Le parcours couvre l’accord préalable, le dépôt, le remplacement, les rappels, le téléchargement par l’OF, le lien et le code invité ainsi que les refus après expiration ou révocation. Une révocation déclenchée pendant la préparation du téléchargement a également empêché la remise des octets et l’inscription d’un téléchargement réussi. Les essais ont vérifié deux dépôts concurrents de plus de 4 Mio, la reprise après indisponibilité du scanner et l’utilisation d’invitations émises avec l’ancien raccordement. Les courriels étaient interceptés. [Scénarios reproductibles](../../../services/dossier/tests/private_gateway.py)
+
+Le portail et le worker utilisent des jetons techniques distincts. Les essais couvrent un jeton échangé entre services, une autorisation retirée, un jeton utilisateur invalide, une session terminée et l’exigence du second facteur pour un administrateur. Le parcours de l’OF dans Chromium est aussi exécuté par la CI sur une base et un service Auth éphémères. La répétition du raccordement depuis le VPS vers le projet hébergé reste à faire. [Procédure d’essai privé](OPERATIONS.md#raccordement-retenu-pour-la-recette-privée)
+
 ## Sauvegarde dédiée et récupération hors ligne · 1er décembre 2026
 
 En recette locale sur PostgreSQL 16.2, le formateur fictif a déposé puis remplacé un PDF. Le service d’export a lu les documents via PostgREST 14.1 et produit une archive age. Le test a refusé la lecture avant inscription du jeton et après sa révocation. Sur un poste de récupération simulé sans connexion à la base, les deux versions extraites avaient la même empreinte SHA-256 que les originaux. La sélection d’un autre propriétaire, une archive tronquée et l’écrasement d’un fichier existant ont été refusés. Une modification concurrente du document pendant un nouvel export a laissé intacts l’archive valide et son indicateur de succès. Le remplacement a nécessité plusieurs fragments de lecture. Le test vérifie aussi la rotation à sept jours et le format du témoin à remettre au vérificateur indépendant. [Essai reproductible](../../../services/dossier/tests/document_backup.py)
 
-Le point physique du 30 novembre n’a pas été restauré. L’essai local de l’export dédié doit être complété par la récupération du témoin depuis une archive produite sur PulseHeberg. [Procédure](OPERATIONS.md#sauvegarde-dédiée-des-pièces-et-récupération-hors-ligne)
+**Récupération vérifiée sur le poste de Vincent depuis la première sauvegarde réelle.** Le VPS PulseHeberg a produit `dossier-20261201T150409Z-3bcd0c0fad2d.age` le 1er décembre à 16 h 04 min 09 s (Paris). La capture montre le transfert complet des 2 950 octets depuis le VPS. Après déchiffrement avec la clé de récupération locale puis avec la clé du PDF fictif, le vérificateur a retrouvé les 1 474 octets de l’original, SHA-256 `d5ad6e4035c90172963099133ab3f5756d76d2a83048de6d068dacddb6bd9194`. Le minuteur quotidien est actif. Sa prochaine échéance affichée était le 2 décembre à 03 h 15 (Paris). Cette preuve porte sur l’export dédié. Le point physique Supabase du 30 novembre reste non testé. [Procédure](OPERATIONS.md#sauvegarde-dédiée-des-pièces-et-récupération-hors-ligne)
 
 ## Raccordement du site principal et de la page invitée · 30 novembre 2026
 

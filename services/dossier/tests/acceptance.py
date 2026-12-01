@@ -40,6 +40,7 @@ os.environ.update(
     DOSSIER_AGREEMENT_SHA256="a" * 64,
 )
 import api
+import check_connection
 import core
 import owner
 import worker
@@ -383,11 +384,12 @@ class DossierTest(unittest.TestCase):
             self.assertIsNone(self.req("overview", user=user).json()["agreement"]["sha256"])
             self.req("accept-agreement", agreement, user, 409)
             self.req("upload", {**self.b, "doc": str(uuid4()), "request": str(uuid4())}, user, 428)
-        with core.database() as db:
-            for permission in ("UPDATE", "DELETE"):
-                row = db.execute("select has_table_privilege(current_user,'dossier.agreement_acceptances',%s) as allowed",
-                                 (permission,)).fetchone()
-                self.assertFalse(row["allowed"])
+        for permission in ("UPDATE", "DELETE"):
+            allowed, = self.admin.execute(
+                "select has_table_privilege('dossier_test_login','dossier.agreement_acceptances',%s)",
+                (permission,),
+            ).fetchone()
+            self.assertFalse(allowed)
 
     def test_upload_and_owner_controls(self):
         self.req("upload", self.b, self.of, 404)
@@ -1017,6 +1019,33 @@ class DossierTest(unittest.TestCase):
             ).fetchone()[0],
             1,
         )
+
+    def test_connection_check_rejects_inherited_network_access(self):
+        # Empty objects in the disposable database. Only the privilege catalog is queried.
+        with self.admin.transaction(force_rollback=True), self.admin.cursor(row_factory=psycopg.rows.dict_row) as db:
+            db.execute("create role clementplane_dossier_service login in role dossier_runtime")
+            db.execute("create schema net")
+            db.execute("create table net.queue_fixture (value text)")
+            db.execute("create sequence net.counter_fixture")
+            db.execute("create function net.routine_fixture() returns int language sql as 'select 1'")
+            db.execute("revoke execute on function net.routine_fixture() from public")
+            db.execute("grant usage on schema net to public")
+
+            def failures():
+                db.execute("set local session authorization clementplane_dossier_service")
+                try:
+                    return check_connection.check(db)
+                finally:
+                    db.execute("reset session authorization")
+
+            self.assertEqual(failures(), [])
+            for privilege in ("select(value) on net.queue_fixture", "delete on net.queue_fixture",
+                              "execute on function net.routine_fixture()", "usage on sequence net.counter_fixture"):
+                with self.subTest(privilege=privilege):
+                    db.execute("grant " + privilege + " to public")
+                    self.assertEqual(failures(), ["extension_reseau_isolee"])
+                    db.execute("revoke " + privilege + " from public")
+            self.assertEqual(failures(), [])
 
     def test_permissions_and_fail_closed(self):
         for role in ("anon", "authenticated", "service_role"):

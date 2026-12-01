@@ -8,10 +8,10 @@ const microsoftNotice = import.meta.env.VITE_MICROSOFT_CALENDAR_ENABLED === 'tru
 
 const pages = {
   '/mentions-legales': {
-    title: 'Mentions légales', updated: '29 août 2026',
+    title: 'Mentions légales', updated: '1er décembre 2026',
     sections: [
       ['Éditeur', <><p>Le service Clementplane est édité et exploité par {operator}</p><p>Directeur de la publication : Vincent Macor, en qualité de président d’Alter Prévention.</p><p>Contact : <a href="mailto:contact@clementplane.fr">contact@clementplane.fr</a>.</p></>],
-      ['Hébergement', <><p>L’application et le site sont déployés notamment auprès de Vercel Inc., 440 N Barranca Avenue #4133, Covina, CA 91723, États-Unis. Les données applicatives principales sont hébergées via Supabase dans la région européenne sélectionnée pour Clementplane (Stockholm, Suède).</p><p>Les traitements et transferts éventuels sont encadrés contractuellement conformément aux règles applicables en matière de protection des données.</p></>],
+      ['Hébergement', <><p>L’application et le site sont déployés notamment auprès de Vercel Inc., 440 N Barranca Avenue #4133, Covina, CA 91723, États-Unis. Les données applicatives principales sont hébergées via Supabase dans la région européenne sélectionnée pour Clementplane (Stockholm, Suède).</p><p>Pour le dossier professionnel, SAS PulseHeberg héberge à Marseille le service qui contrôle et chiffre les pièces. Son siège est situé 9 boulevard de Strasbourg, 83000 Toulon, France. Téléphone : <a href="tel:+33422141360">04 22 14 13 60</a>.</p></>],
       ['Propriété intellectuelle', <p>La marque, l’identité visuelle, les textes, interfaces, éléments graphiques et logiciels propres à Clementplane sont protégés par les droits applicables. Toute reproduction ou exploitation non autorisée est interdite, sous réserve des droits des tiers et des exceptions prévues par la loi.</p>],
       ['Responsabilité', <p>Clementplane fournit un outil de gestion et de mise en relation professionnelle. Les utilisateurs restent responsables des informations qu’ils saisissent, des décisions prises dans le cadre de leurs relations professionnelles et du respect de leurs propres obligations légales et contractuelles.</p>],
     ],

@@ -83,12 +83,20 @@ jobs:
             (Resolve-Path services/dossier/backup/installer-windows.ps1).Path, [ref]$null, [ref]$errors)
           if ($errors.Count) { throw ($errors -join [Environment]::NewLine) }
 
+      - name: Package the operator tools and the document decryption module
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/trainer-professional-dossier'
+        run: |
+          kit="$RUNNER_TEMP/dossier-backup-operator"
+          mkdir -p "$kit/backup"
+          cp services/dossier/protection.py "$kit/"
+          cp services/dossier/backup/*.{py,ps1,sh,timer,service,example} "$kit/backup/"
+
       - name: Keep the document backup installer for the VPS operator
         if: github.event_name == 'pull_request' && github.head_ref == 'feature/trainer-professional-dossier'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: Clementplane-sauvegarde-dossiers
-          path: services/dossier/backup/
+          path: ${{ runner.temp }}/dossier-backup-operator/
           retention-days: 7
           if-no-files-found: error
 

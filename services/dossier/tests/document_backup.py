@@ -110,6 +110,28 @@ class DocumentBackup(DossierTest):
                 archives.backup(vault, pub)
             self.assertEqual((vault / "last-success").stat().st_mtime_ns, marker)
             self.assertEqual(list(vault.glob("dossier-*.age")), [archive])
+            # Exercise keyset pagination and the 30-day cutoff; only the real owner can list its records.
+            import protection
+            for index in range(34):
+                historical = str(uuid4())
+                kid, encrypted = protection.seal(self.doc, historical, "application/pdf", old_file)
+                age_days = 31 if index == 0 else 1
+                self.admin.execute("""
+                    insert into dossier.versions (id,doc_id,kind,title,expiry_mode,mime,key_id,bytes,retired_at)
+                    values (%s,%s,'cv','Historical','unknown','application/pdf',%s,%s,now()-make_interval(days=>%s))
+                """, (historical, self.doc, kid, encrypted, age_days))
+            source = local_source(token, keyfile)
+            try:
+                snapshot = source.call("snapshot")
+                self.assertEqual(snapshot["versions"], 35)
+                first = source.call("page", as_of=snapshot["snapshot_utc"])
+                second = source.call("page", as_of=snapshot["snapshot_utc"], after_version=first[-1]["version"])
+                self.assertEqual((len(first), len(second)), (32, 3))
+                source.headers["x-dossier-backup-token"] = "0" * 64
+                with self.assertRaises(ConnectionError):
+                    source.call("snapshot")
+            finally:
+                source.connection.close()
             self.admin.execute("delete from dossier.backup_authorization")
             with self.assertRaises(ConnectionError):
                 archives.backup(vault, pub)

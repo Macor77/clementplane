@@ -79,7 +79,8 @@ def message(db, j):
         ).fetchone()
         if not c:
             return None
-    return format_message(j["kind"], address, s["id"], bool(s["email"]), j["challenge"])
+        return format_message("code", address, nonce=c["nonce"])
+    return format_message(j["kind"], address, s["id"], bool(s["email"]))
 
 
 def format_message(kind, address, share=None, guest=False, nonce=None, expiry=None):

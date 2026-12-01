@@ -74,7 +74,7 @@ def open_https(stack, directory, *, member_routes=False):
     return origin, pin, tls
 
 
-class GuestBrowser(DossierTest):
+class GuestInvitationScenario:
     def test_https_invitation(self):
         self.req("upload", self.b)
         share = self.share(guest=True)
@@ -119,6 +119,7 @@ class GuestBrowser(DossierTest):
             self.assertEqual(proc.wait(timeout=45), 0)
             self.assertFalse(worker.process_one())
 
+class GuestBrowser(GuestInvitationScenario, DossierTest):
     def test_member_gateway(self):
         with ExitStack() as stack:
             directory = Path(stack.enter_context(tempfile.TemporaryDirectory()))
@@ -162,4 +163,12 @@ class GuestBrowser(DossierTest):
 
 
 if __name__ == "__main__":
-    unittest.main(defaultTest=["GuestBrowser.test_https_invitation", "GuestBrowser.test_member_gateway"], verbosity=2)
+    cases = ["GuestBrowser.test_https_invitation", "GuestBrowser.test_member_gateway"]
+    if os.getenv("DOSSIER_TEST_GATEWAY") == "1":
+        from private_gateway import GatewayTest
+
+        class PrivateGuestBrowser(GuestInvitationScenario, GatewayTest):
+            pass
+
+        cases.append("PrivateGuestBrowser.test_https_invitation")
+    unittest.main(defaultTest=cases, verbosity=2)

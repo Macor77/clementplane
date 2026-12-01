@@ -228,12 +228,23 @@ def run(stack):
     assert db.execute("select count(*) from dossier.mail where state in ('accepted','sending')").fetchone()[0] == 0
 
     if private_trial:
+        from recette.activer_comptes import activate
         from recette.essai_comptes import run_application
         organization, = db.execute("select id from organizations").fetchone()
         db.execute("update organizations set name=%s where id=%s", ("OF de recette " + private_trial, organization))
+        package = {"trial": private_trial, "expires": int(time.time()) + 1800, "ids": {}}
+        state = {"trial": private_trial}
+        for role, fixture in (("formateur", "OWNER"), ("of", "OF")):
+            email = creds[f"DOSSIER_TEST_{fixture}_EMAIL"]
+            user_id, = db.execute("select id from auth.users where email=%s", (email,)).fetchone()
+            package["ids"][role] = str(user_id)
+            package[role] = creds[f"DOSSIER_TEST_{fixture}_PASSWORD"]
+            state[role] = secrets.token_urlsafe(32)
+        public_key = os.environ["SUPABASE_PUBLISHABLE_KEY"]
+        activate(private_trial, state, package, public_key, project=gateway)
+        activate(private_trial, state, package, public_key, project=gateway)  # Retry after an interruption.
         run_application({
-            "trial": private_trial, "public_key": os.environ["SUPABASE_PUBLISHABLE_KEY"],
-            "formateur": creds["DOSSIER_TEST_OWNER_PASSWORD"], "of": creds["DOSSIER_TEST_OF_PASSWORD"],
+            **state, "public_key": public_key,
             "aes": base64.b64encode(secrets.token_bytes(32)).decode(), "hmac": secrets.token_hex(32),
         }, project=gateway)
         assert db.execute("select count(*) from dossier.versions where title = %s",

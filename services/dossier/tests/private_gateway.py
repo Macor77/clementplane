@@ -180,6 +180,16 @@ class GatewayTest(DossierTest):
                     finally:
                         self.admin.execute("update dossier.gateway_tokens set fingerprint=%s where purpose=%s", (original, scope))
 
+    def test_hosted_private_trial(self):
+        from acceptance import pdf_sample
+        from recette.essai_comptes import AGREEMENT, exercise
+
+        trial = "0123456789ab"
+        self.admin.execute("update organizations set name=%s where id=%s", ("OF de recette "+trial, self.org))
+        with patch.dict(os.environ, DOSSIER_AGREEMENT_SHA256=AGREEMENT):
+            exercise(self.req, self.owner, self.of, trial, pdf_sample())
+            self.assertEqual(self.req("overview").json()["documents"], [])
+
     def test_gateway_reminder(self):
         expiry = str(core.today() + timedelta(days=30))
         self.req("upload", dict(self.b, expiry_mode="dated", expiry=expiry))
@@ -209,5 +219,5 @@ if __name__ == "__main__":
              "org_access_and_versions", "org_download_after_revocation", "guest_follows_mailed_invitation_and_code",
              "guest_guess_limits_and_legacy_validators", "simultaneous_identical_deposits_store_one_version",
              "simultaneous_replacements_preserve_winner_and_notify_once", "two_large_documents_survive_parallel_uploads",
-             "scanner_outage_and_retry", "gateway_reminder", "file_confirm_rechecks_after_decryption", "operator_connection_probe"]
+             "scanner_outage_and_retry", "gateway_reminder", "file_confirm_rechecks_after_decryption", "operator_connection_probe", "hosted_private_trial"]
     unittest.main(defaultTest=["GatewayTest.test_"+name for name in cases], verbosity=2)

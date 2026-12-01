@@ -2,6 +2,12 @@
 
 Données fictives uniquement. Chaque niveau de vérification ci-dessous est à lire dans son environnement. Les fichiers de tests sont dans services/dossier/tests, les scénarios Playwright 20 et 21 de tests/e2e/specs et la configuration Quality.
 
+## Connexion du VPS au projet en service · 1er décembre 2026
+
+À 19 h 02 (Paris), les deux empreintes publiques remises par Vincent ont été enregistrées en une transaction. Une relecture a confirmé leur affectation au portail et au worker. Le rôle SQL de service était désactivé. À 19 h 02 min 24 s, les journaux HTTPS de Supabase ont enregistré depuis l’adresse du VPS deux réponses 200, puis deux réponses 401 lorsque le programme a interverti les jetons. L’essai a utilisé les opérations de contrôle. La base contenait encore une seule pièce témoin, zéro partage et zéro message lors de la relecture.
+
+Le [parcours privé formateur et OF](../../../services/dossier/recette/essai_comptes.py) utilise deux comptes de test confirmés dans Auth, le scanner du VPS et le partage avec un organisme fictif dédié. Le programme ouvre un client HTTP local de l’application, vérifie le refus avant partage, compare le PDF téléchargé aux octets déposés, révoque le partage puis vérifie un nouveau refus. Il supprime sa pièce et ferme les deux sessions. Le parcours fonctionnel sur le projet en service reste à exécuter.
+
 ## Raccordement privé par les opérations du dossier · 1er décembre 2026
 
 Treize scénarios ont réussi sur PostgreSQL et PostgREST isolés, avec des pièces et des identités fictives. Le parcours couvre l’accord préalable, le dépôt, le remplacement, les rappels, le téléchargement par l’OF, le lien et le code invité ainsi que les refus après expiration ou révocation. Une révocation déclenchée pendant la préparation du téléchargement a également empêché la remise des octets et l’inscription d’un téléchargement réussi. Les essais ont vérifié deux dépôts concurrents de plus de 4 Mio, la reprise après indisponibilité du scanner et l’utilisation d’invitations émises avec l’ancien raccordement. Les courriels étaient interceptés. [Scénarios reproductibles](../../../services/dossier/tests/private_gateway.py)

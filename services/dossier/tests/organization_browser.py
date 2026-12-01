@@ -57,13 +57,17 @@ def serve_local(stack, app):
     raise RuntimeError("Démarrage du service local impossible")
 
 
-def browser_accounts(gateway, db):
+def browser_accounts(gateway, db, private_trial=None):
     credentials = {}
     users = {}
     manager_headers = {}
     with httpx.Client(trust_env=False, timeout=15) as http:
         for role in ("OWNER", "OF"):
-            email = f"recette-{uuid4().hex}@example.com"
+            if private_trial:
+                from recette.essai_comptes import address
+                email = address(private_trial, "formateur" if role == "OWNER" else "of")
+            else:
+                email = f"recette-{uuid4().hex}@example.com"
             password = secrets.token_urlsafe(32)
             response = http.post(gateway + "/auth/v1/signup", json={"email": email, "password": password})
             if response.status_code != 200:
@@ -163,7 +167,8 @@ def run(stack):
     db = stack.enter_context(psycopg.connect(**conn, user="postgres", password="browser-fixture-only", autocommit=True))
     db.execute((ROOT / "supabase/migrations/20261118104552_professional_dossier.sql").read_text())
     db.execute((ROOT / "supabase/migrations/20261121173000_dossier_agreements.sql").read_text())
-    creds = browser_accounts(gateway, db)
+    private_trial = uuid4().hex[:12] if os.getenv("DOSSIER_TEST_GATEWAY") == "1" else None
+    creds = browser_accounts(gateway, db, private_trial)
     os.environ.update(
         DOSSIER_AGREEMENT_SHA256=hashlib.sha256((ROOT / "docs/sprints/v1.8.0/ANNEXE_DOSSIER_PROFESSIONNEL.md").read_bytes()).hexdigest(),
         DOSSIER_ENABLED="1", DOSSIER_MAIL_MODE="off", DOSSIER_WEB_ORIGIN="http://127.0.0.1:4173",
@@ -221,6 +226,18 @@ def run(stack):
     assert receipts == [(creds["DOSSIER_TEST_OWNER_EMAIL"], os.environ["DOSSIER_AGREEMENT_SHA256"])]
     assert db.execute("select count(*) from dossier.today_shares where state='revoked'").fetchone()[0] == 1
     assert db.execute("select count(*) from dossier.mail where state in ('accepted','sending')").fetchone()[0] == 0
+
+    if private_trial:
+        from recette.essai_comptes import run_application
+        organization, = db.execute("select id from organizations").fetchone()
+        db.execute("update organizations set name=%s where id=%s", ("OF de recette " + private_trial, organization))
+        run_application({
+            "trial": private_trial, "public_key": os.environ["SUPABASE_PUBLISHABLE_KEY"],
+            "formateur": creds["DOSSIER_TEST_OWNER_PASSWORD"], "of": creds["DOSSIER_TEST_OF_PASSWORD"],
+            "aes": base64.b64encode(secrets.token_bytes(32)).decode(), "hmac": secrets.token_hex(32),
+        }, project=gateway)
+        assert db.execute("select count(*) from dossier.versions where title = %s",
+                          ("PDF de recette " + private_trial,)).fetchone() == (0,)
 
 
 if __name__ == "__main__":

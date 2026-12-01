@@ -4,7 +4,7 @@
 
 ## Essai privé sur le projet en service · 1er décembre 2026
 
-Vincent a autorisé le raccordement privé de PulseHeberg. Les trois fonctions documentaires sont installées. En l’absence d’empreintes autorisées, les six appels de contrôle ont été refusés. Le compte SQL reste désactivé. L’enregistrement des empreintes du VPS et le parcours avec des comptes fictifs restent à vérifier. [Exploitation](OPERATIONS.md#raccordement-retenu-pour-la-recette-privée)
+Vincent a autorisé le raccordement privé de PulseHeberg. Les trois fonctions documentaires sont installées. En l’absence d’empreintes autorisées, les six appels de contrôle ont été refusés. Le compte SQL reste désactivé. Les deux empreintes du VPS ont été enregistrées. À 19 h 02, chaque service a obtenu son accès et les jetons intervertis ont été refusés. Le parcours avec les comptes fictifs sur le projet en service reste à exécuter. [Exploitation](OPERATIONS.md#raccordement-retenu-pour-la-recette-privée)
 
 ## Sauvegarde documentaire dédiée · 1er décembre 2026
 

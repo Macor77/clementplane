@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
 
 // UI integration with a simulated API, never a substitute for SQL/RLS or connected staging acceptance.
-async function fakeTrainerApi(page) {
+async function fakeTrainerApi(page, fixtureDate) {
   let rows=[];let failNext=false;let sends=0;
   const user={id:'20000000-0000-0000-0000-000000000001',email:'alex@example.invalid',aud:'authenticated',role:'authenticated'};
-  const token=[Buffer.from('{"alg":"HS256","typ":"JWT"}').toString('base64url'),Buffer.from(JSON.stringify({sub:user.id,exp:Math.floor(Date.now()/1000)+36000,role:'authenticated'})).toString('base64url'),'test'].join('.');
-  await page.addInitScript(({user,token})=>{localStorage.setItem('sb-example-auth-token',JSON.stringify({access_token:token,refresh_token:'fake',expires_at:Math.floor(Date.now()/1000)+36000,expires_in:36000,token_type:'bearer',user}));sessionStorage.setItem('timeforma_active_space','trainer');localStorage.setItem('clementplane_pwa_install_dismissed_at',String(Date.now()));},{user,token});
+  const expiresAt = Math.floor(fixtureDate.getTime() / 1000) + 36000;
+  const token=[Buffer.from('{"alg":"HS256","typ":"JWT"}').toString('base64url'),Buffer.from(JSON.stringify({sub:user.id,exp:expiresAt,role:'authenticated'})).toString('base64url'),'test'].join('.');
+  await page.addInitScript(({user,token,expiresAt})=>{localStorage.setItem('sb-example-auth-token',JSON.stringify({access_token:token,refresh_token:'fake',expires_at:expiresAt,expires_in:36000,token_type:'bearer',user}));sessionStorage.setItem('timeforma_active_space','trainer');localStorage.setItem('clementplane_pwa_install_dismissed_at',String(Date.now()));},{user,token,expiresAt});
   await page.route('https://example.supabase.co/**',async route=>{
     const req=route.request();const url=new URL(req.url());const path=url.pathname;
     let data=[];let status=200;
@@ -35,10 +36,12 @@ async function fakeTrainerApi(page) {
 }
 for (const viewport of [{width:1440,height:1000},{width:390,height:844}]) {
   test(`personal mission lifecycle ${viewport.width}px (API simulated)`,async({page})=>{
-    await page.setViewportSize(viewport);const api=await fakeTrainerApi(page);
+    await page.setViewportSize(viewport);
     // Keep the fixture's 20th/21st in the future even when CI runs after the 21st.
     const date=new Date();
-    await page.clock.setFixedTime(new Date(date.getFullYear(),date.getMonth(),10,12));
+    const fixtureDate = new Date(date.getFullYear(), date.getMonth(), 10, 12);
+    await page.clock.setFixedTime(fixtureDate);
+    const api = await fakeTrainerApi(page, fixtureDate);
     const day=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-20`;
     await page.goto('/formateur/missions');
     await page.getByRole('link',{name:'Ajouter une mission',exact:true}).click();

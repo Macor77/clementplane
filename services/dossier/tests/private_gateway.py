@@ -8,6 +8,9 @@ import secrets
 import socket
 import subprocess
 import threading
+import tempfile
+from pathlib import Path
+from urllib.request import build_opener, ProxyHandler
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -153,6 +156,30 @@ class GatewayTest(DossierTest):
         self.req("verify-code", dict(link,code=core.code(nonce)),status=403)
         self.assertEqual(self.admin.execute("select attempts from dossier.challenges where share_id=%s",(sid,)).fetchone()[0],5)
 
+    def test_operator_connection_probe(self):
+        from recette import raccorder_vps as setup
+
+        client = build_opener(ProxyHandler({}), setup.DirectOnly())
+        key = os.environ["SUPABASE_PUBLISHABLE_KEY"]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(setup, "PROJECT", os.environ["SUPABASE_URL"]):
+            directory = Path(tmp)
+            for scope, (_, channel) in setup.SCOPES.items():
+                with self.subTest(scope=scope):
+                    token = setup.service_token(directory, scope)
+                    self.assertEqual(setup.service_token(directory, scope), token)
+                    self.assertFalse(setup.health(client, key, token, channel, scope))
+                    fingerprint = hashlib.sha256(token.encode()).digest()
+                    original = self.admin.execute(
+                        "select fingerprint from dossier.gateway_tokens where purpose=%s", (scope,)
+                    ).fetchone()[0]
+                    self.admin.execute("update dossier.gateway_tokens set fingerprint=%s where purpose=%s", (fingerprint, scope))
+                    try:
+                        self.assertTrue(setup.health(client, key, token, channel, scope))
+                        other = "worker" if scope == "portal" else "portal"
+                        self.assertFalse(setup.health(client, key, token, setup.SCOPES[other][1], other))
+                    finally:
+                        self.admin.execute("update dossier.gateway_tokens set fingerprint=%s where purpose=%s", (original, scope))
+
     def test_gateway_reminder(self):
         expiry = str(core.today() + timedelta(days=30))
         self.req("upload", dict(self.b, expiry_mode="dated", expiry=expiry))
@@ -182,5 +209,5 @@ if __name__ == "__main__":
              "org_access_and_versions", "org_download_after_revocation", "guest_follows_mailed_invitation_and_code",
              "guest_guess_limits_and_legacy_validators", "simultaneous_identical_deposits_store_one_version",
              "simultaneous_replacements_preserve_winner_and_notify_once", "two_large_documents_survive_parallel_uploads",
-             "scanner_outage_and_retry", "gateway_reminder", "file_confirm_rechecks_after_decryption"]
+             "scanner_outage_and_retry", "gateway_reminder", "file_confirm_rechecks_after_decryption", "operator_connection_probe"]
     unittest.main(defaultTest=["GatewayTest.test_"+name for name in cases], verbosity=2)

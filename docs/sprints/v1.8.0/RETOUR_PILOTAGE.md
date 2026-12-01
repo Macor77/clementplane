@@ -2,6 +2,10 @@
 
 **Sprint non clôturé.** La V1.8.0 candidate est sur la PR #29 en brouillon. La production observée reste la V1.7.0. La clarification de Vincent réserve toute intégration ou modification des pièces au formateur propriétaire. Le rôle de l’OF est limité à la consultation et au téléchargement de la sélection partagée.
 
+## Essai privé sur le projet en service · 1er décembre 2026
+
+Vincent a autorisé le raccordement privé de PulseHeberg. Les trois fonctions documentaires sont installées. En l’absence d’empreintes autorisées, les six appels de contrôle ont été refusés. Le compte SQL reste désactivé. L’enregistrement des empreintes du VPS et le parcours avec des comptes fictifs restent à vérifier. [Exploitation](OPERATIONS.md#raccordement-retenu-pour-la-recette-privée)
+
 ## Sauvegarde documentaire dédiée · 1er décembre 2026
 
 Supabase a répondu dans le ticket SU-576933 qu’une restauration physique ne permet ni l’extraction d’une ligne seule ni le blocage des appels sortants avant le démarrage. Vincent a demandé de poursuivre avec une sauvegarde dédiée. L’export quotidien chiffré est installé à Marseille, avec une conservation configurée de sept jours. La première archive réelle a été relue sur le PC de Vincent. Le PDF témoin récupéré a l’empreinte de l’original. Le dépôt, le partage et la révocation ont réussi sur la base isolée via les opérations documentaires. La prochaine étape est l’essai privé depuis le VPS vers le projet hébergé. Le compte SQL documentaire est désactivé. Le contrôle de ses droits effectifs a identifié un accès hérité à l’extension réseau des agendas et des missions avant toute activation. [Résultat de la restauration](ACCEPTANCE.md#sauvegarde-dédiée-et-récupération-hors-ligne--1er-décembre-2026) [Mode opératoire](OPERATIONS.md#sauvegarde-dédiée-des-pièces-et-récupération-hors-ligne)

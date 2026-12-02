@@ -2,6 +2,10 @@
 
 **Sprint non clôturé.** La V1.8.0 candidate est sur la PR #29 en brouillon. La production observée reste la V1.7.0. La clarification de Vincent réserve toute intégration ou modification des pièces au formateur propriétaire. Le rôle de l’OF est limité à la consultation et au téléchargement de la sélection partagée.
 
+## Recette sur la configuration définitive · 2 décembre 2026
+
+Le second facteur administrateur et le parcours privé des deux comptes fictifs sont vérifiés. À 16 h 09 (Paris), l’OF a téléchargé le PDF à l’identique puis a reçu un refus après révocation. Supabase confirme le nettoyage des données de test et l’absence de tentative d’envoi. Le service reste fermé. L’étape suivante est la vérification du raccordement HTTPS entre le site principal et le domaine documentaire depuis un navigateur. [Preuves de recette](ACCEPTANCE.md#configuration-définitive-en-mode-fermé--2-décembre-2026) · [Raccordement](OPERATIONS.md#raccordement-du-site-et-des-invitations)
+
 ## Essai privé sur le projet en service · 1er décembre 2026
 
 Vincent a autorisé le raccordement privé de PulseHeberg. Les trois fonctions documentaires sont installées. En l’absence d’empreintes autorisées, les six appels de contrôle ont été refusés. Le compte SQL reste désactivé. Les deux empreintes du VPS ont été enregistrées. À 19 h 02, chaque service a obtenu son accès et les jetons intervertis ont été refusés. À 22 h 51 (Paris), le VPS a déposé le PDF du formateur fictif sur le projet en service. L’OF a téléchargé le fichier à l’identique. La révocation a bloqué une nouvelle tentative. La pièce a été supprimée, les sessions ont été fermées et l’invitation fictive a été annulée. La branche candidate est prête pour une décision de publication. [Résultat du parcours privé](ACCEPTANCE.md#connexion-du-vps-au-projet-en-service--1er-décembre-2026) [Exploitation](OPERATIONS.md#raccordement-retenu-pour-la-recette-privée)

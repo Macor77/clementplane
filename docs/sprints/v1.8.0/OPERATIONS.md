@@ -144,6 +144,14 @@ Caddy reçoit les connexions HTTPS sur 443 et utilise `/opt/clementplane-recette
 
 Une relance du même fichier reconnaît les conteneurs dédiés grâce à l’empreinte du kit. En cas d’échec, le lanceur retire les conteneurs qu’il vient de créer. Pour suspendre ensuite ce raccordement, vérifier le label `fr.clementplane.https-ferme` puis arrêter `clementplane-dossier-tls` et `clementplane-dossier-web`. Conserver le répertoire du certificat pour la reprise.
 
+**Bascule de la page invitée pour la mise en service.** Préparer le kit depuis la révision retenue, avec les dépendances du projet installées et un nom de sortie neuf. Conserver ce fichier pour le retour arrière.
+
+```bash
+python3 services/dossier/production/kit-https.py --bascule-page /tmp/page-invite-clementplane.py
+```
+
+Transférer le fichier sur le VPS documentaire. Exécuter `python3 /root/page-invite-clementplane.py --activer-page` pour présenter le formulaire aux destinataires disposant d’une invitation. Le kit démarre un Nginx dédié sur l’écoute locale existante avec l’image et la configuration du serveur d’origine. Caddy conserve le certificat. La bascule contrôle les octets du HTML, du JavaScript, des styles et du logo via HTTPS. La commande de retour est `python3 /root/page-invite-clementplane.py --restaurer-page`. Elle remet en service le Nginx initial et retire le conteneur de la page activée. Utiliser cette commande avant de changer de révision du kit. Les drapeaux du portail, du worker et du site Vercel se règlent séparément. La fermeture des accès aux pièces passe par la désactivation du portail et du worker. Les essais de remise Brevo peuvent être exécutés avant cette bascule.
+
 Le site des formateurs et des OF utilise `https://www.clementplane.fr`. La page invitée et l’API sont servies en HTTPS sur `https://dossiers.clementplane.fr`. Pour cette configuration, préparer les valeurs suivantes dans les environnements ciblés.
 
 | Paramètre | Service | Valeur |

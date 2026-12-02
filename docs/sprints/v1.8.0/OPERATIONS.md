@@ -134,6 +134,14 @@ docker compose -f compose.yaml -f compose.supabase.yaml run --build --rm --no-de
 
 ### Raccordement du site et des invitations
 
+Le 2 décembre, après la recette privée, le contrôle fourni par Vincent sur PulseHeberg a montré un port TCP 443 libre, une API publiée sur `127.0.0.1:8260` et une dernière exécution de la sauvegarde terminée avec succès à 03 h 15 min 12 s (Paris).
+
+**Installation HTTPS en mode fermé.** Depuis la racine du dépôt sous Linux, exécuter `npm ci`, puis `python3 services/dossier/production/kit-https.py /tmp/raccorder-https-clementplane.py`. Le [générateur](../../../services/dossier/production/kit-https.py) compile la page invitée avec les dépôts désactivés et réunit les fichiers publics et les deux configurations. Depuis le PC de l’opérateur, transmettre le fichier ASCII au Python du VPS par l’entrée standard de SSH. Le [lanceur](../../../services/dossier/production/installer-https-ferme.sh) contrôle d’abord le mode fermé des deux services existants et la disponibilité des ports.
+
+Caddy reçoit les connexions HTTPS sur 443 et utilise `/opt/clementplane-recette/certificat-dossiers` pour le certificat et son renouvellement TLS-ALPN-01. Nginx écoute sur `127.0.0.1:18261`, sert les fichiers publics de l’espace invité et transmet les routes documentaires à l’API locale. Le programme vérifie la chaîne de confiance, le nom du certificat et les octets de la page, puis attend HTTP 404 sur le dépôt et la demande de code. Le contrôle final depuis Internet porte sur `https://dossiers.clementplane.fr/dossier-invite.html`. La racine du domaine est volontairement fermée.
+
+Une relance du même fichier reconnaît les conteneurs dédiés grâce à l’empreinte du kit. En cas d’échec, le lanceur retire les conteneurs qu’il vient de créer. Pour suspendre ensuite ce raccordement, vérifier le label `fr.clementplane.https-ferme` puis arrêter `clementplane-dossier-tls` et `clementplane-dossier-web`. Conserver le répertoire du certificat pour la reprise.
+
 Le site des formateurs et des OF utilise `https://www.clementplane.fr`. La page invitée et l’API sont servies en HTTPS sur `https://dossiers.clementplane.fr`. Pour cette configuration, préparer les valeurs suivantes dans les environnements ciblés.
 
 | Paramètre | Service | Valeur |
@@ -190,12 +198,11 @@ VITE_DOSSIER_ENABLED=true VITE_DOSSIER_API="https://${DOSSIER_GUEST_HOST}" \
   --outDir "$DOSSIER_GUEST_ROOT"
 ```
 
-Renseigner le nom d’hôte, l’adresse d’écoute et les chemins absolus du certificat, de sa clé et du répertoire compilé. Pour une configuration manuelle, inclure dans `DOSSIER_HTTPS_EXTRA_LISTEN` une directive `listen [adresse]:443 ssl;` par adresse IPv6 publiée pour cet hôte. Laisser cette variable vide pour un essai sur la seule boucle locale IPv4. Rendre le modèle avec la liste explicite de variables ci-dessous pour conserver les variables internes de Nginx. Charger le résultat dans le contexte `http` après validation avec `nginx -t`.
+Renseigner le nom d’hôte, l’adresse d’écoute et les chemins absolus du certificat, de sa clé et du répertoire compilé. Pour une configuration manuelle, inclure dans `DOSSIER_HTTPS_EXTRA_LISTEN` une directive `listen [adresse]:443 ssl;` par adresse IPv6 publiée pour cet hôte. Laisser cette variable vide pour un essai sur la seule boucle locale IPv4. Exporter les paramètres `DOSSIER_…` avant d’exécuter le programme de rendu. Celui-ci conserve les variables internes de Nginx. Charger le résultat dans le contexte `http` après validation avec `nginx -t`.
 
 ```bash
 export DOSSIER_API_PORT="${DOSSIER_API_PORT:-8260}"
-envsubst '${DOSSIER_API_PORT} ${DOSSIER_HTTPS_LISTEN} ${DOSSIER_HTTPS_EXTRA_LISTEN} ${DOSSIER_GUEST_HOST} ${DOSSIER_TLS_CERT} ${DOSSIER_TLS_KEY} ${DOSSIER_GUEST_ROOT}' \
-  < services/dossier/recette/nginx-guest.conf.template > "$DOSSIER_RENDERED_CONF"
+python3 services/dossier/recette/rendre_nginx.py > "$DOSSIER_RENDERED_CONF"
 ```
 
 Le proxy relaie cinq actions invitées vers la boucle locale. Le formulaire de dépôt, les routes du propriétaire et la base restent privés. Vérifier le certificat depuis l’extérieur avant de créer le partage. Utiliser la base de recette isolée, une pièce fictive, le mode de messagerie `test` et une seule adresse autorisée. Fournir au worker son accès Brevo par la configuration privée du serveur. Créer le partage une seule fois, rapprocher l’invitation des journaux de livraison puis demander le code une seule fois depuis la page. En fin de test, révoquer le partage, vérifier le refus d’un nouveau téléchargement, arrêter le worker de recette et retirer l’entrée HTTPS temporaire.

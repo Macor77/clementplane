@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import socket
 import subprocess
+from rendre_nginx import render_tls
 
 HERE = Path(__file__).resolve().parent
 CERT_NAME = "clementplane-invite-cert"
@@ -39,7 +40,6 @@ def main():
     site = (HERE.parents[2] / "dist").resolve(strict=True)
     if not (site / "dossier-invite.html").is_file() or (site / "index.html").exists():
         raise SystemExit("Build the guest-only bundle in dist before opening.")
-    template = (HERE / "nginx-guest.conf.template").read_text()
     addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
     ipv6 = sorted({addr[0] for family, _, _, _, addr in addresses if family == socket.AF_INET6})
     extra_listeners = "\n    ".join(f"listen [{address}]:443 ssl;" for address in ipv6)
@@ -47,12 +47,8 @@ def main():
                 "API_PORT": "18260", "GUEST_HOST": host,
                 "TLS_CERT": "/trial/tls/server.crt", "TLS_KEY": "/trial/tls/server.key",
                 "GUEST_ROOT": "/trial/site"}
-    for key, value in settings.items():
-        template = template.replace("${DOSSIER_" + key + "}", value)
-    if "${DOSSIER_" in template:
-        raise SystemExit("Unresolved gateway setting.")
     conf = directory / "guest.conf"
-    conf.write_text(template)
+    conf.write_text(render_tls(settings))
     volumes = []
     for source, target in [(conf, "/etc/nginx/conf.d/default.conf"),
                            (site, "/trial/site"), (certs[0], settings["TLS_CERT"]),

@@ -19,6 +19,7 @@ import httpx
 
 from acceptance import DossierTest, ROOT, SERVICE, api, pdf_sample, worker
 from organization_browser import serve_local
+from recette.rendre_nginx import render_tls
 
 
 def open_https(stack, directory, *, member_routes=False):
@@ -40,14 +41,9 @@ def open_https(stack, directory, *, member_routes=False):
     subprocess.run([ROOT / "node_modules/.bin/vite", "build", "--config",
                     SERVICE / "recette/vite.guest.config.mjs", "--outDir", directory / "site"],
                    cwd=ROOT, check=True, env=dict(os.environ, VITE_DOSSIER_ENABLED="true", VITE_DOSSIER_API=origin))
-    template = (SERVICE / "recette/nginx-guest.conf.template").read_text()
     settings = dict(HTTPS_LISTEN=f"127.0.0.1:{port}", HTTPS_EXTRA_LISTEN="", GUEST_HOST="127.0.0.1",
                     TLS_CERT="/trial/test.crt", TLS_KEY="/trial/test.key", GUEST_ROOT="/trial/site", API_PORT=str(backend))
-    for name, value in settings.items():
-        template = template.replace("${DOSSIER_" + name + "}", value)
-    if "${DOSSIER_" in template:
-        raise ValueError("Paramètre HTTPS manquant")
-    (directory / "guest.conf").write_text(template)
+    (directory / "guest.conf").write_text(render_tls(settings))
     directory.chmod(0o755)  # Nginx workers must be able to traverse the mounted static directory.
     name = "cp-guest-https-" + uuid4().hex[:12]
     member_mount = (["-v", f"{SERVICE}/nginx-member-routes.conf:/etc/nginx/dossier-enabled/members.conf:ro"]

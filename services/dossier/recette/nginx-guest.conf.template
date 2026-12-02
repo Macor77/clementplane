@@ -5,12 +5,8 @@ upstream dossier_api {
 }
 
 server {
-    listen ${DOSSIER_HTTPS_LISTEN} ssl;
-    ${DOSSIER_HTTPS_EXTRA_LISTEN}
+    ${DOSSIER_LISTENER}
     server_name ${DOSSIER_GUEST_HOST};
-    ssl_certificate ${DOSSIER_TLS_CERT};
-    ssl_certificate_key ${DOSSIER_TLS_KEY};
-    ssl_protocols TLSv1.2 TLSv1.3;
 
     root ${DOSSIER_GUEST_ROOT};
     access_log off;

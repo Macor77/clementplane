@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import runpy
 import socket
 import subprocess
 import sys
@@ -1046,6 +1047,34 @@ class DossierTest(unittest.TestCase):
                     self.assertEqual(failures(), ["extension_reseau_isolee"])
                     db.execute("revoke " + privilege + " from public")
             self.assertEqual(failures(), [])
+
+    def test_member_and_guest_origins(self):
+        site = "https://www.clementplane.fr"
+        pwa = "https://app.clementplane.fr"
+        guest = "https://dossiers.clementplane.fr"
+        trial = "https://client.example.invalid"
+        origins = (site, pwa, guest, trial, "https://preview.clementplane.fr", "http://app.clementplane.fr")
+        for web, members in ((site, (site, pwa)), (trial, (trial,))):
+            with patch.dict(os.environ, DOSSIER_WEB_ORIGIN=web, DOSSIER_GUEST_ORIGIN=guest):
+                app = runpy.run_path(str(SERVICE / "api.py"))["app"]
+            with TestClient(app) as client:
+                for origin in origins:
+                    with self.subTest(web=web, origin=origin):
+                        headers = {"Origin": origin}
+                        preflight = client.options("/v1/overview", headers={
+                            **headers, "Access-Control-Request-Method": "POST",
+                            "Access-Control-Request-Headers": "authorization, content-type",
+                        })
+                        member = client.post("/v1/overview", headers=headers, json={})
+                        self.assertEqual(preflight.status_code, 200 if origin in members else 400)
+                        self.assertEqual(member.status_code, 401 if origin in members else 403)
+                        for response in (preflight, member):
+                            self.assertEqual(response.headers.get("access-control-allow-origin"),
+                                             origin if origin in members else None)
+                        close = client.post("/v1/guest-close", headers=headers, json={})
+                        self.assertEqual(close.status_code, 200 if origin == guest else 403)
+                self.assertEqual(client.post("/v1/overview", json={}).status_code, 401)
+                self.assertEqual(client.post("/v1/guest-close", json={}).status_code, 200)
 
     def test_permissions_and_fail_closed(self):
         for role in ("anon", "authenticated", "service_role"):

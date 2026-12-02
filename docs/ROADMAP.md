@@ -1,3 +1,7 @@
+## 2 décembre 2026 · V1.8.0 en production
+
+Le dossier professionnel est activé sur le site des membres et le service d’envoi est en service. Le correctif d’accès depuis l’application installable reste à vérifier sur le VPS. La recette connectée sur les domaines `app` et `www`, le tag et la release GitHub restent ouverts. [Suivi du sprint](sprints/v1.8.0/CLOSURE.md)
+
 ## 18 novembre 2026 · V1.8.0 en préparation
 
 Dossier professionnel privé du formateur, échéances et partages sélectifs aux OF ou invités. PR #29 en brouillon. Production V1.7.0. Les contrôles Outlook conservent leur suivi distinct. [État du sprint](sprints/v1.8.0/CLOSURE.md)

@@ -14,10 +14,13 @@ from access import challenge, contents, file_content, inbox, verify
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 ORIGIN = os.environ["DOSSIER_WEB_ORIGIN"]
+MEMBER_ORIGINS = [ORIGIN]
+if ORIGIN == "https://www.clementplane.fr":
+    MEMBER_ORIGINS.append("https://app.clementplane.fr")
 GUEST_ORIGIN = os.getenv("DOSSIER_GUEST_ORIGIN") or ORIGIN
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[ORIGIN],
+    allow_origins=MEMBER_ORIGINS,
     allow_methods=["POST"],
     allow_headers=["authorization", "content-type"],
     allow_credentials=False,
@@ -154,9 +157,10 @@ async def endpoint(action: str, req: Request):
     if os.getenv("DOSSIER_ENABLED") != "1" or action not in ACTIONS:
         raise HTTPException(404)
     # The dedicated invitation page calls this API on its own origin.
-    expected_origin = GUEST_ORIGIN if action in GUEST else ORIGIN
+    origin = req.headers.get("origin")
+    allowed_origins = (GUEST_ORIGIN,) if action in GUEST else MEMBER_ORIGINS
     if (
-        req.headers.get("origin", expected_origin) != expected_origin
+        (origin is not None and origin not in allowed_origins)
         or req.headers.get("content-type", "").split(";")[0] != "application/json"
     ):
         raise HTTPException(403)

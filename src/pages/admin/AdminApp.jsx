@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import AccountFactor from '../../dossier/AccountFactor';
+import { supabase } from '../../lib/supabaseClient';
 import { createAdminImprovementItem, deleteAdminImprovementItem, getAdminAccounts, getAdminDashboardStats, getAdminImprovementItems, getAdminOrganizations, getAdminSupportRequests, getFeatureNewsHistory, isPlatformAdmin, previewFeatureNews, sendFeatureAnnouncement, updateAdminImprovementItem, updateAdminSupportRequest } from '../../services/adminService';
 import { buildImprovementPayload, filterImprovementItems } from '../../utils/adminImprovements';
 import './AdminApp.css';
@@ -162,6 +164,28 @@ function Improvements() {
   return <div><div className="admin-heading"><div><span className="admin-kicker">Pilotage produit</span><h1>Suivi des améliorations</h1><p>Centralise les bugs, améliorations et idées à intégrer aux prochains sprints.</p></div><button className="admin-primary" onClick={()=>setSelected(null)}>+ Ajouter un élément</button></div><div className="admin-improvement-summary"><strong>{rows.filter((row)=>row.status==='to_do').length}</strong><span>élément(s) à traiter</span><strong>{rows.filter((row)=>row.status==='completed').length}</strong><span>terminé(s)</span></div><div className="admin-toolbar admin-toolbar--improvements"><input placeholder="Rechercher dans le titre, la note ou l’origine…" value={filters.query} onChange={setFilter('query')}/><select value={filters.status} onChange={setFilter('status')}><option value="to_do">À traiter</option><option value="completed">Traitement terminé</option><option value="all">Tous les statuts</option></select><select value={filters.category} onChange={setFilter('category')}><option value="all">Toutes les catégories</option>{Object.entries(improvementCategoryLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select><select value={filters.priority} onChange={setFilter('priority')}><option value="all">Toutes les priorités</option>{Object.entries(improvementPriorityLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></div>{error?<div className="admin-error">{error}</div>:loading?<div className="admin-loading-inline">Chargement des améliorations…</div>:filtered.length===0?<div className="admin-empty">Aucun élément ne correspond aux filtres sélectionnés.</div>:<div className="admin-table-wrap"><table className="admin-table admin-improvements-table"><thead><tr><th>Création</th><th>Élément</th><th>Origine</th><th>Catégorie</th><th>Priorité</th><th>Statut</th><th>Résolution</th></tr></thead><tbody>{filtered.map((item)=><tr key={item.id} onClick={()=>setSelected(item)}><td>{formatDate(item.created_at)}</td><td><strong>{item.title}</strong><small>{item.description}</small></td><td>{item.origin||'—'}</td><td><span className={`admin-pill admin-pill--category-${item.category}`}>{improvementCategoryLabels[item.category]}</span></td><td><span className={`admin-pill admin-pill--priority-${item.priority}`}>{improvementPriorityLabels[item.priority]}</span></td><td><span className={`admin-pill admin-pill--${item.status}`}>{improvementStatusLabels[item.status]}</span></td><td>{formatDate(item.completed_at)}</td></tr>)}</tbody></table></div>}{selected!==undefined&&<ImprovementPanel item={selected} onClose={()=>setSelected(undefined)} onSaved={closeAndReload} onDeleted={closeAndReload}/>}</div>;
 }
 
+function AdminSecurity() {
+  const { session } = useAuth();
+  const [verified, setVerified] = useState(null);
+
+  useEffect(() => {
+    let current = true;
+    supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data, error }) => {
+      if (current) setVerified(!error && data?.currentLevel === 'aal2');
+    }).catch(() => { if (current) setVerified(false); });
+    return () => { current = false; };
+  }, [session]);
+
+  return (
+    <div>
+      <h1>Sécurité du compte administrateur</h1>
+      {verified === null ? <p role="status">Vérification de la session…</p>
+        : verified ? <p role="status">Double authentification vérifiée pour cette session.</p>
+          : <AccountFactor onVerified={() => setVerified(true)} />}
+    </div>
+  );
+}
+
 export default function AdminApp() {
   const { signOut } = useAuth();
   const location = useLocation();
@@ -187,6 +211,9 @@ export default function AdminApp() {
     case '/admin/organismes':
       content = <Organizations />;
       break;
+    case '/admin/securite':
+      content = <AdminSecurity />;
+      break;
     case '/admin/communications':
       content = <Communications />;
       break;
@@ -197,5 +224,5 @@ export default function AdminApp() {
       return <Navigate to="/admin" replace />;
   }
 
-  return <div className="admin-shell"><aside className="admin-sidebar"><img src="/brand/clementplane-logo-light.svg" alt="Clementplane" /><span className="admin-sidebar-label">ADMINISTRATION</span><nav><NavLink end to="/admin">⌂ <span>Dashboard</span></NavLink><NavLink to="/admin/crm">✉ <span>Mini-CRM</span></NavLink><NavLink to="/admin/ameliorations">✓ <span>Améliorations</span></NavLink><NavLink to="/admin/utilisateurs">♙ <span>Utilisateurs</span></NavLink><NavLink to="/admin/organismes">▣ <span>Organismes</span></NavLink><NavLink to="/admin/communications">✦ <span>Nouveautés</span></NavLink></nav><div className="admin-sidebar-footer"><a href="/">← Revenir à Clementplane</a><button onClick={signOut}>Se déconnecter</button></div></aside><main className="admin-main">{content}</main></div>;
+  return <div className="admin-shell"><aside className="admin-sidebar"><img src="/brand/clementplane-logo-light.svg" alt="Clementplane" /><span className="admin-sidebar-label">ADMINISTRATION</span><nav><NavLink end to="/admin">⌂ <span>Dashboard</span></NavLink><NavLink to="/admin/crm">✉ <span>Mini-CRM</span></NavLink><NavLink to="/admin/ameliorations">✓ <span>Améliorations</span></NavLink><NavLink to="/admin/utilisateurs">♙ <span>Utilisateurs</span></NavLink><NavLink to="/admin/organismes">▣ <span>Organismes</span></NavLink><NavLink to="/admin/communications">✦ <span>Nouveautés</span></NavLink><NavLink to="/admin/securite">⚿ <span>Sécurité du compte</span></NavLink></nav><div className="admin-sidebar-footer"><a href="/">← Revenir à Clementplane</a><button onClick={signOut}>Se déconnecter</button></div></aside><main className="admin-main">{content}</main></div>;
 }

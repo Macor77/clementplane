@@ -1,5 +1,11 @@
 # Matrice de recette du dossier professionnel
 
+## Configuration définitive en mode fermé · 2 décembre 2026
+
+Le contrôle exécuté par Vincent sur le VPS de Marseille a recréé l’API et le worker avec leurs fichiers de production. Supabase a reconnu les deux services. L’image fictive a été analysée puis chiffrée et relue avec la génération `prod-2026-12-02-7aa4d21e`. La route locale de dépôt a répondu HTTP 404 et les envois sont restés désactivés. Ce contrôle précède l’essai de dépôt et de partage avec les comptes fictifs sur cette configuration.
+
+L’écran `/admin/securite` permet au titulaire du compte administrateur de vérifier sa session avec son application d’authentification pendant que le dépôt est fermé. Le QR code et le code à six chiffres se traitent dans son navigateur.
+
 Données fictives uniquement. Chaque niveau de vérification ci-dessous est à lire dans son environnement. Les fichiers de tests sont dans services/dossier/tests, les scénarios Playwright 20 et 21 de tests/e2e/specs et la configuration Quality.
 
 ## Connexion du VPS au projet en service · 1er décembre 2026

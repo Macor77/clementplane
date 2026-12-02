@@ -17,7 +17,7 @@ import tempfile
 
 ROOT = Path("/etc/clementplane")
 PRODUCTION = ROOT / "dossier-production"
-KEY_ID = "prod-2026-11-21-e864a481"
+KEY_ID = "prod-2026-12-02-7aa4d21e"
 PROJECT = "https://hctvkynrgmnxjynbncdi.supabase.co"
 AGREEMENT = "22e76cf1b2a7de623577e74b2306c28aca4b73d0fbd33fba91455b3796c43c15"
 

@@ -4,9 +4,9 @@ param(
     [string]$Archive
 )
 $ErrorActionPreference = 'Stop'
-$nomArchive = 'Clementplane-cles-prod-2026-11-21-e864a481.asc'
-$empreinteArchive = '3f53f16bbd82b2cc38cc34c946e6dd9041098347b1a0c49e1d6f92897a218dfd'
-$empreinteImport = '72f151a1039d8d1739440e4e3b1336f1b4271a4bb78e058b08b8f74af848a090'
+$nomArchive = 'Clementplane-cles-prod-2026-12-02-7aa4d21e.asc'
+$empreinteArchive = 'c58856e3962dfbe5899bcb35dba8bc4de95d0235011e5b829229f09725a590e4'
+$empreinteImport = '673a5129a3428247f8791455be336a446844c839c516c81f4b9385aac593eeff'
 
 $gpg = Get-Command gpg.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
 if (-not $gpg) {

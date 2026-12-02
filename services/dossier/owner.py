@@ -67,6 +67,14 @@ def overview(db, uid):
                 agreement=agreement_status(db, uid))
 
 
+PDF_REFUSALS = {
+    "10": "Ce PDF est chiffré. Demandez à l’émetteur une version sans chiffrement.",
+    "11": "Ce PDF contient un élément interactif non pris en charge. Demandez à l’émetteur une version destinée à la lecture.",
+    "12": "La structure de ce PDF n’a pas pu être validée. Vérifiez que vous disposez du fichier complet fourni par l’émetteur.",
+    "13": "Ce PDF dépasse la limite de 100 pages par document.",
+}
+
+
 def scan_file(body):
     try:
         raw = base64.b64decode(body["file"], validate=True)
@@ -82,6 +90,10 @@ def scan_file(body):
             503, "Contrôle du fichier indisponible. Réessayez."
         ) from None
     if res.status_code != 200:
+        if res.status_code == 422:
+            detail = PDF_REFUSALS.get(res.headers.get("X-Dossier-PDF-Refusal"))
+            if detail:
+                raise HTTPException(422, detail)
         raise HTTPException(
             422 if res.status_code in (413, 422) else 503,
             "Fichier refusé ou contrôle indisponible.",

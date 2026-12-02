@@ -79,6 +79,9 @@ async def scan(req: Request, page: int = 0):
                     proc.kill()
                     await proc.wait()
             if proc.returncode:
+                # Only the upload parser can report these fixed PDF refusal codes.
+                if not page and proc.returncode in (10, 11, 12, 13):
+                    raise HTTPException(422, headers={"X-Dossier-PDF-Refusal": str(proc.returncode)})
                 raise HTTPException(422)
             mime, content = result.split(b"\n", 1)
             return Response(

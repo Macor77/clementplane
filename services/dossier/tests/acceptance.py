@@ -76,6 +76,111 @@ def image_sample(fmt):
     return out.getvalue()
 
 
+class PassivePdfTest(unittest.TestCase):
+    def run_validator(self, edit, expected=0):
+        with pikepdf.Pdf.new() as pdf:
+            page = pdf.add_blank_page()
+            edit(pdf, page.obj)
+            output = io.BytesIO()
+            pdf.save(output)
+        raw = output.getvalue()
+        result = subprocess.run([sys.executable, "-I", SERVICE / "validator.py"], input=raw, capture_output=True)
+        self.assertEqual(result.returncode, expected)
+        self.assertEqual(result.stdout, b"application/pdf\n" + raw if expected == 0 else b"")
+
+    def test_local_opening_views(self):
+        for mode, coordinates in (("/Fit", []), ("/FitH", [None]), ("/XYZ", [0, None, 1.25]),
+                                  ("/FitR", [0, 0, 400, 600])):
+            for action in (False, True):
+                with self.subTest(mode=mode, action=action):
+                    def set_view(pdf, page):
+                        view = pikepdf.Array([page, pikepdf.Name(mode), *coordinates])
+                        pdf.Root.OpenAction = pikepdf.Dictionary(S=pikepdf.Name.GoTo, D=view) if action else view
+                    self.run_validator(set_view)
+
+    def test_empty_form_and_existing_signature(self):
+        self.run_validator(lambda pdf, page: setattr(pdf.Root, "AcroForm", pikepdf.Dictionary(Fields=[])))
+
+        def signed_form(pdf, page):
+            # Structural sample only. The validator does not authenticate the signer.
+            signature = pikepdf.Dictionary(Type=pikepdf.Name.Sig, Contents=pikepdf.String(b"fixture"),
+                                           ByteRange=[0, 100, 120, 10])
+            widget = pdf.make_indirect(pikepdf.Dictionary(Subtype=pikepdf.Name.Widget, V=signature, Rect=[0, 0, 20, 20]))
+            field = pdf.make_indirect(pikepdf.Dictionary(FT=pikepdf.Name.Sig, Kids=[widget]))
+            widget.Parent = field
+            page.Annots = [widget]
+            pdf.Root.AcroForm = pikepdf.Dictionary(Fields=[field], SigFlags=3)
+        self.run_validator(signed_form)
+
+    def test_editable_and_unsigned_forms(self):
+        for kind in (pikepdf.Name.Tx, pikepdf.Name.Sig):
+            with self.subTest(kind=kind):
+                def empty_field(pdf, page):
+                    field = pdf.make_indirect(pikepdf.Dictionary(FT=kind, T="Champ"))
+                    pdf.Root.AcroForm = pikepdf.Dictionary(Fields=[field])
+                self.run_validator(empty_field, expected=11)
+
+    @staticmethod
+    def page_link(pdf, page, action):
+        annotation = pdf.make_indirect(pikepdf.Dictionary(
+            Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Link, Rect=[0, 0, 40, 20], A=action,
+        ))
+        if "/Annots" not in page:
+            page.Annots = []
+        page.Annots.append(annotation)
+
+    def test_https_click_links(self):
+        for shared in (False, True):
+            with self.subTest(shared=shared):
+                def setup(pdf, page):
+                    pdf.Root.URI = pikepdf.Dictionary(Base="https://example.org/certificats/")
+                    action = pikepdf.Dictionary(Type=pikepdf.Name.Action, S=pikepdf.Name.URI,
+                                                URI="https://example.org:443/diplomes/?id=123#copie")
+                    if shared:
+                        action = pdf.make_indirect(action)
+                    self.page_link(pdf, page, action)
+                    self.page_link(pdf, page, action)
+                self.run_validator(setup)
+
+    def test_links_need_an_absolute_https_address(self):
+        for address in ("certificat.pdf", "http://example.org/", "mailto:contact@example.org",
+                        "https://nom@example.org/", "https://./"):
+            with self.subTest(address=address):
+                def setup(pdf, page):
+                    pdf.Root.URI = pikepdf.Dictionary(Base="https://example.org/")
+                    self.page_link(pdf, page, pikepdf.Dictionary(S=pikepdf.Name.URI, URI=address))
+                self.run_validator(setup, expected=11)
+
+    def test_https_action_referenced_outside_click_link(self):
+        def extra_reference(pdf, page):
+            action = pdf.make_indirect(pikepdf.Dictionary(S=pikepdf.Name.URI, URI="https://example.org/"))
+            self.page_link(pdf, page, action)
+            # A second, inert metadata reference is still outside a link's primary action.
+            pdf.Root.FixtureReferences = [action]
+        self.run_validator(extra_reference, expected=11)
+
+    def test_https_link_with_follow_up_local_navigation(self):
+        def chained_view(pdf, page):
+            local = pikepdf.Dictionary(S=pikepdf.Name.GoTo, D=[page, pikepdf.Name.Fit])
+            action = pikepdf.Dictionary(S=pikepdf.Name.URI, URI="https://example.org/", Next=local)
+            self.page_link(pdf, page, action)
+        self.run_validator(chained_view, expected=11)
+
+    def test_opening_view_with_invalid_parameters(self):
+        def malformed_view(pdf, page):
+            pdf.Root.OpenAction = pikepdf.Array([page, pikepdf.Name.FitR, 1, 2])
+        self.run_validator(malformed_view, expected=11)
+
+    def test_orphan_widget_with_empty_form(self):
+        def orphan_widget(pdf, page):
+            page.Annots = [pdf.make_indirect(pikepdf.Dictionary(Subtype=pikepdf.Name.Widget, FT=pikepdf.Name.Tx))]
+            pdf.Root.AcroForm = pikepdf.Dictionary(Fields=[])
+        # The strict syntax check runs before the form traversal and flags
+        # a page widget missing from the document's field tree.
+        with self.assertWarns(pikepdf.PageCopyWarning):
+            self.run_validator(orphan_widget, expected=12)
+
+
 class DossierTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -954,6 +1059,39 @@ class DossierTest(unittest.TestCase):
             status=422,
         )
         self.assertEqual(self.req("overview").json()["documents"], [])
+
+    def test_pdf_refusal_details(self):
+        from datetime import datetime, timezone
+        import scanner
+
+        with pikepdf.Pdf.new() as pdf:
+            pdf.add_blank_page()
+            protected = io.BytesIO()
+            pdf.save(protected, encryption=pikepdf.Encryption(owner="fixture", user="fixture"))
+            field = pikepdf.Dictionary(FT=pikepdf.Name.Tx, T="Nom")
+            pdf.Root.AcroForm = pikepdf.Dictionary(Fields=[pdf.make_indirect(field)])
+            form = io.BytesIO()
+            pdf.save(form)
+
+        async def scan_ok(command, data=b""):
+            if command == b"VERSION":
+                return datetime.now(timezone.utc).strftime("%a %b %d %H:%M:%S %Y").encode()
+            return b"stream: OK"
+
+        with (
+            patch("scanner.clamd", scan_ok),
+            patch("owner.scanner_client", lambda: TestClient(scanner.app)),
+            patch("api.scan_file", owner.scan_file),
+        ):
+            for content, expected in (
+                (protected.getvalue(), "chiffré"),
+                (form.getvalue(), "interactif"),
+                (b"%PDF-1.7\n", "structure"),
+                (pdf_sample(101), "100 pages"),
+            ):
+                body = {**self.b, "file": base64.b64encode(content).decode()}
+                self.assertIn(expected, self.req("upload", body, status=422).json()["detail"])
+            self.assertEqual(self.req("overview").json()["documents"], [])
 
     def test_scanner_outage_and_retry(self):
         missing_socket = str(Path(self.tmp.name) / "offline.sock")

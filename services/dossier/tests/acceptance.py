@@ -28,6 +28,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from psycopg.conninfo import make_conninfo
 
+from repair import CompatibleCopyTest  # Include the standalone PDF cases in this suite.
+
 ROOT = Path(__file__).resolve().parents[3]
 SERVICE = ROOT / "services/dossier"
 sys.path.insert(0, str(SERVICE))
@@ -179,6 +181,34 @@ class PassivePdfTest(unittest.TestCase):
         # a page widget missing from the document's field tree.
         with self.assertWarns(pikepdf.PageCopyWarning):
             self.run_validator(orphan_widget, expected=12)
+
+
+class CompatibleCopyGatewayTest(unittest.TestCase):
+    def test_gateway_only_sends_identifiers_to_permission_checks(self):
+        from unittest.mock import call
+
+        doc, version, previous = (str(uuid4()) for _ in range(3))
+        body = dict(doc=doc, request=version, previous=previous, intent="prepare-compatible-copy",
+                    source_file="encoded-fixture", kind="cv", title="Pièce fictive", expiry_mode="unknown")
+        with (
+            patch("gateway.gateway_mode", return_value=True),
+            patch("gateway.rpc", return_value={}) as rpc,
+            patch("gateway.prepare_compatible_copy", return_value={"pages": 2}) as prepare,
+            patch("gateway.seal") as seal,
+        ):
+            self.assertEqual(api.dispatch("upload", body, "Bearer fixture"), {"pages": 2})
+            self.assertEqual(rpc.call_args_list, [
+                call("portal", "upload-check", {"doc": doc, "request": version,
+                     "agreement": os.environ["DOSSIER_AGREEMENT_SHA256"]}, "Bearer fixture"),
+                call("portal", "edit-check", {"doc": doc, "previous": previous}, "Bearer fixture"),
+            ])
+            prepare.assert_called_once_with(body)
+            seal.assert_not_called()
+            rpc.return_value = {"id": doc}
+            with self.assertRaises(HTTPException) as raised:
+                api.dispatch("upload", body, "Bearer fixture")
+            self.assertEqual(raised.exception.status_code, 409)
+            prepare.assert_called_once()
 
 
 class DossierTest(unittest.TestCase):
@@ -1090,8 +1120,95 @@ class DossierTest(unittest.TestCase):
                 (pdf_sample(101), "100 pages"),
             ):
                 body = {**self.b, "file": base64.b64encode(content).decode()}
-                self.assertIn(expected, self.req("upload", body, status=422).json()["detail"])
+                error = self.req("upload", body, status=422).json()
+                self.assertIn(expected, error["detail"])
+                self.assertEqual("compatible_copy" in error, expected == "structure")
             self.assertEqual(self.req("overview").json()["documents"], [])
+
+    def test_prepare_compatible_copy_and_confirm(self):
+        from datetime import datetime, timezone
+        import scanner
+
+        original = re.sub(rb"startxref\s+[0-9]+", b"startxref\n0", pdf_sample())
+        body = self.b.copy()
+        del body["file"]
+        encoded = base64.b64encode(original).decode()
+        prepare = {**body, "intent": "prepare-compatible-copy", "source_file": encoded}
+        scanned = []
+
+        async def antivirus(command, data=b""):
+            if command == b"VERSION":
+                return datetime.now(timezone.utc).strftime("%a %b %d %H:%M:%S %Y").encode()
+            self.assertEqual(command, b"INSTREAM")
+            scanned.append(bytes(data))
+            return b"stream: OK"
+
+        with (
+            patch("scanner.clamd", antivirus),
+            patch("owner.scanner_client", lambda: TestClient(scanner.app)),
+            patch("api.scan_file", owner.scan_file),
+        ):
+            error = self.req("upload", {**body, "file": encoded}, status=422).json()
+            self.assertIs(error.get("compatible_copy"), True)
+            self.req("upload", {**prepare, "file": encoded}, status=422)
+            self.req("upload", {**prepare, "intent": "unknown"}, status=422)
+            self.req("upload", prepare, user=self.of, status=404)
+            self.req("upload", prepare, user=self.other, status=428)
+            self.req("upload", {**prepare, "previous": str(uuid4())}, status=404)
+            self.assertEqual(scanned, [original])
+
+            result = self.req("upload", prepare).json()
+            self.assertEqual(set(result), {"pages", "file", "preview"})
+            self.assertEqual(result["pages"], 2)
+            copy = base64.b64decode(result["file"], validate=True)
+            with Image.open(io.BytesIO(base64.b64decode(result["preview"], validate=True))) as preview:
+                self.assertEqual(preview.format, "JPEG")
+                preview.verify()
+            self.assertNotEqual(copy, original)
+            self.assertEqual(scanned, [original, original, copy])
+            self.assertEqual(self.req("overview").json()["documents"], [])
+            self.assertFalse(self.admin.execute("select 1 from dossier.mail where owner_id=%s", (self.owner,)).fetchall())
+            self.assertFalse(self.admin.execute("select 1 from dossier.events where owner_id=%s", (self.owner,)).fetchall())
+
+            self.req("upload", {**body, "file": result["file"]})
+            self.assertEqual(scanned, [original, original, copy, copy])
+            saved = self.req("file", {"doc": self.doc, "version": self.version, "download": True})
+            self.assertEqual(saved.content, copy)
+            self.req("upload", prepare, status=409)
+            self.assertEqual(len(scanned), 4)
+
+    def test_copy_requires_antivirus_on_source_and_output(self):
+        from datetime import datetime, timezone
+        import scanner
+
+        body = self.b.copy()
+        original = base64.b64decode(body.pop("file"))
+        source = re.sub(rb"startxref\s+[0-9]+", b"startxref\n0", original)
+        body.update(intent="prepare-compatible-copy", source_file=base64.b64encode(source).decode())
+        for scan_to_reject, verdict, status in (
+            (1, b"stream: test FOUND", 422),
+            (2, b"stream: test FOUND", 422),
+            (2, b"stream: offline ERROR", 503),
+        ):
+            calls = []
+            async def antivirus(command, data=b""):
+                if command == b"VERSION":
+                    return datetime.now(timezone.utc).strftime("%a %b %d %H:%M:%S %Y").encode()
+                calls.append(bytes(data))
+                return verdict if len(calls) == scan_to_reject else b"stream: OK"
+
+            with (
+                self.subTest(scan=scan_to_reject, verdict=verdict),
+                patch("scanner.clamd", antivirus),
+                patch("owner.scanner_client", lambda: TestClient(scanner.app)),
+            ):
+                result = self.req("upload", body, status=status).json()
+                self.assertEqual(set(result), {"detail"})
+                self.assertEqual(len(calls), scan_to_reject)
+                self.assertEqual(calls[0], source)
+                if scan_to_reject == 2:
+                    self.assertNotEqual(calls[1], source)
+                self.assertEqual(self.req("overview").json()["documents"], [])
 
     def test_scanner_outage_and_retry(self):
         missing_socket = str(Path(self.tmp.name) / "offline.sock")

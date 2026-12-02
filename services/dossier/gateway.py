@@ -12,6 +12,7 @@ from fastapi import HTTPException
 
 from core import date_field, digest, fields, guest_email, invitation, uuid, uuid_set
 from protection import seal, unseal
+from owner import prepare_compatible_copy
 
 
 def gateway_mode():
@@ -115,17 +116,23 @@ def portal_dispatch(action, body, bearer, scan_file, file_response):
     if action in ("request-code", "verify-code", "guest-list", "guest-file", "guest-close"):
         return guest_dispatch(action, body, file_response)
     params = {}
-    if action in ("overview", "accept-agreement", "upload"):
+    if action in ("overview", "accept-agreement", "upload", "prepare-compatible-copy"):
         params["agreement"] = os.environ.get("DOSSIER_AGREEMENT_SHA256") or None
     if action == "accept-agreement":
         params.update(sha256=body.get("sha256"), accepted=body.get("accepted") is True)
-    elif action == "upload":
+    elif action in ("upload", "prepare-compatible-copy"):
         meta = metadata(body)
         doc, version = uuid(body.get("doc")), uuid(body.get("request"))
         params.update(doc=str(doc), request=str(version))
         previous = rpc("portal", "upload-check", params, bearer)
         if previous.get("id"):
+            if action == "prepare-compatible-copy":
+                raise HTTPException(409, "Cette version est déjà enregistrée.")
             return previous
+        if action == "prepare-compatible-copy":
+            if body.get("previous") is not None:
+                rpc("portal", "edit-check", {"doc": str(doc), "previous": str(uuid(body["previous"]))}, bearer)
+            return prepare_compatible_copy(body)
         mime, clean = scan_file(body)
         kid, envelope = seal(doc, version, mime, clean)
         params.update(meta, mime=mime, key_id=kid, envelope=base64.b64encode(envelope).decode("ascii"))

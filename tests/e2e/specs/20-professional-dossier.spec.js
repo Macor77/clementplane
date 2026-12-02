@@ -120,6 +120,7 @@ test('un fichier refusé peut être corrigé et une confirmation incomplète peu
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('refusé');
   await expect(picker).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Créer une copie compatible' })).toHaveCount(0);
   await picker.setInputFiles({ name: 'b.pdf', mimeType: 'application/pdf', buffer: Buffer.from('pièce corrigée fictive') });
   await page.getByLabel('Intitulé').fill('Attestation corrigée');
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
@@ -129,6 +130,140 @@ test('un fichier refusé peut être corrigé et une confirmation incomplète peu
   await expect(page.getByRole('heading', { name: 'Attestation corrigée' })).toBeVisible();
   expect(uploads).toHaveLength(2);
   expect(uploads[1].file).not.toBe(uploads[0].file);
+});
+
+const sourcePdf = { name: 'attestation-fictive.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.6 source fictive') };
+const copyPdf = Buffer.from('%PDF-1.7 copie fictive').toString('base64');
+const structureRefusal = { status: 422, json: { detail: 'Structure PDF refusée.', compatible_copy: true } };
+async function jpegPreview(page) {
+  return page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 8;
+    return canvas.toDataURL('image/jpeg').split(',')[1];
+  });
+}
+function acceptedOverview(documents = [], shares = []) {
+  return {
+    agreement: { sha256: agreementDigest, accepted_at: '2026-11-26T12:00:00Z' },
+    documents, shares, partners: [], reminders: [],
+  };
+}
+
+test('remplacer par la copie après aperçu conserve le brouillon, les notifications et la reprise', async ({ page }) => {
+  await fixture(page);
+  const preview = await jpegPreview(page);
+  const existing = { id: 'doc1', version_id: 'v1', title: 'Attestation fictive', kind: 'diplome' };
+  const share = { id: 'of1', label: 'OF fictif', state: 'active', docs: ['doc1'] };
+  const requests = [];
+  await page.route(api + '**', async (route) => {
+    if (route.request().url().endsWith('/overview'))
+      return route.fulfill({ json: acceptedOverview([existing], [share]) });
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    if (body.intent === 'prepare-compatible-copy')
+      return route.fulfill({ json: { file: copyPdf, preview, pages: 2 } });
+    if (body.file !== copyPdf) return route.fulfill(structureRefusal);
+    if (requests.length === 3) return route.abort('failed');
+    return route.fulfill({ json: { id: existing.id, notifications_limited: 0 } });
+  });
+  await page.goto('/formateur/dossier');
+  await page.getByText('Gérer le document').click();
+  await page.getByRole('button', { name: 'Remplacer ce document' }).click();
+  await page.getByLabel(/Fichier PDF/).setInputFiles(sourcePdf);
+  await page.getByLabel('Intitulé').fill('Nouveau titre fictif');
+  await page.getByLabel(/Informer les OF/).check();
+  await page.getByLabel('OF fictif', { exact: true }).check();
+  await page.getByRole('button', { name: 'Confirmer le remplacement' }).click();
+  await page.getByRole('button', { name: 'Créer une copie compatible' }).click();
+  await expect(page.getByRole('img', { name: /première page/ })).toBeVisible();
+  await expect(page.getByText(/page 1 sur 2/)).toBeVisible();
+  const confirm = page.getByRole('button', { name: 'Remplacer par cette copie' });
+  await expect(confirm).toBeEnabled();
+  await page.getByLabel('Intitulé').press('Enter');
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toMatchObject({ doc: existing.id, previous: 'v1', request: requests[0].request, source_file: requests[0].file });
+  for (const field of ['file', 'notify', 'recipients']) expect(requests[1]).not.toHaveProperty(field);
+  await expect(page.getByLabel('Intitulé')).toHaveValue('Nouveau titre fictif');
+  await expect(page.getByLabel('OF fictif', { exact: true })).toBeChecked();
+  await confirm.click();
+  await expect(page.getByLabel(/Fichier PDF/)).toBeDisabled();
+  await page.getByRole('button', { name: 'Réessayer le même dépôt' }).click();
+  await expect(page.getByRole('heading', { name: 'Mes documents' })).toBeVisible();
+  expect(requests).toHaveLength(4);
+  expect(requests[2]).toEqual({ ...requests[0], file: copyPdf });
+  expect(requests[2].notify).toEqual(['of1']);
+  expect(requests[3]).toEqual(requests[2]);
+});
+
+test('écarter l’aperçu ou changer de fichier ne dépose aucune copie', async ({ page }) => {
+  await fixture(page);
+  const preview = await jpegPreview(page);
+  const requests = [];
+  await page.route(api + '**', async (route) => {
+    if (route.request().url().endsWith('/overview'))
+      return route.fulfill({ json: acceptedOverview() });
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    if (body.intent === 'prepare-compatible-copy')
+      return route.fulfill({ json: { file: copyPdf, preview, pages: 1 } });
+    if (body.file === sourcePdf.buffer.toString('base64')) return route.fulfill(structureRefusal);
+    return route.fulfill({ json: { id: body.doc } });
+  });
+  await page.goto('/formateur/dossier');
+  await page.getByRole('button', { name: 'Déposer un document' }).click();
+  await page.getByLabel(/Fichier PDF/).setInputFiles(sourcePdf);
+  await page.getByLabel('Intitulé').fill('Brouillon fictif');
+  const save = page.getByRole('button', { name: 'Enregistrer', exact: true });
+  await save.click();
+  const prepare = page.getByRole('button', { name: 'Créer une copie compatible' });
+  await prepare.click();
+  const copySave = page.getByRole('button', { name: 'Enregistrer cette copie' });
+  await expect(copySave).toBeEnabled();
+  await page.getByRole('button', { name: 'Écarter la copie' }).click();
+  await expect(copySave).toHaveCount(0);
+  await prepare.click();
+  await expect(copySave).toBeEnabled();
+  await page.getByLabel('Prendre une photo').setInputFiles({
+    name: 'scan-fictif.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(preview, 'base64'),
+  });
+  await expect(copySave).toHaveCount(0);
+  await expect(prepare).toHaveCount(0);
+  await expect(page.getByLabel('Intitulé')).toHaveValue('Brouillon fictif');
+  expect(requests).toHaveLength(3);
+  await expect(page.getByLabel(/Fichier PDF/)).toHaveValue('');
+  await save.click();
+  await expect(page.getByText('Document enregistré.')).toBeVisible();
+  expect(requests[3].file).toBe(preview);
+  expect(requests.some((body) => body.file === copyPdf)).toBe(false);
+});
+
+test('une préparation interrompue peut reprendre et un PDF signé reste refusé', async ({ page }) => {
+  await fixture(page);
+  const requests = [];
+  await page.route(api + '**', async (route) => {
+    if (route.request().url().endsWith('/overview')) return route.fulfill({ json: acceptedOverview() });
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) return route.fulfill(structureRefusal);
+    if (requests.length === 2) return route.abort('failed');
+    return route.fulfill({ status: 422, json: { detail: 'Ce PDF contient une signature. Conservez l’original signé.' } });
+  });
+  await page.goto('/formateur/dossier');
+  await page.getByRole('button', { name: 'Déposer un document' }).click();
+  await page.getByLabel(/Fichier PDF/).setInputFiles(sourcePdf);
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  const prepare = page.getByRole('button', { name: 'Créer une copie compatible' });
+  await prepare.click();
+  await expect(page.getByRole('alert')).toContainText('Connexion interrompue');
+  await expect(page.getByRole('button', { name: 'Réessayer le même dépôt' })).toHaveCount(0);
+  await prepare.click();
+  await expect(page.getByRole('alert')).toContainText('signature');
+  await expect(prepare).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Enregistrer cette copie' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Annuler' }).click();
+  await expect(page.getByRole('heading', { name: 'Mes documents' })).toBeVisible();
+  expect(requests[2]).toEqual(requests[1]);
+  expect(requests[1]).not.toHaveProperty('file');
+  expect(requests).toHaveLength(3);
 });
 
 test('un texte absent ou différent empêche un nouveau dépôt', async ({ page }) => {

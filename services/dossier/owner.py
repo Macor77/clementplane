@@ -72,32 +72,66 @@ PDF_REFUSALS = {
     "11": "Ce PDF contient un élément interactif non pris en charge. Demandez à l’émetteur une version destinée à la lecture.",
     "12": "La structure de ce PDF n’a pas pu être validée. Vérifiez que vous disposez du fichier complet fourni par l’émetteur.",
     "13": "Ce PDF dépasse la limite de 100 pages par document.",
+    "14": "Une copie compatible fidèle n’a pas pu être préparée. Demandez une nouvelle version à l’émetteur.",
+    "15": "Ce PDF présente une signature ou une trace de signature. Demandez à l’émetteur une version compatible.",
 }
 
 
-def scan_file(body):
+class CompatibleCopyAvailable(HTTPException):
+    """The normal parser rejected the structure; the owner may request a separate copy."""
+
+
+def checked_file(body, *, prepare=False):
     try:
-        raw = base64.b64decode(body["file"], validate=True)
+        raw = base64.b64decode(body["source_file" if prepare else "file"], validate=True)
     except (ValueError, TypeError, KeyError):
         raise HTTPException(422, "Fichier illisible.") from None
     if not 0 < len(raw) <= MAX:
         raise HTTPException(413, "Maximum 5 Mio par document.")
     try:
         with scanner_client() as scanner:
-            res = scanner.post("/validate", content=raw)
+            res = scanner.post("/prepare" if prepare else "/validate", content=raw)
     except httpx.HTTPError:
         raise HTTPException(
             503, "Contrôle du fichier indisponible. Réessayez."
         ) from None
+    if res.status_code == 422:
+        code = res.headers.get("X-Dossier-PDF-Refusal")
+        if code == "12" and not prepare:
+            raise CompatibleCopyAvailable(422, PDF_REFUSALS["12"])
+        raise HTTPException(422, PDF_REFUSALS.get(code, "Fichier refusé ou contrôle indisponible."))
+    if res.status_code == 413:
+        raise HTTPException(413, "Maximum 5 Mio par document.")
     if res.status_code != 200:
-        if res.status_code == 422:
-            detail = PDF_REFUSALS.get(res.headers.get("X-Dossier-PDF-Refusal"))
-            if detail:
-                raise HTTPException(422, detail)
-        raise HTTPException(
-            422 if res.status_code in (413, 422) else 503,
-            "Fichier refusé ou contrôle indisponible.",
-        )
+        raise HTTPException(503, "Contrôle du fichier indisponible. Réessayez.")
+    return res
+
+
+def prepare_compatible_copy(body):
+    res = checked_file(body, prepare=True)
+    try:
+        split = int(res.headers["X-PDF-Bytes"])
+        pages = int(res.headers["X-Document-Pages"])
+    except (ValueError, KeyError):
+        raise HTTPException(503) from None
+    content = res.content
+    if (
+        res.headers.get("content-type") != "application/octet-stream"
+        or not 1 <= pages <= 100 or not 0 < split <= MAX
+        or not 0 < len(content) - split <= (3 << 20)
+        or not content.startswith(b"%PDF-") or not content.startswith(b"\xff\xd8", split)
+    ):
+        raise HTTPException(503)
+    view = memoryview(content)
+    return {
+        "file": base64.b64encode(view[:split]).decode("ascii"),
+        "preview": base64.b64encode(view[split:]).decode("ascii"),
+        "pages": pages,
+    }
+
+
+def scan_file(body):
+    res = checked_file(body)
     mime = res.headers.get("content-type")
     if (
         mime not in ("application/pdf", "image/png", "image/jpeg")

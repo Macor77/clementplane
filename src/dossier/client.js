@@ -33,6 +33,9 @@ export function expiry(doc) {
         : 'Échéance';
   return status + ' · ' + fmt(doc.expiry);
 }
+export class CompatibleCopyOffered extends Error {}
+export class CompatibleCopyRefused extends Error {}
+
 export class UploadUnconfirmedError extends Error {
   constructor(reason) {
     super(reason + ' Réessayez le même dépôt ou revenez au dossier pour vérifier.');
@@ -56,16 +59,19 @@ export async function call(action, data = {}, guest = false) {
     if (!session) throw Error('Reconnectez-vous à Clementplane.');
     headers.Authorization = 'Bearer ' + session.access_token;
   }
+  const preparingCopy = action === 'prepare-compatible-copy';
+  if (preparingCopy && (!data.source_file || 'file' in data))
+    throw Error('Sélectionnez le PDF original pour préparer la copie.');
   let res;
   try {
-    res = await fetch(url.origin + '/v1/' + action, {
+    res = await fetch(url.origin + '/v1/' + (preparingCopy ? 'upload' : action), {
       method: 'POST',
       cache: 'no-store',
       credentials: 'omit',
       redirect: 'error',
       referrerPolicy: 'no-referrer',
       headers,
-      body: JSON.stringify(data),
+      body: JSON.stringify(preparingCopy ? { ...data, intent: action } : data),
     });
   } catch {
     if (action === 'upload')
@@ -81,11 +87,15 @@ export async function call(action, data = {}, guest = false) {
       const scanResult = body?.detail === 'Fichier refusé ou contrôle indisponible.';
       if (res.status === 422 && scanResult)
         throw Error('Le contrôle a refusé ce fichier. À partir d’un original de confiance, choisissez un PDF simple ou une copie numérisée au format JPEG ou PNG.');
+      if (res.status === 422 && body?.compatible_copy === true)
+        throw new CompatibleCopyOffered('La structure du PDF original n’a pas pu être validée.');
       if (res.status === 503 && (scanResult || body?.detail === 'Contrôle du fichier indisponible. Réessayez.'))
         throw Error('Le contrôle du fichier est temporairement indisponible. Gardez cette page ouverte et réessayez dans quelques minutes.');
       if (res.status === 408 || res.status >= 500)
         throw new UploadUnconfirmedError('Le serveur n’a pas confirmé l’enregistrement.');
     }
+    if (preparingCopy && res.status === 422)
+      throw new CompatibleCopyRefused(typeof body?.detail === 'string' ? body.detail : 'Ce PDF ne permet pas de créer une copie compatible.');
     throw Error(
       typeof body?.detail === 'string' && body.detail.length > 12
         ? body.detail
@@ -93,6 +103,15 @@ export async function call(action, data = {}, guest = false) {
           ? 'Trop de demandes. Réessayez ultérieurement.'
           : 'Accès indisponible ou expiré.',
     );
+  }
+  if (preparingCopy) {
+    const copy = await res.json().catch(() => null);
+    const maxLength = 4 * Math.ceil((5 * 1024 * 1024) / 3);
+    if (typeof copy?.file !== 'string' || !copy.file.startsWith('JVBERi0') || copy.file.length > maxLength ||
+        typeof copy.preview !== 'string' || !copy.preview.startsWith('/9j/') || copy.preview.length > maxLength ||
+        !Number.isInteger(copy.pages) || copy.pages < 1 || copy.pages > 100)
+      throw Error('La copie ou son aperçu est incomplet. Relancez sa création.');
+    return { file: copy.file, preview: copy.preview, pages: copy.pages };
   }
   if (action === 'upload') {
     const receipt = await res.json().catch(() => null);

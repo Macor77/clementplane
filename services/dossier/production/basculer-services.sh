@@ -20,6 +20,7 @@ base=(docker compose --project-directory "$release" -p "$project" -f "$release/c
       -f "$release/compose.gateway.yaml" -f "$config/ferme.yaml" -f "$config/brevo-worker.yaml")
 # Retain the identity of each owned container for emergency shutdown.
 owned=()
+declare -A image_ids
 for service in worker api; do
     name="$project-$service-1"
     id=$(docker ps -aq --no-trunc --filter "name=^/$name$")
@@ -27,6 +28,7 @@ for service in worker api; do
         identity=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}} {{index .Config.Labels "com.docker.compose.service"}} {{index .Config.Labels "fr.clementplane.preparation"}}' "$id")
         [[ $identity == "$project $service ferme-$ref" ]] || fail "Conteneur inattendu : $name."
         owned+=("$id")
+        image_ids[$service]=$(docker inspect -f '{{.Image}}' "$id")
     fi
 done
 
@@ -48,7 +50,22 @@ if ! check_files; then
     fail "Configuration operateur indisponible."
 fi
 
-up=(up -d --no-build --pull never --no-deps)
+up=(up -d --no-build --no-deps)
+# These two build-only services use images built locally by the preparation script.
+check_local_images() {
+    local service tagged
+    for service in "$@"; do
+        tagged=$(docker image inspect -f '{{.Id}}' "$project-$service") || return 1
+        if [[ ! $tagged =~ ^sha256:[0-9a-f]{64}$ || $tagged != "${image_ids[$service]:-$tagged}" ]]; then
+            echo "Image locale inattendue pour $service." >&2
+            return 1
+        fi
+        image_ids[$service]=$tagged
+    done
+}
+same_image() {
+    [[ $(docker inspect -f '{{.Image}}' "$project-$1-1") == "${image_ids[$1]}" ]]
+}
 probe() {
     local expected=$1 status
     for attempt in {1..15}; do
@@ -81,8 +98,9 @@ if (not worker.get("BREVO_API_KEY") or "BREVO_API_KEY" in api
 close_services() {
     # Stop background processing and uploads even if subsequent reconfiguration fails.
     "${base[@]}" stop worker api &&
-    closed_config &&
+    closed_config && check_local_images worker api &&
     "${base[@]}" "${up[@]}" worker api &&
+    same_image worker && same_image api &&
     [[ $(state_of api) == "0 off" && $(state_of worker) == "0 off" ]] &&
     probe 404
 }
@@ -121,17 +139,20 @@ else
     mv -T "$tmp" "$override"
 fi
 active=("${base[@]}" -f "$override")
-# Run only read-only health calls. This command never starts the worker loop.
+# The override changes only the activation flags. Validate its syntax, then check
+# connectivity and the scanner in the containers that are already running.
+"${active[@]}" config --quiet
+check_local_images api worker
 for service in api worker; do
-    "${active[@]}" run --rm --no-deps -T --pull never --entrypoint python "$service" -c '
+    "${base[@]}" exec -T "$service" python -c '
 import os, stat, sys
 from gateway import rpc
 env = os.environ
 api = sys.argv[1] == "api"
 scope, channel = ("portal", "guest") if api else ("worker", "worker")
-if (env.get("DOSSIER_ENABLED"), env.get("DOSSIER_MAIL_MODE"), env.get("DOSSIER_DB_TRANSPORT"),
+if (env.get("DOSSIER_DB_TRANSPORT"),
     env.get("SUPABASE_URL"), env.get("DOSSIER_WEB_ORIGIN"), env.get("DOSSIER_GUEST_ORIGIN")) != (
-        "1", "off" if api else "live", "postgrest", "https://hctvkynrgmnxjynbncdi.supabase.co",
+        "postgrest", "https://hctvkynrgmnxjynbncdi.supabase.co",
         "https://www.clementplane.fr", "https://dossiers.clementplane.fr"):
     sys.exit("Configuration de production inattendue.")
 if (not api) != bool(env.get("BREVO_API_KEY")) or (api and not stat.S_ISSOCK(os.stat(env["DOSSIER_SCANNER_SOCKET"]).st_mode)):
@@ -152,7 +173,8 @@ rollback() {
 trap rollback EXIT
 trap 'exit 1' INT TERM HUP
 "${active[@]}" "${up[@]}" api
-[[ $(state_of api) == '1 off' ]] && probe 401 || fail "Activation du portail interrompue."
+same_image api && [[ $(state_of api) == '1 off' ]] && probe 401 || fail "Activation du portail interrompue."
+check_local_images worker
 "${active[@]}" "${up[@]}" worker
-[[ $(state_of worker) == '1 live' ]] || fail "Activation du service d'envoi interrompue."
+same_image worker && [[ $(state_of worker) == '1 live' ]] || fail "Activation du service d'envoi interrompue."
 echo "Portail actif, acces anonyme refuse (401). Service d'envoi actif."

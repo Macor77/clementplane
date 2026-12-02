@@ -9,7 +9,10 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.cors import CORSMiddleware
 from core import scanner_client
 from core import MAX, check_login, database, fields, fixed_window, identity, one, uuid
-from owner import agreement_status, owner_action, save_version, scan_file
+from owner import (
+    CompatibleCopyAvailable, agreement_status, owner_action,
+    prepare_compatible_copy, save_version, scan_file,
+)
 from access import challenge, contents, file_content, inbox, verify
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -101,12 +104,16 @@ def file_response(row, b):
 
 
 def dispatch(action, b, bearer):
+    if action == "upload" and ("intent" in b or "source_file" in b):
+        if b.get("intent") != "prepare-compatible-copy" or "source_file" not in b or "file" in b:
+            raise HTTPException(422, "Requête de dépôt incorrecte.")
+        action = "prepare-compatible-copy"
     guest = action in GUEST
     from gateway import gateway_mode, portal_dispatch
     if gateway_mode():
         return portal_dispatch(action, b, bearer, scan_file, file_response)
     user = None if guest else identity(bearer)
-    if action == "upload":
+    if action in ("upload", "prepare-compatible-copy"):
         fields(b)
         uid = user[0]
         with database() as db:
@@ -117,10 +124,19 @@ def dispatch(action, b, bearer):
                 (uid, uuid(b.get("doc")), uuid(b.get("request"))),
             ).fetchone()
             if previous:
+                if action == "prepare-compatible-copy":
+                    raise HTTPException(409, "Cette version est déjà enregistrée.")
                 return {"id": b["doc"]}
             if not agreement_status(db, uid)["accepted_at"]:
                 raise HTTPException(428, "Actualisez le dossier et acceptez l’annexe avant de déposer une pièce.")
             fixed_window(db, "uploads/" + str(uid), 24, 3600)
+            if action == "prepare-compatible-copy" and b.get("previous") is not None:
+                row = one(db, "select current_version from documents where id=%s and owner_id=%s",
+                          (uuid(b["doc"]), uid))
+                if row["current_version"] != uuid(b["previous"]):
+                    raise HTTPException(409, "La version a changé. Actualisez le dossier.")
+        if action == "prepare-compatible-copy":
+            return prepare_compatible_copy(b)
         scanned = scan_file(b)
         with database() as db:
             check_login(db, user)
@@ -180,6 +196,8 @@ async def endpoint(action: str, req: Request):
         result = await run_in_threadpool(
             dispatch, action, body, req.headers.get("authorization", "")
         )
+    except CompatibleCopyAvailable as exc:
+        return JSONResponse({"detail": exc.detail, "compatible_copy": True}, status_code=422)
     except psycopg.IntegrityError:
         raise HTTPException(409, "Conflit. Actualisez puis réessayez.") from None
     except psycopg.Error:

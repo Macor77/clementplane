@@ -41,6 +41,22 @@ describe('confirmation d’un dépôt', () => {
     expect(error).not.toBeInstanceOf(UploadUnconfirmedError);
   });
 
+  it.each([
+    [422, 'Fichier refusé ou contrôle indisponible.', 'Le contrôle a refusé ce fichier.'],
+    [503, 'Fichier refusé ou contrôle indisponible.', 'Le contrôle du fichier est temporairement indisponible.'],
+    [503, 'Contrôle du fichier indisponible. Réessayez.', 'Le contrôle du fichier est temporairement indisponible.'],
+  ])('distingue le refus et la panne de contrôle (%i, %s)', async (status, detail, message) => {
+    fetch.mockResolvedValue(Response.json({ detail }, { status }));
+    const error = await call('upload', draft).catch((reason) => reason);
+    expect(error.message).toContain(message);
+    expect(error).not.toBeInstanceOf(UploadUnconfirmedError);
+  });
+
+  it('conserve la reprise du même dépôt si le serveur ne précise pas où il a échoué', async () => {
+    fetch.mockResolvedValue(Response.json({ detail: 'Service temporairement indisponible.' }, { status: 503 }));
+    await expect(call('upload', draft)).rejects.toBeInstanceOf(UploadUnconfirmedError);
+  });
+
   it('conserve le nombre de notifications limitées dans la confirmation', async () => {
     const receipt = { id: draft.doc, notifications_limited: 2 };
     fetch.mockResolvedValue(Response.json(receipt));

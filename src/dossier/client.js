@@ -76,8 +76,16 @@ export async function call(action, data = {}, guest = false) {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    if (action === 'upload' && (res.status === 408 || res.status >= 500))
-      throw new UploadUnconfirmedError('Le serveur n’a pas confirmé l’enregistrement.');
+    if (action === 'upload') {
+      // The service uses the same detail for a rejected file and an unavailable check.
+      const scanResult = body?.detail === 'Fichier refusé ou contrôle indisponible.';
+      if (res.status === 422 && scanResult)
+        throw Error('Le contrôle a refusé ce fichier. À partir d’un original de confiance, choisissez un PDF simple ou une copie numérisée au format JPEG ou PNG.');
+      if (res.status === 503 && (scanResult || body?.detail === 'Contrôle du fichier indisponible. Réessayez.'))
+        throw Error('Le contrôle du fichier est temporairement indisponible. Gardez cette page ouverte et réessayez dans quelques minutes.');
+      if (res.status === 408 || res.status >= 500)
+        throw new UploadUnconfirmedError('Le serveur n’a pas confirmé l’enregistrement.');
+    }
     throw Error(
       typeof body?.detail === 'string' && body.detail.length > 12
         ? body.detail

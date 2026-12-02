@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installer l'API sur la boucle locale et le worker en sommeil, avant la remise des clés.
+# Préparer ou raccorder les deux services sans ouvrir le dépôt ni la messagerie.
 set -euo pipefail
 umask 077
 
@@ -9,9 +9,15 @@ project=clementplane-antivirus
 root=/opt/clementplane-dossier
 release="$root/releases/$ref"
 conf=/etc/clementplane/dossier-ferme
+prod=/etc/clementplane/dossier-production
 
 fail() { echo "$*" >&2; exit 1; }
 [[ $EUID == 0 && $(hostname -s) == clementplane-dossiers ]] || fail "Commande réservée au VPS documentaire de Marseille."
+(( $# == 0 )) || [[ $# == 1 && $1 == --raccorder-production ]] || fail "Option inconnue."
+raccorder=${1:-}
+if [[ -z $raccorder && -e $prod ]]; then
+    fail "La configuration de production existe. Utiliser --raccorder-production pour la vérifier en mode fermé."
+fi
 exec 9>/run/lock/clementplane-preparer-dossier.lock
 flock -n 9 || fail "Une installation est déjà en cours."
 docker compose version >/dev/null
@@ -67,8 +73,32 @@ for file in ferme.env ferme.yaml; do
 done
 export DOSSIER_API_ENV_FILE="$conf/ferme.env" DOSSIER_WORKER_ENV_FILE="$conf/ferme.env"
 compose=(docker compose --project-directory "$release" -p "$project" -f "$release/compose.yaml" -f "$release/compose.gateway.yaml" -f "$conf/ferme.yaml")
-"${compose[@]}" config --quiet
-"${compose[@]}" build api worker
+if [[ -n $raccorder ]]; then
+    [[ -d $prod && ! -L $prod && $(stat -c '%u:%a' "$prod") == 0:700 ]] || fail "Répertoire de configuration indisponible."
+    for role in portal worker; do
+        path="$prod/$role.env"
+        [[ -f $path && ! -L $path && $(stat -c '%u:%a' "$path") == 0:600 ]] || fail "Fichier de configuration indisponible pour $role."
+    done
+    export DOSSIER_API_ENV_FILE="$prod/portal.env" DOSSIER_WORKER_ENV_FILE="$prod/worker.env"
+    # Inspect the resolved configuration in memory before starting either process.
+    "${compose[@]}" config --format json | python3 -c '
+import json, sys
+services = json.load(sys.stdin)["services"]
+api, worker = (services[name]["environment"] for name in ("api", "worker"))
+for env in (api, worker):
+    if (env.get("DOSSIER_ENABLED"), env.get("DOSSIER_MAIL_MODE"), env.get("DOSSIER_DB_TRANSPORT"),
+            env.get("SUPABASE_URL")) != ("0", "off", "postgrest", "https://hctvkynrgmnxjynbncdi.supabase.co"):
+        sys.exit("Configuration fermée attendue.")
+if (not api.get("DOSSIER_API_GATEWAY_TOKEN") or not worker.get("DOSSIER_WORKER_GATEWAY_TOKEN")
+        or api.get("DOSSIER_WORKER_GATEWAY_TOKEN") or worker.get("DOSSIER_API_GATEWAY_TOKEN")
+        or worker.get("DOSSIER_FILE_KEYS") or not api.get("DOSSIER_FILE_KEYS")
+        or not api.get("DOSSIER_HMAC_KEY") or api["DOSSIER_HMAC_KEY"] != worker.get("DOSSIER_HMAC_KEY")):
+    sys.exit("Répartition des clés entre services incorrecte.")
+'
+else
+    "${compose[@]}" config --quiet
+    "${compose[@]}" build api worker
+fi
 "${compose[@]}" up -d --no-build --no-deps api worker
 [[ $("${compose[@]}" port api 8000) == 127.0.0.1:8260 ]] || fail "Écoute de l'API inattendue."
 for service in api worker; do
@@ -83,4 +113,26 @@ for attempt in {1..20}; do
     sleep 1
 done
 [[ $status == 404 ]] || fail "Le portail local ne répond pas."
+if [[ -n $raccorder ]]; then
+    "${compose[@]}" exec -T worker python -c 'from gateway import rpc; assert rpc("worker", "health", {}) == {"scope": "worker"}' || fail "Supabase ne confirme pas le service d’envoi."
+    "${compose[@]}" exec -T api python - <<'PY'
+from uuid import uuid4
+
+from gateway import rpc
+from owner import scan_file
+from protection import seal, unseal
+
+if rpc("guest", "health", {}) != {"scope": "portal"}:
+    raise SystemExit("Supabase ne confirme pas le portail.")
+png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8//8/AwMDEwMDAwMDAwAkBgMB/DXemwAAAABJRU5ErkJggg=="
+mime, clean = scan_file({"file": png})
+doc, version = uuid4(), uuid4()
+kid, encrypted = seal(doc, version, mime, clean)
+if (mime != "image/png" or kid != "prod-2026-12-02-7aa4d21e"
+        or unseal(kid, doc, version, mime, encrypted) != clean):
+    raise SystemExit("Contrôle de la pièce témoin interrompu.")
+PY
+    echo "Portail et worker connectés à Supabase. Témoin analysé, chiffré et relu. Dépôt fermé (404), envois désactivés."
+    exit 0
+fi
 echo "API locale prête (dépôt fermé, HTTP 404). Worker démarré, envois désactivés. Socket du validateur présent."

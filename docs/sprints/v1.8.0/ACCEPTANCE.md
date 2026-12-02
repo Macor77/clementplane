@@ -4,7 +4,9 @@
 
 Le contrôle exécuté par Vincent sur le VPS de Marseille a recréé l’API et le worker avec leurs fichiers de production. Supabase a reconnu les deux services. L’image fictive a été analysée puis chiffrée et relue avec la génération `prod-2026-12-02-7aa4d21e`. La route locale de dépôt a répondu HTTP 404 et les envois sont restés désactivés. Ce contrôle précède l’essai de dépôt et de partage avec les comptes fictifs sur cette configuration.
 
-L’écran `/admin/securite` permet au titulaire du compte administrateur de vérifier sa session avec son application d’authentification pendant que le dépôt est fermé. Le QR code et le code à six chiffres se traitent dans son navigateur.
+Le 2 décembre, le titulaire du compte administrateur a confirmé la vérification de sa session depuis `/admin/securite` sur la préversion. Une lecture des statuts dans Supabase Auth a retrouvé un facteur TOTP vérifié et zéro facteur TOTP en attente sur ce compte.
+
+Avant le nouvel essai, les deux comptes fictifs du 1er décembre étaient confirmés et déconnectés. Le contrôle a compté zéro pièce, zéro partage actif et zéro message en attente ou ayant fait l’objet d’une tentative d’envoi pour ces deux identités. Le parcours de dépôt, téléchargement et révocation sur la configuration définitive reste à exécuter sur le VPS.
 
 Données fictives uniquement. Chaque niveau de vérification ci-dessous est à lire dans son environnement. Les fichiers de tests sont dans services/dossier/tests, les scénarios Playwright 20 et 21 de tests/e2e/specs et la configuration Quality.
 

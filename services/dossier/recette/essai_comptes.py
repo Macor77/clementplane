@@ -18,6 +18,22 @@ from uuid import uuid4
 PROJECT = "https://hctvkynrgmnxjynbncdi.supabase.co"
 BASE = Path(__file__).resolve().parents[1]
 AGREEMENT = "22e76cf1b2a7de623577e74b2306c28aca4b73d0fbd33fba91455b3796c43c15"
+FINAL_TRIAL = "622fab29e330"
+FINAL_USERS = {
+    "formateur": "d0c605ee-3c96-48d9-ae89-8af21f2ac951",
+    "of": "2aeff041-b2a3-406e-8afb-a8a6fbecc96d",
+}
+FINAL_KEY = "prod-2026-12-02-7aa4d21e"
+FINAL_PORTAL_FINGERPRINT = "4dbc633973a298eb9800fca5fddc8bd3911d6f08177c07bf3cbf3a8866156ec5"
+# One blank PDF page. The API image deliberately has no PDF parser.
+BLANK_PDF = (
+    b"%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n"
+    b"2 0 obj\n<</Type/Pages/Count 1/Kids[3 0 R]>>\nendobj\n"
+    b"3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Resources<<>>>>\nendobj\n"
+    b"xref\n0 4\n0000000000 65535 f\r\n0000000009 00000 n\r\n"
+    b"0000000054 00000 n\r\n0000000105 00000 n\r\n"
+    b"trailer\n<</Size 4/Root 1 0 R>>\nstartxref\n184\n%%EOF\n"
+)
 
 
 def address(trial, role):
@@ -59,18 +75,18 @@ def exercise(call, owner, manager, trial, pdf):
         revoked = True
         call("file", target, manager, 404)
     finally:
-        if shared and not revoked:
-            call("revoke", {"share": share}, owner)
-        if saved:
-            call("delete", {"doc": doc, "previous": version}, owner)
+        try:
+            if shared and not revoked:
+                call("revoke", {"share": share}, owner)
+        finally:
+            if saved:
+                call("delete", {"doc": doc, "previous": version}, owner)
     print("Depot, partage, telechargement identique et refus apres revocation verifies.", flush=True)
     print("PDF fictif supprime. SHA-256 du PDF :", hashlib.sha256(pdf).hexdigest(), flush=True)
 
 
 def run_application(payload, project=PROJECT):
-    import httpx
     import pikepdf
-    from fastapi.testclient import TestClient
 
     trial = payload["trial"]
     os.environ.update(SUPABASE_URL=project, SUPABASE_PUBLISHABLE_KEY=payload["public_key"],
@@ -78,26 +94,33 @@ def run_application(payload, project=PROJECT):
                       DOSSIER_WEB_ORIGIN="https://recette.example.invalid", DOSSIER_SCANNER_SOCKET="/run/dossier/validator.sock",
                       DOSSIER_CURRENT_KEY_ID="recette-" + trial, DOSSIER_FILE_KEYS=json.dumps({"recette-" + trial: payload["aes"]}),
                       DOSSIER_HMAC_KEY=payload["hmac"], DOSSIER_AGREEMENT_SHA256=AGREEMENT)
-    sys.path.insert(0, "/srv/dossier")
-    import api
-
     out = io.BytesIO()
     with pikepdf.Pdf.new() as pdf:
         pdf.add_blank_page()
         pdf.save(out)
+    authenticated_exercise(payload, project, trial, out.getvalue())
+
+
+def authenticated_exercise(passwords, project, trial, pdf, expected_users=None):
+    import httpx
+    from fastapi.testclient import TestClient
+    sys.path.insert(0, "/srv/dossier")
+    import api
+
     with httpx.Client(base_url=project, trust_env=False, follow_redirects=False, timeout=20,
-                      headers={"apikey": payload["public_key"]}) as auth, TestClient(api.app) as app:
+                      headers={"apikey": os.environ["SUPABASE_PUBLISHABLE_KEY"]}) as auth, TestClient(api.app) as app:
         sessions = []
         try:
             for role in ("formateur", "of"):
                 email = address(trial, role)
                 result = auth.post("/auth/v1/token", params={"grant_type": "password"},
-                                   json={"email": email, "password": payload[role]})
+                                   json={"email": email, "password": passwords[role]})
                 if result.status_code != 200:
                     raise ValueError(f"Connexion du compte fictif {role} refusee (HTTP {result.status_code}).")
                 identity = result.json()
                 sessions.append(identity["access_token"])
-                if identity["user"]["email"].lower() != email:
+                if (identity["user"]["email"].lower() != email
+                        or (expected_users and identity["user"]["id"] != expected_users[role])):
                     raise ValueError("Identite de recette inattendue.")
 
             def call(action, body, session, expected=200):
@@ -106,16 +129,91 @@ def run_application(payload, project=PROJECT):
                     raise ValueError(f"{action} : HTTP {response.status_code}, attendu {expected}.")
                 return response
 
-            exercise(call, *sessions, trial, out.getvalue())
+            exercise(call, *sessions, trial, pdf)
         finally:
+            failures = 0
             for session in sessions:
-                result = auth.post("/auth/v1/logout", params={"scope": "local"}, headers={"Authorization": "Bearer " + session})
-                if not result.is_success:
-                    raise ValueError(f"Fermeture de session refusee (HTTP {result.status_code}).")
+                try:
+                    result = auth.post("/auth/v1/logout", params={"scope": "local"},
+                                       headers={"Authorization": "Bearer " + session})
+                    if not result.is_success:
+                        failures += 1
+                except httpx.HTTPError:
+                    failures += 1
+            if failures:
+                raise ValueError(f"Fermeture a verifier pour {failures} session(s) de recette.")
+
+
+def final_application():
+    expected = dict(SUPABASE_URL=PROJECT, DOSSIER_ENABLED="0", DOSSIER_MAIL_MODE="off",
+                    DOSSIER_DB_TRANSPORT="postgrest", DOSSIER_CURRENT_KEY_ID=FINAL_KEY,
+                    DOSSIER_WEB_ORIGIN="https://www.clementplane.fr",
+                    DOSSIER_GUEST_ORIGIN="https://dossiers.clementplane.fr",
+                    DOSSIER_AGREEMENT_SHA256=AGREEMENT, DOSSIER_SCANNER_SOCKET="/run/dossier/validator.sock")
+    if any(os.getenv(k) != v for k, v in expected.items()):
+        raise ValueError("Configuration definitive fermee attendue.")
+    keys = json.loads(os.environ["DOSSIER_FILE_KEYS"])
+    fingerprint = hashlib.sha256(os.getenv("DOSSIER_API_GATEWAY_TOKEN", "").encode()).hexdigest()
+    if (set(keys) != {FINAL_KEY} or len(base64.b64decode(keys[FINAL_KEY], validate=True)) != 32
+            or not re.fullmatch(r"[a-f0-9]{64}", os.getenv("DOSSIER_HMAC_KEY", ""))
+            or not re.fullmatch(r"sb_publishable_[a-zA-Z0-9_-]+", os.getenv("SUPABASE_PUBLISHABLE_KEY", ""))
+            or fingerprint != FINAL_PORTAL_FINGERPRINT
+            or os.getenv("DOSSIER_DSN") or os.getenv("DOSSIER_WORKER_GATEWAY_TOKEN")
+            or not Path(expected["DOSSIER_SCANNER_SOCKET"]).is_socket()):
+        raise ValueError("Configuration du portail ou validateur inattendue.")
+    raw = sys.stdin.buffer.read(8193)
+    if len(raw) > 8192:
+        raise ValueError("Donnees d'essai trop longues.")
+    passwords = json.loads(raw)
+    if (not isinstance(passwords, dict) or passwords.keys() != FINAL_USERS.keys()
+            or not all(isinstance(p, str) and p for p in passwords.values())):
+        raise ValueError("Les deux identifiants de recette sont requis.")
+    # This interpreter serves only in-process TestClient calls. The web server is a separate process.
+    os.environ["DOSSIER_ENABLED"] = "1"
+    authenticated_exercise(passwords, PROJECT, FINAL_TRIAL, BLANK_PDF, FINAL_USERS)
 
 
 def checked_output(*args):
     return subprocess.check_output(args, text=True, timeout=30).strip()
+
+
+def final_server():
+    import fcntl
+    if os.geteuid() != 0 or socket.gethostname().split(".")[0] != "clementplane-dossiers":
+        raise ValueError("Le VPS documentaire de Marseille est requis.")
+    with open("/run/lock/clementplane-preparer-dossier.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        project = "label=com.docker.compose.project=clementplane-antivirus"
+        def container(service):
+            ids = checked_output("docker", "ps", "-q", "--filter", project, "--filter",
+                                 "label=com.docker.compose.service=" + service).splitlines()
+            if len(ids) != 1:
+                raise ValueError("Service indisponible : " + service)
+            return ids[0]
+
+        api, worker = container("api"), container("worker")
+        def check_closed():
+            if checked_output("docker", "port", api, "8000/tcp") != "127.0.0.1:8260":
+                raise ValueError("Port local du portail inattendu.")
+            status = checked_output("curl", "--max-time", "5", "--silent", "--noproxy", "*",
+                                    "-o", "/dev/null", "-w", "%{http_code}", "-H", "Content-Type: application/json",
+                                    "--data", "{}", "http://127.0.0.1:8260/v1/upload")
+            if status != "404":
+                raise ValueError("Le depot du service en fonctionnement doit etre ferme.")
+            check = "import os,sys; sys.exit((os.getenv('DOSSIER_ENABLED'),os.getenv('DOSSIER_MAIL_MODE')) != ('0','off'))"
+            subprocess.run(["docker", "exec", worker, "python", "-c", check], check=True)
+
+        check_closed()
+        # Only the public script travels in argv. Docker forwards passwords through stdin.
+        source = '__file__ = "/srv/dossier/recette/essai_comptes.py"\n' + Path(__file__).read_text()
+        try:
+            code = subprocess.run(["docker", "exec", "-i", api, "python", "-c", source,
+                                   "--application-definitive"]).returncode
+            if code:
+                raise ValueError("Essai definitif interrompu.")
+        finally:
+            check_closed()
+        print("Deux sessions fermees. Depot du service ferme (404), envois desactives.")
 
 
 def server(trial, recipient):
@@ -176,7 +274,11 @@ def server(trial, recipient):
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] == ["--application"]:
+        if sys.argv[1:] == ["--definitif"]:
+            final_server()
+        elif sys.argv[1:] == ["--application-definitive"]:
+            final_application()
+        elif sys.argv[1:] == ["--application"]:
             run_application(json.load(sys.stdin))
         else:
             parser = argparse.ArgumentParser()

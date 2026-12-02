@@ -1,5 +1,13 @@
 # Matrice de recette du dossier professionnel
 
+## Mise en service · 2 décembre 2026
+
+À 18 h 20 (heure de Paris), le portail documentaire et le service d’envoi étaient actifs sur le VPS de Marseille. Le contrôle public de l’espace membre a reçu HTTP 401 sans session. Le script corrigé de la révision `e07f49f` a recréé l’API et le worker. [Correctif et fusion de la PR #29](https://github.com/Macor77/clementplane/pull/29)
+
+Le déploiement de production de `main` (`99f0e1b`) est passé à l’état `READY`. Vercel lui a affecté `www.clementplane.fr` avec le dossier activé (`VITE_DOSSIER_ENABLED=true`). [Déploiement Vercel](https://vercel.com/formaplane/clementplane/2NKtnoF1udBnNkfoTQuoNJeDCKnH)
+
+Le contrôle CORS de la requête préparatoire `OPTIONS` vers l’API membre a reçu HTTP 200 avec l’origine `https://www.clementplane.fr` et HTTP 400 avec l’origine `https://app.clementplane.fr`, domaine officiel de l’application installable. Ce refus bloque les requêtes du dossier depuis l’application. L’installation du correctif de l’API sur le VPS reste à confirmer. Après installation, reprendre le contrôle CORS et le parcours connecté depuis chacune des deux adresses.
+
 ## Configuration définitive en mode fermé · 2 décembre 2026
 
 Le contrôle exécuté par Vincent sur le VPS de Marseille a recréé l’API et le worker avec leurs fichiers de production. Supabase a reconnu les deux services. L’image fictive a été analysée puis chiffrée et relue avec la génération `prod-2026-12-02-7aa4d21e`. La route locale de dépôt a répondu HTTP 404 et les envois sont restés désactivés. Ce contrôle précède l’essai de dépôt et de partage avec les comptes fictifs sur cette configuration.
@@ -18,7 +26,7 @@ La version de la page invitée compilée pour la mise en service a été vérifi
 
 La préversion Vercel `dpl_GyKprvoBMurtq8d8RaiMY1ALMPJ9` a été compilée depuis `fd68cd4` avec le dossier activé. Les entrées formateur et OF répondent HTTP 200. Les fichiers compilés ciblent le service documentaire de Marseille et le projet Supabase attendu. Les 430 tests applicatifs de cette révision et la compilation locale avec le dossier activé ont réussi. Lint signale deux avertissements préexistants sur le planning et la recherche, sans erreur. Au contrôle précédant la mise en service, il y avait zéro partage actif, zéro message à envoyer, en cours ou retenu et zéro pièce arrivant à échéance dans les trente prochains jours.
 
-La commande d’ouverture de la révision `5bea0a9` s’est arrêtée deux fois sur le contrôle préalable avec l’erreur `unknown flag: --pull`. La vérification extérieure de l’espace membre sans session a retrouvé HTTP 404. L’erreur a été reproduite avec Docker Compose 2.26.1. La commande corrigée vérifie Supabase et le scanner depuis les conteneurs existants et contrôle l’identité des images locales avant le redémarrage. Dix-huit scénarios hors ligne ont réussi avec chacune des versions 2.26.1 et 2.39.4 de Compose, avec leur analyse réelle des commandes et du modèle, un moteur Docker simulé et des appels réseau simulés. Ils couvrent l’ouverture, la fermeture, les relances, les images modifiées et les retours au mode fermé. L’ouverture du VPS reste à confirmer par son résultat.
+La commande d’ouverture de la révision `5bea0a9` s’est arrêtée deux fois sur le contrôle préalable avec l’erreur `unknown flag: --pull`. La vérification extérieure de l’espace membre sans session a retrouvé HTTP 404. L’erreur a été reproduite avec Docker Compose 2.26.1. La commande corrigée vérifie Supabase et le scanner depuis les conteneurs existants et contrôle l’identité des images locales avant le redémarrage. Dix-huit scénarios hors ligne ont réussi avec chacune des versions 2.26.1 et 2.39.4 de Compose, avec leur analyse réelle des commandes et du modèle, un moteur Docker simulé et des appels réseau simulés. Ils couvrent l’ouverture, la fermeture, les relances, les images modifiées et les retours au mode fermé.
 
 Données fictives uniquement. Chaque niveau de vérification ci-dessous est à lire dans son environnement. Les fichiers de tests sont dans services/dossier/tests, les scénarios Playwright 20 et 21 de tests/e2e/specs et la configuration Quality.
 

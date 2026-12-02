@@ -1,3 +1,7 @@
+## 2 décembre 2026 · V1.8.0 en production
+
+Le dossier professionnel est activé sur le site des membres. Le formateur gère ses justificatifs et leurs échéances, puis choisit les pièces à partager avec un OF ou un invité. L’accès depuis l’application installable reste à corriger. [Suivi du sprint](docs/sprints/v1.8.0/CLOSURE.md)
+
 ## 18 novembre 2026 · V1.8.0 en préparation
 
 Dossier professionnel privé du formateur, échéances et partages sélectifs aux OF ou invités. PR #29 en brouillon. Production V1.7.0. Les contrôles Outlook conservent leur suivi distinct. [État du sprint](docs/sprints/v1.8.0/CLOSURE.md)

@@ -1,5 +1,11 @@
 # Préparation de livraison · V1.8.0
 
+## Préparation des services sur le VPS de Marseille le 2 décembre 2026
+
+Le service de sauvegarde a indiqué `Result=success` le 2 décembre à 03 h 15 min 12 s, heure de Paris. Son minuteur affiche le prochain passage le 3 décembre à 03 h 15. Le relevé Docker de Vincent montre le validateur, ClamAV et l’actualiseur de signatures en fonctionnement. L’API documentaire et le worker sont à installer.
+
+Le [programme de préparation](../../../services/dossier/production/preparer-services-fermes.sh) installe les deux services fermés sur le VPS prévu. Il utilise les sources de la candidate `a6b7660`, vérifie l’empreinte de l’archive avant extraction et conserve les trois conteneurs existants. L’API écoute sur la boucle locale au port 8260. Les deux services démarrent avec `DOSSIER_ENABLED=0` et les envois désactivés. Le programme contrôle le socket du validateur et le refus HTTP 404 sur la route de dépôt. La réception du résultat sur le VPS, le provisionnement des clés d’exploitation et la recette de la configuration définitive précèdent l’ouverture publique.
+
 ## Préparation de l’ouverture sur PulseHeberg · actualisée le 30 novembre 2026
 
 Le VPS de Marseille héberge l’actualiseur de signatures, ClamAV et le validateur de fichiers. Les quatre [essais privés](ACCEPTANCE.md) ont abouti. Le parcours invité a également abouti sur le nom HTTPS définitif dans un environnement temporaire. Monit est actif et démarre automatiquement sur ce VPS. Le service utilise `/var/lib/clementplane-alertes-ram` pour son état. La configuration systemd `71-clementplane-etat.conf` lui accorde l’écriture dans ce répertoire. Le cycle de mesure est de 60 secondes. La préalerte est configurée à 70 % sur cinq mesures consécutives, l’alerte haute à 90 % sur une mesure et les retours sous seuil sur trois mesures. Le mail de test du relais a été reçu dans Gmail. La restauration isolée d’une sauvegarde de la configuration finale reste à vérifier.

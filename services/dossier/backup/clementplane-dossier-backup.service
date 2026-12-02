@@ -1,0 +1,24 @@
+[Unit]
+Description=Sauvegarde chiffrée des pièces Clementplane
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=3h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+StateDirectory=clementplane-dossier-backup
+StateDirectoryMode=0700
+UMask=0077
+LoadCredential=token:/etc/clementplane/dossier-backup/token
+Environment=DOSSIER_BACKUP_API_KEY_FILE=/etc/clementplane/dossier-backup/apikey
+ExecStart=/usr/bin/python3 /opt/clementplane-dossier-backup/archive.py backup /var/lib/clementplane-dossier-backup /etc/clementplane/dossier-backup/recipient.pub
+TimeoutStartSec=45min
+Restart=on-failure
+RestartSec=5min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+LimitCORE=0

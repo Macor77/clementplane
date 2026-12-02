@@ -1,0 +1,12 @@
+# Private trial through the Data API. Each service receives only its own token.
+services:
+  api:
+    environment:
+      DOSSIER_DB_TRANSPORT: postgrest
+      DOSSIER_DSN: ""
+      DOSSIER_WORKER_GATEWAY_TOKEN: ""
+  worker:
+    environment:
+      DOSSIER_DB_TRANSPORT: postgrest
+      DOSSIER_DSN: ""
+      DOSSIER_API_GATEWAY_TOKEN: ""

@@ -1,10 +1,18 @@
 # Matrice de recette du dossier professionnel
 
+## Copie compatible avant dépôt · 2 décembre 2026
+
+Le fichier à l’origine du signalement avait un index PDF incohérent. Après reconstruction, le validateur strict a accepté la copie. Le flux de l’image numérisée était identique à l’original, ainsi que le rendu de la page entière avec PDFium et Poppler. Le dépôt Git contient uniquement des tests sur des pièces fictives.
+
+Avec Chromium à 390 px, un formateur de recette a soumis un PDF fictif de deux pages présentant un défaut d’index. L’API, le validateur et PostgreSQL s’exécutaient localement. Le navigateur a affiché la première page et le nombre total de pages. La liste des pièces était vide avant la confirmation. Après confirmation, elle contenait une pièce et le téléchargement a restitué exactement la copie affichée. La base ne contenait aucun courriel pour ce formateur. L’authentification distante et le verdict ClamAV étaient simulés dans cet essai.
+
+Les essais de réparation couvrent aussi la préservation des liens HTTPS au clic et des métadonnées, ainsi que le refus des PDF signés, chiffrés, incomplets, éditables ou dépassant la limite de pages. Sur le VPS, l’installateur fait passer un PDF témoin par le scanner et vérifie l’aperçu et le nouveau contrôle de dépôt. La mise en service de la copie demande l’exécution de cet installateur.
+
 ## Compatibilité des justificatifs PDF · 2 décembre 2026
 
 Le contrôle de la règle en production a confirmé que seul le rôle d’administrateur de plateforme exige une session avec second facteur pour le dossier. Un formateur standard utilise sa session habituelle et accepte l’annexe au premier dépôt.
 
-Après le refus d’un justificatif sur le site, la règle a été revue sur des fichiers fictifs. L’ancienne version refusait un PDF dont le seul réglage était l’ajustement de la première page à l’ouverture. Vincent a aussi choisi de conserver les liens HTTPS déclenchés par le lecteur dans le PDF téléchargé. La cause du refus de la pièce initiale reste inconnue.
+Après le refus d’un justificatif sur le site, la règle a été revue sur des fichiers fictifs. L’ancienne version refusait un PDF dont le seul réglage était l’ajustement de la première page à l’ouverture. Vincent a aussi choisi de conserver les liens HTTPS déclenchés par le lecteur dans le PDF téléchargé. Au moment de ce premier correctif, la pièce initiale n’avait pas encore pu être examinée.
 
 Les essais locaux ont conservé à l’octet près des CV fictifs exportés par LibreOffice, dont un PDF avec un lien HTTPS et une signature apposée avec un certificat de test. La signature de ce fichier est restée vérifiable. Les aperçus des témoins étaient des images JPEG. Des validations et rendus exécutés avec création de connexions réseau interdite ont réussi. L’API retournait une catégorie utilisable pour quatre refus connus du parseur. Sur une base temporaire, un OF a téléchargé le CV Writer et sa version signée à l’identique après partage, puis reçu HTTP 404 après révocation. L’identité et le verdict antivirus étaient simulés, le parseur et le stockage étaient réels. La suite intégrée a réussi 28 contrôles. Deux cas nécessitent un démon antivirus réel ou sa signature de recette isolée. L’installation sur le VPS et un nouvel essai du PDF concerné restent à confirmer.
 

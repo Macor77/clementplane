@@ -1,5 +1,13 @@
 # Matrice de recette du dossier professionnel
 
+## Compatibilité des justificatifs PDF · 2 décembre 2026
+
+Le contrôle de la règle en production a confirmé que seul le rôle d’administrateur de plateforme exige une session avec second facteur pour le dossier. Un formateur standard utilise sa session habituelle et accepte l’annexe au premier dépôt.
+
+Après le refus d’un justificatif sur le site, la règle a été revue sur des fichiers fictifs. L’ancienne version refusait un PDF dont le seul réglage était l’ajustement de la première page à l’ouverture. Vincent a aussi choisi de conserver les liens HTTPS déclenchés par le lecteur dans le PDF téléchargé. La cause du refus de la pièce initiale reste inconnue.
+
+Les essais locaux ont conservé à l’octet près des CV fictifs exportés par LibreOffice, dont un PDF avec un lien HTTPS et une signature apposée avec un certificat de test. La signature de ce fichier est restée vérifiable. Les aperçus des témoins étaient des images JPEG. Des validations et rendus exécutés avec création de connexions réseau interdite ont réussi. L’API retournait une catégorie utilisable pour quatre refus connus du parseur. Sur une base temporaire, un OF a téléchargé le CV Writer et sa version signée à l’identique après partage, puis reçu HTTP 404 après révocation. L’identité et le verdict antivirus étaient simulés, le parseur et le stockage étaient réels. La suite intégrée a réussi 28 contrôles. Deux cas nécessitent un démon antivirus réel ou sa signature de recette isolée. L’installation sur le VPS et un nouvel essai du PDF concerné restent à confirmer.
+
 ## Mise en service · 2 décembre 2026
 
 À 18 h 20 (heure de Paris), le portail documentaire et le service d’envoi étaient actifs sur le VPS de Marseille. Le contrôle public de l’espace membre a reçu HTTP 401 sans session. Le script corrigé de la révision `e07f49f` a recréé l’API et le worker. [Correctif et fusion de la PR #29](https://github.com/Macor77/clementplane/pull/29)

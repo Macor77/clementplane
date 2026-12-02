@@ -1,6 +1,6 @@
 ## 2 décembre 2026 · V1.8.0 en production
 
-Le dossier professionnel est activé sur le site des membres. Le formateur gère ses justificatifs et leurs échéances, puis choisit les pièces à partager avec un OF ou un invité. L’accès depuis l’application installable reste à corriger. [Suivi du sprint](sprints/v1.8.0/CLOSURE.md)
+Le dossier professionnel est activé sur le site des membres. Le formateur gère ses justificatifs et leurs échéances, puis choisit les pièces à partager avec un OF ou un invité. L’API accepte désormais les requêtes des deux adresses du site. La vérification du parcours connecté reste ouverte. [Suivi du sprint](sprints/v1.8.0/CLOSURE.md)
 
 ## 18 novembre 2026 · V1.8.0 en préparation
 

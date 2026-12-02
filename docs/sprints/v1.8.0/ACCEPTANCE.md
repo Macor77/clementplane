@@ -6,7 +6,13 @@
 
 Le déploiement de production de `main` (`99f0e1b`) est passé à l’état `READY`. Vercel lui a affecté `www.clementplane.fr` avec le dossier activé (`VITE_DOSSIER_ENABLED=true`). [Déploiement Vercel](https://vercel.com/formaplane/clementplane/2NKtnoF1udBnNkfoTQuoNJeDCKnH)
 
-Le contrôle CORS de la requête préparatoire `OPTIONS` vers l’API membre a reçu HTTP 200 avec l’origine `https://www.clementplane.fr` et HTTP 400 avec l’origine `https://app.clementplane.fr`, domaine officiel de l’application installable. Ce refus bloque les requêtes du dossier depuis l’application. L’installation du correctif de l’API sur le VPS reste à confirmer. Après installation, reprendre le contrôle CORS et le parcours connecté depuis chacune des deux adresses.
+Le contrôle CORS de la requête préparatoire `OPTIONS` vers l’API membre a reçu HTTP 200 avec l’origine `https://www.clementplane.fr` et HTTP 400 avec l’origine `https://app.clementplane.fr`, domaine officiel de l’application installable. Ce refus bloquait les requêtes du dossier depuis l’application.
+
+Vincent a ensuite installé le correctif sur le VPS. Le contrôle de l’installateur a confirmé que l’API corrigée refusait l’accès anonyme et que le worker était actif. [Correctif de la PR #30](https://github.com/Macor77/clementplane/pull/30)
+
+À 18 h 37 (heure de Paris), depuis Internet, le certificat TLS était valide. L’API membre a répondu HTTP 200 aux requêtes `OPTIONS` et HTTP 401 aux requêtes `POST` sans session pour les origines `https://www.clementplane.fr` et `https://app.clementplane.fr`. Pour chaque réponse, l’en-tête `Access-Control-Allow-Origin` correspondait exactement à l’origine du site demandeur.
+
+Dans des contextes Chromium 156 neufs et sans session, les routes formateur et OF sur `app.clementplane.fr` ainsi que la route formateur sur `www.clementplane.fr` ont répondu HTTP 200, puis conduit à `/connexion` sur la même origine, sans erreur JavaScript. Le parcours après connexion reste à vérifier sur les deux adresses.
 
 ## Configuration définitive en mode fermé · 2 décembre 2026
 

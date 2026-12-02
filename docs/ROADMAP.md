@@ -1,6 +1,6 @@
 ## 2 décembre 2026 · V1.8.0 en production
 
-Le dossier professionnel est activé sur le site des membres et le service d’envoi est en service. Le correctif d’accès depuis l’application installable reste à vérifier sur le VPS. La recette connectée sur les domaines `app` et `www`, le tag et la release GitHub restent ouverts. [Suivi du sprint](sprints/v1.8.0/CLOSURE.md)
+Le dossier professionnel est activé sur le site des membres et le service d’envoi est en service. Le correctif d’accès depuis l’application installable est installé sur le VPS. Le contrôle CORS depuis Internet a réussi pour les domaines `app` et `www`. Le parcours connecté reste à vérifier sur chacun. Le tag et la release GitHub restent à publier. [Suivi du sprint](sprints/v1.8.0/CLOSURE.md)
 
 ## 18 novembre 2026 · V1.8.0 en préparation
 

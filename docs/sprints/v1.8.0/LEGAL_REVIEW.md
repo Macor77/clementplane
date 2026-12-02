@@ -1,5 +1,11 @@
 # Impact RGPD et responsabilités · projet du 18 novembre 2026
 
+## Passage de Formaplane à Vercel Pro le 2 décembre 2026
+
+Le tableau de facturation de l’équipe Formaplane a confirmé l’activation de Pro. Le récapitulatif indiquait un membre inclus et un forfait de 20 USD par mois, avec taxes et consommation supplémentaire éventuelles. Les conditions de Vercel incorporent l’accord de traitement des données à leur article 11.1. Cet accord vise expressément les clients Pro pour les traitements effectués en tant que sous-traitant. [Facturation de l’équipe](https://vercel.com/formaplane/~/settings/billing) · [Conditions Vercel](https://vercel.com/legal/terms) · [Accord de traitement](https://vercel.com/legal/dpa)
+
+Le projet Vercel `clementplane` a été configuré pour utiliser `https://dossiers.clementplane.fr` à la prochaine compilation de production. Le paramètre public `VITE_DOSSIER_ENABLED` a été relu à `false`. Les six migrations du dossier ont été retrouvées dans l’historique Supabase. L’installation des services sur la configuration définitive, le premier accès administrateur avec second facteur et le dernier essai sous accès restreint restent à vérifier avant l’ouverture aux formateurs.
+
 ## Vérification avant ouverture du 1er décembre 2026
 
 **Décision à cette date.** La recette a réussi avec des identités fictives sur le projet en service. L’équipe Formaplane qui sert le site reçoit de Vercel une réponse de facturation indiquant qu’une évolution vers Pro ou Enterprise est nécessaire. Le DPA publié vise ces deux plans. La couverture du contrat actuel pour le traitement des données de connexion des visiteurs reste à établir. Pour conserver cet hébergement, confirmer l’offre applicable avant l’ouverture et conserver son justificatif. L’interface sert les pages aux visiteurs. Les octets des pièces passent directement entre leur navigateur et le service documentaire. [DPA Vercel](https://vercel.com/legal/dpa) · [Conditions Vercel](https://vercel.com/legal/terms)

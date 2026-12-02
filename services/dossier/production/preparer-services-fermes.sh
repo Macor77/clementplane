@@ -73,6 +73,7 @@ for file in ferme.env ferme.yaml; do
 done
 export DOSSIER_API_ENV_FILE="$conf/ferme.env" DOSSIER_WORKER_ENV_FILE="$conf/ferme.env"
 compose=(docker compose --project-directory "$release" -p "$project" -f "$release/compose.yaml" -f "$release/compose.gateway.yaml" -f "$conf/ferme.yaml")
+with_brevo=0
 if [[ -n $raccorder ]]; then
     [[ -d $prod && ! -L $prod && $(stat -c '%u:%a' "$prod") == 0:700 ]] || fail "Répertoire de configuration indisponible."
     for role in portal worker; do
@@ -80,6 +81,29 @@ if [[ -n $raccorder ]]; then
         [[ -f $path && ! -L $path && $(stat -c '%u:%a' "$path") == 0:600 ]] || fail "Fichier de configuration indisponible pour $role."
     done
     export DOSSIER_API_ENV_FILE="$prod/portal.env" DOSSIER_WORKER_ENV_FILE="$prod/worker.env"
+    brevo="$prod/brevo-worker.env"
+    if [[ -e $brevo || -L $brevo ]]; then
+        [[ -f $brevo && ! -L $brevo && $(stat -c '%u:%a' "$brevo") == 0:600 ]] || fail "Fichier de messagerie privé attendu."
+        python3 - "$brevo" <<'PY'
+import re, sys
+with open(sys.argv[1], "rb") as file:
+    if not re.fullmatch(rb"BREVO_API_KEY=xkeysib-[A-Za-z0-9._-]{16,512}\n", file.read(1024)):
+        sys.exit("Le fichier de messagerie doit contenir uniquement la clé API Brevo.")
+PY
+        cat >"$temp/brevo-worker.yaml" <<YAML
+services:
+  worker:
+    env_file:
+      - "$brevo"
+YAML
+        if [[ -e $conf/brevo-worker.yaml ]]; then
+            cmp -s "$temp/brevo-worker.yaml" "$conf/brevo-worker.yaml" || fail "Configuration additionnelle du worker inattendue."
+        else
+            install -m 0600 "$temp/brevo-worker.yaml" "$conf/brevo-worker.yaml"
+        fi
+        compose+=(-f "$conf/brevo-worker.yaml")
+        with_brevo=1
+    fi
     # Inspect the resolved configuration in memory before starting either process.
     "${compose[@]}" config --format json | python3 -c '
 import json, sys
@@ -89,12 +113,13 @@ for env in (api, worker):
     if (env.get("DOSSIER_ENABLED"), env.get("DOSSIER_MAIL_MODE"), env.get("DOSSIER_DB_TRANSPORT"),
             env.get("SUPABASE_URL")) != ("0", "off", "postgrest", "https://hctvkynrgmnxjynbncdi.supabase.co"):
         sys.exit("Configuration fermée attendue.")
-if (not api.get("DOSSIER_API_GATEWAY_TOKEN") or not worker.get("DOSSIER_WORKER_GATEWAY_TOKEN")
+if ("BREVO_API_KEY" in api or bool(worker.get("BREVO_API_KEY")) != (sys.argv[1] == "1")
+        or not api.get("DOSSIER_API_GATEWAY_TOKEN") or not worker.get("DOSSIER_WORKER_GATEWAY_TOKEN")
         or api.get("DOSSIER_WORKER_GATEWAY_TOKEN") or worker.get("DOSSIER_API_GATEWAY_TOKEN")
         or worker.get("DOSSIER_FILE_KEYS") or not api.get("DOSSIER_FILE_KEYS")
         or not api.get("DOSSIER_HMAC_KEY") or api["DOSSIER_HMAC_KEY"] != worker.get("DOSSIER_HMAC_KEY")):
     sys.exit("Répartition des clés entre services incorrecte.")
-'
+' "$with_brevo"
 else
     "${compose[@]}" config --quiet
     "${compose[@]}" build api worker
@@ -102,7 +127,17 @@ fi
 "${compose[@]}" up -d --no-build --no-deps api worker
 [[ $("${compose[@]}" port api 8000) == 127.0.0.1:8260 ]] || fail "Écoute de l'API inattendue."
 for service in api worker; do
-    "${compose[@]}" exec -T "$service" python -c 'import os; assert os.environ["DOSSIER_ENABLED"] == "0" and os.environ["DOSSIER_MAIL_MODE"] == "off" and os.environ["DOSSIER_DB_TRANSPORT"] == "postgrest"'
+    expected=0
+    if [[ $service == worker ]]; then expected=$with_brevo; fi
+    "${compose[@]}" exec -T "$service" python -c '
+import os, sys
+env = os.environ
+if (env.get("DOSSIER_ENABLED"), env.get("DOSSIER_MAIL_MODE"), env.get("DOSSIER_DB_TRANSPORT")) != ("0", "off", "postgrest"):
+    sys.exit("Service documentaire en mode fermé attendu.")
+available = bool(env.get("BREVO_API_KEY")) if sys.argv[1] == "1" else "BREVO_API_KEY" not in env
+if not available:
+    sys.exit("Répartition de la clé de messagerie à vérifier.")
+' "$expected"
 done
 "${compose[@]}" exec -T api python -c 'import os, stat; assert stat.S_ISSOCK(os.stat(os.environ["DOSSIER_SCANNER_SOCKET"]).st_mode)'
 for attempt in {1..20}; do
@@ -133,6 +168,7 @@ if (mime != "image/png" or kid != "prod-2026-12-02-7aa4d21e"
     raise SystemExit("Contrôle de la pièce témoin interrompu.")
 PY
     echo "Portail et worker connectés à Supabase. Témoin analysé, chiffré et relu. Dépôt fermé (404), envois désactivés."
+    if [[ $with_brevo == 1 ]]; then echo "Clé Brevo chargée par le service d’envoi, envois désactivés."; fi
     exit 0
 fi
 echo "API locale prête (dépôt fermé, HTTP 404). Worker démarré, envois désactivés. Socket du validateur présent."

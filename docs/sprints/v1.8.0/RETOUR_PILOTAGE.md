@@ -4,7 +4,7 @@
 
 ## Recette sur la configuration définitive · 2 décembre 2026
 
-Le second facteur administrateur et le parcours privé des deux comptes fictifs sont vérifiés. À 16 h 09 (Paris), l’OF a téléchargé le PDF à l’identique puis a reçu un refus après révocation. Supabase confirme le nettoyage des données de test et l’absence de tentative d’envoi. Le service reste fermé. L’étape suivante est la vérification du raccordement HTTPS entre le site principal et le domaine documentaire depuis un navigateur. [Preuves de recette](ACCEPTANCE.md#configuration-définitive-en-mode-fermé--2-décembre-2026) · [Raccordement](OPERATIONS.md#raccordement-du-site-et-des-invitations)
+Le second facteur administrateur et le parcours privé des deux comptes fictifs sont vérifiés. À 16 h 09 (Paris), l’OF a téléchargé le PDF à l’identique puis a reçu un refus après révocation. Supabase confirme le nettoyage des données de test et l’absence de tentative d’envoi. Le service reste fermé. À 16 h 50 (Paris), la page invitée du domaine définitif a été vérifiée dans Chromium depuis Internet. Le dépôt et la demande de code ont renvoyé HTTP 404. La messagerie documentaire nécessite encore une clé API Brevo de production sur le service d’envoi. Le parcours connecté depuis le site définitif accompagnera la mise en service. [Preuves de recette](ACCEPTANCE.md#configuration-définitive-en-mode-fermé--2-décembre-2026) · [Raccordement](OPERATIONS.md#raccordement-du-site-et-des-invitations)
 
 ## Essai privé sur le projet en service · 1er décembre 2026
 

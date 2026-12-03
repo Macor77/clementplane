@@ -36,6 +36,7 @@ La version en production est la V1.7.0. La livraison de la V1.8.0 se prépare de
 | 4 | `20261130183043_prepare_dossier_service_role.sql` | `20261130183043` | `7db24281916344af0425ad80dca57fd097baddba002fbcb23d430dd558bf0a4a` |
 | 5 | `20261201140000_dossier_backup_export.sql` | `20261201134309` | `24f8e1a82de7a772e62575b3c701fc101c29032d7f77b69ccdfe55bb6a5b0af9` |
 | 6 | `20261201163353_dossier_private_gateway.sql` | `20261201173436` | `fc7aa880abb4dbb4143d31ba9c42500a0f3a370b5c12a01bb0ea8e6b5401e302` |
+| 7 | `20261203083000_dossier_trainer_shares.sql` | `20261203100549` | `0c7341b95515a7fb16e6a5ca9f40d4436710d1fe1a14b7d18e86d31abbee5e29` |
 
 ALTER PREVENTION a adopté l’annexe le 30 novembre 2026. Son fichier de publication a pour empreinte SHA-256 `22e76cf1b2a7de623577e74b2306c28aca4b73d0fbd33fba91455b3796c43c15`. Lors de la configuration de l’API, comparer le résultat de `sha256sum docs/sprints/v1.8.0/ANNEXE_DOSSIER_PROFESSIONNEL.md` à cette valeur et utiliser cette empreinte pour `DOSSIER_AGREEMENT_SHA256`. Le navigateur contrôle le texte livré avant de proposer l’acceptation. Le serveur conserve l’empreinte acceptée par le compte et l’horodatage. Dans la configuration finale sous accès restreint, vérifier la lecture de cette version et le dépôt d’une pièce fictive après accord. Toute future révision du texte demande un nouvel accord avant un dépôt ou un remplacement.
 

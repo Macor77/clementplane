@@ -43,6 +43,10 @@ for (const width of [390,1440]) test('cinq rubriques et actions · ' + width, as
   const banner = page.getByRole('region',{name:'Propositions en attente'});
   await expect(banner).toContainText('1 proposition de mission');
   const summary=page.locator('.tn-actions');
+  if (width === 390) {
+    await expect(summary.getByRole('button')).toHaveAttribute('aria-expanded', 'false');
+    await summary.getByRole('button').click();
+  }
   await expect(summary).toContainText('Bilans à compléter');
   await expect(summary).toContainText('Documents à renouveler');
   await expect(summary).not.toContainText('Propositions reçues');

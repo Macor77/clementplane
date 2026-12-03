@@ -277,7 +277,6 @@ export default function TrainerMissionDetail() {
         comment:
           withdrawComment,
       });
-      savedTrainerDraft(withdrawalEditor.current);
 
       try {
         await sendMissionWithdrawalNotification({
@@ -291,6 +290,7 @@ export default function TrainerMissionDetail() {
         );
       }
 
+      savedTrainerDraft(withdrawalEditor.current);
       navigate('/formateur/missions', {
         replace: true,
       });

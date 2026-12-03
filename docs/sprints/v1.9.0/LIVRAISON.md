@@ -18,9 +18,11 @@ Les propositions sont relues à l’affichage puis environ chaque minute lorsque
 
 ## Environnements vérifiés
 
+Les **453 tests unitaires et de contrat** et les **100 parcours Chromium** ont réussi sur le candidat local. La recette interactive a également réussi un essai de bout en bout avec simulation d’une proposition, réponse, création de mission, bilan, dépôt et téléchargement d’une pièce fictive. Les suites SQL ont vérifié les droits, les agendas, les bilans et la revalidation dans des bases jetables.
+
 - Bundle applicatif standard et bundle de recette isolé. Le second s’active uniquement pour la prévisualisation Vercel de la branche dédiée, ou explicitement en local. Il fonctionne avec un profil fictif et empêche les requêtes vers les services externes.
 - Tests sur Chromium avec écrans mobiles émulés et sur PostgreSQL jetable. Les parcours Google et Microsoft vérifient les écrans, séquences et autorisations sur services simulés. Le pilote Microsoft conserve son périmètre.
-- Le contrôle local du service dossier a exécuté 38 cas avec succès. Deux essais demandent chacun un composant antivirus dédié au test. Le workflow Quality du dépôt lance le contrôle antivirus sur un environnement jetable.
+- Le contrôle local du service dossier a exécuté 38 cas avec succès. Deux essais demandent chacun un composant antivirus dédié au test. Leur exécution demande un démon ClamAV et sa signature bénigne de recette.
 - Le lint ne relève aucune erreur. Deux avertissements de dépendances de hooks existaient avant la refonte. L’audit npm franchit le seuil du dépôt, fixé à la sévérité élevée. Neuf signalements modérés restent présents dans les dépendances existantes.
 - La manipulation avec VoiceOver ou TalkBack et l’installation sur un téléphone physique restent à vérifier. Les données, partages, comptes de calendrier et destinataires de production ont été exclus de la recette.
 

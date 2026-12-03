@@ -8,7 +8,7 @@ La prévisualisation ouvre l’Agenda de **Camille Démo**. Aucune connexion Cle
 | --- | --- | --- |
 | Agenda | Ferme le bandeau de proposition. Va dans Mes OF, puis reviens dans Agenda. Ouvre le panneau de recette et clique sur **Simuler une proposition**. | Le bandeau reste fermé pendant la navigation, puis revient avec deux propositions. Le lien ouvre les propositions reçues. |
 | Missions → Propositions reçues | Ouvre les deux propositions, accepte l’une et refuse l’autre. | Le bandeau disparaît après la dernière réponse. Le compteur Missions indique alors le nombre de bilans à compléter. Fermer le bandeau seul conserve les propositions. |
-| Agenda → À traiter | Replie la zone, change de rubrique et reviens. Déplie-la et ouvre un bilan ou une échéance. | Le repli est mémorisé. Chaque ligne mène aux éléments concernés. Les propositions figurent dans la zone quand le bandeau est fermé. |
+| Agenda → À traiter | Ouvre la zone, puis replie-la, change de rubrique et reviens. Déplie-la et ouvre un bilan ou une échéance. | Le repli est mémorisé. Chaque ligne mène aux éléments concernés. Les propositions figurent dans la zone quand le bandeau est fermé. |
 | Agenda → Planning | Alterne mois, semaine et liste. Ouvre une journée, filtre un statut, puis utilise **Aujourd’hui**. Sur ordinateur, ouvre une mission dans un nouvel onglet. | Les trois vues montrent les mêmes missions selon la période et les filtres choisis. Le clic sur le jour donne ses détails, le lien natif mène à la mission. |
 | Agenda → Mes disponibilités | Choisis une journée libre de mission. Passe de **Visualiser** à **Saisir / Modifier**, déclare une indisponibilité, puis reviens en consultation. | Le statut déclaré apparaît à la bonne date. Une autre date sans déclaration garde la mention **Non renseigné**. |
 | Missions → Toutes mes missions | Recherche « SST », filtre par OF puis réinitialise. Sur téléphone, utilise **+ → Ajouter une mission** et renseigne une mission fictive. Change d’onglet avant d’enregistrer. | La liste suit la recherche et les filtres. En revenant dans le formulaire, tu retrouves ta saisie. Une navigation qui ferait perdre la saisie demande confirmation. |
@@ -17,7 +17,7 @@ La prévisualisation ouvre l’Agenda de **Camille Démo**. Aucune connexion Cle
 | Mon profil → Mes documents | Télécharge le fichier PNG proposé dans le panneau de recette. Ajoute-le, ouvre-le, puis remplace-le par le même PNG. Tu peux aussi repousser l’échéance de l’attestation de démonstration. | Le document apparaît dans le dossier, son historique conserve la version précédente et le compteur suit l’échéance. Le partage avec l’OF fictif et sa révocation sont consultables sous **Mes OF → Mes partages**. |
 | Paramètres | Ouvre l’aide d’un réglage au clavier. Lance **Découvrir Clementplane**, avance, recule, puis termine ou passe le parcours. | Les cinq étapes sont consultables sur téléphone et ordinateur. Les réglages affichent **V1.9.0**. |
 
-Sur un écran de téléphone, les cinq entrées se trouvent en bas. Le bouton **+** donne aussi accès à la saisie des disponibilités et au dépôt d’un document. Utilise uniquement le PNG de recette pour les essais de dépôt et de remplacement.
+Sur téléphone, **À traiter** démarre replié pour laisser de la place au calendrier. Ton choix est ensuite mémorisé. Les cinq entrées se trouvent en bas de l’écran. Le bouton **+** donne aussi accès à la saisie des disponibilités et au dépôt d’un document. Utilise uniquement le PNG de recette pour les essais de dépôt et de remplacement.
 
 ## Captures des cinq rubriques
 

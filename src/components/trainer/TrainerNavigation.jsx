@@ -76,7 +76,7 @@ export function ActionSummary() {
   const { user } = useAuth();
   const { banner, pending, pendingRows, documentCount } = useTrainerWorkspace();
   const key = 'cp:actions-open:' + user.id;
-  const [open, setOpen] = useState(() => trainerStorage('localStorage', key, true));
+  const [open, setOpen] = useState(() => trainerStorage('localStorage', key, !window.matchMedia('(max-width: 760px)').matches));
   const rows = [
     [!banner && pending.length, 'Propositions reçues', 'propositions'],
     [pendingRows?.length, 'Bilans à compléter', 'bilans'],

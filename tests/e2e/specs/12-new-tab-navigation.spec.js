@@ -151,7 +151,8 @@ test('signed-out direct link requires login', async ({ page }) => {
 test('trainer without organization cannot view an OF mission', async ({ context, page }) => {
   await setup(context, { dual: true, activeSpace: 'trainer', organization: false });
   await page.goto(`/missions/${missionId}`);
-  await expect(page).toHaveURL(/\/formateur\/espace$/);
+  await expect(page).toHaveURL(/\/formateur\/planning$/);
+  await expect(page.getByRole('heading', { name: 'Mon planning' })).toBeVisible();
   await expect(page.getByText('Formation fictive onglets')).toHaveCount(0);
 });
 

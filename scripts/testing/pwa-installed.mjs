@@ -10,6 +10,7 @@ const profile = await mkdtemp(join(tmpdir(), 'clementplane-pwa-'));
 const context = await chromium.launchPersistentContext(profile, {
   channel: 'chrome',
   headless: false,
+  viewport: null,
   locale: 'fr-FR',
 });
 
@@ -28,11 +29,24 @@ try {
   const control = await context.browser().newBrowserCDPSession();
   await control.send('PWA.install', { manifestId, installUrlOrBundleUrl: agenda });
   await control.send('PWA.getOsAppState', { manifestId });
+  await control.send('PWA.changeAppUserSettings', { manifestId, displayMode: 'standalone' });
   const launched = context.waitForEvent('page', { timeout: 30000 });
-  await control.send('PWA.launch', { manifestId, url: agenda });
-  const app = await launched;
+  const { targetId } = await control.send('PWA.launch', { manifestId, url: agenda });
+  await launched;
+  let app;
+  for (const candidate of context.pages()) {
+    const session = await context.newCDPSession(candidate);
+    const { targetInfo } = await session.send('Target.getTargetInfo');
+    await session.detach();
+    if (targetInfo.targetId === targetId) {
+      app = candidate;
+      break;
+    }
+  }
+  assert.ok(app, 'La fenêtre ouverte par Chrome figure parmi les pages du profil.');
   await app.getByRole('button', { name: 'Se connecter' }).waitFor();
-  await app.waitForFunction(() => matchMedia('(display-mode: standalone)').matches);
+  const actualMode = await app.evaluate(() => ['standalone', 'minimal-ui', 'browser', 'fullscreen', 'window-controls-overlay'].find(mode => matchMedia('(display-mode: ' + mode + ')').matches));
+  assert.equal(actualMode, 'standalone', 'Mode de la fenêtre ouverte par Chrome');
   assert.equal(new URL(app.url()).origin, origin);
   const proof = await app.evaluate(() => ({
     mode: 'standalone',

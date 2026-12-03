@@ -13,7 +13,7 @@ import time
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
@@ -735,6 +735,11 @@ class DossierTest(unittest.TestCase):
         self.admin.execute("insert into public.organization_trainers values(%s,%s)", (self.other,self.org))
 
         self.req("upload", self.b)
+        # PostgreSQL JSON omits trailing zeros in fractional seconds. FastAPI keeps them.
+        self.admin.execute(
+            "update dossier.versions set created_at=%s where id=%s",
+            ("2026-12-03T08:12:34.120340+00:00", self.version),
+        )
         first = self.share()
         self.req("accept-agreement", {"accepted":True,"sha256":os.environ["DOSSIER_AGREEMENT_SHA256"]}, self.other)
         other_doc = str(uuid4())
@@ -753,6 +758,8 @@ class DossierTest(unittest.TestCase):
         folder, = self.req("inbox", requested, self.of).json()
         self.assertEqual(folder["id"], first)
         expected = self.req("contents", {**org,"share":first}, self.of).json()
+        for document in [*folder["documents"], *expected]:
+            document["created_at"] = datetime.fromisoformat(document["created_at"])
         self.assertEqual(folder["documents"], expected)
         self.assertEqual({d["id"] for d in expected}, {self.doc})
         self.assertNotIn("note", expected[0])

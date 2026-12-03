@@ -1,3 +1,7 @@
+## Navigation du formateur · V1.9.0
+
+Le contexte de l’espace formateur mutualise les lectures des propositions, des bilans et des échéances du dossier. Les préférences du planning et du repli sont propres au compte. La PWA diffère la mise à jour tant qu’un onglet signale une saisie protégée. Les routes OF et administrateur utilisent leurs propres composants. [Bilan V1.9.0](sprints/v1.9.0/CLOSURE.md)
+
 ## V1.7.0 publiée — agrégation privée des statistiques
 
 TrainerActivity utilise trainerStatistics (calculs purs) au-dessus de calculateActivity, qui conserve les règles historiques. Les lectures paginées des bilans et des expense_items sont séparées, avec filtres trainer_id/owner_user_id. Aucun champ kilomètres/difficultés demandé. Les montants privés ne traversent pas le service OF. Changement de compte : remontage de la page et abandon des réponses précédentes. Erreur de frais : aucun faux total affiché. Objectif : service isolé et erreur non bloquante pour les statistiques, dialogue natif et aides existantes réutilisées. Aucun nouveau paquet ni appel calendrier.

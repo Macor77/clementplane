@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useAuth } from '../context/AuthContext';
 import DocumentForm from './DocumentForm';
 import DossierAgreement from './DossierAgreement';
 import Sharing from './Sharing';
 import Files from './Files';
 import AccountFactor from './AccountFactor';
-import { call, day, enabled, expiry, fmt, kinds } from './client';
+import { call, day, expiry, fmt, kinds } from './client';
 import './dossier.css';
 
 function AccessRow({ share, documents, done }) {
@@ -328,79 +327,4 @@ export function Dossier() {
         ))}
     </article>
   );
-}
-
-function OrgInbox({ org }) {
-  const [shares, setShares] = useState([]);
-  const [selection, setSelection] = useState(null);
-  const [error, setError] = useState('');
-  const [loaded, setLoaded] = useState(false);
-  const [revision, reload] = useState(0);
-  useEffect(() => {
-    let live = true;
-    call('inbox', { org })
-      .then((v) => {
-        if (live) {
-          setError('');
-          setShares(v);
-          setLoaded(true);
-        }
-      })
-      .catch((e) => {
-        if (live) setError(e.message);
-      });
-    return () => {
-      live = false;
-    };
-  }, [org, revision]);
-  async function open(share) {
-    setSelection(null);
-    setError('');
-    try {
-      setSelection({ share, docs: await call('contents', { org, share }) });
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-  return (
-    <article className="dos">
-      <h1>Dossiers reçus</h1>
-      {error && <p role="alert">{error}</p>}
-      {error.includes('Second facteur requis') && (
-        <AccountFactor onVerified={() => reload((n) => n + 1)} />
-      )}
-      {!shares.length && loaded && (
-        <p>Aucun dossier partagé avec votre organisme.</p>
-      )}
-      <ul className="dos-list">
-        {shares.map((s) => (
-          <li key={s.id}>
-            <strong>{s.trainer}</strong>
-            <small>
-              {s.count} pièce(s) ·{' '}
-              {s.ends ? 'jusqu’au ' + fmt(s.ends) : 'sans échéance'}
-            </small>
-            <button onClick={() => open(s.id)}>Voir les documents</button>
-          </li>
-        ))}
-      </ul>
-      {selection && (
-        <Files
-          key={selection.share}
-          docs={selection.docs}
-          access={{ org, share: selection.share }}
-        />
-      )}
-    </article>
-  );
-}
-export function OrganizationDossiers() {
-  const { currentOrganization, organizationRole } = useAuth();
-  if (
-    !enabled ||
-    !currentOrganization ||
-    !['owner', 'admin', 'manager'].includes(organizationRole)
-  )
-    return <p>Accès indisponible.</p>;
-  return <OrgInbox key={currentOrganization.id} org={currentOrganization.id} />;
 }

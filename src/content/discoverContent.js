@@ -142,6 +142,7 @@ export const trainerTutorials = [
 
 export const faqItems = [
   ...(import.meta.env?.VITE_DOSSIER_ENABLED === 'true' ? [
+    { question: 'Où retrouver les documents qu’un formateur partage avec mon organisme ?', answer: 'Ouvrez sa fiche depuis le courriel de partage ou depuis Formateurs, puis cliquez sur « Documents partagés ». L’onglet « Dossiers reçus » en haut de la page Formateurs regroupe les partages de tous les formateurs pour votre organisme. Les invitations adressées directement à une boîte e-mail s’ouvrent avec le lien et le code reçus sur cette boîte.', audiences: ['organization'], category: 'Dossier professionnel' },
     { question: 'Un organisme peut-il déposer ou remplacer mes justificatifs ?', answer: 'Seul le formateur dépose, modifie, remplace et supprime les pièces de son dossier. Les OF habilités consultent et téléchargent uniquement les versions courantes qu’il a choisi de leur partager.', audiences: ['trainer','organization'], category: 'Dossier professionnel' },
     { question: 'Que devient un justificatif quand je retire le partage ?', answer: 'Les prochaines demandes de consultation et de téléchargement sont bloquées. Les copies déjà enregistrées par les destinataires restent chez eux. Les futures pièces que vous déposez restent privées.', audiences: ['trainer','organization'], category: 'Dossier professionnel' },
   ] : []),

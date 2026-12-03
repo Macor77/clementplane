@@ -86,13 +86,10 @@ def inbox(db, uid, b):
     one(
         db, "select 1 from managers where user_id=%s and organization_id=%s", (uid, org)
     )
+    trainer = uuid(b["trainer_id"]) if "trainer_id" in b else None
     return db.execute(
-        """select s.id,s.ends, count(i.doc_id) as count,
-        coalesce(nullif(trim(concat_ws(' ',t.first_name,t.last_name)),''),'Formateur') as trainer
-        from today_shares s join items i on i.share_id=s.id left join dossier.trainer_labels t on t.user_id=s.owner_id
-        where s.org_id=%s and s.state='active' group by s.id,s.ends,t.first_name,t.last_name order by trainer""",
-        (org,),
-    ).fetchall()
+        "select dossier.received_shares(%s,%s) as shares", (org, trainer)
+    ).fetchone()["shares"]
 
 
 def contents(db, uid, b, guest):

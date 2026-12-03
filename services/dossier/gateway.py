@@ -166,6 +166,8 @@ def portal_dispatch(action, body, bearer, scan_file, file_response):
     elif action in ("inbox", "contents", "file"):
         if action != "file" or body.get("share"):
             params["org"] = str(uuid(body.get("org")))
+            if action == "inbox" and "trainer_id" in body:
+                params["trainer_id"] = str(uuid(body["trainer_id"]))
             if action != "inbox":
                 params["share"] = str(uuid(body.get("share")))
         if action == "file":

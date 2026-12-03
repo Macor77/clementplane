@@ -1,4 +1,4 @@
-import { isOrganizationPath } from './utils/navigation';
+import { dossierOrganizationFromLocation, isOrganizationPath } from './utils/navigation';
 import { useEffect, useState } from 'react';
 import {
   NavLink,
@@ -55,7 +55,7 @@ import { trackProductEvent } from './services/productAnalyticsService';
 
 import './App.css';
 
-import { OrganizationDossiers } from './dossier/Dossier';
+import OrganizationDossiers from './dossier/OrganizationDossiers';
 import { enabled as dossierEnabled } from './dossier/client';
 const ACTIVE_SPACE_KEY = 'timeforma_active_space';
 
@@ -135,15 +135,12 @@ function isTrainerPersonalPath(pathname) {
 }
 
 function OrganizationApp() {
-  const { organizationRole } = useAuth();
-  const items = dossierEnabled && ['owner','admin','manager'].includes(organizationRole)
-    ? [...navigationItems, { to: '/dossiers-recus', label: 'Dossiers reçus', icon: '▤' }] : navigationItems;
   return (
     <RequireOrganization>
       <div className="app-shell">
         <MobileNavigation
           spaceLabel="Espace organisme de formation"
-          navigationItems={items}
+          navigationItems={navigationItems}
           footer={<UserCard />}
         />
 
@@ -164,7 +161,7 @@ function OrganizationApp() {
             className="app-nav"
             aria-label="Navigation principale"
           >
-            {items.map((item) => (
+            {navigationItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -313,7 +310,9 @@ function AccountRouter() {
       location.pathname,
     );
 
+  const dossierOrganization = dossierOrganizationFromLocation(location.pathname, location.search);
   const requestedOrganizationSpace =
+    dossierOrganization !== null ||
     new URLSearchParams(
       location.search,
     ).get('space') === 'organization' ||
@@ -350,6 +349,9 @@ function AccountRouter() {
 
         return;
       }
+
+      // Keep the addressed OF link open so the access gate can offer another login.
+      if (dossierOrganization !== null) return;
 
       /*
        * Pages explicitement choisies par
@@ -522,6 +524,7 @@ function AccountRouter() {
     hasTrainer,
     trainerPersonalRoute,
     requestedOrganizationSpace,
+    dossierOrganization,
     location.pathname,
     location.search,
     navigate,

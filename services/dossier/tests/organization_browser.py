@@ -167,6 +167,8 @@ def run(stack):
     db = stack.enter_context(psycopg.connect(**conn, user="postgres", password="browser-fixture-only", autocommit=True))
     db.execute((ROOT / "supabase/migrations/20261118104552_professional_dossier.sql").read_text())
     db.execute((ROOT / "supabase/migrations/20261121173000_dossier_agreements.sql").read_text())
+    db.execute((ROOT / "supabase/migrations/20261201163353_dossier_private_gateway.sql").read_text())
+    db.execute((ROOT / "supabase/migrations/20261203083000_dossier_trainer_shares.sql").read_text())
     private_trial = uuid4().hex[:12] if os.getenv("DOSSIER_TEST_GATEWAY") == "1" else None
     creds = browser_accounts(gateway, db, private_trial)
     os.environ.update(
@@ -177,7 +179,6 @@ def run(stack):
     )
     if os.getenv("DOSSIER_TEST_GATEWAY") == "1":
         db.execute((ROOT / "supabase/migrations/20261130183043_prepare_dossier_service_role.sql").read_text())
-        db.execute(next((ROOT / "supabase/migrations").glob("*_dossier_private_gateway.sql")).read_text())
         assert db.execute("select rolcanlogin from pg_roles where rolname='clementplane_dossier_service'").fetchone() == (False,)
         token = secrets.token_hex(32)
         db.execute("insert into dossier.gateway_tokens values ('portal',%s)", (hashlib.sha256(token.encode()).digest(),))

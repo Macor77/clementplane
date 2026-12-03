@@ -6,6 +6,7 @@ import {
 } from 'react-router-dom';
 
 import { useAuth } from '../../context/AuthContext';
+import { dossierOrganizationFromLocation } from '../../utils/navigation';
 
 function LoadingScreen() {
   return (
@@ -29,6 +30,7 @@ function LoadingScreen() {
 
 function OrganizationAccountRequired({
   displayName,
+  hasOrganization,
   onSwitchAccount,
   switchingAccount,
 }) {
@@ -98,8 +100,7 @@ function OrganizationAccountRequired({
                 {' '}avec le compte <strong>{displayName}</strong>
               </>
             ) : null}
-            , mais ce compte ne dispose pas d’un accès
-            Organisme de Formation à cette mission.
+            . Ce compte ne dispose pas d’un accès à l’organisme destinataire.
           </p>
         </div>
 
@@ -111,7 +112,7 @@ function OrganizationAccountRequired({
             lineHeight: 1.6,
           }}
         >
-          Pour ouvrir la mission concernée, connectez-vous
+          Pour ouvrir ce lien, connectez-vous
           avec le compte de l’organisme de formation qui a
           reçu cet e-mail.
         </p>
@@ -148,7 +149,7 @@ function OrganizationAccountRequired({
           </button>
 
           <a
-            href="/formateur/espace"
+            href={hasOrganization ? '/listing' : '/formateur/espace'}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -162,7 +163,7 @@ function OrganizationAccountRequired({
               textDecoration: 'none',
             }}
           >
-            Rester dans mon espace formateur
+            {hasOrganization ? 'Revenir à mes formateurs' : 'Rester dans mon espace formateur'}
           </a>
         </div>
       </div>
@@ -196,6 +197,7 @@ export function RequireOrganization({ children }) {
     isAuthenticated,
     memberships,
     currentOrganization,
+    setCurrentOrganizationId,
     trainerProfile,
     displayName,
     signOut,
@@ -212,6 +214,14 @@ export function RequireOrganization({ children }) {
 
   const [switchingAccount, setSwitchingAccount] =
     React.useState(false);
+
+  const target = dossierOrganizationFromLocation(location.pathname, location.search);
+  const targetMembership = target !== null && memberships.some((member) => member.organization.id === target);
+  React.useEffect(() => {
+    if (!loading && isAuthenticated && targetMembership && currentOrganization?.id !== target) {
+      setCurrentOrganizationId(target);
+    }
+  }, [loading, isAuthenticated, targetMembership, currentOrganization?.id, target, setCurrentOrganizationId]);
 
   if (loading) return <LoadingScreen />;
 
@@ -232,7 +242,7 @@ export function RequireOrganization({ children }) {
    * memberships peut être disponible juste avant
    * currentOrganization. On attend au lieu de rediriger.
    */
-  if (!currentOrganization && memberships.length > 0) {
+  if ((!currentOrganization && memberships.length > 0) || (targetMembership && currentOrganization?.id !== target)) {
     return <LoadingScreen />;
   }
 
@@ -245,9 +255,8 @@ export function RequireOrganization({ children }) {
    * et on lui permet de changer de compte.
    */
   if (
-    requestedOrganizationSpace &&
-    !currentOrganization &&
-    memberships.length === 0
+    (target !== null && !targetMembership) ||
+    (requestedOrganizationSpace && !currentOrganization && memberships.length === 0)
   ) {
     const handleSwitchAccount = async () => {
       if (switchingAccount) return;
@@ -282,6 +291,7 @@ export function RequireOrganization({ children }) {
     return (
       <OrganizationAccountRequired
         displayName={displayName}
+        hasOrganization={Boolean(currentOrganization)}
         switchingAccount={switchingAccount}
         onSwitchAccount={handleSwitchAccount}
       />

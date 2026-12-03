@@ -36,6 +36,7 @@ import {
 } from '../services/trainerSearchService';
 
 import { useAuth } from '../context/AuthContext';
+import { canViewOrganizationDossiers, receivedDossiersPath } from '../dossier/organizationNavigation';
 import {
   getTrainerInvitationHistory,
   isInvitationCoolingDown,
@@ -283,7 +284,9 @@ export default function FormateurView() {
 
   const {
     currentOrganization,
+    organizationRole,
   } = useAuth();
+  const canViewDossiers = currentOrganization && canViewOrganizationDossiers(organizationRole);
 
 
   const [
@@ -881,32 +884,16 @@ export default function FormateurView() {
   }
 
 
-  if (error) {
+  if (error || !trainer) {
     return (
-      <div
-        style={{
-          padding: '1rem',
-          color: 'crimson',
-        }}
-      >
-        Erreur : {error}
+      <div style={{ padding: '1rem' }}>
+        <p role="alert">{error ? `Impossible d’ouvrir cette fiche. ${error}` : 'Fiche formateur introuvable.'}</p>
+        {canViewDossiers && (
+          <Link className="button" to={receivedDossiersPath(currentOrganization.id)}>Dossiers reçus</Link>
+        )}
       </div>
     );
   }
-
-
-  if (!trainer) {
-    return (
-      <div
-        style={{
-          padding: '1rem',
-        }}
-      >
-        Introuvable.
-      </div>
-    );
-  }
-
 
   const title =
     `${trainer.prenom} ${trainer.nom}`.trim();
@@ -1352,9 +1339,14 @@ export default function FormateurView() {
       }}
     >
 
-      <h2>
-        Fiche formateur
-      </h2>
+      <header className="trainer-profile-heading">
+        <h2>Fiche formateur</h2>
+        {canViewDossiers && trainer.claimed && (
+          <Link className="button button--primary" to={receivedDossiersPath(currentOrganization.id, trainer.id)}>
+            Documents partagés
+          </Link>
+        )}
+      </header>
 
       {!inNetwork ? (
         <div style={{ padding: 14, border: '1px solid #bfdbfe', borderRadius: 12, background: '#eff6ff', display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>

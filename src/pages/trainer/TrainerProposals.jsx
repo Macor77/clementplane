@@ -1,5 +1,6 @@
 import { useTrainerWorkspace } from '../../context/useTrainerWorkspace';
 import ActivityHelp from '../../components/trainer/ActivityHelp';
+import { savedTrainerDraft } from '../../utils/trainerEvents';
 import { needsProposalResponse } from '../../utils/trainerNavigation';
 import {
   useEffect,
@@ -321,7 +322,7 @@ export default function TrainerProposals() {
     historyTo,
   ]);
 
-  const submitResponse = async (proposal, response) => {
+  const submitResponse = async (proposal, response, control) => {
     const id = proposal.mission_formateur_id;
     setSubmittingId(id);
     setError('');
@@ -333,6 +334,7 @@ export default function TrainerProposals() {
         comment: comments[id] ?? proposal.response_comment ?? '',
       });
 
+      savedTrainerDraft(control);
       setExpandedId(null);
       setHistoryVersion(value => value + 1);
     } catch (submitError) {
@@ -595,7 +597,7 @@ export default function TrainerProposals() {
                             type="button"
                             className="trainer-proposal-refuse"
                             disabled={submittingId === id}
-                            onClick={() => submitResponse(proposal, 'refuse')}
+                            onClick={e => submitResponse(proposal, 'refuse', e.currentTarget)}
                           >
                             Refuser
                           </button>
@@ -603,7 +605,7 @@ export default function TrainerProposals() {
                             type="button"
                             className="button button--primary"
                             disabled={submittingId === id}
-                            onClick={() => submitResponse(proposal, 'accepte')}
+                            onClick={e => submitResponse(proposal, 'accepte', e.currentTarget)}
                           >
                             {submittingId === id
                               ? 'Enregistrement…'

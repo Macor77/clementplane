@@ -1,3 +1,4 @@
+import { parseCalendarDay } from '../../utils/trainerCalendar';
 import { savedTrainerDraft } from '../../utils/trainerEvents';
 import { useTrainerWorkspace } from '../../context/useTrainerWorkspace';
 import { useEffect, useRef, useState } from 'react';
@@ -16,7 +17,7 @@ export default function PersonalMissionForm() {
   const [form,setForm]=useState(() => {
     const initial = blank();
     const day = params.get('jour');
-    if (!id && /^20\d{2}-\d{2}-\d{2}$/.test(day || '') && (!Number.isNaN(Date.parse(day)) && new Date(day).toISOString().slice(0,10)) === day) initial.dates[0].date = day;
+    if (!id && parseCalendarDay(day) && day >= '2000-01-01' && day < '2100-01-01') initial.dates[0].date = day;
     return initial;
   }); const [revision,setRevision]=useState(null);
   const [loading,setLoading]=useState(Boolean(id)); const [saving,setSaving]=useState(false);

@@ -101,3 +101,41 @@ test('le tableau de bord administrateur conserve sa navigation propre', async ({
   await page.goto('/admin'); await expect(page.getByRole('heading',{name:'Dashboard Admin'})).toBeVisible();
   await expect(page.locator('.tn-menu,.tn-bottom,.tn-banner')).toHaveCount(0);
 });
+
+test('lien direct hors première page et commentaire de revalidation protégé jusqu’à confirmation', async ({page}) => {
+  await fixture(page, 'organization');
+  const target = '00000000-0000-4000-8000-000000000910';
+  let pending = true;
+  let detailReads = 0;
+  let comment = '';
+  await page.route(url, route => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    const reply = json => route.fulfill({ json });
+    if (pathname.endsWith('/get_my_mission_proposals')) {
+      if (searchParams.get('mission_id') !== 'eq.' + target) return reply([]);
+      detailReads++;
+      return reply([{ ...proposal(target), status:'affecte', mission_title:'Mission hors première page' }]);
+    }
+    if (pathname.endsWith('/get_my_pending_mission_change')) {
+      return reply(pending ? [{ request_id:'revalidation-test', response_status:'pending', changes:[] }] : []);
+    }
+    if (pathname.endsWith('/respond_to_my_mission_change')) {
+      comment = route.request().postDataJSON().p_comment;
+      pending = false;
+      return reply(true);
+    }
+    return route.fallback();
+  });
+  await page.goto('/formateur/missions/' + target);
+  const input = page.getByPlaceholder('Une précision sur votre décision…');
+  await input.fill('Horaires de recette confirmés');
+  await expect(page.locator('html')).toHaveAttribute('data-trainer-draft', 'true');
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('link',{name:'Agenda', exact:true}).click();
+  await expect(input).toHaveValue('Horaires de recette confirmés');
+  await page.getByRole('button',{name:'Accepter les nouvelles conditions'}).click();
+  await expect(input).toHaveCount(0);
+  expect(comment).toBe('Horaires de recette confirmés');
+  await expect(page.locator('html')).not.toHaveAttribute('data-trainer-draft', 'true');
+  expect(detailReads).toBe(2);
+});

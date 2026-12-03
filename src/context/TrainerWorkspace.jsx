@@ -50,6 +50,10 @@ export function TrainerWorkspace({ children }) {
   }, []);
   const loadDossierCount = useCallback(async () => dossierEnabled ? (await readOverview()).documents.filter(needsRenewal).length : 0, [readOverview]);
   const [documentState, refreshDossier] = useResource(loadDossierCount, 'Échéances indisponibles.');
+  const invalidateDossier = useCallback(() => {
+    overviewFlight.current = null;
+    return refreshDossier(true);
+  }, [refreshDossier]);
   const refreshAgenda = useCallback(() => Promise.all([refreshOrg(true), refreshPersonal(true)]), [refreshOrg, refreshPersonal]);
   const [today, setToday] = useState(parisToday);
   useEffect(() => {
@@ -104,6 +108,6 @@ export function TrainerWorkspace({ children }) {
   }
   return <Workspace.Provider value={{
     agenda, agendaError: organization.error || personal.error, refreshAgenda, organization, reports, refreshOrg, refreshReports,
-    pending, pendingRows, documentCount, documentState, readOverview, refreshDossier, banner, dismissBanner, today,
+    pending, pendingRows, documentCount, documentState, readOverview, invalidateDossier, banner, dismissBanner, today,
   }}>{children}</Workspace.Provider>;
 }

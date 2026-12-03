@@ -85,10 +85,13 @@ function note(input, action) {
   return [Object.assign(row, { content: input.p_content, updated_at: now() })];
 }
 
-export function rpc(name, input) {
+export function rpc(name, input, params) {
   switch (name) {
     case 'is_platform_admin': return false;
-    case 'get_my_mission_proposals': return state.proposals;
+    case 'get_my_mission_proposals': {
+      const match = params.get('mission_id');
+      return match ? state.proposals.filter(row => match === 'eq.' + row.mission_id) : state.proposals;
+    }
     case 'get_my_navigation_revalidations': return state.changes.filter(row => row.response_status === 'pending');
     case 'get_my_pending_mission_change': return state.changes.filter(row => row.mission_id === input.p_mission_id);
     case 'respond_to_my_mission_change': {

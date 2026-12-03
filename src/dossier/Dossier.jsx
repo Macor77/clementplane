@@ -132,7 +132,7 @@ export function Dossier() {
   const view = params.get('vue');
   const contactId = params.get('contact');
   const onlyRenewals = params.has('echeances');
-  const { readOverview, refreshDossier } = useTrainerWorkspace();
+  const { readOverview, invalidateDossier } = useTrainerWorkspace();
   const [contact, setContact] = useState(null);
   const [contactError, setContactError] = useState('');
   useEffect(() => {
@@ -159,7 +159,6 @@ export function Dossier() {
       .then((v) => {
         if (live) {
           setData(v);
-          if (revision) refreshDossier(true);
           setError('');
         }
       })
@@ -169,7 +168,7 @@ export function Dossier() {
     return () => {
       live = false;
     };
-  }, [revision, readOverview, refreshDossier]);
+  }, [revision, readOverview]);
   function cancelForm() {
     setForm(null);
     if (view === 'partager') setParams({vue:'partages'}, {replace:true});
@@ -178,6 +177,7 @@ export function Dossier() {
   function done(message) {
     const activeForm = document.querySelector(".dos form");
     if (activeForm) savedTrainerDraft(activeForm);
+    invalidateDossier();
     cancelForm();
     setHistory(null);
     setNotice(message);
@@ -223,7 +223,7 @@ export function Dossier() {
         </div>
       )}
       {error.includes('Second facteur requis') && (
-        <AccountFactor onVerified={refresh} />
+        <AccountFactor onVerified={() => { invalidateDossier(); refresh(); }} />
       )}
       {notice && <p role="status">{notice}</p>}
       {!data && !error && <p role="status">Chargement du dossier…</p>}

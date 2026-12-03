@@ -64,7 +64,7 @@ export function resetState() {
       { id: '60000000-0000-4000-8000-000000000001', organization_id: organizationId, organization_name: partner.name, contact_name: 'Morgan Démo', email: 'morgan@example.invalid' },
       { id: '60000000-0000-4000-8000-000000000002', organization_id: null, organization_name: 'Atelier Boréal Démo', contact_name: 'Sacha Démo', email: 'sacha@example.invalid' },
     ],
-    availability: [{ day: day(3), status: 'disponible', note: '', updated_at: now() }],
+    availability: [{ day: day(3), status: 'dispo', note: '', updated_at: now() }, { day: day(7), status: 'indispo', note: '', updated_at: now() }],
     availabilityHistory: [],
     notes: [],
     history: [],

@@ -68,8 +68,9 @@ function dossier(action, input) {
 
 function auth(path, method, input) {
   if (path === '/auth/v1/user' && method === 'GET') return recipeSession.user;
-  if (path === '/auth/v1/user' && method === 'PUT' && Object.keys(input).length === 1 &&
-      input.data?.trainer_navigation_tour_v1 === true && Object.keys(input.data).length === 1) {
+  if (path === '/auth/v1/user' && method === 'PUT' &&
+      input.data?.trainer_navigation_tour_v1 === true && Object.keys(input.data).length === 1 &&
+      Object.keys(input).every(key => ['data', 'code_challenge', 'code_challenge_method'].includes(key))) {
     recipeSession.user.user_metadata.trainer_navigation_tour_v1 = true;
     return recipeSession.user;
   }
@@ -91,7 +92,7 @@ export async function recipeFetch(input, init) {
     } else if (url.origin === supabaseOrigin) {
       const name = url.pathname.split('/').pop();
       if (url.pathname.startsWith('/auth/v1/')) result = auth(url.pathname, request.method, body);
-      else if (url.pathname.startsWith('/rest/v1/rpc/')) result = rpc(name, body);
+      else if (url.pathname.startsWith('/rest/v1/rpc/')) result = rpc(name, body, url.searchParams);
       else if (url.pathname.startsWith('/rest/v1/')) result = table(name, request, url.searchParams, body);
       else throw new RecipeError();
     } else {

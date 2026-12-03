@@ -1,5 +1,6 @@
 import ActivityReport from '../../components/trainer/ActivityReport';
-import { useEffect, useState } from 'react';
+import { savedTrainerDraft } from '../../utils/trainerEvents';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   getMyPendingMissionChange,
@@ -142,6 +143,8 @@ export default function TrainerMissionDetail() {
   const [history,setHistory]=useState([]);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
+  const changeEditor = useRef(null);
+  const withdrawalEditor = useRef(null);
   const [withdrawOpen,setWithdrawOpen]=useState(false);
   const [withdrawing,setWithdrawing]=useState(false);
   const [withdrawAvailability,setWithdrawAvailability]=useState({});
@@ -217,6 +220,7 @@ export default function TrainerMissionDetail() {
         response,
         comment: changeComment,
       });
+      savedTrainerDraft(changeEditor.current);
 
       const [
         missionRow,
@@ -273,6 +277,7 @@ export default function TrainerMissionDetail() {
         comment:
           withdrawComment,
       });
+      savedTrainerDraft(withdrawalEditor.current);
 
       try {
         await sendMissionWithdrawalNotification({
@@ -446,7 +451,7 @@ export default function TrainerMissionDetail() {
     </div></section>
     <section style={styles.card}><h2 style={styles.cardTitle}>Dates et horaires</h2>{dates.length ? <div style={styles.dateList}>{dates.map((item,index)=><div key={`${item.date}-${index}`} style={styles.dateRow}><strong>{formatDate(item.date)}</strong><span>{[item.heure_debut,item.heure_fin].filter(Boolean).join(' → ') || 'Horaires à confirmer'}</span></div>)}</div> : <span style={styles.muted}>Dates à confirmer.</span>}</section>
     {pendingChange ? (
-      <section style={{...styles.card,...styles.changeCard}}>
+      <section ref={changeEditor} data-trainer-editor style={{...styles.card,...styles.changeCard}}>
         <div style={styles.changeHeader}>
           <div>
             <p style={styles.changeEyebrow}>MODIFICATION À VALIDER</p>
@@ -620,7 +625,7 @@ export default function TrainerMissionDetail() {
 
     {withdrawOpen ? (
       <div style={styles.modalBackdrop}>
-        <div style={styles.modal}>
+        <div ref={withdrawalEditor} data-trainer-editor role="dialog" aria-modal="true" aria-label="Désistement de mission" style={styles.modal}>
           <div style={styles.modalHeader}>
             <div>
               <p style={styles.modalEyebrow}>DÉSISTEMENT</p>

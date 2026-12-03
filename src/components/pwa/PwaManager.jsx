@@ -40,6 +40,8 @@ export default function PwaManager() {
   const [appInstalled, setAppInstalled] = useState(() => isStandalone(window, navigator) || readInstalledFlag());
   const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const trackedUsersRef = useRef(new Set());
+  const [waitingWorker, setWaitingWorker] = useState(null);
+  const [reloadPending, setReloadPending] = useState(false);
   const ios = isIosDevice(navigator);
   const mobile = isMobileDevice(navigator);
   const officialOrigin = window.location.origin === OFFICIAL_APP_URL;
@@ -47,7 +49,12 @@ export default function PwaManager() {
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,
-  } = useRegisterSW();
+  } = useRegisterSW({
+    onNeedReload: () => setReloadPending(true),
+    onRegisteredSW: (_url, registration) => {
+      if (registration?.waiting) setWaitingWorker(registration.waiting);
+    },
+  });
 
   useEffect(() => {
     const handleOnline = () => setOnline(true);
@@ -88,14 +95,36 @@ export default function PwaManager() {
 
 
   useEffect(() => {
-    if (!needRefresh) return;
-    const applyWhenReady = () => {
-      if (document.documentElement.dataset.trainerDraft !== 'true') updateServiceWorker(true);
+    const workers = navigator.serviceWorker;
+    if (!workers) return;
+    let controlled = Boolean(workers.controller);
+    const onChange = () => {
+      if (controlled && document.querySelector('.trainer-app')) setReloadPending(true);
+      controlled = Boolean(workers.controller);
     };
+    workers.addEventListener('controllerchange', onChange);
+    return () => workers.removeEventListener('controllerchange', onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!needRefresh && !waitingWorker && !reloadPending) return;
+    let timer;
+    function applyWhenReady() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (document.documentElement.dataset.trainerDraft === 'true') return;
+        if (reloadPending) window.location.reload();
+        else if (waitingWorker?.state === 'installed') waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+        else updateServiceWorker(true);
+      }, 0);
+    }
     applyWhenReady();
     window.addEventListener('cp-trainer-draft-state', applyWhenReady);
-    return () => window.removeEventListener('cp-trainer-draft-state', applyWhenReady);
-  }, [needRefresh, updateServiceWorker]);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('cp-trainer-draft-state', applyWhenReady);
+    };
+  }, [needRefresh, waitingWorker, reloadPending, updateServiceWorker]);
 
   useEffect(() => {
     const userId = session?.user?.id;
@@ -145,7 +174,7 @@ export default function PwaManager() {
 
   return (
     <div className="pwa-notices" aria-live="polite" aria-atomic="false">
-      {needRefresh && document.documentElement.dataset.trainerDraft === 'true' && <div className="pwa-notice" role="status">Une mise à jour est prête. Termine ta saisie pour l’appliquer.</div>}
+      {(needRefresh || waitingWorker || reloadPending) && document.documentElement.dataset.trainerDraft === 'true' && <div className="pwa-notice" role="status">Une mise à jour est prête. Termine ta saisie pour l’appliquer.</div>}
       {!online && (
         <div className="pwa-notice pwa-notice--offline" role="status">
           <div className="pwa-notice__text">

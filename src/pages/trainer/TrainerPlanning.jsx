@@ -193,7 +193,7 @@ function Agenda({ userId }) {
                   const status = statusDetails.get(item.status);
                   return <PlanningMissionLink key={item.id} to={eventHref(item)} onPreview={() => setSelectedDay(day)}
                     className={`trainer-planning-mini trainer-planning-mini--${status.color}`}
-                    aria-label={`${status.label} · ${item.title}${item.startTime ? ` · ${item.startTime}` : ''}`}>
+                    aria-description={status.label}>
                     <span>{status.short}{item.startTime ? ` · ${item.startTime}` : ''}</span>
                     <strong>{item.title}</strong>
                     {item.organizationName && <span className="trainer-calendar-organization">{item.organizationName}</span>}

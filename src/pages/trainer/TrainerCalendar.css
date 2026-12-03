@@ -3,6 +3,15 @@
   min-width: 0;
 }
 
+.trainer-calendar-page .button--primary {
+  background: #245bbb;
+  color: #fff;
+}
+
+.trainer-calendar-page .button--primary:hover {
+  background: #1a478e;
+}
+
 .trainer-calendar-page .page-heading {
   gap: 12px;
 }

@@ -1,3 +1,4 @@
+import { readAllRows } from './readAllRows';
 import { notifyTrainerChange } from '../utils/trainerEvents';
 import { supabase } from '../lib/supabaseClient';
 
@@ -89,8 +90,10 @@ export async function getMyTrainerMissionById(missionId) {
     throw new Error("L'identifiant de la mission est obligatoire.");
   }
 
-  const rows = await getMyMissionProposals();
-  const mission = rows.find((row) => row.mission_id === missionId);
+  const { data, error } = await supabase.rpc('get_my_mission_proposals')
+    .eq('mission_id', missionId).limit(1);
+  if (error) throw error;
+  const mission = data?.find(row => row.mission_id === missionId);
 
   if (!mission) {
     throw new Error('Mission introuvable ou inaccessible.');
@@ -100,52 +103,20 @@ export async function getMyTrainerMissionById(missionId) {
 }
 
 
-export async function getMyTrainerMissionHistory(
-  missionId,
-) {
-  if (!missionId) {
-    throw new Error(
-      "L'identifiant de la mission est obligatoire.",
-    );
-  }
+const historyFields = 'id,mission_id,trainer_id,mission_formateur_id,action,previous_status,new_status,actor_type,actor_display_name,actor_organization_name,details,created_at';
 
-  const { data, error } = await supabase
-    .from('mission_trainer_history')
-    .select(`
-      id,
-      mission_id,
-      trainer_id,
-      mission_formateur_id,
-      action,
-      previous_status,
-      new_status,
-      actor_type,
-      actor_display_name,
-      actor_organization_name,
-      details,
-      created_at
-    `)
-    .eq('mission_id', missionId)
-    .order('created_at', {
-      ascending: true,
-    });
-
-  if (error) {
-    throw error;
-  }
-
-  /*
-   * La RLS de mission_trainer_history garantit
-   * qu'un formateur ne reçoit que les événements
-   * liés à sa propre fiche formateur.
-   *
-   * Les interactions de l'OF avec d'autres
-   * formateurs sur la même mission ne sont donc
-   * jamais renvoyées au navigateur.
-   */
-  return data || [];
+function readTrainerHistory(missionId) {
+  return readAllRows(() => {
+    let query = supabase.from('mission_trainer_history').select(historyFields);
+    if (missionId) query = query.eq('mission_id', missionId);
+    return query.order('created_at').order('id');
+  });
 }
 
+export async function getMyTrainerMissionHistory(missionId) {
+  if (!missionId) throw new Error("L'identifiant de la mission est obligatoire.");
+  return readTrainerHistory(missionId);
+}
 
 export async function withdrawFromMyMissionOption({
   missionFormateurId,
@@ -179,30 +150,8 @@ export async function withdrawFromMyMissionOption({
 }
 
 
-export async function getMyTrainerHistory() {
-  const { data, error } = await supabase
-    .from('mission_trainer_history')
-    .select(`
-      id,
-      mission_id,
-      trainer_id,
-      mission_formateur_id,
-      action,
-      previous_status,
-      new_status,
-      actor_type,
-      actor_display_name,
-      actor_organization_name,
-      details,
-      created_at
-    `)
-    .order('created_at', { ascending: true });
-
-  if (error) {
-    throw error;
-  }
-
-  return data || [];
+export function getMyTrainerHistory() {
+  return readTrainerHistory();
 }
 
 export async function getMyMissionOrganizationContact(missionId) {
@@ -222,16 +171,9 @@ export async function getMyMissionOrganizationContact(missionId) {
   return data?.[0] || null;
 }
 
-export async function getMyMissionProposalHistory() {
-  const { data, error } = await supabase.rpc(
-    'get_my_mission_proposal_history',
-  );
-
-  if (error) {
-    throw error;
-  }
-
-  return data || [];
+export function getMyMissionProposalHistory() {
+  return readAllRows(() => supabase.rpc('get_my_mission_proposal_history')
+    .order('responded_at', { ascending: false, nullsFirst: false }).order('mission_formateur_id'));
 }
 
 export async function getMyPendingMissionChange(

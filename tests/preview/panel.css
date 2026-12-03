@@ -1,16 +1,13 @@
 .recipe-panel {
-  position: fixed;
-  top: 0;
-  right: 0;
-  z-index: 10000;
-  max-width: min(320px, 85vw);
+  position: relative;
+  z-index: 2100;
   background: #193753;
   color: #fff;
-  border-radius: 0 0 0 10px;
-  padding: .3rem .6rem;
+  padding-inline: max(.6rem, env(safe-area-inset-left));
+  padding-block: .3rem;
   font: 600 .8rem/1.4 system-ui, sans-serif;
 }
-.recipe-panel summary { cursor: pointer; }
+.recipe-panel summary { cursor: pointer; padding: .35rem 0; }
 .recipe-panel button, .recipe-panel a {
   display: block;
   margin: .4rem 0;

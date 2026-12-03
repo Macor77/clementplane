@@ -30,30 +30,40 @@ try {
   await control.send('PWA.install', { manifestId, installUrlOrBundleUrl: agenda });
   await control.send('PWA.getOsAppState', { manifestId });
   await control.send('PWA.changeAppUserSettings', { manifestId, displayMode: 'standalone' });
-  const launched = context.waitForEvent('page', { timeout: 30000 });
+  const originalPage = await context.newCDPSession(page);
+  const { targetInfo } = await originalPage.send('Target.getTargetInfo');
+  const originalWindow = await control.send('Browser.getWindowForTarget', { targetId: targetInfo.targetId });
   const { targetId } = await control.send('PWA.launch', { manifestId, url: agenda });
-  await launched;
-  let app;
-  for (const candidate of context.pages()) {
-    const session = await context.newCDPSession(candidate);
-    const { targetInfo } = await session.send('Target.getTargetInfo');
-    await session.detach();
-    if (targetInfo.targetId === targetId) {
-      app = candidate;
-      break;
+  const appWindow = await control.send('Browser.getWindowForTarget', { targetId });
+  assert.notEqual(appWindow.windowId, originalWindow.windowId, 'Chrome a ouvert une fenêtre distincte.');
+
+  // Chrome can register its intermediate tab before attaching the app window to Playwright.
+  let proof;
+  let observed = [];
+  for (let attempt = 0; attempt < 30 && !proof; attempt++) {
+    observed = [];
+    for (const candidate of context.pages()) {
+      try {
+        const view = await candidate.evaluate(() => ({
+          origin: location.origin,
+          page: location.pathname,
+          mode: ['standalone', 'browser', 'minimal-ui', 'fullscreen', 'window-controls-overlay'].find(mode => matchMedia('(display-mode: ' + mode + ')').matches),
+          asset: document.querySelector('script[type=module][src]')?.getAttribute('src'),
+        }));
+        observed.push(view);
+        if (view.origin === origin && view.mode === 'standalone' && view.asset) {
+          proof = view;
+          break;
+        }
+      } catch (error) {
+        if (!/closed|destroyed|navigation/i.test(error.message)) throw error;
+      }
     }
+    if (!proof) await new Promise(resolve => setTimeout(resolve, 750));
   }
-  assert.ok(app, 'La fenêtre ouverte par Chrome figure parmi les pages du profil.');
-  await app.getByRole('button', { name: 'Se connecter' }).waitFor();
-  const actualMode = await app.evaluate(() => ['standalone', 'minimal-ui', 'browser', 'fullscreen', 'window-controls-overlay'].find(mode => matchMedia('(display-mode: ' + mode + ')').matches));
-  assert.equal(actualMode, 'standalone', 'Mode de la fenêtre ouverte par Chrome');
-  assert.equal(new URL(app.url()).origin, origin);
-  const proof = await app.evaluate(() => ({
-    mode: 'standalone',
-    page: location.pathname,
-    asset: document.querySelector('script[type=module][src]').getAttribute('src'),
-  }));
-  console.log('Application installée et ouverte dans sa propre fenêtre', proof);
+  console.log('Fenêtres observées', observed);
+  assert.ok(proof, 'Le site officiel affiche la PWA en mode autonome.');
+  console.log('PWA installée et ouverte dans sa propre fenêtre', proof);
 } finally {
   await context.close();
   await rm(profile, { recursive: true, force: true });

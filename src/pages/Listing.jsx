@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import ListingTable from '../components/listing/ListingTable';
 import ListingFilters from '../components/listing/ListingFilters';
 import ListingHeader from '../components/listing/ListingHeader';
+import TrainerDirectoryTabs from '../components/listing/TrainerDirectoryTabs';
 
 import useFormateurs from '../hooks/useFormateurs';
 import useSort from '../hooks/useSort';
@@ -361,6 +362,7 @@ export default function Listing() {
     <div className="listing-page">
 
       <ListingHeader />
+      <TrainerDirectoryTabs />
 
 
       {formateurs.some((formateur) => !formateur.claimed) ? (

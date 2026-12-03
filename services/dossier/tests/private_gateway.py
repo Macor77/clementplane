@@ -39,7 +39,6 @@ class GatewayTest(DossierTest):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.admin.execute(next((ROOT / "supabase/migrations").glob("*_dossier_private_gateway.sql")).read_text())
         cls.admin.execute("create role portal_fixture login noinherit; grant anon, authenticated to portal_fixture")
         cls.jwt_key = secrets.token_hex(32)
         with socket.socket() as sock:
@@ -216,7 +215,8 @@ class GatewayTest(DossierTest):
 
 if __name__ == "__main__":
     cases = ["gateway_boundaries_and_session", "versioned_agreement_before_first_upload", "upload_and_owner_controls",
-             "org_access_and_versions", "org_download_after_revocation", "guest_follows_mailed_invitation_and_code",
+             "org_access_and_versions", "org_download_after_revocation", "inbox_scopes_documents_to_org_and_directory_trainer", "guest_follows_mailed_invitation_and_code",
+             "organization_mail_opens_the_sharers_profile",
              "guest_guess_limits_and_legacy_validators", "simultaneous_identical_deposits_store_one_version",
              "simultaneous_replacements_preserve_winner_and_notify_once", "two_large_documents_survive_parallel_uploads",
              "scanner_outage_and_retry", "gateway_reminder", "file_confirm_rechecks_after_decryption", "operator_connection_probe", "hosted_private_trial"]

@@ -90,7 +90,7 @@ class GuestInvitationScenario:
                     self.assertEqual(envelope["subject"], subject)
                     return envelope["textContent"]
 
-            invitation = receive("Invitation à consulter un dossier professionnel").splitlines()[-1]
+            invitation = receive("Camille Démo partage des documents avec vous").splitlines()[-1]
             self.assertTrue(invitation.startswith(origin + "/dossier-invite.html#"))
             proc = subprocess.Popen(["node", SERVICE / "tests/guest_browser.mjs"],
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -146,7 +146,10 @@ class GuestBrowser(GuestInvitationScenario, DossierTest):
             }).status_code, 200)
             with worker.database() as db:
                 envelope = worker.message(db, {"kind": "invite", "share_id": share})
-                self.assertEqual(envelope[2].splitlines()[-1], web + "/dossiers-recus")
+                self.assertEqual(
+                    envelope[2].splitlines()[-1],
+                    f"{web}/formateur/view/{self.owner}?org={self.org}&space=organization",
+                )
             inbox = client.post("/v1/inbox", headers=manager, json={"org": org})
             self.assertEqual([entry["id"] for entry in inbox.json()], [share])
             target = {"org": org, "share": share, "doc": self.doc, "version": self.version, "download": True}

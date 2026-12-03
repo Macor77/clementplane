@@ -14,7 +14,9 @@ Avec un compte formateur standard, votre connexion habituelle suffit pour dépos
 
 **Échéances.** Les rappels J−30 et J−7 apparaissent dans le dossier et sont destinés au formateur. Un document expiré reste disponible tant que son partage est actif. Vous pouvez corriger son échéance dans « Modifier les informations ». La date de fin d’accès est indépendante.
 
-**Organisme.** Dans « Dossiers reçus », ouvrez un dossier partagé avec l’OF courant. Pour une invitation sans compte, ouvrez le lien dans l’e-mail, demandez puis saisissez le code. La session invitée dure 20 minutes. Pour changer d’adresse, le formateur révoque l’accès initial et crée une invitation pour la nouvelle boîte. Aucune commande de dépôt pour un formateur n’est proposée dans ces espaces.
+**Organisme.** Si un formateur partage des documents avec votre organisme Clementplane, le courriel indique son nom. Suivez le lien vers sa fiche, connectez-vous si nécessaire, puis cliquez sur « Documents partagés ». Vous pouvez y consulter et télécharger les pièces qu’il partage actuellement avec votre organisme. Pour retrouver les partages de tous vos formateurs, ouvrez « Formateurs » puis « Dossiers reçus » en haut de page.
+
+Si le formateur a invité directement une adresse e-mail, ouvrez le lien d’invitation, demandez un code et saisissez-le. La session invitée dure 20 minutes. Pour changer d’adresse, le formateur révoque l’accès initial et crée une invitation pour la nouvelle boîte.
 
 **Suppression.** « Révoquer » coupe l’accès du destinataire. « Supprimer » retire la pièce et ses versions de la base active. Le destinataire garde la maîtrise de ses propres téléchargements.
 

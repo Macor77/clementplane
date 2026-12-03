@@ -268,6 +268,8 @@ class DossierTest(unittest.TestCase):
             ).read_text()
         )
         cls.admin.execute((ROOT / "supabase/migrations/20261121173000_dossier_agreements.sql").read_text())
+        cls.admin.execute((ROOT / "supabase/migrations/20261201163353_dossier_private_gateway.sql").read_text())
+        cls.admin.execute((ROOT / "supabase/migrations/20261203083000_dossier_trainer_shares.sql").read_text())
         cls.admin.execute(
             "create role dossier_test_login login; grant dossier_runtime to dossier_test_login"
         )
@@ -683,6 +685,85 @@ class DossierTest(unittest.TestCase):
         self.assertEqual(self.req("inbox", inbox, self.of).json(), [])
         self.req("file", download, self.of, 404)
 
+    def test_organization_mail_opens_the_sharers_profile(self):
+        self.admin.execute("update dossier.mail set state='held' where owner_id<>%s", (self.owner,))
+        self.req("upload", self.b)
+        share = self.share()
+        # A queued job resolves the current profile, whose ID differs from the login ID.
+        profile = uuid4()
+        self.admin.execute("update public.trainers set id=%s,prenom=%s,nom=%s where user_id=%s",
+                           (profile, "Anaïs", "Le\nGall", self.owner))
+        self.admin.execute("update public.organization_trainers set trainer_id=%s where trainer_id=%s",
+                           (profile, self.owner))
+        mailbox = f"{self.of}@example.invalid"
+        with patch.dict(os.environ, DOSSIER_MAIL_MODE="test", DOSSIER_TEST_MAILBOXES=mailbox,
+                        BREVO_API_KEY="fixture"), patch("worker.httpx.post", return_value=httpx.Response(201)) as smtp:
+            for kind in ("invite", "replacement", "removed-profile"):
+                if kind != "invite":
+                    version = str(uuid4())
+                    self.req("upload", {**self.b, "previous": self.version, "request": version,
+                                        "recipients": [share], "notify": [share]})
+                    self.version = version
+                if kind == "removed-profile":
+                    self.admin.execute("delete from public.trainers where user_id=%s", (self.owner,))
+                self.assertTrue(worker.process_one())
+                email = smtp.call_args.kwargs["json"]
+                self.assertEqual(email["to"][0]["email"], mailbox)
+                self.assertNotIn(self.b["title"], email["textContent"])
+                self.assertNotIn(self.b["note"], email["textContent"])
+                self.assertNotIn("htmlContent", email)
+                if kind == "removed-profile":
+                    self.assertIn("Un formateur", email["subject"])
+                    path = "/dossiers-recus"
+                else:
+                    self.assertEqual(email["subject"].splitlines(), [
+                        "Anaïs Le Gall " + ("partage des documents avec vous" if kind == "invite"
+                                            else "a remplacé un document partagé")
+                    ])
+                    self.assertIn("Anaïs Le Gall", email["textContent"])
+                    self.assertIn("Documents partagés", email["textContent"])
+                    path = f"/formateur/view/{profile}"
+                self.assertEqual(email["textContent"].splitlines()[-1],
+                                 f"{os.environ['DOSSIER_WEB_ORIGIN']}{path}?org={self.org}&space=organization")
+                self.assertFalse(worker.process_one())
+
+    def test_inbox_scopes_documents_to_org_and_directory_trainer(self):
+        # The dossier owner uses the login ID. Profile links use the distinct trainer record ID.
+        profile = uuid4()
+        self.admin.execute("update public.trainers set id=%s where user_id=%s", (profile, self.owner))
+        self.admin.execute("update public.organization_trainers set trainer_id=%s where trainer_id=%s", (profile,self.owner))
+        self.admin.execute("insert into public.organization_trainers values(%s,%s)", (self.other,self.org))
+
+        self.req("upload", self.b)
+        first = self.share()
+        self.req("accept-agreement", {"accepted":True,"sha256":os.environ["DOSSIER_AGREEMENT_SHA256"]}, self.other)
+        other_doc = str(uuid4())
+        self.req("upload", {**self.b, "doc":other_doc, "request":str(uuid4())}, self.other)
+        second = str(uuid4())
+        self.req("share", {"org":str(self.org),"docs":[other_doc],"request":second}, self.other)
+        mail_only = self.share(guest=True)
+
+        org = {"org": str(self.org)}
+        cards = self.req("inbox", org, self.of).json()
+        self.assertEqual({(r["id"],r["trainer_id"]) for r in cards}, {(first,str(profile)),(second,str(self.other))})
+        self.assertEqual({r["trainer"] for r in cards}, {"Camille Démo"})
+        self.assertTrue(all("documents" not in r for r in cards))
+
+        requested = {**org, "trainer_id": str(profile)}
+        folder, = self.req("inbox", requested, self.of).json()
+        self.assertEqual(folder["id"], first)
+        expected = self.req("contents", {**org,"share":first}, self.of).json()
+        self.assertEqual(folder["documents"], expected)
+        self.assertEqual({d["id"] for d in expected}, {self.doc})
+        self.assertNotIn("note", expected[0])
+        self.assertNotIn(mail_only, str(folder))
+        self.assertEqual(self.req("inbox", {**org,"trainer_id":str(self.owner)}, self.of).json(), [])
+        self.req("inbox", requested, self.viewer, 404)
+        self.req("inbox", {**requested,"org":str(self.org2)}, self.of, 404)
+        self.req("inbox", {**org, "trainer_id":"incorrect"}, self.of, 422)
+        self.req("revoke", {"share":first})
+        self.assertEqual(self.req("inbox", requested, self.of).json(), [])
+
     def test_guest_follows_mailed_invitation_and_code(self):
         # Only the provider transport is intercepted in the worker. Open the
         # invitation and use the code from its messages as an anonymous guest.
@@ -728,8 +809,10 @@ class DossierTest(unittest.TestCase):
                 pass
             self.assertEqual(transport.call_count, 1)
             invitation = check_message(
-                transport.call_args, "Invitation à consulter un dossier professionnel"
+                transport.call_args, "Camille Démo partage des documents avec vous"
             )
+            self.assertIn("Camille Démo vous donne accès", invitation)
+            self.assertIn("code de vérification", invitation)
             url = urlsplit(invitation.splitlines()[-1])
             self.assertEqual(
                 url._replace(fragment="").geturl(),

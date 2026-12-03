@@ -1,5 +1,13 @@
 # Matrice de recette du dossier professionnel
 
+## Documents partagés sur la fiche formateur · 3 décembre 2026
+
+Sur une base temporaire, deux formateurs homonymes ont partagé des pièces avec des organismes différents. La liste de la fiche filtre les partages actifs avec l’identifiant du profil et celui de l’OF. Le test vérifie les métadonnées visibles, l’absence des pièces privées et la révocation. Les mêmes fonctions ont été exercées via PostgREST 14.1.
+
+Le courriel d’invitation d’un formateur fictif a été intercepté avant la transmission à Brevo. Sous Chromium mobile, le lien a ouvert sa fiche dans le bon organisme parmi deux adhésions. Depuis « Documents partagés », l’aperçu s’est affiché et le téléchargement a restitué exactement la pièce déposée. Après révocation, la consultation de la liste de ce partage, l’aperçu et le téléchargement ont été refusés. Le worker, l’API, PostgreSQL, PostgREST et le rendu PDF étaient réels. La session générale de l’application et le verdict antivirus étaient simulés.
+
+Les parcours navigateur ont aussi vérifié le retour sur la fiche après la connexion, la navigation à 390 et 1440 px, la compatibilité des anciens liens et des versions d’API lors de la mise à jour. La recette n’a envoyé aucun message aux utilisateurs.
+
 ## Copie compatible avant dépôt · 2 décembre 2026
 
 Le fichier à l’origine du signalement avait un index PDF incohérent. Après reconstruction, le validateur strict a accepté la copie. Le flux de l’image numérisée était identique à l’original, ainsi que le rendu de la page entière avec PDFium et Poppler. Le dépôt Git contient uniquement des tests sur des pièces fictives.

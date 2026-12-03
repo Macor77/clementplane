@@ -1,3 +1,4 @@
+import './22-trainer-shared-documents.cases';
 import { test, expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';

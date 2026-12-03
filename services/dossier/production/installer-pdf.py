@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mettre à jour le contrôle des PDF du VPS documentaire et vérifier le dépôt avant écriture."""
+"""Mettre à jour les services du dossier professionnel sur le VPS Clementplane."""
 import argparse
 import fcntl
 import hashlib
@@ -50,6 +50,17 @@ COPY_NEW = {
         "gateway.py": "a0a0f98d9d22f4c47168f212f3b382797c3243767e0f77a712abfa936aa91198",
     },
 }
+# The worker image still uses its original release. Its gateway is independent
+# of the portal gateway and need not be replaced to format a notification.
+PROFILE_BASE = {
+    "api": {**COPY_NEW["api"],
+            "access.py": "cfd4a05e53709e3f4292b4bb3d0d6077756a780819ad2807180633d27eb2b470"},
+    "worker": {"worker.py": "2ec46de9036eb20f433a02bf60237f5042c90bb904a572f7121c7bafd8253a30"},
+}
+PROFILE_NEW = {
+    "api": {"access.py": "38ef60592c295f22f8d7bf0ddd82fd4d2591283f95a7110965e7fc0d753fd245", "gateway.py": "7802c10a08864841721927e0d5be8804720d74bb8052527e867e6dca46c13e5d"},
+    "worker": {"worker.py": "b5e7e21f4f868f71696feb26bd4a7f84ecd56d275193f766091a75ebca412e6a"},
+}
 ROLE = '{{index .Config.Labels "com.docker.compose.project"}} {{index .Config.Labels "com.docker.compose.service"}}'
 MOUNT = '{{range .Mounts}}{{if eq .Destination "/run/dossier"}}{{.Name}} {{.RW}}{{end}}{{end}}'
 
@@ -82,9 +93,12 @@ def check_image(image, role, files):
         require(line.split() == [expected[Path(path).name], path], "Empreinte de l’image inattendue.")
 
 
-def prepare(role, revision, compatible_copy=False):
+def prepare(role, revision, compatible_copy=False, trainer_profiles=False):
     name = f"{PROJECT}-{role}"
-    if compatible_copy:
+    if trainer_profiles:
+        before, after = name + ":avant-fiches-of-v1", name + ":fiches-of-v1"
+        initial, update = PROFILE_BASE[role], PROFILE_NEW[role]
+    elif compatible_copy:
         before, after = name + ":avant-copie-pdf-v1", name + ":copie-pdf-v1"
         initial, update = COPY_BASE[role], COPY_NEW[role]
     else:
@@ -126,7 +140,7 @@ def prepare(role, revision, compatible_copy=False):
         previous = json.loads(docker("image", "inspect", "-f", layers, original))
         updated = json.loads(docker("image", "inspect", "-f", layers, candidate))
         require(updated[:-1] == previous, "Origine de l’image incorrecte : " + role)
-        check_image(candidate, role, update)
+        check_image(candidate, role, {**initial, **update} if trainer_profiles else update)
     return original, candidate
 
 
@@ -246,21 +260,72 @@ def verify(active, patched, compatible_copy=False):
                         CHECK_COMPATIBLE_COPY], input=fixture, text=True, check=True)
 
 
-def install(revision, compatible_copy=False):
+# Render two fictional mails with no network or production credentials. The
+# fixture exercises the deployed implementation without touching pending mail.
+CHECK_PROFILE_MAIL = """
+import os
+from urllib.parse import parse_qs, urlsplit
+from worker import format_message
+os.environ.update(DOSSIER_WEB_ORIGIN="https://app.example.invalid",
+                  DOSSIER_GUEST_ORIGIN="https://guest.example.invalid",
+                  DOSSIER_HMAC_KEY="x"*40)
+trainer, org, share = ("00000000-0000-4000-8000-00000000000" + n for n in "123")
+for guest in (False, True):
+    _, subject, body = format_message("invite", "recette@example.invalid", share, guest,
+                                      trainer_name="Camille Martin", trainer_id=trainer, org_id=org)
+    assert "Camille Martin" in subject + body
+    links = [urlsplit(word.strip()) for word in body.split() if word.startswith("https://")]
+    if guest:
+        assert any(url.hostname == "guest.example.invalid" and url.path == "/dossier-invite.html"
+                   and url.fragment.startswith(share + ".") for url in links)
+    else:
+        assert any(url.hostname == "app.example.invalid" and url.path == "/formateur/view/" + trainer
+                   and parse_qs(url.query) == {"org":[org], "space":["organization"]} for url in links)
+"""
+
+
+# Exercise the exact inbox dispatch with a fixture and no gateway credentials.
+CHECK_PROFILE_INBOX = """
+from unittest.mock import patch
+from gateway import portal_dispatch
+org = "00000000-0000-4000-8000-000000000001"
+trainer = "00000000-0000-4000-8000-000000000002"
+for params in ({"org": org}, {"org": org, "trainer_id": trainer}):
+    with patch("gateway.rpc", return_value=[]) as rpc:
+        assert portal_dispatch("inbox", params, "fixture", None, None) == []
+        rpc.assert_called_once_with("portal", "inbox", params, "fixture")
+"""
+
+
+def service_mode(role):
+    return docker("exec", f"{PROJECT}-{role}-1", "python", "-c",
+                  'import os; print(os.environ["DOSSIER_ENABLED"], os.environ["DOSSIER_MAIL_MODE"])')
+
+
+def install(revision, compatible_copy=False, trainer_profiles=False):
     require(os.geteuid() == 0 and socket.gethostname().split(".")[0] == "clementplane-dossiers",
             "VPS documentaire requis.")
     os.umask(0o077)
     lock = open("/run/lock/clementplane-preparer-dossier.lock", "w")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     stable = {}
-    for role in ("worker", "clamd", "signatures"):
+    targets = ("api", "worker") if trainer_profiles else ("validator", "api")
+    stable_roles = ("validator" if trainer_profiles else "worker", "clamd", "signatures")
+    for role in stable_roles:
         require(inspect(role, ROLE) == f"{PROJECT} {role}", "Service inattendu : " + role)
         stable[role] = inspect(role, "{{.Id}} {{.State.Running}}")
         require(stable[role].endswith(" true"), "Service arrêté : " + role)
-    mode = docker("exec", PROJECT + "-worker-1", "python", "-c",
-                  'import os; print(os.environ["DOSSIER_ENABLED"], os.environ["DOSSIER_MAIL_MODE"])')
-    require(mode in ("1 live", "0 off"), "Mode du worker inattendu.")
-    active = mode == "1 live"
+    # During a resumed update Compose might have removed one of the two targets.
+    # Derive the active configuration from the surviving service in that case.
+    if docker("ps", "-q", "--filter", f"name=^/{PROJECT}-worker-1$"):
+        mode = service_mode("worker")
+        require(mode in ("1 live", "0 off"), "Mode du worker inattendu.")
+        active = mode == "1 live"
+    else:
+        require(trainer_profiles, "Worker indisponible.")
+        mode = service_mode("api")
+        require(mode in ("1 off", "0 off"), "Mode du portail inattendu.")
+        active = mode == "1 off"
     os.environ.update(DOSSIER_API_ENV_FILE=str(PROD / "portal.env"),
                       DOSSIER_WORKER_ENV_FILE=str(PROD / "worker.env"))
     paths = [RELEASE / "compose.yaml", RELEASE / "compose.gateway.yaml",
@@ -271,13 +336,25 @@ def install(revision, compatible_copy=False):
     for path in paths:
         compose.extend(["-f", path])
     docker(*compose, "config", "--quiet")
-    if docker("ps", "-aq", "--filter", f"name=^/{PROJECT}-api-1$"):
-        require(inspect("api", '{{index .Config.Labels "com.docker.compose.project.config_files"}}')
-                == ",".join(map(str, paths)), "Configuration du portail inattendue.")
+    if trainer_profiles:
+        services = json.loads(docker(*compose, "config", "--format", "json"))["services"]
+        for role in targets:
+            env = services[role]["environment"]
+            require((env.get("DOSSIER_ENABLED"), env.get("DOSSIER_MAIL_MODE"), env.get("DOSSIER_DB_TRANSPORT"))
+                    == ("1" if active else "0", "live" if role == "worker" and active else "off", "postgrest"),
+                    "La configuration modifierait le mode du service : " + role)
+    for role in (("api", "worker") if trainer_profiles else ("api",)):
+        if docker("ps", "-aq", "--filter", f"name=^/{PROJECT}-{role}-1$"):
+            require(inspect(role, '{{index .Config.Labels "com.docker.compose.project.config_files"}}')
+                    == ",".join(map(str, paths)), "Configuration inattendue : " + role)
     for role in ("validator", "api"):
         if docker("ps", "-aq", "--filter", f"name=^/{PROJECT}-{role}-1$"):
             check_runtime(role)
-    images = {role: prepare(role, revision, compatible_copy) for role in ("validator", "api")}
+    images = {role: prepare(role, revision, compatible_copy, trainer_profiles) for role in targets}
+    if trainer_profiles and revision:
+        for role, fixture in (("api", CHECK_PROFILE_INBOX), ("worker", CHECK_PROFILE_MAIL)):
+            docker("run", "--rm", "--network", "none", "--read-only", "--entrypoint", "python",
+                   images[role][1], "-c", fixture)
 
     def switch(patched):
         for role, (previous, candidate) in images.items():
@@ -292,7 +369,10 @@ def install(revision, compatible_copy=False):
             require(inspect(role, "{{.Image}}") == target, "Image active incorrecte : " + role)
         require(all(inspect(role, "{{.Id}} {{.State.Running}}") == state
                     for role, state in stable.items()), "Service annexe modifié.")
-        if compatible_copy and patched:
+        if trainer_profiles:
+            require(service_mode("worker") == ("1 live" if active else "0 off"), "Mode du worker modifié.")
+            verify(active, True, compatible_copy=True)
+        elif compatible_copy and patched:
             verify(active, True, compatible_copy=True)
         else:
             verify(active, patched or compatible_copy)
@@ -305,6 +385,8 @@ def install(revision, compatible_copy=False):
         raise
     if not revision:
         summary = "Images initiales restaurées."
+    elif trainer_profiles:
+        summary = "Dossiers OF installés. Courriels témoins et liens vers les fiches vérifiés hors ligne."
     elif compatible_copy:
         summary = "Copie PDF et aperçu vérifiés avant dépôt. PDF témoins avec lien HTTPS acceptés à l’identique."
     else:
@@ -317,7 +399,10 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--appliquer", metavar="COMMIT")
     mode.add_argument("--restaurer", action="store_true")
-    parser.add_argument("--copie-compatible", action="store_true",
+    feature = parser.add_mutually_exclusive_group()
+    feature.add_argument("--fiches-of", action="store_true",
+                         help="Installer les liens entre les partages et les fiches, ou restaurer les images précédentes.")
+    feature.add_argument("--copie-compatible", action="store_true",
                         help="Installer la préparation des copies PDF, ou restaurer le contrôle PDF précédent.")
     args = parser.parse_args()
     require(args.appliquer is None or re.fullmatch(r"[a-f0-9]{40}", args.appliquer),
@@ -325,6 +410,6 @@ if __name__ == "__main__":
     for sig in (signal.SIGHUP, signal.SIGTERM):
         signal.signal(sig, lambda *_: sys.exit(1))
     try:
-        install(args.appliquer, args.copie_compatible)
+        install(args.appliquer, args.copie_compatible, args.fiches_of)
     except (OSError, HTTPException, subprocess.SubprocessError, RuntimeError) as error:
         sys.exit(f"Installation interrompue : {error}")

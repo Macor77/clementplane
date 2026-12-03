@@ -1,3 +1,7 @@
+## 3 décembre 2026 · Dossiers partagés côté organisme
+
+Les OF habilités retrouvent les documents partagés sur chaque fiche formateur et l’ensemble des dossiers reçus dans la page Formateurs. Le courriel de partage ou de remplacement identifie le formateur et ouvre sa fiche pour l’organisme destinataire. Une adresse invitée conserve le lien privé avec vérification par code. [Guide du dossier](docs/sprints/v1.8.0/GUIDE.md)
+
 ## 2 décembre 2026 · V1.8.0 en production
 
 Le dossier professionnel est activé sur le site des membres. Le formateur gère ses justificatifs et leurs échéances, puis choisit les pièces à partager avec un OF ou un invité. L’API accepte désormais les requêtes des deux adresses du site. La vérification du parcours connecté reste ouverte. [Suivi du sprint](docs/sprints/v1.8.0/CLOSURE.md)

@@ -3,6 +3,7 @@
 import os
 import time
 from datetime import date, timedelta
+from urllib.parse import quote, urlencode
 import httpx
 from core import code, database, digest, invitation, today
 from gateway import gateway_mode, link_hash, rpc
@@ -80,31 +81,60 @@ def message(db, j):
         if not c:
             return None
         return format_message("code", address, nonce=c["nonce"])
-    return format_message(j["kind"], address, s["id"], bool(s["email"]))
+    trainer = db.execute(
+        """select trainer_id, nullif(trim(concat_ws(' ', first_name, last_name)), '') as trainer_name
+        from trainer_labels where user_id=%s""", (s["owner_id"],),
+    ).fetchone()
+    return format_message(
+        j["kind"], address, s["id"], bool(s["email"]), org_id=s["org_id"],
+        trainer_name=trainer["trainer_name"] if trainer else None,
+        trainer_id=trainer["trainer_id"] if trainer else None,
+    )
 
 
-def format_message(kind, address, share=None, guest=False, nonce=None, expiry=None):
-    origin = os.environ["DOSSIER_WEB_ORIGIN"]
+def format_message(kind, address, share=None, guest=False, nonce=None, expiry=None,
+                   *, trainer_name=None, trainer_id=None, org_id=None):
+    origin = os.environ["DOSSIER_WEB_ORIGIN"].rstrip("/")
     if kind == "reminder":
         return address, "Échéance de votre dossier professionnel", (
             f"Un document arrive à échéance le {expiry.strftime('%d/%m/%Y')}. {origin}/formateur/dossier"
         )
     if kind == "code":
         return address, "Votre code Clementplane", f"Votre code temporaire est {code(nonce)}."
-    if guest:
-        link = (os.getenv("DOSSIER_GUEST_ORIGIN") or origin) + "/dossier-invite.html#" + invitation(share)
+
+    # Names are profile data. Keep the subject on one line and send plain text only.
+    name = " ".join((trainer_name or "").split())
+    sender = "".join(char for char in name if char.isprintable())[:160].strip() or "Un formateur"
+    if kind == "invite":
+        subject = f"{sender} partage des documents avec vous"
+        opening = f"{sender} vous donne accès à des documents de son dossier professionnel sur Clementplane."
     else:
-        link = origin + "/dossiers-recus"
-    subject = (
-        "Invitation à consulter un dossier professionnel"
-        if kind == "invite"
-        else "Un document partagé a été remplacé"
-    )
-    return (
-        address,
-        subject,
-        f"{subject}. Ouvrez votre espace sécurisé Clementplane.\n{link}",
-    )
+        subject = f"{sender} a remplacé un document partagé"
+        opening = f"{sender} a mis à jour un document de son dossier professionnel partagé avec vous sur Clementplane."
+    if guest:
+        link = (os.getenv("DOSSIER_GUEST_ORIGIN") or origin).rstrip("/") + "/dossier-invite.html#" + invitation(share)
+        instructions = (
+            "Pour consulter ou télécharger les documents, ouvrez votre invitation. "
+            "Demandez ensuite un code de vérification sur cette page. Vous le recevrez à cette adresse e-mail."
+        )
+        action = "Ouvrir mon invitation"
+    else:
+        params = {"org": org_id, "space": "organization"} if org_id else {"space": "organization"}
+        if trainer_id and org_id:
+            path = "/formateur/view/" + quote(str(trainer_id), safe="")
+            instructions = (
+                "Dans votre espace organisme, ouvrez la fiche du formateur, puis cliquez sur "
+                "« Documents partagés » pour consulter ou télécharger les pièces."
+            )
+            action = "Ouvrir la fiche du formateur"
+        else:
+            # A previously shared dossier can outlive its trainer profile.
+            path = "/dossiers-recus"
+            instructions = "Ouvrez « Dossiers reçus » dans votre espace organisme pour consulter ou télécharger les pièces."
+            action = "Ouvrir les dossiers reçus"
+        link = origin + path + "?" + urlencode(params)
+
+    return address, subject, f"Bonjour,\n\n{opening}\n\n{instructions}\n\n{action}\n{link}"
 
 
 def deliver(j, payload):
@@ -166,7 +196,10 @@ def process_gateway_job():
         if data["kind"] == "code":
             register_code(data["share"], data["nonce"])
         expiry = date.fromisoformat(data["expiry"]) if data["expiry"] else None
-        payload = format_message(data["kind"], data["email"], data["share"], data["guest"], data["nonce"], expiry)
+        payload = format_message(
+            data["kind"], data["email"], data["share"], data["guest"], data["nonce"], expiry,
+            trainer_name=data.get("trainer_name"), trainer_id=data.get("trainer_id"), org_id=data.get("org_id"),
+        )
         outcome = deliver(job, payload)
     rpc("worker", "finish", {"job": job["id"], "outcome": outcome})
     return True

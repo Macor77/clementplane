@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { call, expiry } from './client';
 
-export default function Files({ docs, access = {}, guest = false }) {
+export default function Files({ docs, access = {}, guest = false, sharesByVersion }) {
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   useEffect(
     () => () => {
       if (preview) URL.revokeObjectURL(preview.url);
@@ -16,11 +21,14 @@ export default function Files({ docs, access = {}, guest = false }) {
     setBusy(true);
     setPreview(null);
     try {
+      const params = { ...access, doc: doc.id, version: doc.version_id, download, page };
+      if (sharesByVersion) params.share = sharesByVersion.get(doc.version_id);
       const { blob, pages } = await call(
         guest ? 'guest-file' : 'file',
-        { ...access, doc: doc.id, version: doc.version_id, download, page },
+        params,
         guest,
       );
+      if (!mounted.current) return;
       const url = URL.createObjectURL(blob);
       if (download) {
         const a = document.createElement('a');

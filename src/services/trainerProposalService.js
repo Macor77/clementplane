@@ -1,3 +1,4 @@
+import { notifyTrainerChange } from '../utils/trainerEvents';
 import { supabase } from '../lib/supabaseClient';
 
 export async function getMyMissionProposals() {
@@ -73,6 +74,7 @@ export async function respondToMyMissionProposal({
     window.dispatchEvent(new Event('cp-mission-accepted'));
   }
 
+  notifyTrainerChange('proposal');
   return data;
 }
 
@@ -172,6 +174,7 @@ export async function withdrawFromMyMissionOption({
     throw error;
   }
 
+  notifyTrainerChange('proposal');
   return data;
 }
 
@@ -282,6 +285,7 @@ export async function respondToMyMissionChange({
     throw error;
   }
 
+  notifyTrainerChange('proposal');
   return data;
 }
 

@@ -1,3 +1,4 @@
+import { updatingTrainerTour } from '../utils/trainerTourPreference';
 /* eslint-disable react-refresh/only-export-components */
 
 import {
@@ -33,9 +34,11 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let active = true;
     let loadedUserId = null;
+    let loadGeneration = 0;
 
     async function loadUserContext(nextSession) {
       if (!active) return;
+      const generation = ++loadGeneration;
 
       setSession(nextSession);
       setError(null);
@@ -56,7 +59,7 @@ export function AuthProvider({ children }) {
             nextSession.user.id,
           );
 
-        if (!active) return;
+        if (!active || generation !== loadGeneration) return;
 
         loadedUserId = nextSession.user.id;
 
@@ -88,7 +91,7 @@ export function AuthProvider({ children }) {
           },
         );
       } catch (loadError) {
-        if (!active) return;
+        if (!active || generation !== loadGeneration) return;
 
         console.error(
           'Impossible de charger le contexte utilisateur',
@@ -97,7 +100,7 @@ export function AuthProvider({ children }) {
 
         setError(loadError);
       } finally {
-        if (active) {
+        if (active && generation === loadGeneration) {
           setLoading(false);
         }
       }
@@ -125,7 +128,7 @@ export function AuthProvider({ children }) {
           // Replacing the page with a loading screen would destroy unsaved forms.
           // Only reuse a successfully loaded context for the same account.
           if (
-            (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') &&
+            (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || (event === 'USER_UPDATED' && updatingTrainerTour(nextSession?.user?.id))) &&
             nextSession?.user?.id &&
             nextSession.user.id === loadedUserId
           ) {

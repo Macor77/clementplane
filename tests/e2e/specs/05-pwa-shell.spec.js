@@ -73,6 +73,7 @@ test.describe('installation origin on mobile', () => {
       await expect(page).toHaveURL(/^https:\/\/app\.clementplane\.fr\//);
       await expect(page.getByRole('button', { name: ios ? 'Voir comment installer' : 'Installer Clementplane', exact: true })).toBeVisible();
       await page.waitForLoadState('load');
+      await page.unrouteAll({ behavior: 'wait' });
     });
   }
 

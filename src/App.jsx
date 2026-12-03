@@ -120,7 +120,7 @@ function isTrainerPersonalPath(pathname) {
     pathname === '/formateur/espace' ||
     pathname === '/formateur/statistiques' ||
     pathname === '/formateur/dossier' ||
-    pathname.startsWith('/formateur/bilans/') ||
+    (pathname === '/formateur/bilans' || pathname.startsWith('/formateur/bilans/')) ||
     pathname === '/formateur/propositions' ||
     pathname === '/formateur/missions' ||
     pathname.startsWith('/formateur/missions/') ||

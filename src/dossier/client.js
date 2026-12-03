@@ -22,13 +22,16 @@ export function day(offset = 0) {
 export function fmt(value) {
   return value ? value.slice(0, 10).split('-').reverse().join('/') : '';
 }
+export function needsRenewal(doc) {
+  return doc.expiry_mode !== 'none' && Boolean(doc.expiry) && doc.expiry <= day(30);
+}
 export function expiry(doc) {
   if (doc.expiry_mode === 'none') return 'Sans expiration déclarée';
   if (!doc.expiry) return 'Échéance à renseigner';
   const status =
     doc.expiry < day()
       ? 'Expiré'
-      : doc.expiry <= day(30)
+      : needsRenewal(doc)
         ? 'Expiration prochaine'
         : 'Échéance';
   return status + ' · ' + fmt(doc.expiry);

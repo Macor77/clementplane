@@ -2,30 +2,27 @@ import {useEffect,useState} from 'react';
 import {Link,useLocation} from 'react-router-dom';
 import {useAuth} from '../../context/AuthContext';
 import {calendarAction,googleCalendarEnabled} from '../../services/googleCalendarService';
-import {getMyAgendaMissions} from '../../services/trainerAgendaService';
-import {shouldInviteGoogle} from '../../utils/googleCalendarInvitation';
+import {useTrainerWorkspace} from '../../context/useTrainerWorkspace';
+import {canInviteGoogle,hasCalendarMission} from '../../utils/googleCalendarInvitation';
 
 export default function GoogleCalendarInvitation(){
  const {user}=useAuth();const location=useLocation();
  const [visibleFor,setVisibleFor]=useState(null);
- const [missionVersion,setMissionVersion]=useState(0);
- useEffect(()=>{
-  const refresh=()=>setMissionVersion(version=>version+1);
-  window.addEventListener('cp-mission-accepted',refresh);
-  return()=>window.removeEventListener('cp-mission-accepted',refresh);
- },[]);
+ const {agenda} = useTrainerWorkspace();
+ const hasMission = agenda && hasCalendarMission(agenda);
+ const inSettings = location.pathname === '/formateur/parametres';
  const key=user?.id?`cp_google_invitation_dismissed:${user.id}`:null;
  useEffect(()=>{
   let active=true;
   setVisibleFor(null);
-  if(!googleCalendarEnabled||!key||location.pathname==='/formateur/parametres')return;
+  if(!hasMission||!googleCalendarEnabled||!key||inSettings)return;
   let dismissed=false;try{dismissed=localStorage.getItem(key)==='true';}catch{/* Storage may be unavailable. */}
   if(dismissed)return;
-  Promise.all([calendarAction('status'),getMyAgendaMissions()]).then(([status,missions])=>{
-   if(active&&shouldInviteGoogle(status,missions,dismissed))setVisibleFor(user.id);
+  calendarAction('status').then(status=>{
+   if(active&&canInviteGoogle(status))setVisibleFor(user.id);
   }).catch(()=>{/* A failed optional invitation never blocks a mission. */});
   return()=>{active=false;};
- },[key,user?.id,location.key,location.pathname,missionVersion]);
+ },[key,user?.id,inSettings,hasMission]);
  function dismiss(){try{localStorage.setItem(key,'true');}catch{/* Hide for this visit even without storage. */}setVisibleFor(null);}
  if(!user?.id||visibleFor!==user.id)return null;
  return <section className="panel-card trainer-settings-card" aria-labelledby="google-invitation-title" style={{marginBottom:20}}>

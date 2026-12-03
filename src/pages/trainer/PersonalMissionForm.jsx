@@ -1,8 +1,9 @@
+import { savedTrainerDraft } from '../../utils/trainerEvents';
+import { useTrainerWorkspace } from '../../context/useTrainerWorkspace';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getPersonalMission, savePersonalMission } from '../../services/personalMissionService';
 import { getMyTrainerOrganizations } from '../../services/trainerOrganizationsService';
-import { getMyAgendaMissions } from '../../services/trainerAgendaService';
 import { getMyTrainerAvailability } from '../../services/trainerAvailabilityService';
 import { findMissionConflicts, shouldSuggestOrganization } from '../../utils/personalMissions';
 import '../../styles/personalMissions.css';
@@ -10,15 +11,21 @@ const blank = () => ({title:'',formation:'',client_name:'',site_name:'',address:
 export default function PersonalMissionForm() {
   const {id}=useParams(); const navigate=useNavigate(); const stableId=useRef(id || crypto.randomUUID());
   const savingRef=useRef(false);
-  const [form,setForm]=useState(blank); const [revision,setRevision]=useState(null);
+  const [params] = useSearchParams();
+  const { agenda, agendaError } = useTrainerWorkspace();
+  const [form,setForm]=useState(() => {
+    const initial = blank();
+    const day = params.get('jour');
+    if (!id && /^20\d{2}-\d{2}-\d{2}$/.test(day || '') && (!Number.isNaN(Date.parse(day)) && new Date(day).toISOString().slice(0,10)) === day) initial.dates[0].date = day;
+    return initial;
+  }); const [revision,setRevision]=useState(null);
   const [loading,setLoading]=useState(Boolean(id)); const [saving,setSaving]=useState(false);
   const [error,setError]=useState(''); const [loadError,setLoadError]=useState('');
-  const [contacts,setContacts]=useState([]); const [missions,setMissions]=useState([]); const [manual,setManual]=useState([]);
+  const [contacts,setContacts]=useState([]); const missions=agenda || []; const [manual,setManual]=useState([]);
   const [warning,setWarning]=useState(''); const [contactWarning,setContactWarning]=useState('');
   useEffect(()=>{
     let active=true;
     getMyTrainerOrganizations().then(rows=>{if(active)setContacts(rows);}).catch(()=>{if(active)setContactWarning('Carnet Mes OF indisponible : vous pouvez saisir le nom librement.');});
-    getMyAgendaMissions().then(rows=>{if(active)setMissions(rows);}).catch(()=>{if(active)setWarning('La vérification des autres missions est indisponible. Consultez votre planning.');});
     if(id) getPersonalMission(id).then(row=>{
       if(!active)return;
       if(row.status==='cancelled'){setLoadError('Cette mission est annulée et ne peut plus être modifiée.');return;}
@@ -38,9 +45,9 @@ export default function PersonalMissionForm() {
   const dateSet=(index,name,value)=>setForm(f=>({...f,dates:f.dates.map((d,i)=>i===index?{...d,[name]:value}:d)}));
   const conflicts=findMissionConflicts(form.dates,missions,id);
   async function submit(event){
-    event.preventDefault(); if(savingRef.current)return;
+    const submittedForm = event.currentTarget; event.preventDefault(); if(savingRef.current)return;
     savingRef.current=true;setSaving(true);setError('');
-    try{const row=await savePersonalMission({id:stableId.current,revision,input:form});const suggestedOrganization=revision==null&&shouldSuggestOrganization(form.client_name,contacts)?form.client_name.trim():'';navigate(`/formateur/missions/personnelles/${row.id}`,{replace:true,state:{saved:true,suggestedOrganization}});}
+    try{const row=await savePersonalMission({id:stableId.current,revision,input:form});savedTrainerDraft(submittedForm);const suggestedOrganization=revision==null&&shouldSuggestOrganization(form.client_name,contacts)?form.client_name.trim():'';navigate(`/formateur/missions/personnelles/${row.id}`,{replace:true,state:{saved:true,suggestedOrganization}});}
     catch(e){setError(e.message);}
     finally{savingRef.current=false;setSaving(false);}
   }
@@ -70,8 +77,8 @@ export default function PersonalMissionForm() {
         </div>)}
         <button type="button" className="button button--soft" disabled={form.dates.length>=100} onClick={()=>set('dates',[...form.dates,{date:'',heure_debut:'',heure_fin:''}])}>Ajouter une date</button>
       </fieldset>
-      {(warning||manual.length>0||conflicts.length>0)&&<aside className="personal-mission-warning" role="status"><strong>Vérifiez votre disponibilité</strong>
-        {warning&&<p>{warning}</p>}{manual.map(r=><p key={r.day}>Indisponibilité déjà déclarée le {r.day}.</p>)}
+      {(warning||agendaError||manual.length>0||conflicts.length>0)&&<aside className="personal-mission-warning" role="status"><strong>Vérifiez votre disponibilité</strong>
+        {(warning||agendaError)&&<p>{warning||agendaError}</p>}{manual.map(r=><p key={r.day}>Indisponibilité déjà déclarée le {r.day}.</p>)}
         {conflicts.map((c,i)=><p key={i}>Chevauchement le {c.date} avec « {c.mission.mission_title} »{c.mission.status==='accepte'?' (option)':''}.</p>)}
         <p>Vous pouvez enregistrer la mission ; les autres engagements sont conservés.</p></aside>}
       <fieldset disabled={saving}><legend>Informations privées (facultatif)</legend>

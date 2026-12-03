@@ -1,10 +1,15 @@
+import { savedTrainerDraft } from '../utils/trainerEvents';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useTrainerWorkspace } from '../context/useTrainerWorkspace';
+import { getMyTrainerOrganizations } from '../services/trainerOrganizationsService';
+import ActivityHelp from '../components/trainer/ActivityHelp';
 import { useCallback, useEffect, useState } from 'react';
 import DocumentForm from './DocumentForm';
 import DossierAgreement from './DossierAgreement';
 import Sharing from './Sharing';
 import Files from './Files';
 import AccountFactor from './AccountFactor';
-import { call, day, expiry, fmt, kinds } from './client';
+import { call, day, expiry, fmt, kinds, needsRenewal } from './client';
 import './dossier.css';
 
 function AccessRow({ share, documents, done }) {
@@ -123,31 +128,57 @@ function AccessRow({ share, documents, done }) {
 }
 
 export function Dossier() {
+  const [params, setParams] = useSearchParams();
+  const view = params.get('vue');
+  const contactId = params.get('contact');
+  const onlyRenewals = params.has('echeances');
+  const { readOverview, refreshDossier } = useTrainerWorkspace();
+  const [contact, setContact] = useState(null);
+  const [contactError, setContactError] = useState('');
+  useEffect(() => {
+    let live = true;
+    setContact(null); setContactError('');
+    if (contactId) getMyTrainerOrganizations().then(list => {
+      if (!live) return;
+      const match = list.find(row => row.id === contactId);
+      setContact(match);
+      if (!match) setContactError('Ce contact ne figure plus dans ton carnet.');
+    }).catch(() => { if (live) setContactError('Impossible de vérifier le destinataire.'); });
+    return () => { live = false; };
+  }, [contactId]);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [form, setForm] = useState(null);
+  const [form, setForm] = useState(() => view === 'partager' ? {mode:'share'} : params.has('ajouter') ? {mode:'new'} : null);
   const [history, setHistory] = useState(null);
   const [revision, reload] = useState(0);
   const refresh = useCallback(() => reload((n) => n + 1), []);
   useEffect(() => {
     let live = true;
-    call('overview')
+    readOverview()
       .then((v) => {
         if (live) {
           setData(v);
+          if (revision) refreshDossier(true);
           setError('');
         }
       })
       .catch((e) => {
-        if (live) setError(e.message);
+        if (live) { setData(null); setError(e.message); }
       });
     return () => {
       live = false;
     };
-  }, [revision]);
-  function done(message) {
+  }, [revision, readOverview, refreshDossier]);
+  function cancelForm() {
     setForm(null);
+    if (view === 'partager') setParams({vue:'partages'}, {replace:true});
+    else if (params.has('ajouter')) setParams({}, {replace:true});
+  }
+  function done(message) {
+    const activeForm = document.querySelector(".dos form");
+    if (activeForm) savedTrainerDraft(activeForm);
+    cancelForm();
     setHistory(null);
     setNotice(message);
     refresh();
@@ -178,9 +209,14 @@ export function Dossier() {
       setError(err.message);
     }
   }
+  const shares = (data?.shares || []).filter(share => !contactId || (contact?.id === contactId &&
+    ((contact.organization_id && share.org_id === contact.organization_id) ||
+     (contact.email && share.email?.toLowerCase() === contact.email.toLowerCase()))));
+  const documents = (data?.documents || []).filter(doc => !onlyRenewals || needsRenewal(doc));
   return (
     <article className="dos">
-      <h1>Mon dossier professionnel</h1>
+      <div className="tn-title"><h1>{view === 'partager' ? 'Partager mes documents' : view === 'partages' ? 'Mes partages' : 'Mon dossier professionnel'}</h1>
+      <ActivityHelp title={view ? 'Autorisations de partage' : 'Échéances des documents'}>{view ? 'Choisis les pièces et le destinataire. Tu peux ensuite modifier la durée ou révoquer cet accès.' : 'Une pièce est à renouveler pendant les 30 jours qui précèdent son échéance et après son expiration.'}</ActivityHelp></div>
       {error && (
         <div role="alert">
           {error} <button onClick={refresh}>Actualiser la liste</button>
@@ -193,18 +229,18 @@ export function Dossier() {
       {!data && !error && <p role="status">Chargement du dossier…</p>}
       {data &&
         (form?.mode === 'share' ? (
-          <Sharing
+          data.documents.length ? <Sharing
             data={data}
             finish={() =>
               done('Partage activé. Invitation enregistrée pour envoi.')
             }
-            cancel={() => setForm(null)}
-          />
+            cancel={cancelForm}
+          /> : <p>Dépose d’abord une pièce pour la partager. <Link to="/formateur/dossier?ajouter=1">Ajouter un document</Link></p>
         ) : form && form.mode !== 'edit' && !data.agreement?.accepted_at ? (
           <DossierAgreement
             agreement={data.agreement}
             onAccepted={(agreement) => setData((current) => ({ ...current, agreement }))}
-            cancel={() => setForm(null)}
+            cancel={cancelForm}
           />
         ) : form ? (
           <DocumentForm
@@ -212,10 +248,11 @@ export function Dossier() {
             doc={form.doc}
             recipients={recipients(form.doc)}
             finish={done}
-            cancel={() => setForm(null)}
+            cancel={cancelForm}
           />
         ) : (
           <>
+            {view !== 'partages' && <>
             {data.agreement?.accepted_at && (
               <DossierAgreement agreement={data.agreement} />
             )}
@@ -250,8 +287,9 @@ export function Dossier() {
                   dépôt est privé.
                 </p>
               )}
+              {onlyRenewals && <p>Documents à renouveler · <Link to="/formateur/dossier">Afficher tous les documents</Link></p>}
               <ul className="dos-list">
-                {data.documents.map((d) => (
+                {documents.map((d) => (
                   <li key={d.id}>
                     <small>{kinds[d.kind]}</small>
                     <h3>{d.title}</h3>
@@ -298,22 +336,16 @@ export function Dossier() {
                 ))}
               </ul>
             </section>
-            <section>
-              <header>
-                <h2>Mes partages</h2>
-                <button
-                  disabled={!data.documents.length}
-                  onClick={() => {
-                    setNotice('');
-                    setForm({ mode: 'share' });
-                  }}
-                >
-                  Nouveau partage
-                </button>
-              </header>
-              {!data.shares.length && <p>Aucun destinataire.</p>}
+            <div className="dos-actions"><button disabled={!data.documents.length} onClick={() => setParams({vue:'partager'})}>Nouveau partage</button>
+              <Link to="/formateur/dossier?vue=partages">Gérer mes partages</Link></div>
+            </>}
+            {view === 'partages' && <section>
+              <header><h2>{contact?.organization_name || 'Organismes destinataires'}</h2><Link to="/formateur/dossier?vue=partager">Nouveau partage</Link></header>
+              {contactError && <p role="alert">{contactError}</p>}
+              {contactId && <Link to="/formateur/dossier?vue=partages">Voir tous les destinataires</Link>}
+              {!shares.length && <p>Aucun destinataire.</p>}
               <ul className="dos-list">
-                {data.shares.map((s) => (
+                {shares.map((s) => (
                   <AccessRow
                     key={s.id + (s.ends || '') + s.state}
                     share={s}
@@ -322,7 +354,7 @@ export function Dossier() {
                   />
                 ))}
               </ul>
-            </section>
+            </section>}
           </>
         ))}
     </article>

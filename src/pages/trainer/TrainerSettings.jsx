@@ -1,5 +1,9 @@
+import { savedTrainerDraft } from '../../utils/trainerEvents';
+import { FORMPLANE_VERSION } from '../../content/discoverContent';
+import ActivityHelp from '../../components/trainer/ActivityHelp';
+import { isStandalone, OFFICIAL_APP_URL } from '../../pwa/pwaEnvironment';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { updateCurrentUserProfile } from '../../services/currentUserService';
 import { requestCurrentUserEmailChange } from '../../services/authService';
@@ -57,6 +61,7 @@ export default function TrainerSettings() {
   };
 
   const handleSave = async (event) => {
+    const formElement = event.currentTarget;
     event.preventDefault();
 
     if (!user?.id || saving) return;
@@ -67,6 +72,7 @@ export default function TrainerSettings() {
 
     try {
       await updateCurrentUserProfile(user.id, form);
+      savedTrainerDraft(formElement);
       await refreshUserContext();
       setMessage('Vos informations ont bien été enregistrées.');
     } catch (error) {
@@ -78,6 +84,7 @@ export default function TrainerSettings() {
   };
 
   const handleEmailChange = async (event) => {
+    const formElement = event.currentTarget;
     event.preventDefault();
 
     const normalizedEmail = newEmail.trim().toLowerCase();
@@ -100,6 +107,7 @@ export default function TrainerSettings() {
 
     try {
       await requestCurrentUserEmailChange(normalizedEmail);
+      savedTrainerDraft(formElement);
       setNewEmail('');
       setEmailMessage(
         `Un e-mail de confirmation a été envoyé à ${normalizedEmail}. Votre adresse actuelle restera utilisée tant que la nouvelle adresse n'aura pas été confirmée.`,
@@ -157,13 +165,13 @@ export default function TrainerSettings() {
       <div className="page-heading">
         <div>
           <p className="page-eyebrow">PARAMÈTRES</p>
-          <h1>Mon compte</h1>
+          <h1>Paramètres</h1>
           <p>Gérez vos informations personnelles, votre session et vos espaces Clementplane.</p>
         </div>
       </div>
 
       <div className="panel-card trainer-settings-card">
-        <h2>Informations personnelles</h2>
+        <h2>Mon compte</h2>
 
         <form onSubmit={handleSave}>
           <div style={{ display: 'grid', gap: 16, maxWidth: 560 }}>
@@ -269,10 +277,19 @@ export default function TrainerSettings() {
         </form>
       </div>
 
+      <section className="panel-card trainer-settings-card"><h2>Sécurité du compte</h2><Link to="/mot-de-passe-oublie">Demander un lien pour changer mon mot de passe</Link></section>
+      <div className="tn-title"><h2>Notifications</h2><ActivityHelp title="Préférences de notifications">Les messages sur tes missions et tes partages suivent leurs règles d’envoi. Tu peux choisir ici si tu souhaites recevoir les nouveautés Clementplane.</ActivityHelp></div>
+      <FeatureNewsPreferenceCard trainer />
+      <div className="tn-title"><h2>Application et intégrations</h2><ActivityHelp title="Synchroniser mon agenda">Les intégrations disponibles pour ton compte apparaissent ici. Ouvre la carte de ton agenda pour gérer sa connexion.</ActivityHelp></div>
       <GoogleCalendarCard userId={user?.id} />
       <MicrosoftCalendarCard userId={user?.id} />
-
-      <FeatureNewsPreferenceCard trainer />
+      <section className="panel-card trainer-settings-card"><h2>Installer Clementplane sur mobile</h2>
+        {isStandalone() ? <p>Tu utilises l’application installée.</p> : <details><summary>Instructions d’installation</summary><p>Ouvre l’adresse officielle sur ton téléphone. Dans Safari, touche Partager puis Sur l’écran d’accueil. Dans Chrome, ouvre le menu puis Installer l’application.</p><a href={OFFICIAL_APP_URL}>Ouvrir Clementplane sur son adresse officielle</a></details>}
+        <p>Version {FORMPLANE_VERSION}</p></section>
+      <section className="panel-card trainer-settings-card"><h2>Aide et découverte</h2><div className="trainer-settings-actions">
+        <button type="button" className="button button--soft" onClick={() => { window.dispatchEvent(new Event('cp-trainer-tour')); window.scrollTo({top:0}); }}>Découvrir Clementplane</button>
+        <Link to="/formateur/decouvrir#tutoriels">Guides et FAQ</Link><Link to="/formateur/decouvrir#transparence">Les nouveautés</Link><Link to="/formateur/decouvrir#contact">Nous contacter</Link>
+      </div></section>
 
       <div className="panel-card trainer-settings-card" style={{ marginTop: 20 }}>
         <h2>Session</h2>

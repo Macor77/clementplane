@@ -89,7 +89,12 @@ export default function PwaManager() {
 
   useEffect(() => {
     if (!needRefresh) return;
-    updateServiceWorker(true);
+    const applyWhenReady = () => {
+      if (document.documentElement.dataset.trainerDraft !== 'true') updateServiceWorker(true);
+    };
+    applyWhenReady();
+    window.addEventListener('cp-trainer-draft-state', applyWhenReady);
+    return () => window.removeEventListener('cp-trainer-draft-state', applyWhenReady);
   }, [needRefresh, updateServiceWorker]);
 
   useEffect(() => {
@@ -140,6 +145,7 @@ export default function PwaManager() {
 
   return (
     <div className="pwa-notices" aria-live="polite" aria-atomic="false">
+      {needRefresh && document.documentElement.dataset.trainerDraft === 'true' && <div className="pwa-notice" role="status">Une mise à jour est prête. Termine ta saisie pour l’appliquer.</div>}
       {!online && (
         <div className="pwa-notice pwa-notice--offline" role="status">
           <div className="pwa-notice__text">

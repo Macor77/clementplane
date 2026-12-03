@@ -1,8 +1,10 @@
+import { version } from '../../package.json';
 const microsoftCalendarVisible = import.meta.env?.VITE_MICROSOFT_CALENDAR_ENABLED === 'true' && import.meta.env?.VITE_MICROSOFT_CALENDAR_PILOT !== 'true';
 
-export const FORMPLANE_VERSION = 'V1.8.0';
+export const FORMPLANE_VERSION = 'V' + version;
 
 export const discoverFeatures = [
+  { title: 'Un Agenda pour ouvrir ta journée', kicker: 'Espace formateur', description: 'Passe du mois à la semaine ou à la liste. Retrouve tes propositions et tes bilans dans Missions, tes organismes dans Mes OF et tes pièces à renouveler dans Mon profil.', audiences: ['trainer'] },
   { title: 'Suivre les formations réalisées et à venir', kicker: 'Une mission, une session, un groupe', description: 'Le formateur confirme ses réalisations, renseigne les jours, heures et décomptes séparés des apprenants entièrement et partiellement formés et consulte ses statistiques sur mobile : CA réalisé, frais par catégorie, évolution et objectif personnel. Ses dépenses, kilomètres et difficultés restent privés ; l’OF commanditaire consulte uniquement le bilan partagé.', audiences: ['trainer', 'organization'] },
   {
     title: 'Un planning partagé, toujours à jour',

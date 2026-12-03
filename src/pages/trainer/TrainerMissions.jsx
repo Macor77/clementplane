@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { getMyAgendaMissionList } from '../../services/trainerAgendaService';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useTrainerWorkspace } from '../../context/useTrainerWorkspace';
+import { getMyTrainerOrganizations } from '../../services/trainerOrganizationsService';
+import { emptyMissionFilters, matchesContact, matchesMission, organizationName } from '../../utils/trainerMissionFilters';
+import ActivityHelp from '../../components/trainer/ActivityHelp';
 import { missionHref } from '../../utils/personalMissions';
 
 function sortedDates(mission) {
@@ -40,26 +43,31 @@ function statusLabel(status) {
 }
 
 export default function TrainerMissions() {
-  const [missions, setMissions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
+  const { agenda, agendaError, refreshAgenda } = useTrainerWorkspace();
+  const [params, setParams] = useSearchParams();
+  const contactId = params.get('contact');
+  const [contact, setContact] = useState(null);
+  const [contactError, setContactError] = useState('');
+  const [filters, setFilters] = useState(emptyMissionFilters);
+  const set = (key, value) => setFilters(previous => ({ ...previous, [key]: value }));
   useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const rows = await getMyAgendaMissionList();
-        if (active) setMissions(rows);
-      } catch (e) {
-        console.error(e);
-        if (active) setError('Impossible de charger vos missions.');
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    return () => { active = false; };
-  }, []);
-
+    let live = true;
+    setContact(null);
+    setContactError('');
+    if (contactId) getMyTrainerOrganizations().then(list => {
+      if (!live) return;
+      const match = list.find(row => row.id === contactId);
+      if (match) setContact(match);
+      else setContactError('Ce contact est introuvable dans ton carnet.');
+    }).catch(() => { if (live) setContactError('Impossible de charger le contact sélectionné.'); });
+    return () => { live = false; };
+  }, [contactId]);
+  const all = useMemo(() => (agenda || []).filter(m => ['accepte','affecte','annule'].includes(m.status)), [agenda]);
+  const missions = useMemo(() => all.filter(m => (!contactId || (contact?.id === contactId && matchesContact(m, contact))) && matchesMission(m, filters)), [all, contactId, contact, filters]);
+  const loading = !agenda || (contactId && contact?.id !== contactId && !contactError);
+  const error = agendaError || contactError;
+  const options = getter => [...new Set(all.map(getter).filter(Boolean))].sort((a,b) => a.localeCompare(b,'fr'));
+  function reset() { setFilters(emptyMissionFilters); setParams({}); }
   const grouped = useMemo(() => {
     const rows = [...missions].sort((a, b) => {
       const ad = sortedDates(a)[0]?.date || '9999-12-31';
@@ -78,13 +86,23 @@ export default function TrainerMissions() {
 
   return <div className="trainer-missions-page" style={styles.page}>
     <div className="page-heading">
-      <div><p className="page-eyebrow">MISSIONS</p><h1>Mes missions</h1>
-        <p>Vos interventions personnelles et les missions reçues de vos organismes, au même endroit.</p></div><Link className="button button--primary" to="/formateur/missions/nouvelle">Ajouter une mission</Link>
+      <div className="tn-title"><h1>Toutes mes missions</h1><ActivityHelp title="Filtres des missions">La période porte sur les journées de formation. Tu peux combiner les filtres pour retrouver une intervention.</ActivityHelp></div>
+      <Link className="button button--primary" to="/formateur/missions/nouvelle">Ajouter une mission</Link>
     </div>
-    <p><Link to="/formateur/statistiques">Voir mes statistiques et les bilans à compléter</Link></p>
-    {error ? <div className="alert alert--error">{error}</div> : null}
-    {loading ? <div style={styles.empty}>Chargement de vos missions…</div> : null}
-    {!loading && !error && missions.length === 0 ? <div style={styles.empty}><strong>Aucune mission pour le moment.</strong><span>Ajoutez votre première intervention, même si votre client n’utilise pas Clementplane.</span></div> : null}
+    {contactId && <p>Organisme sélectionné · {contact?.organization_name || 'Lecture du contact…'}</p>}
+    <div className="tn-filter-grid" data-trainer-filter>
+      <label>Rechercher une mission<input type="search" value={filters.q} onChange={e => set('q',e.target.value)} /></label>
+      <label>Du<input type="date" value={filters.from} onChange={e => set('from',e.target.value)} /></label>
+      <label>Au<input type="date" min={filters.from} value={filters.until} onChange={e => set('until',e.target.value)} /></label>
+      <label>Organisme de formation<select value={filters.organization} onChange={e => set('organization',e.target.value)}><option value="">Tous les OF</option>{options(organizationName).map(o => <option key={o}>{o}</option>)}</select></label>
+      <label>Statut<select value={filters.status} onChange={e => set('status',e.target.value)}><option value="">Tous les statuts</option>{options(m => m.status).map(o => <option key={o} value={o}>{statusLabel(o)}</option>)}</select></label>
+      <label>Formation<select value={filters.formation} onChange={e => set('formation',e.target.value)}><option value="">Toutes les formations</option>{options(m => m.formation).map(o => <option key={o}>{o}</option>)}</select></label>
+      <label>Origine<select value={filters.origin} onChange={e => set('origin',e.target.value)}><option value="">Toutes les origines</option><option value="personal">Créée par toi</option><option value="organization">Transmise par un OF</option></select></label>
+      <button className="button button--soft" onClick={reset}>Réinitialiser</button>
+    </div>
+    {error && <p role="alert">{error} <button onClick={agendaError ? refreshAgenda : reset}>{agendaError ? 'Réessayer' : 'Réinitialiser'}</button></p>}
+    {!error && loading && <p role="status">Chargement de tes missions…</p>}
+    {!loading && !error && !missions.length && <p>{all.length ? 'Aucune mission pour ces filtres.' : 'Aucune mission pour le moment.'}</p>}
     {!loading && grouped.map((group) => <section key={group.key} style={styles.monthSection}>
       <div style={styles.monthSeparator}><span>{monthLabel(group.key)}</span><div /></div>
       <div style={styles.list}>{group.missions.map((mission) => {

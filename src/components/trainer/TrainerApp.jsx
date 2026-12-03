@@ -3,9 +3,9 @@ import TrainerActivity from '../../pages/trainer/TrainerActivity';
 import PersonalMissionForm from '../../pages/trainer/PersonalMissionForm';
 import GoogleCalendarInvitation from './GoogleCalendarInvitation';
 import PersonalMissionDetail from '../../pages/trainer/PersonalMissionDetail';
-import { NavLink, Route, Routes, useNavigate } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 
-import TrainerDashboard from '../../pages/trainer/TrainerDashboard';
+import TrainerReports from '../../pages/trainer/TrainerReports';
 import TrainerProposals from '../../pages/trainer/TrainerProposals';
 import TrainerMissions from '../../pages/trainer/TrainerMissions';
 import TrainerMissionDetail from '../../pages/trainer/TrainerMissionDetail';
@@ -19,74 +19,17 @@ import TrainerSettings from '../../pages/trainer/TrainerSettings';
 import DiscoverClementplane from '../../pages/DiscoverClementplane';
 
 import { useAuth } from '../../context/AuthContext';
-import MobileNavigation from '../layout/MobileNavigation';
+import { TrainerWorkspace } from '../../context/TrainerWorkspace';
+import { sessionIdentity } from '../../utils/trainerNavigation';
+import { ActionSummary, ProposalBanner, QuickAdd, TrainerMenu, TrainerTabs } from './TrainerNavigation';
+import TrainerDiscovery from './TrainerDiscovery';
+import TrainerDraftGuard from './TrainerDraftGuard';
+import '../../styles/trainerNavigation.css';
 
 import { Dossier } from '../../dossier/Dossier';
 import { enabled as dossierEnabled } from '../../dossier/client';
 
 const ACTIVE_SPACE_KEY = 'timeforma_active_space';
-
-const navigationItems = [
-  ...(dossierEnabled ? [{ to: '/formateur/dossier', label: 'Mon dossier professionnel', icon: '▤' }] : []),
-  { to: '/formateur/statistiques', label: 'Mes statistiques', icon: '▥' },
-  {
-    to: '/formateur/espace',
-    label: 'Accueil',
-    icon: '⌂',
-    end: true,
-  },
-  {
-    to: '/formateur/propositions',
-    label: 'Mes propositions',
-    icon: '✉',
-  },
-  {
-    to: '/formateur/missions',
-    label: 'Mes missions',
-    icon: '▣',
-  },
-  {
-    to: '/formateur/disponibilites',
-    label: 'Mes disponibilités',
-    icon: '▦',
-  },
-  {
-    to: '/formateur/mes-of',
-    label: 'Mes OF',
-    icon: '◎',
-  },
-  {
-    to: '/formateur/partage-disponibilites',
-    label: 'Partager mes disponibilités',
-    icon: '↗',
-  },
-  {
-    to: '/formateur/planning',
-    label: 'Mon planning',
-    icon: '▣',
-  },
-  {
-    to: '/formateur/profil',
-    label: 'Mon profil',
-    icon: '♙',
-  },
-  {
-    to: '/formateur/decouvrir',
-    label: 'Découvrir Clementplane',
-    icon: '?',
-  },
-  {
-    to: '/formateur/decouvrir#contact',
-    label: 'Nous contacter',
-    icon: '✉',
-  },
-  {
-    to: '/formateur/parametres',
-    label: 'Paramètres',
-    icon: '⚙',
-  },
-
-];
 
 function TrainerNavigationFooter({
   initials,
@@ -120,6 +63,13 @@ function TrainerNavigationFooter({
 }
 
 export default function TrainerApp() {
+  const { session, trainerProfile, memberships } = useAuth();
+  if (!session?.user || !trainerProfile?.id) return <Navigate replace to={memberships.length ? '/listing' : '/formateur/revendication'} />;
+  return <TrainerWorkspace key={session.user.id + ':' + trainerProfile.id + ':' + sessionIdentity(session)}><TrainerShell /></TrainerWorkspace>;
+}
+
+function TrainerShell() {
+  const location = useLocation();
   const navigate = useNavigate();
 
   const {
@@ -163,20 +113,6 @@ export default function TrainerApp() {
 
   return (
     <div className="app-shell trainer-app">
-      <MobileNavigation
-        spaceLabel="Espace formateur"
-        navigationItems={navigationItems}
-        footer={
-          <TrainerNavigationFooter
-            initials={initials}
-            displayName={displayName}
-            hasOrganizationSpace={hasOrganizationSpace}
-            onChangeSpace={handleChangeSpace}
-            onLogout={handleLogout}
-          />
-        }
-      />
-
       <aside className="app-sidebar">
         <div
           className="app-brand"
@@ -203,34 +139,7 @@ export default function TrainerApp() {
           ESPACE FORMATEUR
         </div>
 
-        <nav
-          className="app-nav"
-          aria-label="Navigation espace formateur"
-        >
-          {navigationItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                `app-nav__link${
-                  isActive
-                    ? ' app-nav__link--active'
-                    : ''
-                }`
-              }
-            >
-              <span
-                className="app-nav__icon"
-                aria-hidden="true"
-              >
-                {item.icon}
-              </span>
-
-              <span>{item.label}</span>
-            </NavLink>
-          ))}
-        </nav>
+        <TrainerMenu />
 
         <div className="app-sidebar__footer">
           <TrainerNavigationFooter
@@ -243,10 +152,16 @@ export default function TrainerApp() {
         </div>
       </aside>
 
-      <main className="app-main">
+      <main className="app-main" id="trainer-content">
+        <div className="tn-mobile-brand"><Link aria-label="Clementplane · Agenda" to="/formateur/planning"><img src="/brand/clementplane-logo.svg" alt="Clementplane" /></Link></div>
+        <TrainerDraftGuard />
+        <ProposalBanner />
+        <TrainerDiscovery />
+        <TrainerTabs />
         <GoogleCalendarInvitation />
         <Routes>
-          {dossierEnabled && <Route path="/formateur/dossier" element={<Dossier />} />}
+          {dossierEnabled && <Route path="/formateur/dossier" element={<Dossier key={location.pathname + location.search} />} />}
+          <Route path="/formateur/bilans" element={<TrainerReports />} />
           <Route path="/formateur/bilans/:id" element={<RetainedActivityReport />} />
           <Route path="/formateur/statistiques" element={<TrainerActivity />} />
           <Route path="/formateur/missions/nouvelle" element={<PersonalMissionForm />} />
@@ -254,7 +169,7 @@ export default function TrainerApp() {
           <Route path="/formateur/missions/personnelles/:id/modifier" element={<PersonalMissionForm />} />
           <Route
             path="/formateur/espace"
-            element={<TrainerDashboard />}
+            element={<Navigate replace to={{ pathname: "/formateur/planning", search: location.search, hash: location.hash }} />}
           />
 
           <Route
@@ -294,7 +209,7 @@ export default function TrainerApp() {
 
           <Route
             path="/formateur/planning"
-            element={<TrainerPlanning />}
+            element={<><ActionSummary /><TrainerPlanning /></>}
           />
 
           <Route
@@ -313,6 +228,8 @@ export default function TrainerApp() {
           />
         </Routes>
       </main>
+      <QuickAdd key={location.key} />
+      <TrainerMenu mobile />
     </div>
   );
 }

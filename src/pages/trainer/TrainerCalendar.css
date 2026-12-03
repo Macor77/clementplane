@@ -1,0 +1,305 @@
+.trainer-calendar-page,
+.trainer-calendar-page .calendar-card {
+  min-width: 0;
+}
+
+.trainer-calendar-page .button--primary {
+  background: #245bbb;
+  color: #fff;
+}
+
+.trainer-calendar-page .button--primary:hover {
+  background: #1a478e;
+}
+
+.trainer-calendar-page .page-heading {
+  gap: 12px;
+}
+
+.trainer-calendar-actions,
+.trainer-calendar-period,
+.trainer-calendar-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trainer-calendar-actions > h1,
+.trainer-calendar-period p {
+  margin: 0;
+}
+
+.trainer-calendar-period .trainer-planning-month {
+  min-width: 0;
+  flex: 1;
+  font-size: 15px;
+}
+
+.trainer-calendar-period .icon-button,
+.trainer-calendar-actions .button {
+  min-height: 44px;
+}
+
+.trainer-calendar-period .icon-button {
+  min-width: 36px;
+}
+
+.trainer-calendar-toolbar {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+}
+
+.trainer-calendar-page .activity-help-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+}
+
+.trainer-calendar-settings {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.trainer-calendar-filter-disclosure {
+  min-width: 0;
+}
+
+.trainer-calendar-filter-disclosure > summary {
+  padding: 11px 12px;
+  border: 1px solid var(--slate-200);
+  border-radius: 8px;
+  min-height: 44px;
+  color: var(--slate-800);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.trainer-calendar-filter-disclosure[open] {
+  flex: 1;
+}
+
+.trainer-calendar-filters {
+  padding-top: 6px;
+}
+
+.trainer-calendar-filters .planning-filter__menu {
+  left: 0;
+  right: auto;
+}
+
+.trainer-calendar-filters .planning-filter__trigger,
+.trainer-calendar-filters .planning-reset {
+  min-height: 44px;
+}
+
+.trainer-calendar-actions [aria-pressed="true"],
+.trainer-calendar-tabs [aria-current="page"] {
+  border-color: #1d4ed8;
+  color: #1e40af;
+  background: #dbeafe;
+}
+
+.trainer-calendar-tabs,
+.trainer-calendar-editor-meta {
+  margin-bottom: 12px;
+}
+
+.trainer-calendar-legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trainer-calendar-legend--below {
+  padding: 12px;
+}
+
+.trainer-calendar-badge {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #334155;
+  padding: 3px 6px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.trainer-calendar-badge--mission {
+  background: #eff5ff;
+  color: #1e40af;
+}
+
+.trainer-calendar-badge--option {
+  background: #fff1db;
+  color: #92400e;
+}
+
+.trainer-calendar-badge--dispo {
+  background: #dcfce7;
+  color: #14532d;
+}
+
+.trainer-calendar-badge--indispo {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.trainer-calendar-grid .trainer-planning-day {
+  padding: 4px !important;
+  min-width: 0;
+}
+
+.trainer-calendar-grid .trainer-planning-day__number {
+  position: static;
+  min-height: 36px;
+  width: 100%;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.trainer-calendar-grid .trainer-planning-mini {
+  font-size: 12px;
+}
+
+.trainer-calendar-grid .trainer-planning-mini .trainer-calendar-organization {
+  color: inherit;
+  font-weight: 500;
+}
+
+.trainer-calendar-grid--week,
+.trainer-calendar-grid--list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.trainer-calendar-grid--week .trainer-planning-day,
+.trainer-calendar-grid--list .trainer-planning-day {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 10px;
+  padding: 8px !important;
+  min-height: 62px !important;
+}
+
+.trainer-calendar-grid--week .trainer-planning-day__number,
+.trainer-calendar-grid--list .trainer-planning-day__number {
+  text-align: left;
+  justify-items: start;
+  padding: 4px 8px;
+}
+
+.trainer-calendar-grid--week .trainer-planning-mini span,
+.trainer-calendar-grid--week .trainer-planning-mini strong,
+.trainer-calendar-grid--list .trainer-planning-mini span,
+.trainer-calendar-grid--list .trainer-planning-mini strong {
+  font-size: 12px !important;
+}
+
+.trainer-calendar-message {
+  margin: 0;
+  padding: 12px;
+}
+
+.trainer-calendar-day-actions {
+  margin-top: 16px;
+}
+
+.trainer-calendar-dialog {
+  width: min(720px, calc(100% - 24px));
+  margin: auto;
+  padding: 0;
+  max-height: 86dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.trainer-calendar-dialog .planning-day-modal__body {
+  max-height: none;
+}
+
+.trainer-calendar-dialog::backdrop {
+  background: rgba(15, 23, 42, .5);
+}
+
+.trainer-calendar-status-short {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .trainer-calendar-grid--week {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .trainer-calendar-grid--week .trainer-planning-day {
+    display: block;
+    min-height: 160px !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .trainer-calendar-grid--month .trainer-planning-day {
+    padding: 1px !important;
+    min-height: 75px !important;
+  }
+
+  .trainer-calendar-grid--month .trainer-planning-day__number {
+    min-height: 38px;
+    font-size: 12px;
+  }
+
+  .trainer-calendar-grid--month .trainer-planning-mini span,
+  .trainer-calendar-grid--month .trainer-planning-mini strong {
+    font-size: 9px !important;
+  }
+
+  .trainer-calendar-grid--month .trainer-calendar-badge {
+    padding: 1px;
+    font-size: 9px;
+  }
+
+  .trainer-calendar-status-full,
+  .trainer-calendar-grid--month .trainer-calendar-organization {
+    display: none;
+  }
+
+  .trainer-calendar-status-short {
+    display: inline;
+  }
+
+  .trainer-calendar-filters {
+    position: relative;
+  }
+
+  .trainer-calendar-filters .planning-filter {
+    position: static;
+  }
+
+  .trainer-calendar-filters .planning-filter__menu {
+    inset-inline: 0;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .trainer-calendar-dialog {
+    width: 100%;
+    margin: auto 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+.trainer-calendar-next { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:14px; margin:12px 0; border:1px solid #d5e0eb; border-radius:12px; background:white; }
+.trainer-calendar-next div { display:grid; gap:4px; }
+.trainer-calendar-next a { color:#184f91; font-weight:650; }

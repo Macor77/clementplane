@@ -1,3 +1,7 @@
+## 3 décembre 2026 · V1.9.0 en recette
+
+L’Agenda devient l’accueil du formateur. Cinq rubriques regroupent les missions, les relations avec les OF, le profil et les réglages. La recette utilise des données fictives. La production reste en V1.8.0 jusqu’à la décision de publication. [Guide et captures](sprints/v1.9.0/RECETTE.md) · [Livraison](sprints/v1.9.0/LIVRAISON.md)
+
 ## 2 décembre 2026 · V1.8.0 en production
 
 Le dossier professionnel est activé sur le site des membres et le service d’envoi est en service. Le correctif d’accès depuis l’application installable est installé sur le VPS. Le contrôle CORS depuis Internet a réussi pour les domaines `app` et `www`. Le formulaire de dépôt s’ouvre sur ordinateur après le second facteur. La vérification du parcours connecté sur `www` et depuis l’icône sur téléphone reste ouverte. Le tag et la release GitHub restent à publier. [Suivi du sprint](sprints/v1.8.0/CLOSURE.md)

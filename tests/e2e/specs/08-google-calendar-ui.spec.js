@@ -66,7 +66,7 @@ test('Google invitation waits for a mission (API simulated)',async({page})=>{
 });
 
 test('Acceptance invites without navigating away (API simulated)',async({page})=>{
- await setup(page,{disconnected:true,proposals:[{mission_formateur_id:'proposal-1',mission_id:'mission-1',mission_title:'SST fictif',status:'proposition_envoyee',dates:[{date:'2026-11-10'}]}]});
+ await setup(page,{disconnected:true,proposals:[{mission_formateur_id:'proposal-1',mission_id:'mission-1',mission_title:'SST fictif',status:'proposition_envoyee',expires_at:'2099-12-31T12:00:00Z',dates:[{date:'2026-11-10'}]}]});
  await page.goto('/formateur/propositions');
  await expect(page.getByRole('heading',{name:'Vos missions dans Google Agenda'})).toHaveCount(0);
  await page.getByRole('button',{name:'Voir la proposition'}).click();

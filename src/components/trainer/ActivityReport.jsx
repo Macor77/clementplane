@@ -1,3 +1,4 @@
+import { savedTrainerDraft } from '../../utils/trainerEvents';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { getActivityReport, getOrganizationActivityReports, saveActivityReport } from '../../services/trainerActivityService';
@@ -37,6 +38,7 @@ export default function ActivityReport({ mission, origin }) {
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
   const [reload, setReload] = useState(0);
+  const formElement = useRef(null);
   const busy = useRef(false);
   const mutation = useRef(null);
   // Only identity changes reload the report. Mission/auth refreshes must not overwrite a draft.
@@ -67,6 +69,7 @@ export default function ActivityReport({ mission, origin }) {
     mutation.current ||= crypto.randomUUID();
     try {
       const result = await saveActivityReport(origin, missionId, report?.revision ?? null, mutation.current, input);
+      savedTrainerDraft(formElement.current);
       setReport(result.report); setInput(activityDraft(result.report, result.private, { ...missionRef.current, origin })); setDirty(false); setSaved(true); mutation.current = null;
     } catch (err) { setError(err.message); } finally { busy.current = false; setSaving(false); }
   }
@@ -80,7 +83,7 @@ export default function ActivityReport({ mission, origin }) {
     {error && <p className="activity-error" role="alert">{error}</p>}
     {!loading && !input && <button type="button" onClick={() => setReload(v => v + 1)}>Réessayer le chargement</button>}
     {!loading && input && !privateMission && mission.status !== 'affecte' && !report && <p>Aucun bilan enregistré. La création du bilan sera disponible après confirmation de l’affectation.</p>}
-    {!loading && input && (privateMission || mission.status === 'affecte' || report) && <form onSubmit={save}>
+    {!loading && input && (privateMission || mission.status === 'affecte' || report) && <form ref={formElement} onSubmit={save}>
       <fieldset disabled={saving}>
         <legend><span>{privateMission ? 'Privé — vous uniquement' : 'Visible par l’OF commanditaire'}</span>
           <ActivityHelp title={privateMission ? 'Bilan personnel et tarif déclaré' : 'Partage et tarif déclaré'}>

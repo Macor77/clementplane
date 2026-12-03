@@ -1,6 +1,7 @@
+import { useTrainerWorkspace } from '../../context/useTrainerWorkspace';
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { getActivityMissions, getMyActivityExpenses, getMyActivityReports } from '../../services/trainerActivityService';
+import { getMyActivityExpenses } from '../../services/trainerActivityService';
 import { parisToday } from '../../utils/trainerActivity';
 import { buildStatistics, dateLabel, numberLabel, periodPreset, statisticsEntries } from '../../utils/trainerStatistics';
 import { EXPENSE_CATEGORIES, formatExpenseCents } from '../../utils/trainerExpenses';
@@ -17,19 +18,22 @@ function Metric({ title, value, help, onClick, warning, onWarning, className = '
     {warning && <button className="statistics-warning" onClick={onWarning}>{warning}</button>}
   </article>;
 }
-function Dashboard({ owner, trainerId }) {
+function Dashboard({ owner }) {
+  const { agenda, reports, agendaError, refreshAgenda, refreshReports } = useTrainerWorkspace();
   const today = parisToday();
   const [preset, setPreset] = useState('month'), [period, setPeriod] = useState(() => periodPreset('month', today));
-  const [view, setView] = useState('realized'), [data, setData] = useState(null), [error, setError] = useState(''), [attempt, setAttempt] = useState(0);
+  const [view, setView] = useState('realized'), [expenses, setExpenses] = useState(null), [expenseError, setExpenseError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const error = expenseError || reports.error || agendaError;
   const [filters, setFilters] = useState({ organization: '', formation: '' }), [detail, setDetail] = useState(null), [allPending, setAllPending] = useState(false);
   const { start, end } = period;
   useEffect(() => {
-    let active = true; setData(null); setError('');
-    Promise.all([getActivityMissions(), getMyActivityReports(trainerId), getMyActivityExpenses(owner)]).then(([missions, reports, expenses]) => {
-      if (active) setData(statisticsEntries(missions, reports, expenses));
-    }).catch(() => { if (active) setError('Impossible de charger les statistiques. Aucun total ne peut être confirmé.'); });
+    let active = true; setExpenses(null); setExpenseError('');
+    getMyActivityExpenses(owner).then(rows => { if (active) setExpenses(rows); })
+      .catch(() => { if (active) setExpenseError('Impossible de charger les statistiques. Aucun total ne peut être confirmé.'); });
     return () => { active = false; };
-  }, [trainerId, owner, attempt]);
+  }, [owner, attempt]);
+  const data = useMemo(() => agenda && reports.value && expenses ? statisticsEntries(agenda, reports.value, expenses) : null, [agenda, reports.value, expenses]);
   const validPeriod = /^20\d{2}-\d{2}-\d{2}$/.test(start) && /^20\d{2}-\d{2}-\d{2}$/.test(end) && start <= end;
   const calculated = useMemo(() => {
     if (!data || !validPeriod) return {};
@@ -53,7 +57,7 @@ function Dashboard({ owner, trainerId }) {
     <details className="statistics-filters"><summary>Filtrer {activeFilters > 0 ? `· ${activeFilters} actif(s)` : ''}</summary><div className="activity-grid">{[['organization', 'Donneur d’ordre / OF'], ['formation', 'Formation']].map(([key, label]) => <label key={key}>{label}<select value={filters[key]} onChange={e => { setFilters(f => ({ ...f, [key]: e.target.value })); setAllPending(false); }}><option value="">Tous</option>{[...new Set((data || []).map(e => e[key]))].sort((a, b) => a.localeCompare(b, 'fr')).map(value => <option key={value}>{value}</option>)}</select></label>)}</div>{activeFilters > 0 && <button onClick={() => setFilters({ organization: '', formation: '' })}>Réinitialiser les filtres</button>}</details>
     {activeFilters > 0 && <p className="statistics-active-filters">{[filters.organization, filters.formation].filter(Boolean).join(' · ')}</p>}
     <div className="activity-tabs" aria-label="Vue des statistiques"><button aria-pressed={view === 'realized'} onClick={() => setView('realized')}>Activité réalisée</button><button aria-pressed={view === 'future'} onClick={() => setView('future')}>Activité à venir</button></div>
-    {(error || calculationError) && <p role="alert">{error || calculationError} <button onClick={() => setAttempt(v => v + 1)}>Réessayer</button></p>}{!data && !error && <p role="status">Chargement…</p>}
+    {(error || calculationError) && <p role="alert">{error || calculationError} <button onClick={() => { setAttempt(v => v + 1); refreshReports(true); refreshAgenda(); }}>Réessayer</button></p>}{!data && !error && <p role="status">Chargement…</p>}
     {a && !error && <>
       {view === 'realized' && <div className="activity-metrics statistics-financial">
         <Metric title="Chiffre d’affaires réalisé" value={revenueValue} help={<><p>Montants déclarés dans les bilans des formations réalisées ou partiellement réalisées. Pour une réalisation partielle, renseignez le montant correspondant à ce qui a été réalisé. Il ne s’agit ni des paiements reçus ni d’un suivi de factures.</p><p>Les montants HT et TTC restent séparés. Les tarifs prévus ne remplacent jamais un montant déclaré manquant. Un montant déclaré de zéro est valide.</p><p>Chaque montant est compté une seule fois à la date d’activité du bilan : première référence, ou première réalisation conservée d’un ancien bilan. Aucun prorata entre les jours ou les années.</p></>}

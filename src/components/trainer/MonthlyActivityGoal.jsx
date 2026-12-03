@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { savedTrainerDraft } from '../../utils/trainerEvents';
 import ActivityHelp from './ActivityHelp';
 import { deleteMonthlyGoal, getMonthlyGoal, saveMonthlyGoal } from '../../services/trainerStatisticsService';
 import { GOAL_METRICS, goalProgress, numberLabel } from '../../utils/trainerStatistics';
@@ -10,6 +11,7 @@ export default function MonthlyActivityGoal({ owner, entries, today }) {
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState(''), [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const alive = useRef(false);
+  const formElement = useRef(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     let active = true; setLoading(true); setLoaded(false); setError('');
@@ -22,13 +24,13 @@ export default function MonthlyActivityGoal({ owner, entries, today }) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('');
     try {
       const saved = await saveMonthlyGoal(owner, { month, metric, target });
-      if (alive.current) { setGoal(saved); setTarget(String(saved.target)); setMessage('Objectif enregistré.'); }
+      if (alive.current) { savedTrainerDraft(formElement.current); setGoal(saved); setTarget(String(saved.target)); setMessage('Objectif enregistré.'); }
     } catch (e) { if (alive.current) setError(e.message?.startsWith('Choisissez') || e.message?.startsWith('Saisissez') ? e.message : 'Enregistrement impossible. Votre saisie est conservée.'); }
     finally { if (alive.current) setBusy(false); }
   }
   async function remove() {
     setBusy(true); setError(''); setMessage('');
-    try { await deleteMonthlyGoal(owner, month); if (alive.current) { setGoal(null); setMetric('sessions'); setTarget(''); setMessage('Objectif supprimé.'); } }
+    try { await deleteMonthlyGoal(owner, month); if (alive.current) { savedTrainerDraft(formElement.current); setGoal(null); setMetric('sessions'); setTarget(''); setMessage('Objectif supprimé.'); } }
     catch { if (alive.current) setError('Suppression impossible. Réessayez.'); }
     finally { if (alive.current) setBusy(false); }
   }
@@ -41,7 +43,7 @@ export default function MonthlyActivityGoal({ owner, entries, today }) {
         <progress max="100" value={Math.min(progress.percent, 100)} aria-label="Progression de mon objectif" />
         {progress.percent >= 100 && <span className="statistics-success">Objectif atteint !</span>}{progress.missing > 0 && <small>{progress.missing} donnée(s) à compléter</small>}
       </div>}
-      {loaded && <details><summary>{goal ? 'Modifier mon objectif' : 'Définir un objectif'}</summary><form onSubmit={save}>
+      {loaded && <details><summary>{goal ? 'Modifier mon objectif' : 'Définir un objectif'}</summary><form ref={formElement} onSubmit={save}>
         <fieldset disabled={busy}><label>Indicateur<select value={metric} onChange={e => { setMetric(e.target.value); setMessage(''); }}>{GOAL_METRICS.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
           <label>Objectif {metric.startsWith('revenue') ? '(€)' : metric === 'days' ? '(jours)' : '(sessions)'}<input inputMode={metric === 'sessions' ? 'numeric' : 'decimal'} value={target} onChange={e => { setTarget(e.target.value); setMessage(''); }} required /></label>
           {dirty && <small>Modifications non enregistrées</small>}<div className="statistics-goal-actions"><button type="submit">{busy ? 'Enregistrement…' : 'Enregistrer l’objectif'}</button>{goal && <button type="button" onClick={remove}>Supprimer l’objectif</button>}</div>

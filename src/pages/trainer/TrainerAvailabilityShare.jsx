@@ -6,6 +6,7 @@ import {
   useState,
 } from 'react';
 
+import { savedTrainerDraft } from '../../utils/trainerEvents';
 import { useNavigate } from 'react-router-dom';
 
 import {
@@ -1507,6 +1508,8 @@ export default function TrainerAvailabilityShare() {
   ] = useState(true);
 
   const contactFormRef = useRef(null);
+  const shareCommentEditor = useRef(null);
+  const publicationEditor = useRef(null);
   const organizationNameInputRef = useRef(null);
 
 
@@ -1899,6 +1902,7 @@ export default function TrainerAvailabilityShare() {
 
 
   const resetForm = () => {
+    savedTrainerDraft(contactFormRef.current);
     setForm(
       EMPTY_FORM,
     );
@@ -2012,6 +2016,7 @@ export default function TrainerAvailabilityShare() {
       );
 
       setEditingId(null);
+      savedTrainerDraft(contactFormRef.current);
     } catch (saveError) {
       setError(
         saveError?.message ||
@@ -2332,6 +2337,8 @@ export default function TrainerAvailabilityShare() {
           );
         }
 
+        if (sentCount > 0 && failures.length === 0) savedTrainerDraft(shareCommentEditor.current);
+
         if (
           failures.length > 0
         ) {
@@ -2459,6 +2466,7 @@ export default function TrainerAvailabilityShare() {
 
   const resetPublicPostText =
     () => {
+      savedTrainerDraft(publicationEditor.current);
       setPublicPostTextDirty(
         false,
       );
@@ -2601,6 +2609,7 @@ export default function TrainerAvailabilityShare() {
           publicPostText,
         );
 
+        savedTrainerDraft(publicationEditor.current);
         setPublicShareMessage(
           'Texte de publication copié.',
         );
@@ -2692,6 +2701,7 @@ export default function TrainerAvailabilityShare() {
             ],
           });
 
+          savedTrainerDraft(publicationEditor.current);
           setPublicShareMessage(
             'Partage ouvert.',
           );
@@ -2702,6 +2712,7 @@ export default function TrainerAvailabilityShare() {
           text,
         );
 
+        savedTrainerDraft(publicationEditor.current);
         setPublicShareMessage(
           "Le partage direct n'est pas disponible sur cet appareil. Le texte a été copié ; téléchargez aussi le visuel.",
         );
@@ -4052,6 +4063,8 @@ export default function TrainerAvailabilityShare() {
                 </div>
 
                 <div
+                  ref={shareCommentEditor}
+                  data-trainer-editor
                   style={{
                     marginTop: 12,
                     padding: '12px 14px',
@@ -4619,6 +4632,8 @@ export default function TrainerAvailabilityShare() {
           </div>
 
           <textarea
+            ref={publicationEditor}
+            data-trainer-editor
             value={
               publicPostText
             }

@@ -1,16 +1,9 @@
+import { notifyTrainerChange } from '../utils/trainerEvents';
+import { readAllRows as allRows } from './readAllRows';
 import { personalMissionToAgenda } from '../utils/personalMissions';
 import { supabase } from '../lib/supabaseClient';
 import { validateActivity } from '../utils/trainerActivity';
 const reportFields = 'id,trainer_id,trainer_name,mission_id,personal_mission_id,agreed_fee,declared_fee,tax_basis,observations,sessions,partial_attendance,report_mode,summary,formation_title,reference_dates,activity_date,revision,updated_at';
-async function allRows(query) {
-  const rows = [];
-  for (let from = 0; ; from += 500) {
-    const { data, error } = await query().range(from, from + 499);
-    if (error) throw error;
-    rows.push(...(data || []));
-    if (!data || data.length < 500) return rows;
-  }
-}
 export async function getMyActivityReports(trainerId) {
   if (!trainerId) throw new Error('Profil formateur indisponible.');
   return allRows(() => supabase.from('trainer_activity_reports').select(reportFields).eq('trainer_id', trainerId).order('id'));
@@ -41,6 +34,7 @@ export async function saveActivityReport(origin, missionId, revision, mutationId
     throw new Error('Enregistrement impossible. Vos saisies sont conservées ; vérifiez votre connexion puis réessayez.');
   }
   if (!data?.report?.revision) throw new Error('Confirmation serveur absente. Vos saisies sont conservées ; réessayez.');
+  notifyTrainerChange('report');
   return data;
 }
 

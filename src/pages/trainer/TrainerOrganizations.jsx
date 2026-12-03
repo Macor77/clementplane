@@ -1,5 +1,7 @@
+import { enabled as dossierEnabled } from '../../dossier/client';
+import ActivityHelp from '../../components/trainer/ActivityHelp';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import {
   createMyAvailabilityContact,
@@ -48,6 +50,8 @@ function StatusPill({ children, tone = 'neutral' }) {
 export default function TrainerOrganizations() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedOrganizationName = searchParams.get('nom') || '';
+  const [query, setQuery] = useState('');
+  const selectedId = searchParams.get('fiche');
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -187,12 +191,30 @@ export default function TrainerOrganizations() {
     }
   };
 
+  const filtered = contacts.filter(row => [row.organization_name,row.contact_name,row.email,row.phone].some(value => value?.toLocaleLowerCase('fr').includes(query.trim().toLocaleLowerCase('fr'))));
+  if (selectedId && !loading && !formOpen) {
+    const row = contacts.find(item => item.id === selectedId);
+    if (!row) return <div className="page-container"><h1>Contact indisponible</h1><p role="status">{error || 'Ce contact ne figure plus dans ton carnet.'}</p><Link to="/formateur/mes-of">Mes contacts</Link></div>;
+    const id = encodeURIComponent(row.id);
+    const shared = row.last_share;
+    return <article className="page-container panel-card trainer-contact-detail"><Link to="/formateur/mes-of">← Mes contacts</Link>
+      <h1>{row.organization_name}</h1><p>{row.is_on_formaplane ? 'Organisme sur Clementplane' : 'Contact externe'}</p>
+      <h2>Coordonnées</h2><dl>{[['Contact',row.contact_name],['E-mail',row.email],['Téléphone',row.phone]].filter(([,v]) => v).map(([label,v]) => <div key={label}><dt>{label}</dt><dd>{v}</dd></div>)}</dl>
+      <button className="button button--soft" onClick={() => startEdit(row)}>Modifier mon contact</button>
+      <h2>Activité avec cet organisme</h2><div className="trainer-settings-actions">
+        <Link className="button button--soft" to={'/formateur/missions?contact=' + id}>Missions avec cet OF</Link>
+        {dossierEnabled && <Link className="button button--soft" to={'/formateur/dossier?vue=partages&contact=' + id}>Documents partagés avec cet OF</Link>}
+      </div>
+      <h2>Partage des disponibilités</h2><p>{shared?.sentAt ? 'Dernier partage le ' + new Date(shared.sentAt).toLocaleDateString('fr-FR') : 'Aucun partage de disponibilités enregistré.'}</p>
+      <Link to="/formateur/partage-disponibilites">Partager mes disponibilités</Link>
+    </article>;
+  }
   return (
     <div className="page-container trainer-organizations-page">
       <div className="page-heading">
         <div>
           <p className="page-eyebrow">MON RÉSEAU D’ORGANISMES</p>
-          <h1>Mes OF</h1>
+          <div className="tn-title"><h1>Mes contacts</h1><ActivityHelp title="Organismes de formation">Ton carnet distingue les organismes sur Clementplane et les contacts externes. Tu peux modifier tes propres coordonnées de contact.</ActivityHelp></div>
           <p>
             Centralisez ici vos organismes partenaires. Cette liste alimente automatiquement
             « Partager mes disponibilités ».
@@ -267,7 +289,7 @@ export default function TrainerOrganizations() {
       <div className="panel-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <div>
-            <h2 style={{ margin: 0 }}>Mes organismes partenaires</h2>
+            <h2 style={{ margin: 0 }}>Mes organismes partenaires</h2><label>Rechercher un contact <input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
             <p style={{ margin: '5px 0 0' }}>Le statut Clementplane est actualisé automatiquement.</p>
           </div>
           <button className="button button--soft" type="button" onClick={loadContacts} disabled={loading}>
@@ -282,9 +304,10 @@ export default function TrainerOrganizations() {
           </div>
         ) : null}
 
+        {!loading && !!contacts.length && !filtered.length && <p>Aucun contact pour cette recherche.</p>}
         {!loading && contacts.length > 0 ? (
           <div style={{ display: 'grid', gap: 10, marginTop: 14 }}>
-            {contacts.map((contact) => {
+            {filtered.map((contact) => {
               const status = contact.invitation_status || {};
               const coolingDown = !contact.is_on_formaplane && status.canInvite === false;
               return (
@@ -301,7 +324,7 @@ export default function TrainerOrganizations() {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                     <div>
-                      <div style={{ fontWeight: 900, fontSize: 16 }}>{contact.organization_name}</div>
+                      <Link style={{ fontWeight: 800, fontSize: 16 }} to={'/formateur/mes-of?fiche=' + encodeURIComponent(contact.id)}>{contact.organization_name}</Link>
                       <div style={{ marginTop: 4, color: '#64748b', fontSize: 13 }}>
                         {[contact.contact_name, contact.email, contact.phone].filter(Boolean).join(' · ')}
                       </div>

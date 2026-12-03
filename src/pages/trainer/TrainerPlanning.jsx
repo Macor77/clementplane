@@ -1,855 +1,233 @@
-import PlanningMissionLink from '../../components/planning/PlanningMissionLink';
-import { countUniqueMissions, missionHref } from '../../utils/personalMissions';
-import {
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
-
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-
+import { useAuth } from '../../context/AuthContext';
+import { useTrainerWorkspace } from '../../context/useTrainerWorkspace';
 import PlanningFilterMenu from '../../components/planning/PlanningFilterMenu';
-import PlanningDayModal from '../../components/planning/PlanningDayModal';
-import { filterTrainerPlanningItems, getTrainerDayItems, getTrainerOrganizationOptions } from '../../utils/planningFilters';
-
+import PlanningMissionLink from '../../components/planning/PlanningMissionLink';
+import ActivityHelp from '../../components/trainer/ActivityHelp';
+import TrainerCalendarDialog from '../../components/trainer/TrainerCalendarDialog';
+import { CalendarPeriod, CalendarWeekdays } from '../../components/trainer/TrainerCalendarControls';
+import useCalendarAvailability from '../../components/trainer/useCalendarAvailability';
+import { countUniqueMissions, missionHref } from '../../utils/personalMissions';
+import { filterTrainerPlanningItems, getTrainerOrganizationOptions } from '../../utils/planningFilters';
 import {
-  getMyAgendaMissions,
-} from '../../services/trainerAgendaService';
+  agendaStatuses, agendaViews, availabilityHref, availabilityLabels, calendarCellClasses, calendarDays, formatCalendarDay,
+  groupCalendarMissions, moveCalendarPeriod, toCalendarDay, validateAgendaPreferences,
+} from '../../utils/trainerCalendar';
+import './TrainerCalendar.css';
 
+const statusDetails = new Map(agendaStatuses.map(status => [status.id, status]));
+const newMission = '/formateur/missions/nouvelle';
 
-function pad(value) {
-  return String(value).padStart(2, '0');
-}
-
-
-function toISODate(date) {
-  return [
-    date.getFullYear(),
-    pad(date.getMonth() + 1),
-    pad(date.getDate()),
-  ].join('-');
-}
-
-
-function getMonthMatrix(refDate) {
-  const year =
-    refDate.getFullYear();
-
-  const month =
-    refDate.getMonth();
-
-  const first =
-    new Date(
-      year,
-      month,
-      1,
-    );
-
-  const last =
-    new Date(
-      year,
-      month + 1,
-      0,
-    );
-
-  const start =
-    new Date(first);
-
-  const startOffset =
-    (first.getDay() + 6) % 7;
-
-  start.setDate(
-    first.getDate() -
-      startOffset,
-  );
-
-  const end =
-    new Date(last);
-
-  const endOffset =
-    (last.getDay() + 6) % 7;
-
-  end.setDate(
-    last.getDate() +
-      (6 - endOffset),
-  );
-
-  const days = [];
-
-  const cursor =
-    new Date(start);
-
-  while (cursor <= end) {
-    days.push(
-      new Date(cursor),
-    );
-
-    cursor.setDate(
-      cursor.getDate() + 1,
-    );
+function eventHref(item) {
+  if (item.status === 'proposition_envoyee') {
+    return `/formateur/propositions?${new URLSearchParams({ proposition: item.missionFormateurId })}`;
   }
+  return missionHref(item);
+}
 
-  const weeks = [];
+function DayMission({ item }) {
+  const status = statusDetails.get(item.status);
+  const fields = [
+    ['Client final', item.clientFinal],
+    ['Donneur d’ordre', item.orderGiver],
+    ['Organisme', item.organizationName],
+    ['Client', item.client],
+    ['Lieu', item.location],
+    ['Horaires', [item.startTime, item.endTime].filter(Boolean).join(' – ')],
+  ];
+  return <article className={`planning-day-summary planning-day-summary--${status.color}`}>
+    <div className="planning-day-summary__top">
+      <span className={`planning-day-summary__status planning-day-summary__status--${status.color}`}>
+        {item.origin === 'personal' ? 'Personnelle · ' : ''}{status.label}
+      </span>
+    </div>
+    <h3>{item.title}</h3>
+    <div className="planning-day-summary__meta">
+      {fields.filter(([, value]) => value).map(([label, value]) => <p key={label}><span>{label}</span><strong>{value}</strong></p>)}
+    </div>
+    <Link to={eventHref(item)} className="button button--primary planning-day-summary__action">
+      {item.status === 'proposition_envoyee' ? 'Voir la proposition' : 'Voir la mission'}
+    </Link>
+  </article>;
+}
 
-  for (
-    let index = 0;
-    index < days.length;
-    index += 7
-  ) {
-    weeks.push(
-      days.slice(
-        index,
-        index + 7,
-      ),
-    );
+function loadPreferences(storageKey) {
+  try {
+    return validateAgendaPreferences(storageKey ? JSON.parse(localStorage.getItem(storageKey)) : null);
+  } catch {
+    return validateAgendaPreferences(null);
   }
-
-  return weeks;
 }
-
-
-function sameDay(
-  first,
-  second,
-) {
-  return (
-    first.getFullYear() ===
-      second.getFullYear() &&
-    first.getMonth() ===
-      second.getMonth() &&
-    first.getDate() ===
-      second.getDate()
-  );
-}
-
-
-function formatTime(value) {
-  if (!value) {
-    return '';
-  }
-
-  return value.slice(0, 5);
-}
-
-
-function formatLongDate(
-  isoDate,
-) {
-  if (!isoDate) {
-    return '';
-  }
-
-  return new Intl.DateTimeFormat(
-    'fr-FR',
-    {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    },
-  ).format(
-    new Date(
-      `${isoDate}T12:00:00`,
-    ),
-  );
-}
-
-
-function getStatusLabel(status) {
-  if (status === 'affecte') {
-    return 'Mission confirmée';
-  }
-
-  return 'Option';
-}
-
-
-function getPlanningItems(
-  proposals,
-) {
-  const items = [];
-
-  for (
-    const proposal of proposals
-  ) {
-    if (
-      proposal.status !==
-        'accepte' &&
-      proposal.status !==
-        'affecte'
-    ) {
-      continue;
-    }
-
-    const dates =
-      Array.isArray(
-        proposal.dates,
-      )
-        ? proposal.dates
-        : [];
-
-    for (
-      const missionDate of dates
-    ) {
-      if (!missionDate?.date) {
-        continue;
-      }
-
-      items.push({
-        origin: proposal.origin,
-        id: `${proposal.mission_formateur_id}-${missionDate.date}`,
-
-        missionFormateurId:
-          proposal.mission_formateur_id,
-
-        missionId:
-          proposal.mission_id,
-
-        status:
-          proposal.status,
-
-        title:
-          proposal.mission_title ||
-          proposal.formation ||
-          'Mission de formation',
-
-        formation:
-          proposal.formation ||
-          '',
-
-        client:
-          proposal.client ||
-          '',
-
-        clientFinal:
-          proposal.client_final ||
-          '',
-
-        orderGiver:
-          proposal.order_giver ||
-          '',
-
-        organizationId:
-          proposal.organization_id ||
-          null,
-
-        organizationName:
-          proposal.organization_name ||
-          '',
-
-        location: proposal.origin === 'personal'
-          ? proposal.location || ''
-          : [proposal.location, proposal.postal_code, proposal.city].filter(Boolean).join(' '),
-
-        offeredFee:
-          proposal.offered_fee,
-
-        notes:
-          proposal.mission_notes ||
-          '',
-
-        date:
-          missionDate.date,
-
-        startTime:
-          missionDate.heure_debut ||
-          '',
-
-        endTime:
-          missionDate.heure_fin ||
-          '',
-      });
-    }
-  }
-
-  return items.sort(
-    (first, second) => {
-      const firstKey =
-        `${first.date} ${first.startTime || ''}`;
-
-      const secondKey =
-        `${second.date} ${second.startTime || ''}`;
-
-      return firstKey.localeCompare(
-        secondKey,
-      );
-    },
-  );
-}
-
 
 export default function TrainerPlanning() {
-  const [
-    refDate,
-    setRefDate,
-  ] = useState(
-    () => new Date(),
-  );
+  const { user } = useAuth();
+  return <Agenda key={user?.id} userId={user?.id} />;
+}
 
-  const [
-    proposals,
-    setProposals,
-  ] = useState([]);
-
-  const [
-    loading,
-    setLoading,
-  ] = useState(true);
-
-  const [
-    error,
-    setError,
-  ] = useState('');
-
-  const [
-    selectedDay,
-    setSelectedDay,
-  ] = useState('');
-
-  const [selectedOrganizationIds, setSelectedOrganizationIds] = useState([]);
-  const [selectedStatuses, setSelectedStatuses] = useState([]);
-
-
-  useEffect(() => {
-    let active = true;
-
-    async function loadPlanning() {
-      setLoading(true);
-      setError('');
-
-      try {
-        const rows =
-          await getMyAgendaMissions();
-
-        if (active) {
-          setProposals(
-            rows,
-          );
-        }
-      } catch (loadError) {
-        console.error(
-          loadError,
-        );
-
-        if (active) {
-          setError(
-            'Impossible de charger votre planning.',
-          );
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
+function Agenda({ userId }) {
+  const { agenda, agendaError, refreshAgenda } = useTrainerWorkspace();
+  const storageKey = userId ? `clementplane:trainer:agenda:${userId}` : null;
+  const [preferences, setPreferences] = useState(() => loadPreferences(storageKey));
+  const [refDate, setRefDate] = useState(() => new Date());
+  const [selectedDay, setSelectedDay] = useState('');
+  const { view, organizationIds, hiddenStatuses } = preferences;
+  const days = useMemo(() => calendarDays(refDate, view), [refDate, view]);
+  const today = toCalendarDay(new Date());
+  const declarations = useCalendarAvailability(toCalendarDay(days[0]), toCalendarDay(days.at(-1)), userId);
+  const items = useMemo(() => groupCalendarMissions(agenda), [agenda]);
+  const organizations = useMemo(() => getTrainerOrganizationOptions(items), [items]);
+  const itemsByDay = useMemo(() => {
+    const grouped = new Map();
+    for (const item of filterTrainerPlanningItems(items, { organizationIds })) {
+      if (hiddenStatuses.includes(item.status)) continue;
+      if (!grouped.has(item.date)) grouped.set(item.date, []);
+      grouped.get(item.date).push(item);
     }
+    return grouped;
+  }, [items, organizationIds, hiddenStatuses]);
 
-    loadPlanning();
+  function updatePreferences(changes) {
+    const next = { ...preferences, ...changes };
+    setPreferences(next);
+    if (!storageKey) return;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      // The current view still works when storage is disabled.
+    }
+  }
 
-    return () => {
-      active = false;
-    };
-  }, []);
+  function changeView(nextView) {
+    // When switching from the current month to a week, start with today.
+    if (nextView === 'week' && view !== 'week' && today.slice(0, 7) === toCalendarDay(refDate).slice(0, 7)) {
+      setRefDate(new Date());
+    }
+    updatePreferences({ view: nextView });
+  }
 
+  function dayStatus(day) {
+    const status = declarations.days?.get(day);
+    return status && !hiddenStatuses.includes(status) ? status : '';
+  }
 
-  const planningItems =
-    useMemo(
-      () =>
-        getPlanningItems(
-          proposals,
-        ),
-      [proposals],
-    );
-
-
-  const organizationOptions = useMemo(
-    () => getTrainerOrganizationOptions(planningItems),
-    [planningItems],
-  );
-
-  const filteredPlanningItems = useMemo(
-    () => filterTrainerPlanningItems(planningItems, { organizationIds: selectedOrganizationIds, statuses: selectedStatuses }),
-    [planningItems, selectedOrganizationIds, selectedStatuses],
-  );
-
-
-  const itemsByDay =
-    useMemo(() => {
-      const map = {};
-
-      for (
-        const item of
-        filteredPlanningItems
-      ) {
-        if (!map[item.date]) {
-          map[item.date] = [];
-        }
-
-        map[item.date].push(
-          item,
-        );
-      }
-
-      return map;
-    }, [filteredPlanningItems]);
-
-
-  const monthMatrix =
-    useMemo(
-      () =>
-        getMonthMatrix(
-          refDate,
-        ),
-      [refDate],
-    );
-
-
-  const monthLabel =
-    useMemo(
-      () =>
-        refDate.toLocaleDateString(
-          'fr-FR',
-          {
-            month: 'long',
-            year: 'numeric',
-          },
-        ),
-      [refDate],
-    );
-
-
-  const selectedItems =
-    useMemo(
-      () => getTrainerDayItems(filteredPlanningItems, selectedDay),
-      [filteredPlanningItems, selectedDay],
-    );
-
-
-  const monthItems =
-    useMemo(
-      () =>
-        planningItems.filter(
-          (item) => {
-            const date =
-              new Date(
-                `${item.date}T12:00:00`,
-              );
-
-            return (
-              date.getFullYear() ===
-                refDate.getFullYear() &&
-              date.getMonth() ===
-                refDate.getMonth()
-            );
-          },
-        ),
-      [
-        planningItems,
-        refDate,
-      ],
-    );
-
-
-  const optionCount = countUniqueMissions(monthItems.filter(item => item.status === 'accepte'));
-  const missionCount = countUniqueMissions(monthItems.filter(item => item.status === 'affecte'));
-
-  const changeMonth =
-    (offset) => {
-      setRefDate(
-        (current) =>
-          new Date(
-            current.getFullYear(),
-            current.getMonth() +
-              offset,
-            1,
-          ),
-      );
-    };
-
-
-  const goToday = () => {
-    const today =
-      new Date();
-
-    setRefDate(
-      new Date(
-        today.getFullYear(),
-        today.getMonth(),
-        1,
-      ),
-    );
-
-    setSelectedDay('');
-  };
-
-
-  const weekdays = [
-    'Lun',
-    'Mar',
-    'Mer',
-    'Jeu',
-    'Ven',
-    'Sam',
-    'Dim',
-  ];
-
-  const today =
-    new Date();
-
+  const nextMission = items.find(item => item.status === 'affecte' && item.date >= today);
+  const monthItems = items.filter(item => item.date.slice(0, 7) === toCalendarDay(refDate).slice(0, 7));
+  const visibleDays = view === 'list'
+    ? days.filter(date => {
+      const day = toCalendarDay(date);
+      return itemsByDay.has(day) || dayStatus(day);
+    })
+    : days;
+  const selectedItems = itemsByDay.get(selectedDay) || [];
+  const selectedStatus = dayStatus(selectedDay);
+  const hasConfirmedMission = items.some(item => item.date === selectedDay && item.status === 'affecte');
 
   return (
-    <div className="page-container trainer-planning-page">
-
+    <div className="page-container trainer-planning-page trainer-calendar-page">
       <div className="page-heading trainer-planning-heading">
-
-        <div>
-          <p className="page-eyebrow">
-            PLANNING
-          </p>
-
-          <h1>
-            Mon planning
-          </h1>
-
-          <p>
-            Retrouvez vos options et
-            missions confirmées.
-          </p>
+        <h1>Mon planning</h1>
+        <div className="trainer-calendar-actions">
+          <Link className="button button--primary" to={newMission}>Ajouter une mission</Link>
+          <Link className="button button--soft" to={availabilityHref('saisie', today)}>Ajouter une disponibilité</Link>
         </div>
-
       </div>
 
+      {agendaError && <p className="alert alert--error" role="alert">{agendaError}{' '}
+        <button type="button" onClick={refreshAgenda}>Réessayer les missions</button></p>}
+      {declarations.error && <p className="alert alert--error" role="alert">{declarations.error}{' '}
+        <button type="button" onClick={declarations.retry}>Réessayer les disponibilités</button></p>}
 
-      {error ? (
-        <div className="alert alert--error">
-          {error}
-        </div>
-      ) : null}
+      {agenda && <div className="trainer-planning-summary">
+        {[['accepte', 'option', 'options', 'option'], ['affecte', 'mission confirmée', 'missions confirmées', 'mission']].map(([status, singular, plural, color]) => {
+          const count = countUniqueMissions(monthItems.filter(item => item.status === status));
+          return <div className="trainer-planning-summary__item" key={status}>
+            <span className={`trainer-planning-dot trainer-planning-dot--${color}`} aria-hidden="true" />
+            <strong>{count}</strong>
+            <span>{count > 1 ? plural : singular} ce mois</span>
+          </div>;
+        })}
+      </div>}
 
-
-      <Link className="button button--primary" to="/formateur/missions/nouvelle">Ajouter une mission</Link>
-      {!loading && !error && !planningItems.length && <p>Votre agenda est prêt : ajoutez une intervention pour commencer.</p>}
-      <div className="trainer-planning-summary">
-
-        <div className="trainer-planning-summary__item">
-
-          <span className="trainer-planning-dot trainer-planning-dot--option" />
-
-          <strong>
-            {optionCount}
-          </strong>
-
-          <span>
-            option
-            {optionCount > 1
-              ? 's'
-              : ''}
-            {' '}ce mois
-          </span>
-
-        </div>
-
-
-        <div className="trainer-planning-summary__item">
-
-          <span className="trainer-planning-dot trainer-planning-dot--mission" />
-
-          <strong>
-            {missionCount}
-          </strong>
-
-          <span>
-            mission
-            {missionCount > 1
-              ? 's'
-              : ''}
-            {' '}confirmée
-            {missionCount > 1
-              ? 's'
-              : ''}
-            {' '}ce mois
-          </span>
-
-        </div>
-
-      </div>
-
-
-      <div className="trainer-planning-layout">
-
-
-        <div className="calendar-card trainer-planning-calendar">
-
-          <div className="trainer-planning-toolbar">
-
-            <button
-              type="button"
-              className="icon-button"
-              onClick={() =>
-                changeMonth(-1)
-              }
-              aria-label="Mois précédent"
-            >
-              ‹
-            </button>
-
-
-            <button
-              type="button"
-              className="icon-button"
-              onClick={() =>
-                changeMonth(1)
-              }
-              aria-label="Mois suivant"
-            >
-              ›
-            </button>
-
-
-            <div className="trainer-planning-month">
-              {monthLabel}
-            </div>
-
-
-            <button
-              type="button"
-              className="button button--soft"
-              onClick={
-                goToday
-              }
-            >
-              Aujourd’hui
-            </button>
-
-            <div className="trainer-planning-toolbar__spacer" />
-
-            <PlanningFilterMenu
-              label="Organismes"
-              options={organizationOptions}
-              selected={selectedOrganizationIds}
-              onChange={setSelectedOrganizationIds}
-            />
-
-            <PlanningFilterMenu
-              label="Statut"
-              options={[{ id: 'affecte', label: 'Mission confirmée' }, { id: 'accepte', label: 'Option' }]}
-              selected={selectedStatuses}
-              onChange={setSelectedStatuses}
-            />
-
-            <button
-              type="button"
-              className="planning-reset"
-              disabled={!selectedOrganizationIds.length && !selectedStatuses.length}
-              onClick={() => { setSelectedOrganizationIds([]); setSelectedStatuses([]); }}
-            >
-              Réinitialiser
-            </button>
-
+      <div className="calendar-card trainer-planning-calendar">
+        <div className="trainer-calendar-toolbar">
+          <div className="trainer-calendar-actions" role="group" aria-label="Vue du planning">
+            {Object.entries(agendaViews).map(([id, label]) => (
+              <button type="button" key={id} className="button button--soft" aria-pressed={view === id} onClick={() => changeView(id)}>{label}</button>
+            ))}
           </div>
-
-
-          <div className="trainer-planning-weekdays">
-
-            {weekdays.map(
-              (weekday) => (
-                <div key={weekday}>
-                  {weekday}
-                </div>
-              ),
-            )}
-
+          <CalendarPeriod date={refDate} days={days} view={view} onChange={(offset) => setRefDate(current => moveCalendarPeriod(current, view, offset))} onToday={() => setRefDate(new Date())} />
+          <div className="trainer-calendar-settings">
+            <details className="trainer-calendar-filter-disclosure">
+              <summary>Filtres{hiddenStatuses.length + organizationIds.length > 0 ? ` (${hiddenStatuses.length + organizationIds.length})` : ''}</summary>
+              <div className="trainer-calendar-actions trainer-calendar-filters">
+                <PlanningFilterMenu label="Organismes" options={organizations} selected={organizationIds} onChange={values => updatePreferences({ organizationIds: values })} />
+                <PlanningFilterMenu label="Masquer des statuts" options={agendaStatuses} selected={hiddenStatuses} onChange={values => updatePreferences({ hiddenStatuses: values })} />
+                <button type="button" className="planning-reset" disabled={!organizationIds.length && !hiddenStatuses.length} onClick={() => updatePreferences({ organizationIds: [], hiddenStatuses: [] })}>Réinitialiser</button>
+              </div>
+            </details>
+            <ActivityHelp title="Filtres et statuts du planning">
+              Choisis les statuts à masquer. Une proposition reste à traiter tant que tu n’y as pas répondu. Une option acceptée attend la confirmation de l’organisme. Tes filtres sont mémorisés et tes partages restent actifs.
+            </ActivityHelp>
           </div>
-
-
-          {loading ? (
-            <div className="trainer-planning-loading">
-              Chargement du planning…
-            </div>
-          ) : (
-            <div className="trainer-planning-grid">
-
-              {monthMatrix
-                .flat()
-                .map(
-                  (date) => {
-
-                    const iso =
-                      toISODate(
-                        date,
-                      );
-
-                    const dayItems =
-                      itemsByDay[
-                        iso
-                      ] || [];
-
-                    const inMonth =
-                      date.getMonth() ===
-                      refDate.getMonth();
-
-                    const selected =
-                      selectedDay ===
-                      iso;
-
-                    const classes = [
-                      'trainer-planning-day',
-
-                      !inMonth
-                        ? 'trainer-planning-day--outside'
-                        : '',
-
-                      sameDay(
-                        date,
-                        today,
-                      )
-                        ? 'trainer-planning-day--today'
-                        : '',
-
-                      selected
-                        ? 'trainer-planning-day--selected'
-                        : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ');
-
-
-                    return (
-                      <div
-                        key={iso}
-                        className={
-                          classes
-                        }
-                        onClick={() => {
-                          if (dayItems.length) setSelectedDay(iso);
-                        }}
-                      >
-
-                        <button type="button" className="trainer-planning-day__number" aria-label={`Voir les missions du ${formatLongDate(iso)}`} disabled={!dayItems.length}>
-                          {date.getDate()}
-                        </button>
-
-
-                        <div className="trainer-planning-day__items">
-
-                          {dayItems
-                            .slice(
-                              0,
-                              2,
-                            )
-                            .map(
-                              (item) => (
-                                <PlanningMissionLink
-                                  to={missionHref(item)}
-                                  onPreview={() => setSelectedDay(iso)}
-                                  key={
-                                    item.id
-                                  }
-                                  className={`trainer-planning-mini trainer-planning-mini--${
-                                    item.status ===
-                                    'affecte'
-                                      ? 'mission'
-                                      : 'option'
-                                  }`}
-                                >
-
-                                  <span>
-                                    {item.startTime
-                                      ? formatTime(
-                                          item.startTime,
-                                        )
-                                      : ''}
-                                  </span>
-
-                                  <strong>
-                                    {
-                                      item.formation ||
-                                      item.title
-                                    }
-                                  </strong>
-
-                                  {item.organizationName ? (
-                                    <span style={{ fontSize: 8, opacity: .8 }}>
-                                      {item.organizationName}
-                                    </span>
-                                  ) : null}
-
-                                </PlanningMissionLink>
-                              ),
-                            )}
-
-
-                          {dayItems.length >
-                          2 ? (
-                            <div className="trainer-planning-day__more">
-                              +
-                              {dayItems.length -
-                                2}{' '}
-                              autre
-                              {dayItems.length -
-                                2 >
-                              1
-                                ? 's'
-                                : ''}
-                            </div>
-                          ) : null}
-
-                        </div>
-
-                      </div>
-                    );
-                  },
-                )}
-
-            </div>
-          )}
-
         </div>
 
-
-        {selectedDay && selectedItems.length ? (
-          <PlanningDayModal
-            title={formatLongDate(selectedDay)}
-            subtitle={`${selectedItems.length} engagement${selectedItems.length > 1 ? 's' : ''} sur cette journée`}
-            onClose={() => setSelectedDay('')}
-          >
-            <div className="planning-day-modal__list">
-              {selectedItems.map((item) => (
-                <article
-                  className={`planning-day-summary planning-day-summary--${item.status === 'affecte' ? 'mission' : 'option'}`}
-                  key={item.id}
-                >
-                  <div className="planning-day-summary__top">
-                    <span className={`planning-day-summary__status planning-day-summary__status--${item.status === 'affecte' ? 'mission' : 'option'}`}>
-                      {item.origin === 'personal' ? 'Personnelle · ' : ''}{getStatusLabel(item.status)}
-                    </span>
-                    {item.startTime ? <strong>{formatTime(item.startTime)}</strong> : null}
-                  </div>
-                  <h3>{item.formation || item.title}</h3>
-                  <div className="planning-day-summary__meta">
-                    {item.origin === 'personal' && item.clientFinal ? <p><span>Client final</span><strong>{item.clientFinal}</strong></p> : null}
-                    {item.origin === 'personal' && item.orderGiver ? <p><span>Donneur d’ordre</span><strong>{item.orderGiver}</strong></p> : null}
-                    {item.origin !== 'personal' && item.organizationName ? <p><span>Organisme</span><strong>{item.organizationName}</strong></p> : null}
-                    {item.origin !== 'personal' && item.client ? <p><span>Client</span><strong>{item.client}</strong></p> : null}
-                    {item.location ? <p><span>Lieu</span><strong>{item.location}</strong></p> : null}
-                    {(item.startTime || item.endTime) ? (
-                      <p><span>Horaires</span><strong>{[formatTime(item.startTime), formatTime(item.endTime)].filter(Boolean).join(' – ')}</strong></p>
-                    ) : null}
-                  </div>
-                  <Link
-                    to={missionHref(item)}
-                    className="button button--primary planning-day-summary__action"
-                  >
-                    Voir la mission
-                  </Link>
-                </article>
-              ))}
-            </div>
-          </PlanningDayModal>
-        ) : null}
-
-
+        {view === 'month' && <CalendarWeekdays />}
+        {!agenda && !agendaError && <p className="trainer-calendar-message" role="status">Chargement des missions…</p>}
+        {!declarations.days && !declarations.error && <p className="trainer-calendar-message" role="status">Chargement des disponibilités…</p>}
+        {view === 'list' && visibleDays.length === 0 && agenda && declarations.days && (
+          <p className="trainer-calendar-message">Aucun élément à afficher ce mois-ci.</p>
+        )}
+        <div className={`trainer-planning-grid trainer-calendar-grid trainer-calendar-grid--${view}`}>
+          {visibleDays.map(date => {
+            const day = toCalendarDay(date);
+            const dayItems = itemsByDay.get(day) || [];
+            const availability = dayStatus(day);
+            const shownItems = view === 'month' ? dayItems.slice(0, 2) : dayItems;
+            return <div key={day} className={calendarCellClasses(date, refDate, today)} onClick={() => setSelectedDay(day)}>
+              <button type="button" className="trainer-planning-day__number" aria-label={`Ouvrir la journée du ${formatCalendarDay(day)}`} aria-current={day === today ? 'date' : undefined}>
+                {view === 'month' ? date.getDate() : date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
+              </button>
+              <div className="trainer-planning-day__items">
+                {shownItems.map(item => {
+                  const status = statusDetails.get(item.status);
+                  return <PlanningMissionLink key={item.id} to={eventHref(item)} onPreview={() => setSelectedDay(day)}
+                    className={`trainer-planning-mini trainer-planning-mini--${status.color}`}
+                    aria-description={status.label}>
+                    <span>{status.short}{item.startTime ? ` · ${item.startTime}` : ''}</span>
+                    <strong>{item.title}</strong>
+                    {item.organizationName && <span className="trainer-calendar-organization">{item.organizationName}</span>}
+                  </PlanningMissionLink>;
+                })}
+                {dayItems.length > shownItems.length && <span className="trainer-planning-day__more">+{dayItems.length - shownItems.length}</span>}
+                {availability && <span className={`trainer-calendar-badge trainer-calendar-badge--${availability}`} aria-label={availabilityLabels[availability]}>
+                  {statusDetails.get(availability).short}
+                </span>}
+              </div>
+            </div>;
+          })}
+        </div>
+        <ul className="trainer-calendar-legend trainer-calendar-legend--below" aria-label="Légende">
+          {agendaStatuses.map(({ id, label, color }) => <li key={id} className={`trainer-calendar-badge trainer-calendar-badge--${color}`}>{label}</li>)}
+        </ul>
       </div>
 
+      {nextMission && <section className="trainer-calendar-next"><div><strong>Prochaine mission</strong><span>{nextMission.title} · {formatCalendarDay(nextMission.date)}</span></div>
+        <Link to={eventHref(nextMission)}>{nextMission.origin === 'personal' ? 'Ouvrir ma mission personnelle' : 'Ouvrir la mission'}</Link></section>}
+      {selectedDay && <TrainerCalendarDialog title={formatCalendarDay(selectedDay)} onClose={() => setSelectedDay('')}>
+        <div className="planning-day-modal__list">
+          {selectedItems.map(item => <DayMission key={item.id} item={item} />)}
+          {declarations.days && selectedStatus && <p className={`trainer-calendar-badge trainer-calendar-badge--${selectedStatus}`}>{availabilityLabels[selectedStatus]}</p>}
+          {declarations.days && !declarations.days.has(selectedDay) && !hasConfirmedMission && <p>Disponibilité non renseignée.</p>}
+        </div>
+        <div className="trainer-calendar-actions trainer-calendar-day-actions">
+          <Link className="button button--soft" to={`${newMission}?jour=${selectedDay}`}>Ajouter une mission</Link>
+          {declarations.days?.has(selectedDay) && <Link className="button button--soft" to={availabilityHref('visualiser', selectedDay)}>Consulter la disponibilité</Link>}
+          {!hasConfirmedMission && <Link className="button button--soft" to={availabilityHref('saisie', selectedDay)}>
+            {declarations.days?.has(selectedDay) ? 'Modifier la disponibilité' : 'Saisir une disponibilité'}
+          </Link>}
+        </div>
+      </TrainerCalendarDialog>}
     </div>
   );
 }

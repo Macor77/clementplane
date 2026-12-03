@@ -1,0 +1,20 @@
+.recipe-panel {
+  position: relative;
+  z-index: 2100;
+  background: #193753;
+  color: #fff;
+  padding-inline: max(.6rem, env(safe-area-inset-left));
+  padding-block: .3rem;
+  font: 600 .8rem/1.4 system-ui, sans-serif;
+}
+.recipe-panel summary { cursor: pointer; padding: .35rem 0; }
+.recipe-panel button, .recipe-panel a {
+  display: block;
+  margin: .4rem 0;
+  padding: .25rem .4rem;
+  background: #e8f4ff;
+  color: #152f48;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}

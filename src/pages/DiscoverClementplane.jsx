@@ -52,17 +52,17 @@ export default function DiscoverClementplane({ audience }) {
   };
 
   useEffect(() => {
-    if (location.hash !== '#contact') return;
+    if (location.hash !== '#contact' && !(audience === 'trainer' && ['#tutoriels','#transparence'].includes(location.hash))) return;
 
     const frame = window.requestAnimationFrame(() => {
-      document.getElementById('contact')?.scrollIntoView({
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({
         behavior: 'smooth',
         block: 'start',
       });
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [location.hash]);
+  }, [location.hash, audience]);
 
   const filteredFaq = useMemo(() => {
     const query = faqQuery.trim().toLocaleLowerCase('fr');

@@ -1,3 +1,7 @@
+## 3 décembre 2026 · V1.9.0 en recette
+
+L’Agenda devient l’accueil du formateur. Cinq rubriques regroupent les missions, les relations avec les OF, le profil et les réglages. La recette utilise des données fictives. La production reste en V1.8.0 jusqu’à la décision de publication. [Guide et captures](docs/sprints/v1.9.0/RECETTE.md) · [Livraison](docs/sprints/v1.9.0/LIVRAISON.md)
+
 ## 3 décembre 2026 · Dossiers partagés côté organisme
 
 Les OF habilités retrouvent les documents partagés sur chaque fiche formateur et l’ensemble des dossiers reçus dans la page Formateurs. Le courriel de partage ou de remplacement identifie le formateur et ouvre sa fiche pour l’organisme destinataire. Une adresse invitée conserve le lien privé avec vérification par code. [Guide du dossier](docs/sprints/v1.8.0/GUIDE.md)

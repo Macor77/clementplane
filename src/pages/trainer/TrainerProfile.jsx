@@ -1,3 +1,4 @@
+import { savedTrainerDraft } from '../../utils/trainerEvents';
 import {
   useEffect,
   useState,
@@ -127,6 +128,7 @@ export default function TrainerProfile() {
   const handleSubmit = async (
     event,
   ) => {
+    const formElement = event.currentTarget;
     event.preventDefault();
 
     setError('');
@@ -184,6 +186,7 @@ export default function TrainerProfile() {
           equipment:
             form.equipment,
         });
+      savedTrainerDraft(formElement);
 
       setForm((current) => ({
         ...current,

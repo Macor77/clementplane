@@ -7,7 +7,14 @@ import {
   useState,
 } from 'react';
 
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import ActivityHelp from '../../components/trainer/ActivityHelp';
+import AvailabilityCalendarView from '../../components/trainer/AvailabilityCalendarView';
+import TrainerCalendarDialog from '../../components/trainer/TrainerCalendarDialog';
+import { savedTrainerDraft } from '../../utils/trainerEvents';
+import { availabilityHref, parseCalendarDay } from '../../utils/trainerCalendar';
+import './TrainerCalendar.css';
 import { availabilityErrorMessage } from '../../services/availabilityConnection';
 import { supabase } from '../../lib/supabaseClient';
 import { getMonthDays } from '../../utils/trainerAvailabilityMobile';
@@ -210,6 +217,37 @@ function sameDay(
 
 
 export default function TrainerAvailability() {
+  const { user } = useAuth();
+  const [search] = useSearchParams();
+  const visualizing = search.get('mode') === 'visualiser';
+  const dateQuery = search.get('jour');
+  const initialDay = parseCalendarDay(dateQuery) ? dateQuery : '';
+  const sessionDayKey = `${user?.id}:${initialDay}`;
+
+  return <div className="page-container trainer-availability-page trainer-calendar-page">
+    <div className="page-heading trainer-availability-heading">
+      <div className="trainer-calendar-actions">
+        <h1>Mes disponibilités</h1>
+        <ActivityHelp title="Mes disponibilités">
+          Indique les jours où tu es disponible ou indisponible. « Non renseigné » garde la journée sans statut. Une mission confirmée verrouille la saisie de la journée.
+        </ActivityHelp>
+      </div>
+    </div>
+    <nav className="trainer-calendar-actions trainer-calendar-tabs" aria-label="Modes de disponibilité">
+      <Link to={availabilityHref('visualiser')} className="button button--soft" aria-current={visualizing ? 'page' : undefined}>Visualiser</Link>
+      <Link to={availabilityHref('saisie', initialDay)} className="button button--soft" aria-current={visualizing ? undefined : 'page'}>Saisir / Modifier</Link>
+    </nav>
+    {visualizing
+      ? <AvailabilityCalendarView key={sessionDayKey} initialDay={initialDay} userId={user?.id} />
+      : <AvailabilityEditor key={sessionDayKey} initialDay={initialDay} />}
+  </div>;
+}
+
+function AvailabilityEditor({ initialDay }) {
+  const targetedDay = useRef(initialDay);
+  const editor = useRef(null);
+  const noteEditor = useRef(null);
+  const [noteError, setNoteError] = useState('');
   const requestId = useRef(0);
   const mutationPending = useRef(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -229,7 +267,7 @@ export default function TrainerAvailability() {
     refDate,
     setRefDate,
   ] = useState(
-    () => new Date(),
+    () => parseCalendarDay(initialDay) || new Date(),
   );
 
   const [
@@ -281,7 +319,7 @@ export default function TrainerAvailability() {
   const [
     expandedMobileDay,
     setExpandedMobileDay,
-  ] = useState('');
+  ] = useState(initialDay);
 
   const [
     historyModalDay,
@@ -562,6 +600,17 @@ export default function TrainerAvailability() {
   }, [loadMonth]);
 
 
+  useEffect(() => {
+    if (loading || loadFailed || !targetedDay.current) return;
+    const day = targetedDay.current;
+    const target = Array.from(document.querySelectorAll(`[data-availability-date="${day}"]`))
+      .find(element => element.getClientRects().length);
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'center' });
+    targetedDay.current = '';
+  }, [loading, loadFailed]);
+
   const changeMonth =
     (offset) => {
       setRefDate(
@@ -681,6 +730,7 @@ export default function TrainerAvailability() {
         null,
       );
 
+      setNoteError('');
       setNoteDraft('');
       setEditingNoteId(null);
     };
@@ -759,10 +809,12 @@ export default function TrainerAvailability() {
 
   const closeNotes =
     () => {
-      if (savingNote) {
-        return;
-      }
+      if (savingNote) return;
+      const originalNote = (notesByDay[noteModalDay] || []).find(note => note.id === editingNoteId);
+      if (noteDraft.trim() !== (originalNote?.content || '').trim()
+        && !window.confirm('Fermer la note et perdre les modifications ?')) return;
 
+      savedTrainerDraft(noteEditor.current);
       setNoteModalDay(null);
       setNoteDraft('');
       setEditingNoteId(null);
@@ -791,6 +843,7 @@ export default function TrainerAvailability() {
 
   const cancelEditNote =
     () => {
+      savedTrainerDraft(noteEditor.current);
       setEditingNoteId(null);
       setNoteDraft('');
     };
@@ -807,7 +860,7 @@ export default function TrainerAvailability() {
 
 
       setSavingNote(true);
-      setError('');
+      setNoteError('');
 
 
       try {
@@ -832,6 +885,7 @@ export default function TrainerAvailability() {
 
         await loadMonth();
 
+        savedTrainerDraft(noteEditor.current);
         setEditingNoteId(null);
         setNoteDraft('');
       } catch (saveError) {
@@ -839,7 +893,7 @@ export default function TrainerAvailability() {
           saveError,
         );
 
-        setError(
+        setNoteError(
           'Impossible d’enregistrer cette note.',
         );
       } finally {
@@ -856,7 +910,7 @@ export default function TrainerAvailability() {
 
 
       setSavingNote(true);
-      setError('');
+      setNoteError('');
 
 
       try {
@@ -877,7 +931,7 @@ export default function TrainerAvailability() {
           deleteError,
         );
 
-        setError(
+        setNoteError(
           'Impossible de supprimer cette note.',
         );
       } finally {
@@ -918,27 +972,8 @@ export default function TrainerAvailability() {
 
 
   return (
-    <div className="page-container trainer-availability-page">
-
-      <div className="page-heading trainer-availability-heading">
-
-        <div>
-          <p className="page-eyebrow">
-            DISPONIBILITÉS
-          </p>
-
-          <h1>
-            Mes disponibilités
-          </h1>
-
-          <p>
-            Choisissez explicitement votre statut
-            pour chaque journée et ajoutez des
-            notes si nécessaire.
-          </p>
-        </div>
-
-
+    <div className="trainer-availability-editor" ref={editor}>
+      <div className="trainer-calendar-editor-meta">
         <div className="trainer-availability-updated">
           Dernière mise à jour :{' '}
           {lastUpdatedAt
@@ -989,6 +1024,7 @@ export default function TrainerAvailability() {
           <button
             type="button"
             className="icon-button"
+            aria-label="Mois précédent"
             onClick={() =>
               changeMonth(-1)
             }
@@ -1005,6 +1041,7 @@ export default function TrainerAvailability() {
           <button
             type="button"
             className="icon-button"
+            aria-label="Mois suivant"
             onClick={() =>
               changeMonth(1)
             }
@@ -1046,7 +1083,7 @@ export default function TrainerAvailability() {
             Chargement des disponibilités…
           </div>
         ) : loadFailed ? (
-          <div role="status">Disponibilités non chargées. Les journées ne sont pas considérées comme « Non renseigné ».</div>
+          <div role="status">Disponibilités non chargées.</div>
         ) : (
           <>
           <div className="trainer-availability-mobile-list">
@@ -1081,6 +1118,7 @@ export default function TrainerAvailability() {
                   <button
                     type="button"
                     className="trainer-availability-mobile-day__summary"
+                    data-availability-date={iso}
                     aria-expanded={expanded}
                     onClick={() => setExpandedMobileDay((current) => current === iso ? '' : iso)}
                   >
@@ -1267,6 +1305,8 @@ export default function TrainerAvailability() {
                     <div
                       key={iso}
                       data-testid={`availability-day-${iso}`}
+                      data-availability-date={iso}
+                      tabIndex={iso === initialDay ? -1 : undefined}
                       className={
                         classes
                       }
@@ -1519,83 +1559,11 @@ export default function TrainerAvailability() {
         )}
 
 
-        <div className="trainer-availability-footer">
-
-          <strong>
-            Comment ça marche ?
-          </strong>
-
-          <span>
-            Utilisez Disponible, Indisponible ou
-            Non renseigné pour choisir explicitement
-            l’état d’une journée.
-          </span>
-
-          <span>
-            La couleur de toute la cellule indique
-            immédiatement l’état actuel.
-          </span>
-
-          <span>
-            Notes et historique sont deux fonctions
-            distinctes.
-          </span>
-
-          <span>
-            Les options et missions sont automatiques
-            et ne peuvent pas être modifiées ici.
-          </span>
-
-        </div>
-
       </div>
 
 
       {noteModalDay ? (
-        <div
-          className="trainer-note-modal-backdrop"
-          onMouseDown={
-            closeNotes
-          }
-        >
-
-          <div
-            className="trainer-note-modal"
-            onMouseDown={(
-              event,
-            ) =>
-              event.stopPropagation()
-            }
-          >
-
-            <div className="trainer-note-modal__heading">
-
-              <div>
-                <p className="page-eyebrow">
-                  NOTES
-                </p>
-
-                <h2>
-                  {formatLongDate(
-                    noteModalDay,
-                  )}
-                </h2>
-              </div>
-
-
-              <button
-                type="button"
-                className="trainer-note-modal__close"
-                onClick={
-                  closeNotes
-                }
-              >
-                ×
-              </button>
-
-            </div>
-
-
+        <TrainerCalendarDialog title={`Notes du ${formatLongDate(noteModalDay)}`} onClose={closeNotes} portalTarget={editor.current}>
             <div className="trainer-note-list">
 
               {modalNotes.length ===
@@ -1658,9 +1626,10 @@ export default function TrainerAvailability() {
             </div>
 
 
-            <div className="trainer-note-editor">
+            <div className="trainer-note-editor" ref={noteEditor} data-trainer-editor>
+              {noteError && <p className="alert alert--error" role="alert">{noteError}</p>}
 
-              <label>
+              <label htmlFor="availability-note">
                 {editingNoteId
                   ? 'Modifier la note'
                   : 'Ajouter une note'}
@@ -1668,7 +1637,9 @@ export default function TrainerAvailability() {
 
 
               <textarea
+                id="availability-note"
                 rows={4}
+                readOnly={savingNote}
                 value={
                   noteDraft
                 }
@@ -1723,9 +1694,7 @@ export default function TrainerAvailability() {
 
             </div>
 
-          </div>
-
-        </div>
+        </TrainerCalendarDialog>
       ) : null}
 
 

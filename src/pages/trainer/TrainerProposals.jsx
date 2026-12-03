@@ -1,14 +1,17 @@
+import { useTrainerWorkspace } from '../../context/useTrainerWorkspace';
+import ActivityHelp from '../../components/trainer/ActivityHelp';
+import { savedTrainerDraft } from '../../utils/trainerEvents';
+import { needsProposalResponse } from '../../utils/trainerNavigation';
 import {
   useEffect,
   useMemo,
   useState,
 } from 'react';
 
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import {
   getMyMissionProposalHistory,
-  getMyMissionProposals,
   getMyTrainerHistory,
   respondToMyMissionProposal,
 } from '../../services/trainerProposalService';
@@ -34,8 +37,7 @@ function hasPendingRevalidation(proposal) {
 
 function getProposalCategory(proposal) {
   if (
-    proposal.status === 'proposition_envoyee' ||
-    hasPendingRevalidation(proposal)
+    needsProposalResponse(proposal)
   ) {
     return 'pending';
   }
@@ -64,6 +66,7 @@ function getStatusLabel(proposal) {
     mission_pourvue: 'Mission pourvue',
     desiste: 'Désistement',
     retire_par_of: 'Retirée par l’OF',
+    expiree: 'Expirée',
   };
 
   return labels[proposal.status] || proposal.status;
@@ -207,57 +210,42 @@ function historyActor(item) {
 }
 
 export default function TrainerProposals() {
-  const [proposals, setProposals] = useState([]);
+  const { organization, refreshOrg } = useTrainerWorkspace();
+  const proposals = useMemo(() => organization.value || [], [organization.value]);
+  const [params] = useSearchParams();
+  const requested = params.get('proposition');
   const [history, setHistory] = useState([]);
-  const [proposalHistory, setProposalHistory] = useState([]);
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const [historyRecords, setProposalHistory] = useState([]);
+  const proposalHistory = useMemo(() => {
+    const ids = new Set(historyRecords.map(row => row.mission_formateur_id));
+    const expired = proposals.filter(row => row.status === 'proposition_envoyee' && !needsProposalResponse(row) && !ids.has(row.mission_formateur_id));
+    return [...historyRecords, ...expired.map(row => ({...row,status:'expiree'}))];
+  }, [proposals, historyRecords]);
   const [activeFilter, setActiveFilter] = useState('pending');
   const [historyStatus, setHistoryStatus] = useState('all');
   const [historyFrom, setHistoryFrom] = useState('');
   const [historyTo, setHistoryTo] = useState('');
-  const [expandedId, setExpandedId] = useState(null);
+  const [expandedId, setExpandedId] = useState(requested);
+  useEffect(() => { if (requested) { setActiveFilter('pending'); setExpandedId(requested); } }, [requested]);
   const [comments, setComments] = useState({});
   const [loading, setLoading] = useState(true);
   const [submittingId, setSubmittingId] = useState(null);
   const [error, setError] = useState('');
 
-  const loadProposals = async () => {
-    setLoading(true);
-    setError('');
-
-    try {
-      const [
-        rows,
-        historyRows,
-        archivedProposals,
-      ] = await Promise.all([
-        getMyMissionProposals(),
-        getMyTrainerHistory(),
-        getMyMissionProposalHistory(),
-      ]);
-
-      setProposals(rows);
-      setHistory(historyRows);
-      setProposalHistory(archivedProposals);
-      setComments(
-        Object.fromEntries(
-          rows.map((proposal) => [
-            proposal.mission_formateur_id,
-            proposal.response_comment || '',
-          ]),
-        ),
-      );
-    } catch (loadError) {
-      console.error(loadError);
-      setError('Impossible de charger vos propositions.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    loadProposals();
-  }, []);
-
+    let live = true;
+    async function readHistory() {
+      try {
+        const [historyRows, archived] = await Promise.all([getMyTrainerHistory(), getMyMissionProposalHistory()]);
+        if (live) { setHistory(historyRows); setProposalHistory(archived); }
+      } catch {
+        if (live) setError('Impossible de charger l’historique des propositions.');
+      } finally { if (live) setLoading(false); }
+    }
+    readHistory();
+    return () => { live = false; };
+  }, [historyVersion]);
   const historyByRelation = useMemo(() => {
     const map = new Map();
 
@@ -334,7 +322,7 @@ export default function TrainerProposals() {
     historyTo,
   ]);
 
-  const submitResponse = async (proposal, response) => {
+  const submitResponse = async (proposal, response, control) => {
     const id = proposal.mission_formateur_id;
     setSubmittingId(id);
     setError('');
@@ -343,11 +331,12 @@ export default function TrainerProposals() {
       await respondToMyMissionProposal({
         missionFormateurId: id,
         response,
-        comment: comments[id] || '',
+        comment: comments[id] ?? proposal.response_comment ?? '',
       });
 
-      await loadProposals();
+      savedTrainerDraft(control);
       setExpandedId(null);
+      setHistoryVersion(value => value + 1);
     } catch (submitError) {
       console.error(submitError);
       setError(
@@ -364,7 +353,7 @@ export default function TrainerProposals() {
       <div className="page-heading">
         <div>
           <p className="page-eyebrow">MISSIONS</p>
-          <h1>Mes propositions</h1>
+          <div className="tn-title"><h1>Propositions reçues</h1><ActivityHelp title="Propositions reçues">Tu peux accepter ou refuser une nouvelle mission, ou revalider des conditions modifiées.</ActivityHelp></div>
           <p>
             Répondez aux nouvelles propositions et retrouvez ensuite une
             chronologie claire de ce qui s’est passé sur chaque proposition.
@@ -373,7 +362,7 @@ export default function TrainerProposals() {
         </div>
       </div>
 
-      {error ? <div className="alert alert--error">{error}</div> : null}
+      {(error || organization.error) && <div role="alert" className="alert alert--error">{error || organization.error} <button onClick={() => refreshOrg(true)}>Réessayer</button></div>}
 
       <div className="trainer-proposal-tabs">
         {FILTERS.map((filter) => (
@@ -410,7 +399,7 @@ export default function TrainerProposals() {
         </div>
       ) : null}
 
-      {loading ? (
+      {(loading || !organization.value) && !organization.error ? (
         <div className="trainer-proposals-loading">
           Chargement de vos propositions…
         </div>
@@ -425,7 +414,7 @@ export default function TrainerProposals() {
             const id = proposal.mission_formateur_id;
             const expanded = expandedId === id;
             const needsRevalidation = hasPendingRevalidation(proposal);
-            const canRespond = proposal.status === 'proposition_envoyee';
+            const canRespond = proposal.status === 'proposition_envoyee' && needsProposalResponse(proposal);
             const place = [
               proposal.location,
               proposal.postal_code,
@@ -592,7 +581,7 @@ export default function TrainerProposals() {
                           Commentaire facultatif
                           <textarea
                             rows={3}
-                            value={comments[id] || ''}
+                            value={comments[id] ?? proposal.response_comment ?? ''}
                             onChange={(event) =>
                               setComments((current) => ({
                                 ...current,
@@ -608,7 +597,7 @@ export default function TrainerProposals() {
                             type="button"
                             className="trainer-proposal-refuse"
                             disabled={submittingId === id}
-                            onClick={() => submitResponse(proposal, 'refuse')}
+                            onClick={e => submitResponse(proposal, 'refuse', e.currentTarget)}
                           >
                             Refuser
                           </button>
@@ -616,7 +605,7 @@ export default function TrainerProposals() {
                             type="button"
                             className="button button--primary"
                             disabled={submittingId === id}
-                            onClick={() => submitResponse(proposal, 'accepte')}
+                            onClick={e => submitResponse(proposal, 'accepte', e.currentTarget)}
                           >
                             {submittingId === id
                               ? 'Enregistrement…'

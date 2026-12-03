@@ -1,0 +1,95 @@
+name: Release V1.9.0 sources
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/release-v1.9.0.yml', 'scripts/testing/pwa-installed.mjs']
+  workflow_run:
+    workflows: ['Quality']
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  installed-pwa:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'docs/v1.9.0-publication'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit
+      - run: xvfb-run -a node scripts/testing/pwa-installed.mjs
+
+  release:
+    concurrency: release-v1.9.0
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      contains(github.event.workflow_run.head_commit.message, 'release-v1.9.0')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      checks: read
+    env:
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+      TAG: v1.9.0
+      ARCHIVE: Clementplane_v1.9.0_Sources.zip
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the tested commit and archive its tracked sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          test "$(node -p "require('./package.json').version")" = '1.9.0'
+          git merge-base --is-ancestor HEAD origin/main
+          gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_SHA/check-runs" --jq '.check_runs[] | select(.name == "quality" and .conclusion == "success") | .id' > "$RUNNER_TEMP/quality-check"
+          test -s "$RUNNER_TEMP/quality-check"
+          python scripts/testing/archive-sprint.py HEAD "$ARCHIVE" docs/sprints/v1.9.0/CLOSURE.md
+
+      - name: Publish and verify the release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          existing=$(git ls-remote --refs origin "refs/tags/$TAG" | cut -f1)
+          if [[ -n "$existing" && "$existing" != "$RELEASE_SHA" ]]; then
+            echo "Le tag désigne un autre commit."
+            exit 1
+          fi
+          if ! gh release view "$TAG" --json id > /dev/null 2>&1; then
+            gh release create "$TAG" --draft --target "$RELEASE_SHA" --title 'Clementplane V1.9.0 — Espace formateur' --notes-file docs/releases/v1.9.0.md
+          fi
+          if [[ "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" == true ]]; then
+            test "$(gh release view "$TAG" --json targetCommitish --jq '.targetCommitish')" = "$RELEASE_SHA"
+            gh release view "$TAG" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/release-assets"
+            for asset in "$ARCHIVE" "$ARCHIVE.sha256"; do
+              if ! grep -Fxq "$asset" "$RUNNER_TEMP/release-assets"; then
+                gh release upload "$TAG" "$asset"
+              fi
+            done
+          fi
+          dest="$RUNNER_TEMP/release-download"
+          mkdir -p "$dest"
+          gh release download "$TAG" --dir "$dest" --pattern "$ARCHIVE*"
+          cmp "$ARCHIVE.sha256" "$dest/$ARCHIVE.sha256"
+          (cd "$dest" && sha256sum --check "$ARCHIVE.sha256" && python -m zipfile --test "$ARCHIVE")
+          test "$(unzip -p "$dest/$ARCHIVE" SOURCE_COMMIT.txt | head -n 1)" = "$RELEASE_SHA"
+          if [[ "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" == true ]]; then
+            gh release edit "$TAG" --draft=false
+          fi
+          test "$(git ls-remote --refs origin "refs/tags/$TAG" | cut -f1)" = "$RELEASE_SHA"

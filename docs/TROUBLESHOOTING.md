@@ -1,3 +1,7 @@
+## Retrouver une action dans la V1.9.0
+
+Après fermeture du bandeau, ouvrir **Missions → Propositions reçues**. Les bilans à compléter se trouvent dans **Missions**, les échéances dans **Mon profil → Mes documents**. Sur un téléphone avec une ancienne version, terminer la saisie en cours puis rouvrir l’application depuis son icône. **Paramètres** indique la version chargée. [Bilan V1.9.0](sprints/v1.9.0/CLOSURE.md)
+
 ## V1.7.0 publiée — statistiques
 
 CA incomplet : ouvrir le compteur de montants à renseigner ; seuls les montants déclarés des bilans réalisés, avec HT/TTC connus, sont totalisés. Frais à zéro : aucun frais déclaré, pas une preuve d'absence de frais réels. Erreur de chargement : Réessayer recharge les sources sans afficher un faux zéro. Objectif indisponible : vérifier la migration ciblée et ses politiques ; le reste des statistiques reste lisible. Après échec d'enregistrement d'objectif, corriger ou cliquer de nouveau Enregistrer ; ne pas recharger la page avant d'avoir conservé la saisie.

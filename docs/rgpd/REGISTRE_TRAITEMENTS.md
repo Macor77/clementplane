@@ -60,3 +60,7 @@ Préférence facultative : identifiant du propriétaire, mois, indicateur (sessi
 
 ### Dossier professionnel facultatif · V1.8.0 candidate
 Pièces déposées uniquement par le formateur, notes/dates, anciennes versions et partages explicites. Destinataires habilités de l’OF ou détenteurs de la boîte invitée après code, versions courantes seulement. Finalités distinctes de tenue du dossier, transmission sur instruction et sécurité du service. Les personnes citées dans les pièces peuvent aussi être concernées. Voir [qualification des rôles et actions contractuelles](../sprints/v1.8.0/LEGAL_REVIEW.md) et la politique de conservation. Aucune extraction automatisée ni obligation de déposer un justificatif.
+
+## Préférences de navigation du formateur · V1.9.0
+
+Le navigateur mémorise, par compte, la vue et les filtres de l’Agenda, le repli de la synthèse et la présentation du parcours. Les identifiants des réponses masquées avec le bandeau sont stockés dans la session de l’onglet. Supabase Auth conserve la préférence booléenne `trainer_navigation_tour_v1` dans les métadonnées du compte pour éviter de reproposer le parcours sur chaque appareil.

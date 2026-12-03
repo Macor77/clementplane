@@ -55,3 +55,7 @@ Les objectifs mensuels sont conservés pendant la vie du compte comme préféren
 | Sauvegardes | Cible de rotation 7 jours avec le plan Pro constaté. Le VPS de Marseille produit une archive quotidienne chiffrée des pièces et métadonnées avec une conservation configurée de sept jours. Le 1er décembre, la première archive a restitué le PDF témoin à l’identique. La première échéance automatique est le 2 décembre à 03 h 15, heure de Paris. Les éventuelles sauvegardes de l’hébergeur suivent la durée annoncée dans l’annexe. Restauration en environnement fermé, invalidation des sessions et réapplication des effacements avant exploitation. |
 
 Exécution et contrôles détaillés dans [le dossier de livraison](../sprints/v1.8.0/OPERATIONS.md).
+
+## Préférences de navigation du formateur · V1.9.0
+
+La vue, les filtres, le repli et le témoin local du parcours restent dans le stockage du navigateur jusqu’à modification ou effacement. Le masquage du bandeau est lié à la session de l’onglet. Le témoin de présentation du parcours dans Supabase Auth suit la vie du compte. Les compteurs sont calculés à partir des sources métier qui ont leurs propres durées de conservation.

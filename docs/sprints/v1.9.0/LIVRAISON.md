@@ -1,6 +1,8 @@
 # Livraison de la V1.9.0 · espace formateur
 
-**Statut du 3 décembre 2026** · Version candidate sur la [PR de recette nº 36](https://github.com/Macor77/clementplane/pull/36). La production vérifiée en début de sprint correspond à la V1.8.0, commit `ae9713a74910ec6ac1deb957e944c6a929660e7b`, déploiement `dpl_7npzWVvHmNVTJJ2Nme77Q6n6c94L`.
+**Production le 3 décembre 2026 à 21 h 46 (Paris).** [Résultats et vérifications restantes](CLOSURE.md)
+
+**Avant la publication** · Version candidate sur la [PR de recette nº 36](https://github.com/Macor77/clementplane/pull/36). La production vérifiée en début de sprint correspond à la V1.8.0, commit `ae9713a74910ec6ac1deb957e944c6a929660e7b`, déploiement `dpl_7npzWVvHmNVTJJ2Nme77Q6n6c94L`.
 
 ## Modifications et critères de recette
 

@@ -1,3 +1,7 @@
+## Revalidations du formateur · V1.9.0
+
+La fonction de lecture `public.get_my_navigation_revalidations()` s’exécute avec les droits de l’appelant et renvoie la mission, la demande et son statut. Le rôle `authenticated` peut l’appeler. Le rôle `anon` en est exclu. La [migration du dépôt](../supabase/migrations/20261203173000_trainer_navigation_revalidations.sql) est enregistrée en production sous `20261203203915`. [Bilan V1.9.0](sprints/v1.9.0/CLOSURE.md)
+
 ## V1.7.0 publiée — objectifs mensuels privés
 
 Migration additive `20261117134215_trainer_statistics_goals.sql` (appliquée en production le 17 novembre sous 20261117142308 ; correspondance source conservée dans PRODUCTION.md). Table `trainer_activity_goals` : clé propriétaire/mois, indicateur, cible numérique positive à deux décimales (entier pour sessions). FK auth.users avec cascade. RLS SELECT/INSERT/UPDATE/DELETE réservée au propriétaire disposant d'un profil formateur, WITH CHECK pour empêcher une attribution à autrui. Grants authenticated minimaux, aucun accès anon, aucun trigger métier. Aucune modification des tables de bilan/frais ni des anciennes données. Retour arrière : ancien frontend, table et données conservées.

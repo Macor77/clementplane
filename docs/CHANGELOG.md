@@ -1,3 +1,7 @@
+## 3 décembre 2026 · V1.9.0 en production
+
+L’Agenda accueille désormais les formateurs. Cinq rubriques donnent accès aux propositions, aux bilans, aux contacts OF, au dossier et aux réglages. Le bandeau de réponse et les compteurs signalent les actions en attente. [Guide illustré](sprints/v1.9.0/RECETTE.md) · [Vérifications de production](sprints/v1.9.0/CLOSURE.md)
+
 ## 2 décembre 2026 · V1.8.0 en production
 
 Le dossier professionnel est activé sur le site des membres. Le formateur gère ses justificatifs et leurs échéances, puis choisit les pièces à partager avec un OF ou un invité. L’API accepte désormais les requêtes des deux adresses du site. La vérification du parcours connecté reste ouverte. [Suivi du sprint](sprints/v1.8.0/CLOSURE.md)

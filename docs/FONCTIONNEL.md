@@ -1,3 +1,7 @@
+## Navigation du formateur · V1.9.0
+
+Les cinq rubriques sont **Agenda**, **Missions**, **Mes OF**, **Mon profil** et **Paramètres**. L’adresse historique `/formateur/espace` ouvre le planning. La fiche de mission et les partages conservent leurs liens directs. Le [guide illustré](sprints/v1.9.0/RECETTE.md) détaille les onglets, les compteurs et les actions. [Bilan V1.9.0](sprints/v1.9.0/CLOSURE.md)
+
 ## V1.7.0 publiée — lecture des statistiques
 
 La page formateur commence par CA réalisé et frais privés, avec détails accessibles au toucher. Les informations explicatives passent dans les boutons « ? ». Périodes rapides, filtres OF/formation, apprenants complets/partiels séparés, évolution et comparaison, bilans incomplets avec date de fin. L'objectif personnel est facultatif, mensuel et indépendant des filtres. Règles, limites et guide : sprints/v1.7.0/GUIDE.md. Publication validée le 17 novembre 2026 ; voir sprints/v1.7.0/PRODUCTION.md.

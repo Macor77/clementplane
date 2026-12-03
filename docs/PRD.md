@@ -1,5 +1,9 @@
 # PRD — Clementplane
 
+## Accueil du formateur · V1.9.0
+
+L’Agenda est la première page de l’espace. Les propositions qui demandent une réponse, les bilans à compléter et les documents à renouveler sont accessibles depuis les menus et la zone **À traiter**. Le formateur peut fermer le bandeau de propositions et relancer le parcours de découverte depuis les paramètres. [Bilan V1.9.0](sprints/v1.9.0/CLOSURE.md)
+
 Version : 0.20
 Dernière mise à jour : 27/08/2026
 État produit après le Sprint 20 terminé et validé.

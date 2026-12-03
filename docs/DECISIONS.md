@@ -334,3 +334,7 @@ Les pièces sont déposées par le propriétaire, jamais par un OF pour le compt
 ## Dossier professionnel · hébergement de recette et limite de capacité (18 novembre 2026)
 
 Cible de 8 Go de RAM à conserver en développement et pour préparer la production. La location temporaire OVHcloud d2-8 envisagée pour 48 heures et 5 € TTC est suspendue par décision du 18 novembre. Vérifier le stock du VPS-2 Linux en France le vendredi 20 novembre et rendre compte à Vincent avant toute commande. Avant la mise en production, vérifier les pics et les alertes à 70 % et 90 %, chiffrer le coût récurrent et obtenir l’accord de Vincent. [Seuils, récupération et fin de facturation](sprints/v1.8.0/OPERATIONS.md).
+
+## Espace formateur · décision du 3 décembre 2026
+
+Vincent a validé l’Agenda comme accueil, le bandeau fermable, une synthèse repliable et des compteurs dans les menus. Le partage des disponibilités conserve son fonctionnement. Après la recette, il a autorisé la publication de la V1.9.0. [Bilan de publication](sprints/v1.9.0/CLOSURE.md)

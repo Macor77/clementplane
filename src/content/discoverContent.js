@@ -129,7 +129,7 @@ export const trainerTutorials = [
   },
   {
     id: 'trainer-share', title: 'Partager mes disponibilités avec un organisme', summary: 'Utiliser l’e-mail ou le PDF lorsque l’organisme ne consulte pas encore directement votre planning dans Clementplane.', route: '/formateur/partage-disponibilites', routeLabel: 'Partager mes disponibilités',
-    steps: ['Sélectionnez un organisme enregistré dans « Mes OF ».', 'Choisissez les mois de disponibilités à partager.', 'Vérifiez le destinataire puis envoyez le partage depuis Clementplane.', 'Après un envoi, un délai de 20 jours complets s’applique pour ce même couple formateur + contact afin d’éviter les relances répétées.'],
+    steps: ['Ouvrez « Destinataires » et cochez les organismes concernés.', 'Cochez les mois à partager et vérifiez le récapitulatif.', 'Vérifiez le destinataire puis envoyez le partage depuis Clementplane.', 'Après un envoi, un délai de 20 jours complets s’applique pour ce même couple formateur + contact afin d’éviter les relances répétées.'],
     tip: 'Le plus simple reste d’inviter l’organisme à utiliser Clementplane : il pourra alors consulter directement vos disponibilités à jour sans nouvel envoi.',
   },
   {

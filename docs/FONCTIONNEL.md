@@ -448,6 +448,8 @@ Un e-mail transactionnel doit conduire vers l'action ou l'objet métier concern�
 
 Le formateur peut partager ses disponibilités avec ses contacts OF depuis Clementplane. Le planning transmis reflète l’état utile au destinataire sans exposer le détail confidentiel des missions confiées par d’autres organismes.
 
+Depuis la page de partage, le formateur ouvre « Destinataires », coche ses OF et les mois à transmettre. Le récapitulatif précède la confirmation de l’envoi individuel. Le carnet détaillé et les statuts de livraison sont accessibles dans la rubrique repliée sous le formulaire.
+
 Le partage est protégé par un délai anti-spam de 20 jours pour un même couple formateur + destinataire. Le contrôle est réalisé côté serveur et l’interface indique quand un nouvel envoi sera possible.
 
 ## Harmonisation des communications — Sprint 14

@@ -325,124 +325,6 @@ function StatusBadge({
 }
 
 
-function SharedDay({
-  date,
-  currentMonth,
-  state,
-}) {
-  const inMonth =
-    date.getMonth() ===
-    currentMonth;
-
-  if (!inMonth) {
-    return (
-      <div
-        style={{
-          minHeight: 66,
-          borderRadius: 10,
-          background: '#f8fafc',
-          opacity: 0.42,
-        }}
-      />
-    );
-  }
-
-
-  const palettes = {
-    available: {
-      background: '#f0fdf4',
-      border: '#86efac',
-      color: '#15803d',
-    },
-
-    unavailable: {
-      background: '#fef2f2',
-      border: '#fecaca',
-      color: '#b42318',
-    },
-
-    option: {
-      background: '#fffbeb',
-      border: '#fde68a',
-      color: '#a16207',
-    },
-
-    mission: {
-      background: '#eff6ff',
-      border: '#bfdbfe',
-      color: '#1d4ed8',
-    },
-
-    unknown: {
-      background: '#f8fafc',
-      border: '#e2e8f0',
-      color: '#64748b',
-    },
-  };
-
-
-  const palette =
-    palettes[state.tone] ||
-    palettes.unknown;
-
-
-  return (
-    <div
-      style={{
-        minHeight: 66,
-        border:
-          `1px solid ${palette.border}`,
-        borderRadius: 10,
-        padding: 7,
-        background:
-          palette.background,
-        boxSizing: 'border-box',
-      }}
-    >
-      <div
-        style={{
-          fontSize: 12,
-          fontWeight: 800,
-          color: '#475569',
-        }}
-      >
-        {date.getDate()}
-      </div>
-
-      <div
-        style={{
-          marginTop: 6,
-          fontSize: 11,
-          lineHeight: 1.25,
-          fontWeight: 800,
-          color: palette.color,
-        }}
-      >
-        {state.label}
-      </div>
-
-      {state.otherOptionsCount > 0 ? (
-        <div
-          style={{
-            marginTop: 4,
-            fontSize: 9.5,
-            lineHeight: 1.3,
-            color: '#854d0e',
-            fontWeight: 700,
-          }}
-        >
-          ⚠️{' '}
-          {state.otherOptionsCount === 1
-            ? "1 autre organisme s'est positionné"
-            : `${state.otherOptionsCount} autres organismes se sont positionnés`}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-
-
 function publicMonthTitle(monthKey) {
   const [year, month] =
     String(monthKey || '')
@@ -1502,11 +1384,6 @@ export default function TrainerAvailabilityShare() {
     setContactToDelete,
   ] = useState(null);
 
-  const [
-    shareIntroOpen,
-    setShareIntroOpen,
-  ] = useState(true);
-
   const contactFormRef = useRef(null);
   const shareCommentEditor = useRef(null);
   const publicationEditor = useRef(null);
@@ -1567,29 +1444,8 @@ export default function TrainerAvailabilityShare() {
 
 
   const [
-    previewContactId,
-    setPreviewContactId,
-  ] = useState('');
-
-  const [
     pdfContactId,
     setPdfContactId,
-  ] = useState('');
-
-
-  const [
-    previewData,
-    setPreviewData,
-  ] = useState(null);
-
-  const [
-    previewLoading,
-    setPreviewLoading,
-  ] = useState(false);
-
-  const [
-    previewError,
-    setPreviewError,
   ] = useState('');
 
 
@@ -1699,20 +1555,6 @@ export default function TrainerAvailabilityShare() {
   ] = useState(false);
 
 
-  const previewContact =
-    useMemo(
-      () =>
-        contacts.find(
-          (contact) =>
-            contact.id ===
-            previewContactId,
-        ) || null,
-      [
-        contacts,
-        previewContactId,
-      ],
-    );
-
   const pdfContact =
     useMemo(
       () =>
@@ -1748,13 +1590,6 @@ export default function TrainerAvailabilityShare() {
                     contact?.last_share?.canShare !== false,
                 ),
             ),
-        );
-
-        setPreviewContactId(
-          (current) =>
-            current ||
-            rows?.[0]?.id ||
-            '',
         );
 
         setPdfContactId(
@@ -1844,61 +1679,6 @@ export default function TrainerAvailabilityShare() {
     publicShareMonth,
     selectedPublicSkills,
   ]);
-
-
-  const loadPreview =
-    useCallback(async () => {
-      if (
-        !previewContact ||
-        selectedMonths.length === 0
-      ) {
-        setPreviewData(null);
-        return;
-      }
-
-      const range =
-        getMonthRangeFromKeys(
-          selectedMonths,
-        );
-
-      if (!range) {
-        setPreviewData(null);
-        return;
-      }
-
-      setPreviewLoading(true);
-      setPreviewError('');
-
-      try {
-        const data =
-          await getMyAvailabilitySharePreview({
-            ...range,
-            organizationId:
-              previewContact.organization_id,
-          });
-
-        setPreviewData(data);
-      } catch (loadError) {
-        console.error(
-          'Préparation de l’aperçu impossible :',
-          loadError,
-        );
-
-        setPreviewError(
-          "Impossible de préparer l'aperçu de vos disponibilités.",
-        );
-      } finally {
-        setPreviewLoading(false);
-      }
-    }, [
-      previewContact,
-      selectedMonths,
-    ]);
-
-
-  useEffect(() => {
-    loadPreview();
-  }, [loadPreview]);
 
 
   const resetForm = () => {
@@ -1998,12 +1778,6 @@ export default function TrainerAvailabilityShare() {
               ...rows,
               created,
             ]),
-        );
-
-        setPreviewContactId(
-          (current) =>
-            current ||
-            created.id,
         );
 
         setMessage(
@@ -2132,23 +1906,6 @@ export default function TrainerAvailabilityShare() {
             ),
         );
 
-        if (
-          previewContactId ===
-          contact.id
-        ) {
-          const replacement =
-            contacts.find(
-              (row) =>
-                row.id !==
-                contact.id,
-            );
-
-          setPreviewContactId(
-            replacement?.id ||
-            '',
-          );
-        }
-
         if (pdfContactId === contact.id) {
           const replacement = contacts.find((row) => row.id !== contact.id);
           setPdfContactId(replacement?.id || '');
@@ -2222,6 +1979,10 @@ export default function TrainerAvailabilityShare() {
         ),
     );
 
+
+  const recipientSummary = selectedContacts.length > 1
+    ? `${selectedContacts.length} OF sélectionnés`
+    : selectedContacts[0]?.organization_name || 'Choisir mes OF';
 
   const openSendConfirmation =
     () => {
@@ -2740,7 +2501,6 @@ export default function TrainerAvailabilityShare() {
 
   const toggleMonth =
     (key) => {
-      setPreviewError('');
 
       setSelectedMonths(
         (current) => {
@@ -2771,232 +2531,476 @@ export default function TrainerAvailabilityShare() {
     };
 
 
-  const unknownDaysCount =
-    useMemo(() => {
-      if (!previewData) {
-        return 0;
-      }
-
-      let count = 0;
-
-      for (
-        const selectedMonth of
-        selectedMonths
-      ) {
-        const matrix =
-          getMonthMatrix(
-            selectedMonth,
-          );
-
-        const currentMonth =
-          monthDateFromKey(
-            selectedMonth,
-          ).getMonth();
-
-        for (
-          const week of matrix
-        ) {
-          for (
-            const date of week
-          ) {
-            if (
-              date.getMonth() !==
-              currentMonth
-            ) {
-              continue;
-            }
-
-            const state =
-              getSharedDayState({
-                day:
-                  toISODate(
-                    date,
-                  ),
-
-                ...previewData,
-              });
-
-            if (
-              state.key ===
-              'unknown'
-            ) {
-              count += 1;
-            }
-          }
-        }
-      }
-
-      return count;
-    }, [
-      previewData,
-      selectedMonths,
-    ]);
-
-
-  const continueToShare = () => {
-    setShareIntroOpen(false);
-  };
-
   const inviteOrganization = () => {
-    setShareIntroOpen(false);
     navigate('/formateur/mes-of?ajouter=1');
   };
 
 
   return (
     <div className="page-container trainer-share-page">
-      {shareIntroOpen ? (
-        <div
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              continueToShare();
-            }
-          }}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 1200,
-            display: 'grid',
-            placeItems: 'center',
-            padding: 16,
-            background: 'rgba(15, 23, 42, 0.58)',
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="trainer-share-intro-title"
-            style={{
-              width: 'min(100%, 560px)',
-              maxHeight: 'calc(100vh - 32px)',
-              overflowY: 'auto',
-              background: '#ffffff',
-              borderRadius: 18,
-              boxShadow: '0 24px 70px rgba(15, 23, 42, 0.30)',
-              padding: '22px',
-            }}
-          >
-            <p
-              className="page-eyebrow"
-              style={{ marginTop: 0 }}
-            >
-              VOS DISPONIBILITÉS SUR CLEMENTPLANE
-            </p>
-
-            <h2
-              id="trainer-share-intro-title"
-              style={{
-                margin: '6px 0 10px',
-                fontSize: 'clamp(20px, 5vw, 26px)',
-                lineHeight: 1.2,
-              }}
-            >
-              Le plus simple ? Invitez vos OF sur Clementplane !
-            </h2>
-
-            <p
-              style={{
-                margin: 0,
-                color: '#475569',
-                lineHeight: 1.6,
-                fontSize: 14,
-              }}
-            >
-              Lorsqu’un organisme partenaire utilise Clementplane, il peut consulter directement vos disponibilités à jour.
-            </p>
-
-            <div
-              style={{
-                marginTop: 14,
-                padding: '12px 14px',
-                borderRadius: 12,
-                background: '#eff6ff',
-                border: '1px solid #bfdbfe',
-                color: '#1e3a8a',
-                fontWeight: 700,
-                lineHeight: 1.5,
-                fontSize: 13,
-              }}
-            >
-              Vous n’avez plus besoin de lui renvoyer votre planning à chaque modification : vos OF consultent vos disponibilités quand ils en ont besoin.
-            </div>
-
-            <div
-              style={{
-                display: 'grid',
-                gap: 10,
-                marginTop: 20,
-              }}
-            >
-              <button
-                type="button"
-                className="button"
-                onClick={inviteOrganization}
-                style={{
-                  minHeight: 46,
-                  width: '100%',
-                  justifyContent: 'center',
-                }}
-              >
-                Inviter un organisme
-              </button>
-
-              <button
-                type="button"
-                className="button button--soft"
-                onClick={continueToShare}
-                style={{
-                  minHeight: 44,
-                  width: '100%',
-                  justifyContent: 'center',
-                }}
-              >
-                Continuer vers le partage
-              </button>
-            </div>
-
-            <p
-              style={{
-                margin: '14px 0 0',
-                textAlign: 'center',
-                color: '#64748b',
-                fontSize: 11,
-                lineHeight: 1.45,
-              }}
-            >
-              L’e-mail et le PDF restent disponibles si votre organisme ne souhaite pas encore utiliser Clementplane.
-            </p>
-          </div>
-        </div>
-      ) : null}
-
       <div className="page-heading">
         <div>
-          <p className="page-eyebrow">
-            PARTAGE DES DISPONIBILITÉS
-          </p>
-
           <h1>
             Partager mes disponibilités
           </h1>
 
-          <p>
-            Votre liste d’OF est synchronisée avec « Mes OF ». Choisissez ici les destinataires et les mois à partager.
-          </p>
         </div>
       </div>
 
 
-      <div className="panel-card">
-        <h2>
-          Mes OF utilisés pour le partage
-        </h2>
 
-        <p>
-          Cette liste provient de « Mes OF ». Gérez vos organismes depuis la page dédiée ; la liste ci-dessous se met à jour automatiquement.
-        </p>
 
+      <div
+        className="panel-card"
+        style={{
+          marginTop: 14,
+        }}
+      >
+        {loading && contacts.length === 0 ? (
+          <p>Chargement de vos organismes…</p>
+        ) : contacts.length === 0 ? (
+          <div>
+            <p>{error || 'Ajoutez un organisme à votre carnet pour préparer un partage.'}</p>
+            {error && <button className="button" onClick={loadContacts}>Réessayer</button>}
+            <button className="button button--soft" onClick={() => navigate('/formateur/mes-of')}>Gérer mes OF</button>
+          </div>
+        ) : (
+          <>
+            <details className="share-recipients">
+              <summary>Destinataires · {recipientSummary}</summary>
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 7,
+                }}
+              >
+                {contacts.map(
+                  (contact) => {
+                    const selected =
+                      selectedContactIds.includes(
+                        contact.id,
+                      );
+                    const blocked =
+                      contact?.last_share?.canShare === false;
+
+                    return (
+                      <label
+                        key={
+                          contact.id
+                        }
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: '7px 9px',
+                          borderRadius: 9,
+                          border: selected
+                            ? '1px solid #93c5fd'
+                            : '1px solid #e2e8f0',
+                          background: selected
+                            ? '#eff6ff'
+                            : '#ffffff',
+                          cursor: blocked ? 'not-allowed' : 'pointer',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          color: blocked ? '#94a3b8' : '#334155',
+                          opacity: blocked ? 0.8 : 1,
+                        }}
+                        title={
+                          blocked && contact.last_share?.nextShareAt
+                            ? `Nouvel envoi possible le ${formatShareDate(contact.last_share.nextShareAt)}`
+                            : undefined
+                        }
+                      >
+                        <input
+                          type="checkbox"
+                          checked={
+                            selected
+                          }
+                          disabled={blocked}
+                          onChange={() =>
+                            toggleRecipient(
+                              contact.id,
+                            )
+                          }
+                        />
+
+                        {
+                          contact.organization_name
+                        }
+                        {blocked ? (
+                          <span style={{ fontWeight: 600 }}>
+                            · jusqu'au {formatShareDate(contact.last_share?.nextShareAt)}
+                          </span>
+                        ) : null}
+                      </label>
+                    );
+                  },
+                )}
+              </div>
+
+            </details>
+
+            <fieldset className="share-months">
+              <legend>Mois à partager</legend>
+              <div>
+                {monthChoices.map(({ key, label }) => {
+                  const checked = selectedMonths.includes(key);
+                  return (
+                    <label key={key} className={checked ? 'is-selected' : undefined}>
+                      <input type="checkbox" checked={checked} onChange={() => toggleMonth(key)}
+                        disabled={checked && selectedMonths.length === 1} />
+                      {label}
+                    </label>
+                  );
+                })}
+              </div>
+              <small>Gardez au moins un mois coché.</small>
+            </fieldset>
+
+            <p>Chaque OF reçoit un e-mail individuel avec votre planning pour les mois cochés.
+              Il voit vos disponibilités, les jours non renseignés et ses propres missions ou options.
+              Une mission avec un autre OF apparaît comme « Indisponible ». Les autres partenaires restent anonymes.</p>
+            <div
+              ref={shareCommentEditor}
+              data-trainer-editor
+              style={{
+                marginTop: 12,
+                padding: '12px 14px',
+                borderRadius: 12,
+                border: '1px solid #e2e8f0',
+                background: '#ffffff',
+              }}
+            >
+              <div
+                style={{
+                  fontWeight: 800,
+                  marginBottom: 5,
+                }}
+              >
+                Ajouter un commentaire au partage
+                <span
+                  style={{
+                    marginLeft: 5,
+                    color: '#94a3b8',
+                    fontWeight: 600,
+                    fontSize: 11,
+                  }}
+                >
+                  (facultatif)
+                </span>
+              </div>
+
+              <p
+                style={{
+                  margin: '0 0 8px',
+                  fontSize: 11,
+                  lineHeight: 1.45,
+                  color: '#64748b',
+                }}
+              >
+                Ce message sera ajouté dans le corps de l'e-mail et dans le PDF personnalisé.
+              </p>
+
+              <textarea
+                value={
+                  commonShareMessage
+                }
+                onChange={(
+                  event,
+                ) =>
+                  setCommonShareMessage(
+                    event.target.value,
+                  )
+                }
+                maxLength={1500}
+                rows={3}
+                placeholder="Ex. Je suis particulièrement disponible sur la deuxième quinzaine du mois. N'hésitez pas à me contacter."
+                style={{
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  resize: 'vertical',
+                }}
+              />
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  marginTop: 5,
+                  fontSize: 10,
+                  color: '#94a3b8',
+                }}
+              >
+                <span>
+                  Message commun à tous les destinataires
+                </span>
+                <span>
+                  {commonShareMessage.length}/1500
+                </span>
+              </div>
+
+              {selectedContactIds.length > 0 ? (
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    marginTop: 10,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: '#475569',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={
+                      customizeMessages
+                    }
+                    onChange={(
+                      event,
+                    ) =>
+                      setCustomizeMessages(
+                        event.target.checked,
+                      )
+                    }
+                  />
+                  Personnaliser le message pour certains destinataires
+                </label>
+              ) : null}
+
+              {customizeMessages &&
+              selectedContacts.length >
+                0 ? (
+                <div
+                  style={{
+                    display: 'grid',
+                    gap: 9,
+                    marginTop: 10,
+                  }}
+                >
+                  {selectedContacts.map(
+                    (contact) => (
+                      <div
+                        key={
+                          contact.id
+                        }
+                        style={{
+                          padding: 10,
+                          border:
+                            '1px solid #e2e8f0',
+                          borderRadius: 9,
+                          background:
+                            '#f8fafc',
+                        }}
+                      >
+                        <label
+                          style={{
+                            display:
+                              'grid',
+                            gap: 5,
+                            fontSize:
+                              11,
+                            fontWeight:
+                              800,
+                            color:
+                              '#334155',
+                          }}
+                        >
+                          {
+                            contact.organization_name
+                          }
+                          <textarea
+                            value={
+                              customMessagesByContact[
+                                contact.id
+                              ] || ''
+                            }
+                            onChange={(
+                              event,
+                            ) =>
+                              setCustomMessagesByContact(
+                                (
+                                  current,
+                                ) => ({
+                                  ...current,
+                                  [
+                                    contact.id
+                                  ]:
+                                    event
+                                      .target
+                                      .value,
+                                }),
+                              )
+                            }
+                            maxLength={
+                              1500
+                            }
+                            rows={2}
+                            placeholder={
+                              commonShareMessage
+                                ? 'Laissez vide pour utiliser le message commun.'
+                                : 'Message spécifique à cet organisme.'
+                            }
+                            style={{
+                              width:
+                                '100%',
+                              boxSizing:
+                                'border-box',
+                              resize:
+                                'vertical',
+                              background:
+                                '#ffffff',
+                            }}
+                          />
+                        </label>
+
+                        <div
+                          style={{
+                            marginTop:
+                              4,
+                            textAlign:
+                              'right',
+                            fontSize:
+                              9,
+                            color:
+                              '#94a3b8',
+                          }}
+                        >
+                          {String(
+                            customMessagesByContact[
+                              contact.id
+                            ] || '',
+                          ).length}
+                          /1500
+                        </div>
+                      </div>
+                    ),
+                  )}
+                </div>
+              ) : null}
+            </div>
+
+
+            <div
+              style={{
+                marginTop: 12,
+                display: 'grid',
+                gap: 10,
+              }}
+            >
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 12,
+                  border: '1px solid #dbeafe',
+                  background: '#ffffff',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div>
+                    <strong>1. Envoyer par e-mail avec Clementplane</strong>
+                    <div style={{ marginTop: 3, fontSize: 11, color: '#64748b' }}>
+                      {selectedContacts.length
+                        ? `Vous allez partager vos disponibilités pour ${formatSharedMonths(selectedMonths)} avec ${recipientSummary}.`
+                        : 'Choisissez au moins un destinataire.'}
+                    </div>
+                  </div>
+
+                  <button
+                    className="button"
+                    type="button"
+                    onClick={openSendConfirmation}
+                    disabled={sendingShare || selectedContactIds.length === 0}
+                  >
+                    Partager mes disponibilités
+                  </button>
+                </div>
+
+                {sendMessage ? (
+                  <div style={{ marginTop: 9, color: '#15803d', fontSize: 11, fontWeight: 700 }}>
+                    {sendMessage}
+                  </div>
+                ) : null}
+
+                {sendError ? (
+                  <div style={{ marginTop: 9, color: '#b42318', fontSize: 11, fontWeight: 700 }}>
+                    {sendError}
+                  </div>
+                ) : null}
+              </div>
+
+              <div
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: 12,
+                  border: '1px solid #e2e8f0',
+                  background: '#f8fafc',
+                }}
+              >
+                <div style={{ fontWeight: 800 }}>2. Télécharger un PDF personnalisé</div>
+                <p style={{ margin: '4px 0 10px', fontSize: 11, color: '#64748b', lineHeight: 1.45 }}>
+                  Le PDF reste disponible à tout moment, même pendant le délai de 20 jours. Vous pouvez ensuite l'envoyer vous-même depuis votre propre messagerie.
+                </p>
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, color: '#475569' }}>
+                    PDF pour
+                    <select
+                      value={pdfContactId}
+                      onChange={(event) => setPdfContactId(event.target.value)}
+                      style={{ minWidth: 180 }}
+                    >
+                      {contacts.map((contact) => (
+                        <option key={contact.id} value={contact.id}>
+                          {contact.organization_name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <button
+                    className="button button--soft"
+                    type="button"
+                    onClick={downloadAvailabilityPdf}
+                    disabled={pdfLoading || selectedMonths.length === 0 || !pdfContactId}
+                  >
+                    {pdfLoading ? 'Génération du PDF…' : 'Télécharger le PDF'}
+                  </button>
+                </div>
+
+                {pdfMessage ? (
+                  <div style={{ marginTop: 9, color: '#15803d', fontSize: 11, fontWeight: 700 }}>
+                    {pdfMessage}
+                  </div>
+                ) : null}
+
+                {pdfError ? (
+                  <div style={{ marginTop: 9, color: '#b42318', fontSize: 11, fontWeight: 700 }}>
+                    {pdfError}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+
+          </>
+        )}
+      </div>
+
+
+      <details className="panel-card share-directory">
+        <summary>Mes OF disponibles pour le partage ({contacts.length})</summary>
         <button
           type="button"
           className="button button--soft"
@@ -3004,6 +3008,9 @@ export default function TrainerAvailabilityShare() {
           style={{ marginTop: 10 }}
         >
           Gérer Mes OF
+        </button>
+        <button type="button" className="button button--soft" onClick={inviteOrganization}>
+          Inviter un organisme
         </button>
 
         {contactManagementEnabledHere ? (
@@ -3173,37 +3180,6 @@ export default function TrainerAvailabilityShare() {
           </div>
         </form>
         ) : null}
-      </div>
-
-
-      <div
-        className="panel-card"
-        style={{
-          marginTop: 14,
-        }}
-      >
-        <h2
-          style={{
-            marginBottom: 4,
-          }}
-        >
-          Mes OF disponibles pour le partage
-        </h2>
-
-        <p
-          style={{
-            margin: 0,
-          }}
-        >
-          {contacts.length}{' '}
-          contact
-          {contacts.length >
-          1
-            ? 's'
-            : ''}
-        </p>
-
-
         {contacts.length > 0 ? (
           <div
             style={{
@@ -3488,916 +3464,7 @@ export default function TrainerAvailabilityShare() {
             )}
           </div>
         ) : null}
-      </div>
-
-
-      <div
-        className="panel-card"
-        style={{
-          marginTop: 14,
-        }}
-      >
-        <p className="page-eyebrow">
-          PRÉPARER LE PARTAGE
-        </p>
-
-        <h2>
-          Choisir les mois et prévisualiser
-        </h2>
-
-        <p>
-          L'aperçu est personnalisé pour l'organisme sélectionné. Une mission ou une option avec cet organisme est donc identifiée sans révéler l'activité avec vos autres partenaires.
-        </p>
-
-
-        {contacts.length ===
-        0 ? (
-          <div
-            style={{
-              marginTop: 12,
-              padding: 18,
-              border:
-                '1px dashed #cbd5e1',
-              borderRadius: 12,
-              background:
-                '#f8fafc',
-              color: '#64748b',
-            }}
-          >
-            Ajoutez au moins un organisme à votre carnet pour préparer un partage.
-          </div>
-        ) : (
-          <>
-            <div
-              style={{
-                marginTop: 14,
-              }}
-            >
-              <div
-                style={{
-                  fontWeight: 800,
-                  marginBottom: 6,
-                }}
-              >
-                Destinataires
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: 7,
-                }}
-              >
-                {contacts.map(
-                  (contact) => {
-                    const selected =
-                      selectedContactIds.includes(
-                        contact.id,
-                      );
-                    const blocked =
-                      contact?.last_share?.canShare === false;
-
-                    return (
-                      <label
-                        key={
-                          contact.id
-                        }
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          padding: '7px 9px',
-                          borderRadius: 9,
-                          border: selected
-                            ? '1px solid #93c5fd'
-                            : '1px solid #e2e8f0',
-                          background: selected
-                            ? '#eff6ff'
-                            : '#ffffff',
-                          cursor: blocked ? 'not-allowed' : 'pointer',
-                          fontSize: 11,
-                          fontWeight: 700,
-                          color: blocked ? '#94a3b8' : '#334155',
-                          opacity: blocked ? 0.8 : 1,
-                        }}
-                        title={
-                          blocked && contact.last_share?.nextShareAt
-                            ? `Nouvel envoi possible le ${formatShareDate(contact.last_share.nextShareAt)}`
-                            : undefined
-                        }
-                      >
-                        <input
-                          type="checkbox"
-                          checked={
-                            selected
-                          }
-                          disabled={blocked}
-                          onChange={() =>
-                            toggleRecipient(
-                              contact.id,
-                            )
-                          }
-                        />
-
-                        {
-                          contact.organization_name
-                        }
-                        {blocked ? (
-                          <span style={{ fontWeight: 600 }}>
-                            · jusqu'au {formatShareDate(contact.last_share?.nextShareAt)}
-                          </span>
-                        ) : null}
-                      </label>
-                    );
-                  },
-                )}
-              </div>
-
-              <p
-                style={{
-                  margin: '6px 0 0',
-                  color: '#64748b',
-                  fontSize: 11,
-                }}
-              >
-                Chaque organisme recevra un e-mail individuel avec un planning personnalisé.
-              </p>
-            </div>
-
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns:
-                  'minmax(240px, 1fr) minmax(300px, 2fr)',
-                gap: 14,
-                marginTop: 14,
-              }}
-            >
-              <div>
-                <label
-                  style={{
-                    display: 'grid',
-                    gap: 7,
-                    fontWeight: 700,
-                  }}
-                >
-                  Aperçu pour
-                  <select
-                    value={
-                      previewContactId
-                    }
-                    onChange={(
-                      event,
-                    ) =>
-                      setPreviewContactId(
-                        event.target.value,
-                      )
-                    }
-                  >
-                    {contacts.map(
-                      (contact) => (
-                        <option
-                          key={
-                            contact.id
-                          }
-                          value={
-                            contact.id
-                          }
-                        >
-                          {
-                            contact.organization_name
-                          }
-                          {contact.contact_name
-                            ? ` — ${contact.contact_name}`
-                            : ''}
-                        </option>
-                      ),
-                    )}
-                  </select>
-                </label>
-              </div>
-
-
-              <div>
-                <div
-                  style={{
-                    fontWeight: 700,
-                    marginBottom: 5,
-                  }}
-                >
-                  Mois à partager
-                </div>
-
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: 5,
-                  }}
-                >
-                  {monthChoices.map(
-                    (choice) => {
-                      const selected =
-                        selectedMonths.includes(
-                          choice.key,
-                        );
-
-                      return (
-                        <button
-                          key={
-                            choice.key
-                          }
-                          className={
-                            selected
-                              ? 'button'
-                              : 'button button--soft'
-                          }
-                          type="button"
-                          onClick={() =>
-                            toggleMonth(
-                              choice.key,
-                            )
-                          }
-                          style={{
-                            textTransform:
-                              'capitalize',
-                          }}
-                        >
-                          {
-                            choice.label
-                          }
-                        </button>
-                      );
-                    },
-                  )}
-                </div>
-
-                <p
-                  style={{
-                    margin:
-                      '6px 0 0',
-                    fontSize: 12,
-                    color:
-                      '#64748b',
-                  }}
-                >
-                  Vous pouvez sélectionner plusieurs mois. Au moins un mois doit rester sélectionné.
-                </p>
-              </div>
-            </div>
-
-
-            <div
-              style={{
-                marginTop: 14,
-                padding:
-                  '10px 12px',
-                borderRadius: 12,
-                background:
-                  '#f8fafc',
-                border:
-                  '1px solid #e2e8f0',
-                fontSize: 13,
-                lineHeight: 1.55,
-                color: '#475569',
-              }}
-            >
-              <strong>
-                Confidentialité :
-              </strong>{' '}
-              les missions effectuées pour un autre organisme apparaissent uniquement comme « Indisponible ». Les options des autres organismes ne sont jamais identifiées nominativement.
-            </div>
-
-
-            {previewError ? (
-              <div
-                style={{
-                  marginTop: 16,
-                  color: '#b42318',
-                  fontWeight: 700,
-                }}
-              >
-                {
-                  previewError
-                }
-              </div>
-            ) : null}
-
-
-            {previewLoading ? (
-              <p
-                style={{
-                  marginTop: 12,
-                }}
-              >
-                Préparation de l'aperçu…
-              </p>
-            ) : null}
-
-
-            {!previewLoading &&
-            previewData ? (
-              <>
-                {unknownDaysCount >
-                0 ? (
-                  <div
-                    style={{
-                      marginTop: 12,
-                      padding:
-                        '10px 12px',
-                      borderRadius: 10,
-                      border:
-                        '1px solid #fde68a',
-                      background:
-                        '#fffbeb',
-                      color:
-                        '#854d0e',
-                      fontSize: 13,
-                      lineHeight: 1.5,
-                    }}
-                  >
-                    ⚠️{' '}
-                    <strong>
-                      {unknownDaysCount}{' '}
-                      jour
-                      {unknownDaysCount >
-                      1
-                        ? 's'
-                        : ''}{' '}
-                      non renseigné
-                      {unknownDaysCount >
-                      1
-                        ? 's'
-                        : ''}
-                    </strong>{' '}
-                    sur la période sélectionnée. Ils restent visibles dans cet aperçu afin d'éviter de présenter une disponibilité qui n'a pas été déclarée.
-                  </div>
-                ) : null}
-
-
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    gap: 10,
-                    marginTop: 12,
-                    padding:
-                      '12px 0',
-                    fontSize: 12,
-                    fontWeight: 700,
-                  }}
-                >
-                  <span
-                    style={{
-                      color:
-                        '#15803d',
-                    }}
-                  >
-                    ● Disponible
-                  </span>
-
-                  <span
-                    style={{
-                      color:
-                        '#a16207',
-                    }}
-                  >
-                    ● Option avec votre organisme
-                  </span>
-
-                  <span
-                    style={{
-                      color:
-                        '#1d4ed8',
-                    }}
-                  >
-                    ● Mission avec votre organisme
-                  </span>
-
-                  <span
-                    style={{
-                      color:
-                        '#b42318',
-                    }}
-                  >
-                    ● Indisponible
-                  </span>
-
-                  <span
-                    style={{
-                      color:
-                        '#64748b',
-                    }}
-                  >
-                    ● Non renseigné
-                  </span>
-                </div>
-
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gap: 18,
-                    marginTop: 6,
-                  }}
-                >
-                  {selectedMonths
-                    .slice()
-                    .sort()
-                    .map(
-                      (
-                        selectedMonth,
-                      ) => {
-                        const monthDate =
-                          monthDateFromKey(
-                            selectedMonth,
-                          );
-
-                        const currentMonth =
-                          monthDate.getMonth();
-
-                        const matrix =
-                          getMonthMatrix(
-                            selectedMonth,
-                          );
-
-                        return (
-                          <section
-                            key={
-                              selectedMonth
-                            }
-                            style={{
-                              border:
-                                '1px solid #e2e8f0',
-                              borderRadius:
-                                14,
-                              padding: 12,
-                              background:
-                                '#ffffff',
-                            }}
-                          >
-                            <h3
-                              style={{
-                                margin:
-                                  '0 0 10px',
-                                textTransform:
-                                  'capitalize',
-                              }}
-                            >
-                              {monthLabelFromKey(
-                                selectedMonth,
-                              )}
-                            </h3>
-
-                            <div
-                              style={{
-                                display:
-                                  'grid',
-                                gridTemplateColumns:
-                                  'repeat(7, minmax(0, 1fr))',
-                                gap: 5,
-                              }}
-                            >
-                              {[
-                                'Lun',
-                                'Mar',
-                                'Mer',
-                                'Jeu',
-                                'Ven',
-                                'Sam',
-                                'Dim',
-                              ].map(
-                                (
-                                  label,
-                                ) => (
-                                  <div
-                                    key={
-                                      label
-                                    }
-                                    style={{
-                                      textAlign:
-                                        'center',
-                                      color:
-                                        '#64748b',
-                                      fontWeight:
-                                        800,
-                                      fontSize:
-                                        11,
-                                      padding:
-                                        '2px 0',
-                                    }}
-                                  >
-                                    {
-                                      label
-                                    }
-                                  </div>
-                                ),
-                              )}
-
-
-                              {matrix.flat().map(
-                                (
-                                  date,
-                                  index,
-                                ) => {
-                                  const iso =
-                                    toISODate(
-                                      date,
-                                    );
-
-                                  const state =
-                                    getSharedDayState({
-                                      day:
-                                        iso,
-                                      ...previewData,
-                                    });
-
-                                  return (
-                                    <SharedDay
-                                      key={`${iso}-${index}`}
-                                      date={
-                                        date
-                                      }
-                                      currentMonth={
-                                        currentMonth
-                                      }
-                                      state={
-                                        state
-                                      }
-                                    />
-                                  );
-                                },
-                              )}
-                            </div>
-                          </section>
-                        );
-                      },
-                    )}
-                </div>
-
-
-                <div
-                  style={{
-                    marginTop: 12,
-                    padding:
-                      '14px 16px',
-                    borderRadius: 12,
-                    border:
-                      '1px solid #dbeafe',
-                    background:
-                      '#f8fbff',
-                    color:
-                      '#475569',
-                    fontSize: 13,
-                    lineHeight: 1.55,
-                  }}
-                >
-                  <strong>
-                    Aperçu personnalisé pour{' '}
-                    {
-                      previewContact?.organization_name
-                    }.
-                  </strong>{' '}
-                  Lors de l'envoi à plusieurs organismes, Clementplane générera automatiquement la version adaptée à chaque destinataire.
-                </div>
-
-                <div
-                  ref={shareCommentEditor}
-                  data-trainer-editor
-                  style={{
-                    marginTop: 12,
-                    padding: '12px 14px',
-                    borderRadius: 12,
-                    border: '1px solid #e2e8f0',
-                    background: '#ffffff',
-                  }}
-                >
-                  <div
-                    style={{
-                      fontWeight: 800,
-                      marginBottom: 5,
-                    }}
-                  >
-                    Ajouter un commentaire au partage
-                    <span
-                      style={{
-                        marginLeft: 5,
-                        color: '#94a3b8',
-                        fontWeight: 600,
-                        fontSize: 11,
-                      }}
-                    >
-                      (facultatif)
-                    </span>
-                  </div>
-
-                  <p
-                    style={{
-                      margin: '0 0 8px',
-                      fontSize: 11,
-                      lineHeight: 1.45,
-                      color: '#64748b',
-                    }}
-                  >
-                    Ce message sera ajouté dans le corps de l'e-mail et dans le PDF personnalisé.
-                  </p>
-
-                  <textarea
-                    value={
-                      commonShareMessage
-                    }
-                    onChange={(
-                      event,
-                    ) =>
-                      setCommonShareMessage(
-                        event.target.value,
-                      )
-                    }
-                    maxLength={1500}
-                    rows={3}
-                    placeholder="Ex. Je suis particulièrement disponible sur la deuxième quinzaine du mois. N'hésitez pas à me contacter."
-                    style={{
-                      width: '100%',
-                      boxSizing: 'border-box',
-                      resize: 'vertical',
-                    }}
-                  />
-
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                      marginTop: 5,
-                      fontSize: 10,
-                      color: '#94a3b8',
-                    }}
-                  >
-                    <span>
-                      Message commun à tous les destinataires
-                    </span>
-                    <span>
-                      {commonShareMessage.length}/1500
-                    </span>
-                  </div>
-
-                  {selectedContactIds.length > 0 ? (
-                    <label
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 7,
-                        marginTop: 10,
-                        fontSize: 11,
-                        fontWeight: 700,
-                        color: '#475569',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={
-                          customizeMessages
-                        }
-                        onChange={(
-                          event,
-                        ) =>
-                          setCustomizeMessages(
-                            event.target.checked,
-                          )
-                        }
-                      />
-                      Personnaliser le message pour certains destinataires
-                    </label>
-                  ) : null}
-
-                  {customizeMessages &&
-                  selectedContacts.length >
-                    0 ? (
-                    <div
-                      style={{
-                        display: 'grid',
-                        gap: 9,
-                        marginTop: 10,
-                      }}
-                    >
-                      {selectedContacts.map(
-                        (contact) => (
-                          <div
-                            key={
-                              contact.id
-                            }
-                            style={{
-                              padding: 10,
-                              border:
-                                '1px solid #e2e8f0',
-                              borderRadius: 9,
-                              background:
-                                '#f8fafc',
-                            }}
-                          >
-                            <label
-                              style={{
-                                display:
-                                  'grid',
-                                gap: 5,
-                                fontSize:
-                                  11,
-                                fontWeight:
-                                  800,
-                                color:
-                                  '#334155',
-                              }}
-                            >
-                              {
-                                contact.organization_name
-                              }
-                              <textarea
-                                value={
-                                  customMessagesByContact[
-                                    contact.id
-                                  ] || ''
-                                }
-                                onChange={(
-                                  event,
-                                ) =>
-                                  setCustomMessagesByContact(
-                                    (
-                                      current,
-                                    ) => ({
-                                      ...current,
-                                      [
-                                        contact.id
-                                      ]:
-                                        event
-                                          .target
-                                          .value,
-                                    }),
-                                  )
-                                }
-                                maxLength={
-                                  1500
-                                }
-                                rows={2}
-                                placeholder={
-                                  commonShareMessage
-                                    ? 'Laissez vide pour utiliser le message commun.'
-                                    : 'Message spécifique à cet organisme.'
-                                }
-                                style={{
-                                  width:
-                                    '100%',
-                                  boxSizing:
-                                    'border-box',
-                                  resize:
-                                    'vertical',
-                                  background:
-                                    '#ffffff',
-                                }}
-                              />
-                            </label>
-
-                            <div
-                              style={{
-                                marginTop:
-                                  4,
-                                textAlign:
-                                  'right',
-                                fontSize:
-                                  9,
-                                color:
-                                  '#94a3b8',
-                              }}
-                            >
-                              {String(
-                                customMessagesByContact[
-                                  contact.id
-                                ] || '',
-                              ).length}
-                              /1500
-                            </div>
-                          </div>
-                        ),
-                      )}
-                    </div>
-                  ) : null}
-                </div>
-
-
-                <div
-                  style={{
-                    marginTop: 12,
-                    display: 'grid',
-                    gap: 10,
-                  }}
-                >
-                  <div
-                    style={{
-                      padding: '12px 14px',
-                      borderRadius: 12,
-                      border: '1px solid #dbeafe',
-                      background: '#ffffff',
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: 12,
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <div>
-                        <strong>1. Envoyer par e-mail avec Clementplane</strong>
-                        <div style={{ marginTop: 3, fontSize: 11, color: '#64748b' }}>
-                          {selectedContactIds.length} destinataire{selectedContactIds.length > 1 ? 's' : ''} · {selectedMonths.length} mois sélectionné{selectedMonths.length > 1 ? 's' : ''}
-                        </div>
-                      </div>
-
-                      <button
-                        className="button"
-                        type="button"
-                        onClick={openSendConfirmation}
-                        disabled={sendingShare || selectedContactIds.length === 0}
-                      >
-                        Envoyer via Clementplane
-                      </button>
-                    </div>
-
-                    {sendMessage ? (
-                      <div style={{ marginTop: 9, color: '#15803d', fontSize: 11, fontWeight: 700 }}>
-                        {sendMessage}
-                      </div>
-                    ) : null}
-
-                    {sendError ? (
-                      <div style={{ marginTop: 9, color: '#b42318', fontSize: 11, fontWeight: 700 }}>
-                        {sendError}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div
-                    style={{
-                      padding: '12px 14px',
-                      borderRadius: 12,
-                      border: '1px solid #e2e8f0',
-                      background: '#f8fafc',
-                    }}
-                  >
-                    <div style={{ fontWeight: 800 }}>2. Télécharger un PDF personnalisé</div>
-                    <p style={{ margin: '4px 0 10px', fontSize: 11, color: '#64748b', lineHeight: 1.45 }}>
-                      Le PDF reste disponible à tout moment, même pendant le délai de 20 jours. Vous pouvez ensuite l'envoyer vous-même depuis votre propre messagerie.
-                    </p>
-
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, color: '#475569' }}>
-                        PDF pour
-                        <select
-                          value={pdfContactId}
-                          onChange={(event) => setPdfContactId(event.target.value)}
-                          style={{ minWidth: 180 }}
-                        >
-                          {contacts.map((contact) => (
-                            <option key={contact.id} value={contact.id}>
-                              {contact.organization_name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      <button
-                        className="button button--soft"
-                        type="button"
-                        onClick={downloadAvailabilityPdf}
-                        disabled={pdfLoading || selectedMonths.length === 0 || !pdfContactId}
-                      >
-                        {pdfLoading ? 'Génération du PDF…' : 'Télécharger le PDF'}
-                      </button>
-                    </div>
-
-                    {pdfMessage ? (
-                      <div style={{ marginTop: 9, color: '#15803d', fontSize: 11, fontWeight: 700 }}>
-                        {pdfMessage}
-                      </div>
-                    ) : null}
-
-                    {pdfError ? (
-                      <div style={{ marginTop: 9, color: '#b42318', fontSize: 11, fontWeight: 700 }}>
-                        {pdfError}
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-
-              </>
-            ) : null}
-          </>
-        )}
-      </div>
-
+      </details>
 
       <section
         className="card"

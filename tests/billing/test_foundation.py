@@ -411,6 +411,8 @@ class BillingTest(unittest.TestCase):
             conn.execute("update billing.customers set fiscal_verified=true,siren='000000002',routing_address='000000002' where entity_id=%s",(self.entity,))
         documents=[]
         base=deepcopy(self.content)
+        base.update(service_start=str(date.today()-timedelta(days=2)),service_framework="other",
+                    framework_label="Atelier en partenariat",framework_profile="ordinary")
         base["lines"][0]["label"]='Atelier <A> & "B"'
         base["lines"].append(dict(base["lines"][0],vat_rate="5.5"))
         with self.as_user() as conn:
@@ -421,7 +423,11 @@ class BillingTest(unittest.TestCase):
                 return value(conn,"select billing_api.prepare_delivery(%s,%s,%s)",(self.entity,document,uuid4()))
             receipt=dispatch(doc)
             self.assertEqual(dispatch(doc),receipt)
-            documents.append(("facture mixte",receipt["xml"]))
+            documents.append(("facture mixte sur plusieurs jours",receipt["xml"]))
+            root=ET.fromstring(receipt["xml"])
+            self.assertEqual(root.findtext("{*}InvoicePeriod/{*}StartDate"),base["service_start"])
+            self.assertEqual(root.findtext("{*}InvoicePeriod/{*}EndDate"),base["service_date"])
+            self.assertEqual(root.findtext("{*}ProfileID"),"S1")
             self.assertIn("Atelier &lt;A&gt; &amp;",receipt["xml"])
             self.assertEqual(hashlib.sha256(receipt["xml"].encode()).hexdigest(),receipt["sha256"])
             self.assertEqual(ET.fromstring(receipt["xml"]).tag.split('}')[-1],"Invoice")

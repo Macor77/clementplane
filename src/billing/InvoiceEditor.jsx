@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Field } from './forms';
 import { useOperation } from './useOperation';
 import { formSaved, kinds, money, regimes, rpc, today } from './client';
+import Delivery from './Delivery';
 import DocumentPreview from './DocumentPreview';
 
 function newLine(regime,mission) {
@@ -47,7 +48,8 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
       terms:draft.terms||client.payment_terms||setting.default_terms});
   }
   if(preview)return <DocumentPreview snapshot={preview} onClose={()=>setPreview(null)}/>;
-  if(existing?.status==='issued')return <DocumentPreview snapshot={existing.snapshot} onClose={back}/>;
+  if(existing?.status==='issued')return <><DocumentPreview snapshot={existing.snapshot} onClose={back}/>
+    <Delivery entity={entity} documentId={existing.id} command={command} write={write}/></>;
   return <form ref={form} onSubmit={e=>{e.preventDefault();op.run(async()=>{await save();await reload();},'Brouillon enregistré.');}}>
     <div className="bill-tools"><button type="button" onClick={back}>← Factures</button><h2>{revision?'Brouillon':'Nouvelle facture'}</h2></div>
     <fieldset disabled={!write||op.busy} className="bill-fields"><div className="bill-grid">

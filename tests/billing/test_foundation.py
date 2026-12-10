@@ -308,6 +308,138 @@ class BillingTest(unittest.TestCase):
         with self.assertRaisesRegex(psycopg.Error,"ORIGINAL_UNAVAILABLE"), self.as_user(self.other) as conn:
             self.save(conn,uuid4(),entity=self.other_entity,client=self.other_client,kind="credit",original=original)
 
+    def test_delivery_route_matrix(self):
+        from copy import deepcopy
+        seed={"fiscal":{"reform_group":"sme_micro","french_services":True,"training_certificate":False,
+                        "tax_basis":"cash","fiscal_verified":True,"email_consent":True},
+              "buyer":{"country":"FR","category":"business","email":"test@example.invalid","siren":"000000001"},
+              "issued_on":"2027-09-01","amounts":{"vat_breakdown":{"a":{"regime":"standard"}}}}
+        def route(conn, day="2027-09-01", regime="standard", buyer=None, fiscal=None):
+            data=deepcopy(seed)
+            data["issued_on"]=day
+            data["fiscal"].update(fiscal or {})
+            data["buyer"].update(buyer or {})
+            data["amounts"]["vat_breakdown"]["a"]["regime"]=regime
+            out=value(conn,"select billing.delivery_plan(%s)",(Jsonb(data),))
+            return out["channel"],out["transactions"],out["payments"]
+        with self.as_user() as conn:
+            self.assertEqual(route(conn),("platform","none","by_rate"))
+            self.assertEqual(route(conn,day="2027-08-31"),("email","none","none"))
+            self.assertEqual(route(conn,day="2026-09-01",fiscal={"reform_group":"large_eti"}),("platform","none","by_rate"))
+            self.assertEqual(route(conn,regime="franchise"),("platform","none","none"))
+            self.assertEqual(route(conn,regime="training_exempt",fiscal={"training_certificate":True}),("email","none","none"))
+            self.assertEqual(route(conn,regime="training_exempt")[0],"review")
+            self.assertEqual(route(conn,buyer={"category":"individual"}),("email","b2c","by_rate"))
+            self.assertEqual(route(conn,buyer={"category":"individual"},fiscal={"tax_basis":"debits","email_consent":False}),("manual","b2c","none"))
+            self.assertEqual(route(conn,buyer={"category":"public"})[0],"chorus")
+            self.assertEqual(route(conn,buyer={"country":"BE"}),("review","review","none"))
+            self.assertEqual(route(conn,fiscal={"fiscal_verified":False})[0],"review")
+
+    def test_cash_reporting_contributions_and_ledger(self):
+        doc=uuid4()
+        with self.pg.connect() as conn:
+            conn.execute("update billing.entities set french_services=true,reform_group='large_eti',tax_basis='cash' where id=%s",(self.entity,))
+            conn.execute("update billing.customers set fiscal_verified=true,category='individual',email_consent=true,billing_email='client@example.invalid' where entity_id=%s",(self.entity,))
+        content=deepcopy(self.content)
+        content["lines"].append(dict(content["lines"][0],vat_rate="10"))
+        with self.as_user() as conn:
+            self.save(conn,doc,content=content)
+            self.issue(conn,doc)
+            receipt=value(conn,"select billing_api.prepare_delivery(%s,%s,%s)",(self.entity,doc,uuid4()))
+            self.assertEqual(receipt["plan"]["channel"],"email")
+            self.assertIsNone(receipt["xml"])
+            def pay(data):
+                return value(conn,"select billing_api.record_action(%s,%s,%s,'payment',%s)",(self.entity,doc,uuid4(),Jsonb(data)))
+            payment={"amount":"5.01","method":"transfer","date":str(date.today()),"rate_allocations":{"standard/20":"3.01","standard/10":"2.00"}}
+            key=pay(payment)
+            actual=value(conn,"select allocation from billing_api.report_contributions where entity_id=%s and source_id=%s",(self.entity,key))
+            self.assertEqual(actual,payment["rate_allocations"])
+            self.assertEqual(value(conn,"select count(*) from billing_api.report_contributions where entity_id=%s and document_id=%s",(self.entity,doc)),2)
+            with self.assertRaisesRegex(psycopg.Error,"INVALID_PAYMENT_SPLIT"), conn.transaction():
+                pay(dict(payment,rate_allocations={"standard/20":"1.00"}))
+            value(conn,"select billing_api.record_action(%s,%s,%s,'reverse',%s)",(self.entity,doc,uuid4(),Jsonb({"payment_id":str(key),"reason":"Erreur fictive"})))
+            self.assertEqual(value(conn,"select count(*) from billing_api.report_contributions where entity_id=%s and correction",(self.entity,)),1)
+        with self.as_user(self.other) as conn:
+            self.assertEqual(value(conn,"select count(*) from billing_api.report_contributions where entity_id=%s",(self.entity,)),0)
+        with self.pg.connect() as conn:
+            conn.execute("insert into billing.transmission_events values(%s,%s,'brevo-fixture','t1','delivered',now())",(self.entity,doc))
+        with self.as_user() as conn:
+            state=value(conn,"select billing_api.delivery(%s,%s)",(self.entity,doc))
+            self.assertEqual(state["events"][0]["code"],"delivered")
+            self.assertEqual(value(conn,"select paid from billing_api.balances where entity_id=%s and id=%s",(self.entity,doc)),0)
+
+    def test_archived_ubl_and_dispatch_authorization(self):
+        import os
+        from xml.etree import ElementTree as ET
+        with self.pg.connect() as conn:
+            conn.execute("update billing.entities set french_services=true,reform_group='large_eti',tax_basis='cash',vat_number='FR00000000001' where id=%s",(self.entity,))
+            conn.execute("update billing.customers set fiscal_verified=true,siren='000000002' where entity_id=%s",(self.entity,))
+        documents=[]
+        base=deepcopy(self.content)
+        base["lines"][0]["label"]='Atelier <A> & "B"'
+        base["lines"].append(dict(base["lines"][0],vat_rate="5.5"))
+        with self.as_user() as conn:
+            doc=uuid4()
+            self.save(conn,doc,content=base)
+            self.issue(conn,doc)
+            def dispatch(document):
+                return value(conn,"select billing_api.prepare_delivery(%s,%s,%s)",(self.entity,document,uuid4()))
+            receipt=dispatch(doc)
+            self.assertEqual(dispatch(doc),receipt)
+            documents.append(("facture mixte",receipt["xml"]))
+            self.assertIn("Atelier &lt;A&gt; &amp;",receipt["xml"])
+            self.assertEqual(hashlib.sha256(receipt["xml"].encode()).hexdigest(),receipt["sha256"])
+            self.assertEqual(ET.fromstring(receipt["xml"]).tag.split('}')[-1],"Invoice")
+            credit=uuid4()
+            value(conn,"select billing_api.save_draft(%s,%s,%s,0,%s,'credit',%s,%s)",
+                  (self.entity,credit,uuid4(),self.client,doc,Jsonb(base)))
+            self.issue(conn,credit)
+            documents.append(("avoir",dispatch(credit)["xml"]))
+            correction=uuid4()
+            value(conn,"select billing_api.save_draft(%s,%s,%s,0,%s,'correction',%s,%s)",
+                  (self.entity,correction,uuid4(),self.client,doc,Jsonb(base)))
+            self.issue(conn,correction)
+            documents.append(("rectification",dispatch(correction)["xml"]))
+            deposit=uuid4()
+            value(conn,"select billing_api.save_draft(%s,%s,%s,0,%s,'deposit',null,%s)",
+                  (self.entity,deposit,uuid4(),self.client,Jsonb(base)))
+            self.issue(conn,deposit)
+            deposit_xml=dispatch(deposit)["xml"]
+            documents.append(("acompte",deposit_xml))
+            gross=value(conn,"select gross from billing_api.balances where entity_id=%s and id=%s",(self.entity,deposit))
+            value(conn,"select billing_api.record_action(%s,%s,%s,'payment',%s)",(self.entity,deposit,uuid4(),Jsonb(
+                {"amount":str(gross),"method":"transfer","date":str(date.today())})))
+            final=uuid4()
+            content=deepcopy(base)
+            for line in content["lines"]:
+                line["quantity"]="3"
+            content["deposits"]=[str(deposit)]
+            self.save(conn,final,content=content)
+            self.issue(conn,final)
+            documents.append(("déduction acompte",dispatch(final)["xml"]))
+            franchise=uuid4()
+            exempt=deepcopy(base)
+            for line in exempt["lines"]:
+                line.update(regime="franchise",vat_rate="0")
+            self.save(conn,franchise,content=exempt)
+            self.issue(conn,franchise)
+            documents.append(("franchise",dispatch(franchise)["xml"]))
+            bundle=value(conn,"select billing_api.export_entity(%s)",(self.entity,))
+            self.assertEqual(len(bundle["dispatches"]),6)
+        with self.pg.connect() as conn:
+            company=value(conn,"select coalesce(max(company_id),0)+1 from billing.sandbox_companies")
+            conn.execute("insert into billing.sandbox_companies values(%s,%s)",(self.entity,company))
+            claim=lambda: value(conn,"select billing.claim_sandbox_attempt(%s,%s,%s,%s,%s)",(self.entity,doc,company,receipt["sha256"],uuid4()))
+            self.assertTrue(claim())
+            self.assertFalse(claim())
+        with self.as_user(self.other) as conn:
+            self.assertIsNone(value(conn,"select billing_api.delivery(%s,%s)",(self.entity,doc)))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(self.reader) as conn:
+            value(conn,"select billing_api.prepare_delivery(%s,%s,%s)",(self.entity,doc,uuid4()))
+        if os.environ.get("BILLING_TEST_UBL_VALIDATORS"):
+            from validate_xml import validate
+            validate(documents)
+
     def test_tax_regimes_and_chronology(self):
         for regime,rate,accepted in [("standard","0",False),("training_exempt","20",False),("franchise","0",True),("training_exempt","0",True)]:
             with self.subTest(regime=regime,rate=rate):

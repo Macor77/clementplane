@@ -1,4 +1,4 @@
-/** Server-side, read-only adapter for the SUPER PDP 1.42.0.beta contract.
+/** Server-side adapter for the SUPER PDP 1.42.0.beta contract.
  * The caller resolves the company binding and credentials for the authorized issuer.
  * Transport and credentials must be injected; nothing is connected to the application.
  */
@@ -8,7 +8,7 @@ function positiveId(value) {
   return Number.isSafeInteger(value) && value > 0;
 }
 
-export function createSuperPdpSandboxReader({ expectedCompanyId, getAccessToken, request }) {
+export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToken, request }) {
   if (!positiveId(expectedCompanyId) || typeof getAccessToken !== 'function' || typeof request !== 'function') {
     throw new Error('BILLING_PROVIDER_CONFIGURATION');
   }
@@ -25,17 +25,45 @@ export function createSuperPdpSandboxReader({ expectedCompanyId, getAccessToken,
     return response.json();
   }
 
+  async function sandboxToken() {
+    const token = await getAccessToken();
+    if (typeof token !== 'string' || !token.trim()) throw new Error('BILLING_PROVIDER_CREDENTIALS');
+    const company = await read('companies/me', token);
+    if (company?.env !== 'sandbox' || company.id !== expectedCompanyId) {
+      throw new Error('BILLING_PROVIDER_SANDBOX_IDENTITY');
+    }
+    return token;
+  }
+
   return {
+    async submitInvoice({xml,externalId,expectedHash,claimOnce}) {
+      if (typeof xml!=='string' || !xml.includes('Simulation Clementplane') ||
+          !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(externalId) ||
+          typeof claimOnce!=='function') throw new Error('BILLING_PROVIDER_INVALID_DOCUMENT');
+      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(xml));
+      const hash=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+      if(hash!==expectedHash)throw new Error('BILLING_PROVIDER_ARCHIVE_MISMATCH');
+      const token=await sandboxToken();
+      // This callback commits the unique attempt BEFORE the first possible POST.
+      if(!await claimOnce({externalId,companyId:expectedCompanyId,hash}))return {state:'reconciliation_required'};
+      const query=new URLSearchParams({external_id:externalId,processing_rule:'B2B'});
+      try {
+        const response=await request(base+'invoices?'+query,{method:'POST',redirect:'error',cache:'no-store',
+          headers:{Accept:'application/json','Content-Type':'application/xml',Authorization:'Bearer '+token},
+          signal:AbortSignal.timeout(8000),body:xml});
+        if(response.status===400)return {state:'rejected'};
+        if(!response.ok)return {state:'reconciliation_required'};
+        const invoice=await response.json();
+        if(!positiveId(invoice.id)||invoice.company_id!==expectedCompanyId||invoice.direction!=='out'||
+           (invoice.external_id!=null&&invoice.external_id!==externalId))return {state:'reconciliation_required'};
+        return {state:'submitted',providerDocumentId:invoice.id};
+      }catch{return {state:'reconciliation_required'};}
+    },
     async readDocumentEvents({ providerDocumentId, afterId = 0 }) {
       if (!positiveId(providerDocumentId) || !Number.isSafeInteger(afterId) || afterId < 0) {
         throw new Error('BILLING_PROVIDER_INVALID_CURSOR_OR_DOCUMENT');
       }
-      const token = await getAccessToken();
-      if (typeof token !== 'string' || !token.trim()) throw new Error('BILLING_PROVIDER_CREDENTIALS');
-      const company = await read('companies/me', token);
-      if (company?.env !== 'sandbox' || company.id !== expectedCompanyId) {
-        throw new Error('BILLING_PROVIDER_SANDBOX_IDENTITY');
-      }
+      const token = await sandboxToken();
       const invoice = await read('invoices/' + providerDocumentId, token);
       if (invoice?.company_id !== expectedCompanyId || invoice.id !== providerDocumentId || invoice.direction !== 'out') {
         throw new Error('BILLING_PROVIDER_DOCUMENT_UNAVAILABLE');
@@ -59,3 +87,5 @@ export function createSuperPdpSandboxReader({ expectedCompanyId, getAccessToken,
     },
   };
 }
+
+export const createSuperPdpSandboxReader = createSuperPdpSandboxProvider;

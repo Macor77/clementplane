@@ -18,6 +18,8 @@ def run():
         fixture=GatewayTest
         mission=str(uuid4())
         with fixture.pg.connect() as conn:
+            conn.execute("update billing.entities set french_services=true,reform_group='large_eti',tax_basis='cash' where id=%s",(fixture.entity,))
+            conn.execute("update billing.customers set fiscal_verified=true,siren='000000001' where entity_id=%s",(fixture.entity,))
             trainer=str(conn.execute("select id from trainers where user_id=%s",(fixture.owner,)).fetchone()[0])
             conn.execute("insert into trainer_personal_missions values(%s,%s,%s,'Atelier mobile','Mission fictive','Client fictif','day',200,'[]','confirmed')",
                          (mission,fixture.owner,trainer))

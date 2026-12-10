@@ -15,6 +15,8 @@ function Movement({entity,b,history,client,command,reload,action,done}) {
     agent:'',deadline:'',judgment_date:'',claimed:b.remaining,evidence:'',note:'',subject:'Règlement de la facture '+b.number,
     to:client?.billing_email||'',body:'Bonjour,\n\nSauf erreur de ma part, le solde de la facture '+b.number+' est de '+money(b.remaining)+'. Pouvez-vous me confirmer la date prévue de règlement ?\n\nBien cordialement,',
   }));
+  const bands=Object.entries(b.vat_breakdown||{});
+  const [split,setSplit]=useState({});
   const paid=history.filter(h=>h.kind==='payment'&&!history.some(r=>r.kind==='reverse'&&r.data.payment_id===h.id));
   const fields={
     payment:[['date','Date réelle d’encaissement',{type:'date',max:today(),required:true}],['amount','Montant (€)',{type:'number',step:'.01',min:'.01',max:b.remaining,required:true}],['method','Mode de règlement',{options:Object.entries(methods)}],['reference','Référence facultative']],
@@ -25,10 +27,17 @@ function Movement({entity,b,history,client,command,reload,action,done}) {
     reminder:[['to','Destinataire',{type:'email',required:true}],['subject','Objet',{required:true}],['body','Message de relance',{multiline:true,required:true}]],
   }[action];
   return <form className="bill-card" onSubmit={e=>{e.preventDefault();const node=e.currentTarget;op.run(async()=>{
-    await command('record_action',{p_entity:entity,p_document:b.id,p_kind:action,p_data:Object.fromEntries(fields.map(([k])=>[k,values[k]]))});
+    const details=Object.fromEntries(fields.map(([k])=>[k,values[k]]));
+    if(action==='payment'&&bands.length>1&&Object.values(split).some(v=>v!=='')) {
+      details.rate_allocations=Object.fromEntries(bands.map(([key])=>[key,split[key]||'0']));
+    }
+    await command('record_action',{p_entity:entity,p_document:b.id,p_kind:action,p_data:details});
     formSaved(node);await reload();done();
   });}}><h3>{actions[action]}</h3><div className="bill-grid">{fields.map(([key,label,props])=><Field key={key} label={label}
     value={values[key]} onChange={v=>set(s=>({...s,[key]:v}))} {...props}/>)}</div>
+    {action==='payment'&&bands.length>1&&<details><summary>Ventiler l’encaissement par TVA</summary>
+      {bands.map(([key,band])=><Field key={key} type="number" step=".01" min="0" label={'Montant TTC · '+band.rate+' % · '+band.regime}
+        value={split[key]} onChange={v=>setSplit(previous=>({...previous,[key]:v}))}/>)}</details>}
     {action==='reminder'&&<p>La simulation conserve le message dans l’historique.</p>}
     {op.feedback}<div className="bill-tools"><button className="bill-primary" disabled={op.busy}>{action==='reminder'?'Enregistrer la relance simulée':'Enregistrer'}</button>
     <button type="button" onClick={done}>Annuler</button></div></form>;

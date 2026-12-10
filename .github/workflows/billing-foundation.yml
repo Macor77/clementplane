@@ -1,7 +1,7 @@
 name: Facturation isolée
 on:
   pull_request:
-    branches: [main, feature/facturation-cadrage-20261210, feature/facturation-socle-isole-20261210]
+    branches: [main, feature/facturation-cadrage-20261210, feature/facturation-socle-isole-20261210, feature/facturation-formateur-recette]
     paths:
       - 'supabase/operations/billing/**'
       - 'tests/billing/**'
@@ -19,7 +19,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Vérifier le contrat de lecture sandbox sans réseau
-        run: node --test tests/billing/provider-contract.test.mjs
+        run: node --test tests/billing/*.test.mjs
       - name: Préparer PostgreSQL et PostgREST
         run: |
           docker build --tag billing-test - <<'DOCKERFILE'

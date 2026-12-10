@@ -7,11 +7,15 @@ function PartyForm({row,settings,entity,command,reload,done}) {
   const [values,set]=useState(()=>({
     id:row?.id||crypto.randomUUID(),revision:row?.revision||0,name:row?.legal_name||'',address:row?.address||'',
     email:row?.billing_email||'',siren:row?.siren||'',vat_number:row?.vat_number||'',country:row?.country||'FR',
+    reform_group:row?.reform_group||'unknown',tax_basis:row?.tax_basis||'unknown',french_services:!!row?.french_services,
+    training_certificate:!!row?.training_certificate,foreign_french_vat:!!row?.foreign_french_vat,fiscal_verified:!!row?.fiscal_verified,email_consent:!!row?.email_consent,
     category:row?.category||'business',terms:(settings?row?.default_terms:row?.payment_terms)||'',
     days:row?.terms_days??'',regime:row?.tax_regime||'standard',notices:row?.notices||'',
   }));
   const op=useOperation();
   const field=(key,label,props={})=><Field label={label} value={values[key]} onChange={v=>set(s=>({...s,[key]:v}))} {...props}/>;
+  const check=(key,label)=><label className="bill-check"><input type="checkbox" checked={values[key]}
+    onChange={e=>set(s=>({...s,[key]:e.target.checked}))}/>{label}</label>;
   return <form className="bill-card" onSubmit={e=>{e.preventDefault();const node=e.currentTarget;op.run(async()=>{
     await command('record_action',{p_entity:entity,p_document:null,p_kind:settings?'settings':'customer',p_data:values});
     formSaved(node);await reload();done();
@@ -22,8 +26,15 @@ function PartyForm({row,settings,entity,command,reload,done}) {
       {field('siren','SIREN',{pattern:'[0-9]{9}',readOnly:settings})}
       {field('vat_number','Numéro de TVA intracommunautaire')}
       {settings?<>{field('regime','Régime de TVA proposé',{options:Object.entries(regimes)})}
+        {field('reform_group','Catégorie de l’entreprise pour la réforme',{options:[['unknown','À qualifier'],['sme_micro','PME ou microentreprise'],['large_eti','Grande entreprise ou ETI']]})}
+        {field('tax_basis','Exigibilité de la TVA sur les services',{options:[['unknown','À qualifier'],['cash','Sur les encaissements'],['debits','Option sur les débits']]})}
+        {check('french_services','Établissement en France métropolitaine, prestations de services ordinaires du périmètre de recette')}
+        {check('training_certificate','Attestation d’exonération de formation professionnelle vérifiée')}
         {field('notices','Mentions légales, pénalités et indemnité de recouvrement',{multiline:true})}</>:
         <>{field('email','E-mail de facturation',{type:'email'})}{field('country','Pays (code ISO)',{pattern:'[A-Z]{2}',required:true})}
+          {check('fiscal_verified','Qualité du client et établissement fiscal vérifiés pour ces prestations')}
+          {values.country!=='FR'&&check('foreign_french_vat','Service international qualifié comme soumis à la TVA française sans autoliquidation, hors régime particulier')}
+          {check('email_consent','Accord du client pour recevoir ses factures à cette adresse e-mail')}
           {field('category','Type de client',{options:[['business','Entreprise'],['public','Secteur public'],['individual','Particulier']]})}</>}
       {field('terms',settings?'Conditions de règlement par défaut':'Conditions propres au client',{multiline:true,required:settings})}
       {field('days','Délai de règlement (jours)',{type:'number',min:0,max:120,required:settings})}</div>

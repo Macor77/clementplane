@@ -4,7 +4,7 @@
 
 ## Ce qui fonctionne
 
-Le dossier [SQL de recette](../../../supabase/operations/billing/) est en dehors des migrations automatiques. Son installation demande un marqueur de base de recette. Le schéma privé `billing` reste absent des schémas servis par PostgREST. Aucune route, tâche périodique, clé bancaire, plateforme ou fonction de messagerie ne lui est raccordée.
+Le dossier [SQL de recette](../../../supabase/operations/billing/) est en dehors des migrations automatiques. Son installation demande un marqueur de base de recette. Le schéma privé `billing` reste absent des schémas servis par PostgREST. Une façade de recette, `billing_api`, publie deux vues et quatre commandes sous les droits de l'appelant. Seul le serveur PostgREST de test expose cette façade. Aucun parcours utilisateur, worker ou transport externe ne l'appelle.
 
 | Objet | Décision testée |
 |---|---|
@@ -37,21 +37,22 @@ Au raccordement, l'opérateur devra recueillir la dernière facture et son préf
 
 ## Preuves reproductibles
 
-Utiliser un utilisateur système ordinaire avec PostgreSQL 17 (serveur, client et outils de sauvegarde) et Python 3 doté de psycopg 3. Depuis la racine du dépôt :
+Utiliser un utilisateur système ordinaire avec PostgreSQL 17 (serveur, client et outils de sauvegarde), PostgREST 14.1 et Python 3 doté de psycopg 3. Depuis la racine du dépôt :
 
 ```sh
 python -m unittest discover -s tests/billing -v
 ```
 
-Le chemin du répertoire des binaires peut être fourni dans `BILLING_TEST_PGBIN`. Le test crée son propre cluster temporaire sur 127.0.0.1, port aléatoire et mot de passe éphémère. Il installe des tables Auth/profils fictives et la définition du sélecteur de profil issue de la migration Clementplane. Aucun DSN externe. La CI dédiée exécute la suite dans un conteneur PostgreSQL 17 sans réseau externe.
+Le chemin du répertoire des binaires peut être fourni dans `BILLING_TEST_PGBIN`. Le binaire PostgREST se trouve dans le PATH ou dans `BILLING_TEST_POSTGREST`. Le test crée son propre cluster temporaire sur 127.0.0.1, port aléatoire et mot de passe éphémère. Il installe des tables Auth/profils fictives et la définition du sélecteur de profil issue de la migration Clementplane. Aucun DSN externe. La CI dédiée exécute la suite dans un conteneur PostgreSQL 17 sans réseau externe.
 
 | Vérification du 10 décembre | Résultat et portée |
 |---|---|
-| Suite financière, PostgreSQL 17.12 | 9 tests d'intégration réussis. Autorisations, rôles cumulés et révoqués, références inter-émetteurs, révisions et rejeux, conditions héritées, régimes TVA, conservation à la fermeture du compte, archives et export propriétaire. |
+| Suite financière, PostgreSQL 17.12 | 11 tests d'intégration réussis. Autorisations, rôles cumulés et révoqués, références inter-émetteurs, révisions et rejeux, conditions héritées, régimes TVA, conservation à la fermeture du compte, archives et export propriétaire. |
 | Concurrence et transaction | 4 connexions, même commande : un numéro et une émission. 8 documents émis simultanément : numéros 10001 à 10008. Échec de validation ou rollback explicite : prochain numéro conservé. Deuxième émetteur indépendant. |
 | Reprise | Sauvegarde logique PostgreSQL, restauration dans une deuxième base du cluster, comparaison des pièces, empreintes, historiques et droits après restauration. Les rôles PostgreSQL préexistent sur ce même cluster. L'exercice sur infrastructure distincte avec restauration de clés reste ouvert. |
 | Non-régression | 453 tests Vitest réussis, suites SQL missions personnelles et activité formateur réussies. Build Vite/PWA réussi avec l'avertissement de taille existant. ESLint : 0 erreur, 2 avertissements dans usePlanningAvailability et TrainerSearch. Audit npm des dépendances de production : 0 alerte remontée. |
-| Portée | Aucun test de parcours connecté au Supabase hébergé. Jetons, MFA et annuaire de comptes simulés dans PostgreSQL. Pas d'essai physique mobile, de fichier PDF/UBL officiel ou d'acceptation SUPER PDP à cette étape. |
+| API HTTP réelle en local | PostgREST 14.1 vérifie les signatures JWT fictives. Création de brouillon, émission/rejeu, consultation et export sur HTTP. Une seconde identité reçoit une liste vide et ne peut pas émettre pour le premier émetteur. Accès anonyme, schéma privé et tables financières internes refusés. |
+| Portée | Aucun test de parcours connecté au Supabase hébergé. JWT signés par la recette, AAL déclaré par l'émetteur de test, annuaire Auth fictif. L'enrôlement MFA et le rafraîchissement/retrait des sessions GoTrue restent à tester. Pas d'essai physique mobile, de fichier PDF/UBL officiel ou d'acceptation SUPER PDP à cette étape. |
 
 ## Audit des intégrations existantes
 
@@ -62,7 +63,7 @@ Le chemin du répertoire des binaires peut être fourni dans `BILLING_TEST_PGBIN
 
 ## Portes suivantes
 
-1. **#40 · Revue d'architecture.** Valider entreprise, habilitations, reprise de série et séparation de l'archive du compte. Prévoir un projet Supabase d'intégration distinct ou une pile Supabase locale complète pour PostgREST, Auth/MFA, rôles cumulés et stockage avant toute ouverture. Le candidat SQL reste hors de l'historique de migrations appliquées.
+1. **#40 · Revue d'architecture.** Valider entreprise, habilitations, reprise de série et séparation de l'archive du compte. Prévoir un projet Supabase d'intégration distinct ou une pile Supabase locale complète pour le parcours combiné GoTrue/MFA, rôles cumulés et stockage avant toute ouverture. Le candidat SQL reste hors de l'historique de migrations appliquées.
 2. **#41 · Parcours formateur.** La fiche personnelle dispose de `owner_user_id`, la mission OF d'une affectation `mission_formateurs.statut='affecte'`. Relire ces conditions côté serveur lors de l'association. Prévoir la table N:N des imputations partielles/finales et du marquage externe, le suivi des acomptes/avoirs, les encaissements et annulations append-only, les dossiers de litige et les relances suspendues. Les modifications du brouillon portent sur une copie. Conserver le prix négocié dans la mission. Brancher en dernier les deux fiches mission et la sixième rubrique mobile. Recetter un même compte avec plusieurs émetteurs.
 3. **#42 · SUPER PDP.** Le contrat OpenAPI public 1.42.0.beta décrit un hôte commun. Contrôler côté serveur l'entreprise attendue et `env=sandbox` dans `GET /v1.beta/companies/me` avant tout dépôt. Client credentials pour l'entreprise de test du détenteur, mandat/délégation multi-entreprises à confirmer. UBL ou CII en XML, Factur-X en PDF. La réponse de dépôt enregistre une mise en file, les événements sont paginés par identifiant. Le champ `external_id` n'apporte aucune garantie documentée d'idempotence. Réconcilier un résultat incertain avant une nouvelle tentative. Mode initial sans envoi et tests de contrat sur données inventées. Parcours extérieur émis/rejeté/avoir à prouver avec des identifiants sandbox vérifiés. [Référence du prestataire](https://www.superpdp.tech/openapi)
 4. **#43 · Recette et décision.** Refaire scénario mobile complet, fraude inter-émetteurs en revue défensive, restauration indépendante, export volumineux, conservation/exercice des droits et réversibilité après changement de PA. Demander l'autorisation distincte pour toute production. Ni tag ni release publique à cette étape.

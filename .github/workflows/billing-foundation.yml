@@ -16,11 +16,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Préparer PostgreSQL et le pilote Python
+      - name: Préparer PostgreSQL et PostgREST
         run: |
           docker build --tag billing-test - <<'DOCKERFILE'
           FROM postgres:17-bookworm
-          RUN apt-get update && apt-get install -y --no-install-recommends python3-psycopg && rm -rf /var/lib/apt/lists/*
+          RUN apt-get update && apt-get install -y --no-install-recommends python3-psycopg ca-certificates curl xz-utils && rm -rf /var/lib/apt/lists/*
+          RUN curl -fsSL --retry 3 https://github.com/PostgREST/postgrest/releases/download/v14.1/postgrest-v14.1-linux-static-x86-64.tar.xz -o /tmp/postgrest.tar.xz \
+              && echo 'bdab6ab3389ca0d6c1f3b8363491674dbca71875c3f30261d92d8fecdde35277  /tmp/postgrest.tar.xz' | sha256sum -c - \
+              && tar -xJf /tmp/postgrest.tar.xz -C /usr/local/bin postgrest \
+              && rm /tmp/postgrest.tar.xz
           DOCKERFILE
       - name: Tester sur loopback sans réseau externe
         run: |

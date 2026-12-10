@@ -1,3 +1,4 @@
+import { billingEnabled } from '../../billing/config';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTrainerWorkspace } from '../../context/useTrainerWorkspace';
@@ -9,11 +10,13 @@ const base = '/formateur/';
 const sections = [
   { id: 'agenda', title: 'Agenda', tabs: [['Planning','planning'], ['Mes disponibilités','disponibilites?mode=visualiser']] },
   { id: 'missions', title: 'Missions', tabs: [['Propositions reçues','propositions','proposals'], ['Toutes mes missions','missions'], ['Bilans à compléter','bilans','reports'], ['Statistiques','statistiques']] },
+  ...(billingEnabled ? [{id:'billing',title:'Facturation',mobile:'Factures',tabs:[['Factures','facturation'],['Paiements et relances','facturation/paiements'],['Clients','facturation/clients'],['Paramètres de facturation','facturation/parametres']]}] : []),
   { id: 'of', title: 'Mes OF', tabs: [['Mes contacts','mes-of'], ...(enabled ? [['Partager mes documents','dossier?vue=partager']] : []), ['Partager mes disponibilités','partage-disponibilites'], ...(enabled ? [['Mes partages','dossier?vue=partages']] : [])] },
   { id: 'profil', title: 'Mon profil', mobile: 'Profil', tabs: [['Ma fiche','profil'], ...(enabled ? [['Mes documents','dossier','documents']] : [])] },
   { id: 'settings', title: 'Paramètres', tabs: [['Mon compte','parametres']] },
 ];
 const paths = {
+  billing: 'M6 3h12v18l-3-2-3 2-3-2-3 2z M9 7h6 M9 11h6 M9 15h3',
   agenda: 'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4',
   missions: 'M3 8h18v12H3z M8 8V5h8v3 M3 12q9 5 18 0 M10 14h4',
   of: 'M4 21V5l10-2v18 M14 9h6v12 M2 21h20 M7 8h1 M10 7h1 M7 12h1 M10 11h1 M8 21v-4h3v4',

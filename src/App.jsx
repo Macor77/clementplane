@@ -1,3 +1,4 @@
+import { billingEnabled } from './billing/config';
 import { dossierOrganizationFromLocation, isOrganizationPath } from './utils/navigation';
 import { useEffect, useState } from 'react';
 import {
@@ -118,6 +119,7 @@ const navigationItems = [
 function isTrainerPersonalPath(pathname) {
   return (
     pathname === '/formateur/espace' ||
+    (billingEnabled && (pathname === '/formateur/facturation' || pathname.startsWith('/formateur/facturation/'))) ||
     pathname === '/formateur/statistiques' ||
     pathname === '/formateur/dossier' ||
     (pathname === '/formateur/bilans' || pathname.startsWith('/formateur/bilans/')) ||

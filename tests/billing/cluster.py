@@ -81,6 +81,12 @@ class Cluster:
                   select (auth.jwt()->>'sub')::uuid $$;
                 create table public.trainers(id uuid primary key,user_id uuid references auth.users on delete cascade);
                 create table public.organization_members(user_id uuid references auth.users on delete cascade,role text);
+                create table public.trainer_personal_missions(id uuid primary key,owner_user_id uuid,trainer_id uuid,
+                  formation text,title text,client_name text,fee_unit text,fee numeric,dates jsonb,status text);
+                create table public.organizations(id uuid primary key,name text);
+                create table public.missions(id uuid primary key,organization_id uuid,formation text,intitule text,cout_formateur numeric);
+                create table public.mission_dates(mission_id uuid,date date);
+                create table public.mission_formateurs(mission_id uuid,formateur_id uuid,statut text);
                 create table public.platform_admins(user_id uuid references auth.users on delete cascade);
             """)
             migration = ROOT / "supabase/migrations/20260820190000_trainer_availability_contacts.sql"

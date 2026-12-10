@@ -32,3 +32,5 @@
   body:has(.bill-paper) :is(.app-sidebar,.tn-bottom,.pwa-notices,.bill-tools,.tn-fab){display:none;}
   @page {size:A4;margin:16mm;}
 }
+
+@media print { .bill-delivery { display:none !important; } }

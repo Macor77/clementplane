@@ -88,6 +88,11 @@ begin
     'actions',coalesce((select jsonb_agg(a order by a.at,a.id) from billing.actions a where a.entity_id=p_entity),'[]'),
     'missions',coalesce((select jsonb_agg(m order by m.id) from billing.mission_postings m where m.entity_id=p_entity),'[]'),
     'applied_deposits',coalesce((select jsonb_agg(t order by t.deposit_id) from billing.applied_deposits t where t.entity_id=p_entity),'[]'),
+    'dispatches',coalesce((select jsonb_agg(jsonb_build_object('document',t.document_id,'id',t.id,'actor',t.actor,'at',t.at,
+      'plan',t.plan,'state',t.state,'sha256',encode(t.sha256,'hex'),'xml_base64',encode(t.xml_bytes,'base64')) order by t.document_id)
+      from billing.dispatches t where t.entity_id=p_entity),'[]'),
+    'sandbox_attempts',coalesce((select jsonb_agg(t order by t.document_id) from billing.sandbox_attempts t where t.entity_id=p_entity),'[]'),
+    'transmission_events',coalesce((select jsonb_agg(t order by t.occurred_at,t.event_id) from billing.transmission_events t where t.entity_id=p_entity),'[]'),
     'exports',coalesce((select jsonb_agg(x order by x.requested_at,x.id) from billing.export_log x where x.entity_id=p_entity),'[]'),
     'archives',coalesce((select jsonb_agg(jsonb_build_object('document_id',a.document_id,'format',a.format,
       'sha256',encode(a.sha256,'hex'),'base64',encode(a.content,'base64')) order by a.document_id,a.format)

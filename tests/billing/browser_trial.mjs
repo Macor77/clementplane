@@ -52,6 +52,10 @@ try {
   await expect(page.locator('.bill-paper')).toContainText('TEST-1');
   const download=page.waitForEvent('download');await page.getByRole('button',{name:'Télécharger le PDF'}).click();
   const pdf=await PDFDocument.load(await readFile(await (await download).path()));assert.ok(pdf.getPageCount()>=1);
+  await page.getByRole('button',{name:'Simuler la transmission'}).click();
+  await expect(page.getByText('Transmission simulée · Aucun envoi')).toBeVisible();
+  const xmlDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Télécharger le XML UBL'}).click();
+  assert.match(await readFile(await (await xmlDownload).path(),'utf8'),/<cbc:ID>TEST-1<\/cbc:ID>/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile overflow');
   await page.getByRole('link',{name:'Paiements et relances',exact:true}).click();
   await page.getByRole('button',{name:/TEST-1/}).click();
@@ -67,7 +71,7 @@ try {
   await page.setViewportSize({width:1440,height:950});
   await expect(page.getByRole('navigation',{name:'Navigation espace formateur',exact:true}).getByRole('link',{name:'Facturation'})).toBeVisible();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desktop overflow');
-  console.log('PASS mobile 390px → mission, brouillon, aperçu, émission, PDF lisible, encaissement partiel, sauvegarde et suspension de relance. Desktop 1440px.');
+  console.log('PASS mobile 390px → mission, brouillon, aperçu, émission, PDF lisible, XML UBL, encaissement partiel, sauvegarde et suspension de relance. Desktop 1440px.');
 }catch(error){
   if(debugPage)console.error((await debugPage.locator('main').innerText()).slice(-2500));
   throw error;

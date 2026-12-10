@@ -1,0 +1,34 @@
+# Transmission et e-reporting en recette
+
+Vincent a confirmé le 10 décembre 2026 qu’il ne dispose pas d’une entreprise ni d’identifiants SUPER PDP sandbox. Les échanges de contrat utilisent un transport injecté en mémoire. La rubrique formateur peut préparer une transmission sur le serveur local et télécharger le XML généré depuis l’instantané émis. Tous les états créés par ce parcours sont explicitement simulés.
+
+## Routage et données d’encaissement
+
+Le serveur fige avec chaque pièce la catégorie de l’émetteur, l’exigibilité de TVA, l’attestation de formation, la situation vérifiée du client et son consentement e-mail. Le circuit est recalculable depuis cet instantané. Le formulaire de recette couvre les prestations de services ordinaires d’un émetteur établi en France métropolitaine.
+
+| Situation qualifiée | Traitement |
+| --- | --- |
+| Entreprises établies en France, opération dans le champ | Plateforme à l’échéance applicable à l’émetteur. Le régime de franchise reste dans le champ. |
+| Formation exonérée et attestation vérifiée | E-mail possible avec accord du client. L’exonération se détermine opération par opération. Les prestations mixtes à qualifier restent en revue. |
+| Particulier | Circuit direct et préparation des données de transaction à compter de l’obligation. |
+| Service international | Préparation limitée à la qualification explicite en TVA française sans autoliquidation et hors régime particulier. Autres situations en revue. |
+| Client public français | Orientation vers Chorus Pro. |
+| Prestations exigibles sur encaissement | Date réelle, montant TTC et ventilation par taux. L’option sur les débits écarte ce flux. Une annulation reste une contribution à régulariser. |
+
+Le relevé accessible dans **Paiements et relances** assemble une journée fictive et distingue B2C, prestations internationales qualifiées et encaissements domestiques. Les pièces à revoir, avoirs, franchises à traiter en reporting et encaissements multitaux non ventilés restent identifiables. L’émission de périodiques, les corrections de déclarations déjà remises, les agrégats d’une période multi-régime et la déclaration réelle attendent une validation fournisseur. Le calendrier des obligations distingue GE/ETI à partir de septembre 2026 et PME/micro à partir de septembre 2027, sous réserve de la qualification de l’émetteur. Les cas de groupe TVA ou hors métropole exigent une revue.
+
+Sources consultées le 10 décembre 2026 : [calendrier DGFiP](https://www.impots.gouv.fr/professionnel/questions/partir-de-quand-suis-je-concerne-par-la-reforme-de-la-facturation), [franchise et exonérations](https://www.impots.gouv.fr/professionnel/questions/je-nemets-pas-de-facture-ou-je-facture-sans-tva-suis-je-concerne-par-la), [transactions et paiements](https://www.impots.gouv.fr/sites/default/files/media/1_metier/2_professionnel/EV/2_gestion/290_facturation_electronique/fiches_reforme/fiche-1_f_ps.pdf), [Chorus Pro](https://entreprendre.service-public.gouv.fr/vosdroits/R52176).
+
+## Contrat fournisseur et réversibilité
+
+L’intégration de recette retient UBL 2.1 parmi les formats acceptés par l’API. Les codes 380, 381, 384 et 386 représentent les types de pièces gérés. PostgreSQL produit les éléments XML échappés et les montants décimaux. Le récapitulatif d’acompte reprend les bases par taux et les références d’origine. Une unité libre non mappée bloque le XML. La génération n’attribue jamais de numéro supplémentaire.
+
+L’adaptateur utilise le contrat SUPER PDP 1.42.0.beta. Il vérifie l’environnement sandbox et l’entreprise positive attendue sur le domaine partagé. Le contrat de soumission utilise un XML, une référence externe UUID et la règle B2B. Le journal d’essais réserve une tentative unique par pièce et entreprise avant le POST. Une réponse ambiguë, une panne ou un identifiant incohérent imposent le rapprochement. L’API ne promet pas que la seule référence externe dédoublonne les dépôts. Les événements sont paginés, vérifiés par document et conservés comme historique. Une acceptation de dépôt ou de transport ne solde aucune créance. L’export du propriétaire comprend les pièces, empreintes et événements indépendamment de la plateforme.
+
+Le circuit e-mail utilise le format de l’infrastructure Brevo existante pour une enveloppe fictive avec PDF. Le navigateur n’a aucun accès aux secrets. Le contrôle des signatures, l’anti-rejeu et le format des webhooks restent à confirmer par écrit pour ce contrat. La recette utilise la lecture des événements. Aucun endpoint webhook entrant ni suivi d’ouverture n’est activé pour la facturation. [Documentation SUPER PDP](https://www.superpdp.tech/openapi/) · [OpenAPI](https://api.superpdp.tech/openapi/superpdp.json)
+
+## Validation effectuée
+
+Six pièces générées dans la base de recette ont été validées indépendamment avec les XSD OASIS UBL 2.1 et le Schematron européen EN 16931 version 1.3.17 : facture à deux taux avec remise, avoir, rectification, acompte, solde avec déduction et franchise. Le test vérifie l’empreinte des octets exportés. L’épreuve utilise lxml et SaxonC et se déclenche avec BILLING_TEST_UBL_VALIDATORS. La recette navigateur couvre le téléchargement du XML après une simulation de transmission.
+
+Avant un pilote : obtenir le locataire fictif, les habilitations exclusivement de test et la documentation du profil français. Vérifier annuaire, adresses électroniques, syntaxes et profils acceptés, mentions nationales, statuts réglementaires, cycle des avoirs, rejets, rapprochement et déclaration d’encaissements en sandbox. Demander les conditions multi-émetteurs, mandats, KYC, tarification, DPA, délais d’incident et export de sortie. L’acceptation fournisseur du ticket #42 reste ouverte.

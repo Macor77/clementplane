@@ -3,10 +3,14 @@ do $$ begin
   if current_setting('clementplane.billing_fixture',true) is distinct from 'on' then raise exception 'Fixture required'; end if;
 end $$;
 
-alter table billing.entities add column terms_days integer not null default 30 check(terms_days between 0 and 120),
+alter table billing.entities add column reform_group text not null default 'unknown' check(reform_group in ('unknown','large_eti','sme_micro')),
+  add column french_services boolean not null default false, add column training_certificate boolean not null default false,
+  add column tax_basis text not null default 'unknown' check(tax_basis in ('cash','debits','unknown')),
+  add column terms_days integer not null default 30 check(terms_days between 0 and 120),
   add column tax_regime text not null default 'standard' check(tax_regime in ('standard','franchise','training_exempt')),
   add column notices text not null default '', add column vat_number text not null default '', add column revision integer not null default 1;
-alter table billing.customers add column terms_days integer check(terms_days between 0 and 120),
+alter table billing.customers add column foreign_french_vat boolean not null default false, add column fiscal_verified boolean not null default false,
+  add column email_consent boolean not null default false, add column terms_days integer check(terms_days between 0 and 120),
   add column siren text not null default '' check(siren='' or siren ~ '^[0-9]{9}$'),
   add column vat_number text not null default '', add column country text not null default 'FR' check(country ~ '^[A-Z]{2}$'),
   add column category text not null default 'business' check(category in ('business','public','individual')),
@@ -14,10 +18,10 @@ alter table billing.customers add column terms_days integer check(terms_days bet
 create policy manage_settings on billing.entities for update to billing_writer
   using(exists(select from billing.memberships m where m.entity_id=id and m.permission='owner'))
   with check(exists(select from billing.memberships m where m.entity_id=id and m.permission='owner'));
-grant update(legal_name,address,default_terms,terms_days,tax_regime,notices,vat_number,revision) on billing.entities to billing_writer;
+grant update(legal_name,address,default_terms,terms_days,tax_regime,notices,vat_number,reform_group,french_services,training_certificate,tax_basis,revision) on billing.entities to billing_writer;
 create policy insert_customer on billing.customers for insert to billing_writer with check(billing.permitted(entity_id,true));
 create policy edit_customer on billing.customers for update to billing_writer using(billing.permitted(entity_id,true)) with check(billing.permitted(entity_id,true));
-grant insert,update(legal_name,address,billing_email,payment_terms,terms_days,siren,vat_number,country,category,revision)
+grant insert,update(legal_name,address,billing_email,payment_terms,terms_days,siren,vat_number,country,category,fiscal_verified,email_consent,foreign_french_vat,revision)
   on billing.customers to billing_writer;
 
 -- All management commands share a journal and a tenant-scoped retry key.
@@ -46,6 +50,7 @@ select d.entity_id,d.id,d.number,d.customer_id,d.kind,d.snapshot->>'due_date' as
   (d.snapshot->'amounts'->>'gross')::numeric as gross,
   amounts.paid,credits.applied,
   (d.snapshot->'amounts'->>'gross')::numeric-credits.applied-amounts.paid as remaining,
+  d.snapshot->'amounts'->'vat_breakdown' as vat_breakdown,
   coalesce((select a.kind='open_case' from billing.actions a
     where a.entity_id=d.entity_id and a.document_id=d.id and a.kind in ('open_case','close_case') order by a.at desc,a.id desc limit 1),false) as suspended
 from billing.documents d
@@ -83,17 +88,19 @@ begin
         raise insufficient_privilege using message='BILLING_OWNER_REQUIRED'; end if;
       update billing.entities set legal_name=p_data->>'name',address=p_data->>'address',default_terms=p_data->>'terms',
         terms_days=(p_data->>'days')::integer,tax_regime=p_data->>'regime',notices=coalesce(p_data->>'notices',''),
+        reform_group=coalesce(p_data->>'reform_group',reform_group), french_services=coalesce((p_data->>'french_services')::boolean,french_services),
+        training_certificate=coalesce((p_data->>'training_certificate')::boolean,training_certificate),tax_basis=coalesce(p_data->>'tax_basis',tax_basis),
         vat_number=coalesce(p_data->>'vat_number',''),revision=revision+1 where id=p_entity and revision=version;
     else
       customer := (p_data->>'id')::uuid;
-      insert into billing.customers as c(entity_id,id,legal_name,address,billing_email,payment_terms,terms_days,siren,vat_number,country,category)
+      insert into billing.customers as c(entity_id,id,legal_name,address,billing_email,payment_terms,terms_days,siren,vat_number,country,category,fiscal_verified,email_consent,foreign_french_vat)
       select p_entity,customer,p_data->>'name',p_data->>'address',nullif(p_data->>'email',''),nullif(p_data->>'terms',''),
         nullif(p_data->>'days','')::integer,coalesce(p_data->>'siren',''),coalesce(p_data->>'vat_number',''),
-        coalesce(p_data->>'country','FR'),coalesce(p_data->>'category','business')
+        coalesce(p_data->>'country','FR'),coalesce(p_data->>'category','business'),coalesce((p_data->>'fiscal_verified')::boolean,false),coalesce((p_data->>'email_consent')::boolean,false),coalesce((p_data->>'foreign_french_vat')::boolean,false)
         where version=0 or exists(select from billing.customers where entity_id=p_entity and id=customer and revision=version)
       on conflict(entity_id,id) do update set legal_name=excluded.legal_name,address=excluded.address,billing_email=excluded.billing_email,
         payment_terms=excluded.payment_terms,terms_days=excluded.terms_days,siren=excluded.siren,vat_number=excluded.vat_number,
-        country=excluded.country,category=excluded.category,revision=c.revision+1 where c.revision=version;
+        country=excluded.country,category=excluded.category,fiscal_verified=excluded.fiscal_verified,email_consent=excluded.email_consent,foreign_french_vat=excluded.foreign_french_vat,revision=c.revision+1 where c.revision=version;
     end if;
     if not found then raise exception 'BILLING_REVISION_CONFLICT'; end if;
     payload:=jsonb_build_object('id',coalesce(customer,p_entity),'revision',version+1);
@@ -109,6 +116,11 @@ begin
         or not coalesce(isfinite((p_data->>'date')::date) and (p_data->>'date')::date<=(clock_timestamp() at time zone 'Europe/Paris')::date,false)
         then raise exception 'BILLING_INVALID_PAYMENT'; end if;
       payload:=jsonb_build_object('amount',amount,'method',p_data->>'method','date',(p_data->>'date')::date,'reference',p_data->>'reference');
+      if p_data ? 'rate_allocations' then
+        if not billing.valid_payment_split(b.vat_breakdown,p_data->'rate_allocations',amount)
+          then raise exception 'BILLING_INVALID_PAYMENT_SPLIT'; end if;
+        payload:=payload||jsonb_build_object('rate_allocations',p_data->'rate_allocations');
+      end if;
     when 'reverse' then
       if exists(select from billing.applied_deposits where entity_id=p_entity and deposit_id=p_document) then raise exception 'BILLING_APPLIED_DEPOSIT'; end if;
       select * into entry from billing.actions where entity_id=p_entity and document_id=p_document and id=(p_data->>'payment_id')::uuid and kind='payment';

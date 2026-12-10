@@ -13,6 +13,9 @@ const errors = {
   BILLING_OWNER_REQUIRED: 'Seul le propriétaire peut modifier les paramètres.',
   BILLING_INVALID_TAX_OR_AMOUNT: 'Vérifie les quantités, prix, remises et régimes de TVA.',
   BILLING_DEPOSIT_UNAVAILABLE: 'Cet acompte doit être encaissé et disponible pour ce client.',
+  BILLING_UBL_UNKNOWN_UNIT: 'Cette unité libre doit être associée à un code UBL avant transmission.',
+  BILLING_UBL_REVIEW_EXEMPTIONS: 'La ventilation des exonérations nécessite une vérification.',
+  BILLING_ROUTE_REQUIRES_REVIEW: 'La qualification de cette facture doit être vérifiée.',
   BILLING_DATES_REQUIRED: 'Renseigne les dates de prestation et une échéance valide.',
 };
 function api() {
@@ -32,6 +35,10 @@ export function rows(table,entity,order='id') {
     query.order(order);
     return order==='at'?query.order('id'):query;
   });
+}
+export function reportRows(entity,day) {
+  return readAllRows(()=>api().from('report_contributions').select('*').eq('entity_id',entity).eq('actual_date',day)
+    .order('kind').order('source_id'));
 }
 export async function workspace(entity) {
   const [settings,customers,documents,balances,missions,deposits,history,evidence]=await Promise.all([

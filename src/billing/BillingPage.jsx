@@ -5,6 +5,7 @@ import { Field } from './forms';
 import { useOperation } from './useOperation';
 import InvoiceEditor from './InvoiceEditor';
 import Parties from './Parties';
+import Reporting from './Reporting';
 import Receivables from './Receivables';
 import './billing.css';
 
@@ -32,7 +33,7 @@ function Workspace({entity,permission}) {
       const bundle=await rpc('export_entity',{p_entity:entity});const link=document.createElement('a');
       const url=URL.createObjectURL(new Blob([JSON.stringify(bundle)],{type:'application/json'}));link.href=url;link.download='Facturation-recette.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
     })}>Exporter les données de l’entreprise</button>}{op.feedback}</>;
-  if(tab==='paiements')return <Receivables {...{entity,data,write,command,reload}}/>;
+  if(tab==='paiements')return <><Receivables {...{entity,data,write,command,reload}}/><Reporting entity={entity}/></>;
   const sourceId=query.get('mission'),source=data.missions.find(m=>m.mission_id===sourceId&&m.origin===query.get('origine'));
   if(piece&&piece!=='new'&&!record)return <p role="status">Chargement de la pièce…</p>;
   if(piece&&sourceId&&(!source||['external','final'].includes(source.billing_state)))return <p>Mission indisponible ou déjà facturée. <button onClick={home}>Voir les factures</button></p>;

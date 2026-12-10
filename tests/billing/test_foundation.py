@@ -310,9 +310,10 @@ class BillingTest(unittest.TestCase):
 
     def test_delivery_route_matrix(self):
         from copy import deepcopy
-        seed={"fiscal":{"reform_group":"sme_micro","french_services":True,"training_certificate":False,
+        seed={"seller":{"routing_address":"000000001"},"recovery_notice":"Clause test","penalty_notice":"Clause test","discount_notice":"Clause test",
+              "fiscal":{"reform_group":"sme_micro","french_services":True,"training_certificate":False,
                         "tax_basis":"cash","fiscal_verified":True,"email_consent":True},
-              "buyer":{"country":"FR","category":"business","email":"test@example.invalid","siren":"000000001"},
+              "buyer":{"country":"FR","category":"business","email":"test@example.invalid","siren":"000000001","routing_address":"000000001"},
               "issued_on":"2027-09-01","amounts":{"vat_breakdown":{"a":{"regime":"standard"}}}}
         def route(conn, day="2027-09-01", regime="standard", buyer=None, fiscal=None):
             data=deepcopy(seed)
@@ -332,8 +333,22 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(route(conn,buyer={"category":"individual"}),("email","b2c","by_rate"))
             self.assertEqual(route(conn,buyer={"category":"individual"},fiscal={"tax_basis":"debits","email_consent":False}),("manual","b2c","none"))
             self.assertEqual(route(conn,buyer={"category":"public"})[0],"chorus")
-            self.assertEqual(route(conn,buyer={"country":"BE"}),("review","review","none"))
+            self.assertEqual(route(conn,buyer={"country":"BE"}),("review","review","review"))
             self.assertEqual(route(conn,fiscal={"fiscal_verified":False})[0],"review")
+
+    def test_incomplete_platform_invoice_stays_in_draft(self):
+        doc=uuid4()
+        with self.pg.connect() as conn:
+            conn.execute("update billing.entities set french_services=true,reform_group='large_eti' where id=%s",(self.entity,))
+            conn.execute("update billing.customers set fiscal_verified=true,siren='000000002' where entity_id=%s",(self.entity,))
+        with self.as_user() as conn:
+            self.save(conn,doc)
+        with self.assertRaisesRegex(psycopg.Error,"UBL_LEGAL_FIELDS"),self.as_user() as conn:
+            self.issue(conn,doc)
+        with self.as_user() as conn:
+            self.assertEqual(value(conn,"select status from billing.documents where entity_id=%s and id=%s",(self.entity,doc)),"draft")
+        with self.pg.connect() as conn:
+            self.assertEqual(value(conn,"select last_value from billing.series where entity_id=%s",(self.entity,)),9999)
 
     def test_cash_reporting_contributions_and_ledger(self):
         doc=uuid4()
@@ -372,8 +387,8 @@ class BillingTest(unittest.TestCase):
         import os
         from xml.etree import ElementTree as ET
         with self.pg.connect() as conn:
-            conn.execute("update billing.entities set french_services=true,reform_group='large_eti',tax_basis='cash',vat_number='FR00000000001' where id=%s",(self.entity,))
-            conn.execute("update billing.customers set fiscal_verified=true,siren='000000002' where entity_id=%s",(self.entity,))
+            conn.execute("update billing.entities set french_services=true,reform_group='large_eti',tax_basis='cash',routing_address=siren,recovery_notice='Indemnité de test',penalty_notice='Pénalité de test',discount_notice='Sans escompte',vat_number='FR00000000001' where id=%s",(self.entity,))
+            conn.execute("update billing.customers set fiscal_verified=true,siren='000000002',routing_address='000000002' where entity_id=%s",(self.entity,))
         documents=[]
         base=deepcopy(self.content)
         base["lines"][0]["label"]='Atelier <A> & "B"'
@@ -462,6 +477,90 @@ class BillingTest(unittest.TestCase):
             self.save(conn,doc)
         with self.assertRaisesRegex(psycopg.Error,"CHRONOLOGY"), self.as_user() as conn:
             self.issue(conn,doc)
+
+    def test_bank_key_rotation_and_scope(self):
+        import secrets
+        keys=[secrets.token_hex(32) for _ in range(2)]
+        digits="0"*20+"321"
+        iban="FR"+str(98-int(digits+"152700")%97).zfill(2)+digits
+        def configure(conn,active):
+            for i,k in enumerate(keys,1):
+                conn.execute("select set_config(%s,%s,true)",("app.settings.billing_bank_v"+str(i),k))
+            conn.execute("select set_config('app.settings.billing_bank_active',%s,true)",(str(active),))
+        for rev in (0,1):
+            with self.as_user() as conn:
+                configure(conn,rev+1)
+                value(conn,"select billing_api.set_fixture_bank(%s,%s,%s,%s)",(self.entity,uuid4(),rev,iban))
+            with self.pg.connect() as conn:
+                ciphertext,version=conn.execute("select ciphertext,key_version from billing.bank_accounts where entity_id=%s",(self.entity,)).fetchone()
+                self.assertNotIn(iban.encode(),bytes(ciphertext))
+                self.assertEqual(version,rev+1)
+        with self.as_user() as conn:
+            conn.execute("select set_config('app.settings.billing_bank_v2',%s,true)",(keys[1],))
+            bundle=value(conn,"select billing_api.export_entity(%s)",(self.entity,))
+            self.assertEqual(bundle["beneficiary_iban"],iban)
+            self.assertEqual(len(bundle["bank_history"]),2)
+        with self.as_user(self.other) as conn:
+            self.assertEqual(value(conn,"select count(*) from billing_api.bank_summary where entity_id=%s",(self.entity,)),0)
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(self.reader) as conn:
+            value(conn,"select billing_api.set_fixture_bank(%s,%s,2,%s)",(self.entity,uuid4(),iban))
+
+    def test_portable_export_over_one_page(self):
+        from services.billing.fixture_vault import verify_export
+        with self.as_user() as conn:
+            for n in range(120):
+                doc=uuid4()
+                self.save(conn,doc)
+                self.issue(conn,doc)
+            bundle=value(conn,"select billing_api.export_entity(%s)",(self.entity,))
+            self.assertEqual(len(bundle["documents"]),120)
+            self.assertEqual(len(verify_export(bundle,self.entity)),120)
+            self.assertEqual(len(bundle["events"]),240)
+            self.assertEqual(bundle["series"]["last_value"],10119)
+
+    def test_disaster_restore_to_independent_cluster_and_vendor_exit(self):
+        import json
+        import os
+        from services.billing.fixture_vault import FixtureVault,canonical,verify_export
+        doc=uuid4()
+        with self.as_user() as conn:
+            self.save(conn,doc)
+            self.issue(conn,doc)
+            bundle=value(conn,"select billing_api.export_entity(%s)",(self.entity,))
+        manifest=verify_export(bundle,self.entity)
+        altered=deepcopy(bundle)
+        altered["archives"][0]["base64"]=base64.b64encode(b"altered").decode()
+        with self.assertRaisesRegex(ValueError,"Empreinte"):
+            verify_export(altered,self.entity)
+        source=self.pg.base/"source.dump"
+        self.pg.tool("pg_dump","-Fc","-f",source,"postgres")
+        key=os.urandom(32)
+        vault=FixtureVault(self.pg.base/"recovery.sqlite",key)
+        self.addCleanup(vault.close)
+        vault.archive("cluster","snapshot",date.today(),source.read_bytes())
+        vault.archive(str(self.entity),"portable",date.today(),canonical(bundle))
+        source.unlink()
+        target=Cluster()
+        self.addCleanup(target.close)
+        target.start()
+        self.assertNotEqual(target.port,self.pg.port)
+        # Reconstruct the fixture roles separately. The backup has no role passwords.
+        with target.connect() as conn:
+            conn.execute("create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; create role billing_writer nologin noinherit nobypassrls;")
+        archive=target.base/"restored.dump"
+        archive.write_bytes(vault.restore("cluster","snapshot"))
+        target.tool("pg_restore","--exit-on-error","--single-transaction","-d","postgres",archive)
+        with target.connect(role="authenticated",user=self.owner) as conn:
+            recovered=value(conn,"select billing_api.export_entity(%s)",(self.entity,))
+            for collection in set(bundle)-{"exports"}:
+                self.assertEqual(recovered[collection],bundle[collection],collection)
+        with target.connect(role="authenticated",user=self.other) as conn:
+            self.assertEqual(value(conn,"select count(*) from billing.documents where entity_id=%s",(self.entity,)),0)
+        portable=json.loads(vault.restore(str(self.entity),"portable"))
+        self.assertEqual(verify_export(portable,self.entity),manifest)
+        self.assertEqual(verify_export(recovered,self.entity),manifest)
+        with self.assertRaisesRegex(ValueError,"Émetteur"):
+            verify_export(portable,self.other_entity)
 
     def test_export_and_dump_restore(self):
         doc = uuid4()

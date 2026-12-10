@@ -46,12 +46,17 @@ class GatewayTest(unittest.TestCase):
             conn.execute("insert into billing.memberships values (%s,'trainer',%s,'owner')",(cls.entity,cls.owner))
             conn.execute("insert into billing.customers values (%s,%s,'Client fictif','Rue test',null,null)",(cls.entity,cls.customer))
             conn.execute("insert into billing.series values (%s,'TEST-',0,null)",(cls.entity,))
+        cls.start_gateway(binary,password)
+
+    @classmethod
+    def start_gateway(cls,binary,password):
         with socket.socket() as sock:
             sock.bind(("127.0.0.1",0))
             port = sock.getsockname()[1]
         env = {k:v for k,v in os.environ.items() if not k.startswith(("PGRST_","PG"))}
-        env.update(PGRST_DB_URI=f"postgres://billing_test_gateway:{password}@127.0.0.1:{cls.pg.port}/postgres",
-                   PGRST_DB_ANON_ROLE="anon", PGRST_DB_SCHEMAS="billing_api", PGRST_JWT_SECRET=cls.secret,
+        env.update(PGRST_APP_SETTINGS_BILLING_BANK_ACTIVE="1",PGRST_APP_SETTINGS_BILLING_BANK_V1=secrets.token_hex(32),
+                   PGRST_DB_URI=f"postgres://billing_test_gateway:{password}@127.0.0.1:{cls.pg.port}/postgres",
+                   PGRST_DB_PRE_REQUEST="billing_api.private_response",PGRST_DB_ANON_ROLE="anon", PGRST_DB_SCHEMAS="billing_api", PGRST_JWT_SECRET=cls.secret,
                    PGRST_SERVER_HOST="127.0.0.1", PGRST_SERVER_PORT=str(port), PGRST_DB_CHANNEL_ENABLED="false")
         cls.base = f"http://127.0.0.1:{port}"
         cls.http = build_opener(ProxyHandler({}))
@@ -75,7 +80,7 @@ class GatewayTest(unittest.TestCase):
         raise RuntimeError("PostgREST local indisponible")
 
     @classmethod
-    def call(cls,path,user=None,payload=None,aal="aal2",profile=None):
+    def call(cls,path,user=None,payload=None,aal="aal2",profile=None,token=None):
         headers = {"Content-Type":"application/json"}
         if user:
             header = b64(b'{"alg":"HS256","typ":"JWT"}')
@@ -83,12 +88,16 @@ class GatewayTest(unittest.TestCase):
             signed = header+b"."+claims
             signature = b64(hmac.new(cls.secret.encode(),signed,hashlib.sha256).digest())
             headers["Authorization"] = "Bearer "+(signed+b"."+signature).decode()
+        if token:
+            headers["Authorization"]="Bearer "+token
         if profile:
             headers["Accept-Profile"] = profile
         req = Request(cls.base+"/"+path, data=None if payload is None else json.dumps(payload).encode(),
                       headers=headers)
         try:
             with cls.http.open(req,timeout=5) as response:
+                if response.headers.get("Cache-Control")!="private, no-store":
+                    raise AssertionError("Cache privé manquant sur la réponse financière")
                 return response.status,json.loads(response.read() or b"null")
         except HTTPError as exc:
             with exc:

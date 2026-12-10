@@ -76,7 +76,7 @@ begin
   if response is not null then return response; end if;
   if p_document is null or p_revision is null or p_revision < 0
     or jsonb_typeof(p_content) is distinct from 'object' or octet_length(p_content::text)>262144
-    or p_content - array['lines','terms','reference','notes','due_date','service_date','missions','deposits','buyer_name','buyer_address','billing_email'] <> '{}' then
+    or p_content - array['lines','terms','reference','notes','due_date','service_date','missions','deposits','buyer_name','buyer_address','billing_email','recovery_notice','penalty_notice','discount_notice','service_framework'] <> '{}' then
     raise exception 'BILLING_INVALID_DRAFT';
   end if;
   if not exists (select from billing.customers where entity_id=p_entity and id=p_customer) then
@@ -109,7 +109,7 @@ language plpgsql security definer set search_path='' as $$
 declare
   d billing.documents%rowtype; seller billing.entities%rowtype; buyer billing.customers%rowtype;
   counter billing.series%rowtype; stamp timestamptz; issued_on date; total jsonb;
-  reference text; original_number text; frozen jsonb; response jsonb;
+  reference text; original_number text; original_date date; frozen jsonb; response jsonb;
   digest bytea := sha256(convert_to(jsonb_build_array('issue',p_document,p_revision)::text,'UTF8'));
 begin
   response := billing.replay(p_entity,p_command,digest);
@@ -124,7 +124,7 @@ begin
   select * into strict seller from billing.entities where id=p_entity;
   select * into strict buyer from billing.customers where entity_id=p_entity and id=d.customer_id;
   if d.original_id is not null then
-    select number into strict original_number from billing.documents where entity_id=p_entity and id=d.original_id and status='issued';
+    select number,(snapshot->>'issued_on')::date into strict original_number,original_date from billing.documents where entity_id=p_entity and id=d.original_id and status='issued';
   end if;
   select * into counter from billing.series where entity_id=p_entity for update;
   if not found then raise exception 'BILLING_SERIES_REQUIRED'; end if;
@@ -136,15 +136,21 @@ begin
     or (d.content->>'service_date')::date is null then raise exception 'BILLING_DATES_REQUIRED'; end if;
   reference := counter.prefix || (counter.last_value+1)::text;
   frozen := jsonb_build_object('version',1,'simulation',true,'kind',d.kind,'number',reference,
-    'issued_on',issued_on,'issued_at',stamp,'original_number',original_number,
-    'seller',jsonb_build_object('name',seller.legal_name,'siren',seller.siren,'address',seller.address,'vat_number',seller.vat_number),
-    'buyer',jsonb_build_object('name',coalesce(nullif(btrim(d.content->>'buyer_name'),''),buyer.legal_name),'address',coalesce(nullif(btrim(d.content->>'buyer_address'),''),buyer.address),'email',coalesce(nullif(btrim(d.content->>'billing_email'),''),buyer.billing_email),'siren',buyer.siren,'vat_number',buyer.vat_number,'country',buyer.country,'category',buyer.category),
+    'issued_on',issued_on,'issued_at',stamp,'original_number',original_number,'original_date',original_date,
+    'seller',jsonb_build_object('name',seller.legal_name,'siren',seller.siren,'address',seller.address,'vat_number',seller.vat_number,'routing_address',seller.routing_address),
+    'buyer',jsonb_build_object('name',coalesce(nullif(btrim(d.content->>'buyer_name'),''),buyer.legal_name),'address',coalesce(nullif(btrim(d.content->>'buyer_address'),''),buyer.address),'email',coalesce(nullif(btrim(d.content->>'billing_email'),''),buyer.billing_email),'siren',buyer.siren,'vat_number',buyer.vat_number,'country',buyer.country,'category',buyer.category,'routing_address',buyer.routing_address),
+    'recovery_notice',coalesce(nullif(btrim(d.content->>'recovery_notice'),''),seller.recovery_notice),
+    'penalty_notice',coalesce(nullif(btrim(d.content->>'penalty_notice'),''),seller.penalty_notice),
+    'discount_notice',coalesce(nullif(btrim(d.content->>'discount_notice'),''),seller.discount_notice),
+    'service_framework',coalesce(nullif(d.content->>'service_framework',''),'ordinary'),
     'fiscal',jsonb_build_object('reform_group',seller.reform_group,'french_services',seller.french_services,'tax_basis',seller.tax_basis,
       'training_certificate',seller.training_certificate,'fiscal_verified',buyer.fiscal_verified,'foreign_french_vat',buyer.foreign_french_vat,
       'email_consent',buyer.email_consent and (nullif(btrim(d.content->>'billing_email'),'') is null or d.content->>'billing_email'=buyer.billing_email)),
     'terms',coalesce(nullif(btrim(d.content->>'terms'),''),buyer.payment_terms,seller.default_terms),
     'reference',d.content->>'reference','notes',d.content->>'notes','service_date',(d.content->>'service_date')::date,
     'due_date',(d.content->>'due_date')::date,'amounts',total,'notices',seller.notices,'missions',coalesce(d.content->'missions','[]'));
+  if billing.delivery_plan(frozen)->>'reason'='routing_or_terms' then raise exception 'BILLING_UBL_LEGAL_FIELDS'; end if;
+  if billing.delivery_plan(frozen)->>'channel'='platform' then perform billing.ubl(frozen); end if;
   update billing.series set last_value=last_value+1,last_issue_date=issued_on where entity_id=p_entity;
   update billing.documents set status='issued',number=reference,issued_at=stamp,snapshot=frozen,revision=revision+1
     where entity_id=p_entity and id=p_document;

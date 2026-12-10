@@ -34,3 +34,14 @@
 }
 
 @media print { .bill-delivery { display:none !important; } }
+
+.bill-paper {border-top:4px solid #155470;border-radius:4px;font-variant-numeric:tabular-nums;}
+.bill-paper header {padding-bottom:.8rem;}
+.bill-paper .bill-addresses {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:1rem;margin:1.2rem 0;}
+.bill-lines>div {display:grid;grid-template-columns:1fr auto;gap:.2rem .7rem;padding:.8rem 0;border-top:1px solid #d5e0e4;}
+.bill-lines small {grid-column:1/-1;}
+.bill-totals {display:grid;grid-template-columns:1fr auto;padding:.8rem;background:#eef4f5;gap:.4rem 1rem;margin:1rem 0;}
+.bill-totals>div {display:contents;}
+.bill-totals dd {text-align:right;margin:0;}
+.bill-grand {font-weight:700;font-size:1.1em;padding-top:.45rem;border-top:1px solid #c1d1d6;}
+.bill-paper footer {font-size:.87em;}

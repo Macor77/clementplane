@@ -48,7 +48,7 @@ begin
       bands:=jsonb_set(bands,array[band.key],band.value||jsonb_build_object('net',base,'tax',band_tax));
     end loop;
     select net-(snapshot->'amounts'->>'net')::numeric,tax-(snapshot->'amounts'->>'tax')::numeric,
-      acc||jsonb_build_array(jsonb_build_object('id',id,'number',number,'amounts',snapshot->'amounts'))
+      acc||jsonb_build_array(jsonb_build_object('id',id,'number',number,'issued_on',snapshot->'issued_on','amounts',snapshot->'amounts'))
       into net,tax,acc from billing.documents where entity_id=d.entity_id and id=dep.id;
   end loop;
   if net<0 or tax<0 then raise exception 'BILLING_DEPOSIT_EXCEEDS_TOTAL'; end if;

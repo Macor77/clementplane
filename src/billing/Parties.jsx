@@ -7,6 +7,7 @@ function PartyForm({row,settings,entity,command,reload,done}) {
   const [values,set]=useState(()=>({
     id:row?.id||crypto.randomUUID(),revision:row?.revision||0,name:row?.legal_name||'',address:row?.address||'',
     email:row?.billing_email||'',siren:row?.siren||'',vat_number:row?.vat_number||'',country:row?.country||'FR',
+    routing_address:row?.routing_address||'',recovery_notice:row?.recovery_notice||'',penalty_notice:row?.penalty_notice||'',discount_notice:row?.discount_notice||'',
     reform_group:row?.reform_group||'unknown',tax_basis:row?.tax_basis||'unknown',french_services:!!row?.french_services,
     training_certificate:!!row?.training_certificate,foreign_french_vat:!!row?.foreign_french_vat,fiscal_verified:!!row?.fiscal_verified,email_consent:!!row?.email_consent,
     category:row?.category||'business',terms:(settings?row?.default_terms:row?.payment_terms)||'',
@@ -25,7 +26,9 @@ function PartyForm({row,settings,entity,command,reload,done}) {
       {field('address','Adresse de facturation',{required:true,multiline:true})}
       {field('siren','SIREN',{pattern:'[0-9]{9}',readOnly:settings})}
       {field('vat_number','Numéro de TVA intracommunautaire')}
-      {settings?<>{field('regime','Régime de TVA proposé',{options:Object.entries(regimes)})}
+      {field('routing_address','Adresse de facturation électronique vérifiée (schéma 0225)')}
+      {settings?<>{field('recovery_notice','Indemnité de recouvrement applicable')}{field('penalty_notice','Pénalités de retard applicables')}
+        {field('discount_notice','Conditions d’escompte')}{field('regime','Régime de TVA proposé',{options:Object.entries(regimes)})}
         {field('reform_group','Catégorie de l’entreprise pour la réforme',{options:[['unknown','À qualifier'],['sme_micro','PME ou microentreprise'],['large_eti','Grande entreprise ou ETI']]})}
         {field('tax_basis','Exigibilité de la TVA sur les services',{options:[['unknown','À qualifier'],['cash','Sur les encaissements'],['debits','Option sur les débits']]})}
         {check('french_services','Établissement en France métropolitaine, prestations de services ordinaires du périmètre de recette')}

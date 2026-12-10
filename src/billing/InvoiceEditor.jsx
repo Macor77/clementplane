@@ -21,7 +21,7 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
   const setting=data.settings;
   const [draft,setDraft]=useState(()=>existing?.content||{
     lines:[newLine(setting.tax_regime,source)],terms:'',reference:'',notes:'',due_date:today(preferred?.terms_days??setting.terms_days),
-    service_date:source?.day||today(),missions:source?[{origin:source.origin,id:source.mission_id,allocation:'final'}]:[],deposits:[],
+    service_framework:source?.origin==='organization'?'subcontract':'ordinary',service_date:source?.day||today(),missions:source?[{origin:source.origin,id:source.mission_id,allocation:'final'}]:[],deposits:[],
   });
   const [keys,setKeys]=useState(()=>draft.lines.map(()=>crypto.randomUUID()));
   const [pick,setPick]=useState(''),[preview,setPreview]=useState(null),[confirm,setConfirm]=useState(false);
@@ -44,7 +44,8 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
     if(!client)throw new Error('Choisis le client avant de préparer l’aperçu.');
     const amounts=await rpc('preview_document',{p_entity:entity,p_customer:customer,p_kind:kind,p_original:original||null,p_content:draft});
     setPreview({...draft,kind,seller:billingParty(setting),buyer:{...billingParty(client),name:draft.buyer_name||client.legal_name,address:draft.buyer_address||client.address,email:draft.billing_email||client.billing_email},amounts,
-      original_number:originals.find(d=>d.id===original)?.number,notices:setting.notices,
+      recovery_notice:draft.recovery_notice||setting.recovery_notice,penalty_notice:draft.penalty_notice||setting.penalty_notice,
+      discount_notice:draft.discount_notice||setting.discount_notice,original_number:originals.find(d=>d.id===original)?.number,notices:setting.notices,
       terms:draft.terms||client.payment_terms||setting.default_terms});
   }
   if(preview)return <DocumentPreview snapshot={preview} onClose={()=>setPreview(null)}/>;
@@ -66,6 +67,10 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
       <Field label="Destinataire" placeholder={client?.legal_name} value={draft.buyer_name} onChange={v=>change('buyer_name',v)}/>
       <Field label="Adresse sur la pièce" multiline placeholder={client?.address} value={draft.buyer_address} onChange={v=>change('buyer_address',v)}/>
       <Field label="E-mail destinataire" type="email" placeholder={client?.billing_email} value={draft.billing_email} onChange={v=>change('billing_email',v)}/>
+      <Field label="Cadre de prestation" value={draft.service_framework||'ordinary'} onChange={v=>change('service_framework',v)}
+        options={[[ 'ordinary','Prestation de services'],['subcontract','Sous-traitance'],['joint','Cotraitance']]}/>
+      {[['recovery_notice','Indemnité de recouvrement'],['penalty_notice','Pénalités de retard'],['discount_notice','Conditions d’escompte']].map(([key,label])=>
+        <Field key={key} label={label} value={draft[key]} placeholder={setting[key]} onChange={v=>change(key,v)}/>)}
     </details>
     <section><h3>Lignes de facture</h3>{draft.lines.map((l,i)=><fieldset key={keys[i]} className="bill-line"><legend>Ligne {i+1}</legend>
       <Field label="Désignation" value={l.label} onChange={v=>lineChange(i,{label:v})}/>

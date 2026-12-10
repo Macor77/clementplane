@@ -72,12 +72,12 @@ class Cluster:
                 create role anon nologin;
                 create role authenticated nologin;
                 create role service_role nologin bypassrls;
-                create schema auth;
+                create schema if not exists auth;
                 grant usage on schema auth to authenticated;
-                create table auth.users(id uuid primary key);
-                create function auth.jwt() returns jsonb language sql stable as $$
+                create table if not exists auth.users(id uuid primary key);
+                create or replace function auth.jwt() returns jsonb language sql stable as $$
                   select nullif(current_setting('request.jwt.claims',true),'')::jsonb $$;
-                create function auth.uid() returns uuid language sql stable as $$
+                create or replace function auth.uid() returns uuid language sql stable as $$
                   select (auth.jwt()->>'sub')::uuid $$;
                 create table public.trainers(id uuid primary key,user_id uuid references auth.users on delete cascade);
                 create table public.organization_members(user_id uuid references auth.users on delete cascade,role text);

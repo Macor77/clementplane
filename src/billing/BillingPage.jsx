@@ -5,6 +5,7 @@ import { Field } from './forms';
 import { useOperation } from './useOperation';
 import InvoiceEditor from './InvoiceEditor';
 import Parties from './Parties';
+import BankSettings from './BankSettings';
 import Reporting from './Reporting';
 import Receivables from './Receivables';
 import './billing.css';
@@ -29,6 +30,7 @@ function Workspace({entity,permission}) {
   const write=permission!=='reader';
   if(tab==='clients')return <Parties {...{entity,data,command,reload,write}}/>;
   if(tab==='parametres')return <><Parties settings owner={permission==='owner'} {...{entity,data,command,reload}}/>
+    {permission==='owner'&&<BankSettings entity={entity} command={command}/>}
     {permission==='owner'&&<button onClick={()=>op.run(async()=>{
       const bundle=await rpc('export_entity',{p_entity:entity});const link=document.createElement('a');
       const url=URL.createObjectURL(new Blob([JSON.stringify(bundle)],{type:'application/json'}));link.href=url;link.download='Facturation-recette.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);

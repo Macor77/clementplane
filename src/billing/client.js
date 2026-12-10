@@ -9,10 +9,15 @@ const errors = {
   BILLING_CREDIT_ORIGINAL_FIRST: 'Émets d’abord un avoir intégral sur la facture à remplacer.',
   BILLING_INVALID_PAYMENT: 'Vérifie le montant restant, le mode de paiement et la date réelle d’encaissement.',
   BILLING_REMINDER_SUSPENDED: 'La relance est suspendue ou la créance est soldée.',
-  BILLING_OWNER_MFA_REQUIRED: 'L’export nécessite le compte propriétaire et un second facteur vérifié.',
+  BILLING_SETTINGS_MFA_REQUIRED: 'Valide le second facteur pour modifier les paramètres de l’entreprise.',
+  BILLING_OWNER_MFA_REQUIRED: 'Cette opération nécessite le compte propriétaire et un second facteur vérifié.',
+  BILLING_TEST_IBAN_REQUIRED: 'Utilise un IBAN de recette avec le code banque 00000 et une clé valide.',
+  BILLING_BANK_KEY_UNAVAILABLE: 'La clé de chiffrement de recette est indisponible.',
   BILLING_OWNER_REQUIRED: 'Seul le propriétaire peut modifier les paramètres.',
   BILLING_INVALID_TAX_OR_AMOUNT: 'Vérifie les quantités, prix, remises et régimes de TVA.',
   BILLING_DEPOSIT_UNAVAILABLE: 'Cet acompte doit être encaissé et disponible pour ce client.',
+  BILLING_UBL_LEGAL_FIELDS: 'Complète les adresses de facturation électronique et les clauses de règlement avant l’émission.',
+  BILLING_INVALID_PAYMENT_SPLIT: 'La ventilation doit correspondre au montant reçu et aux bases de TVA de cette facture.',
   BILLING_UBL_UNKNOWN_UNIT: 'Cette unité libre doit être associée à un code UBL avant transmission.',
   BILLING_UBL_REVIEW_EXEMPTIONS: 'La ventilation des exonérations nécessite une vérification.',
   BILLING_ROUTE_REQUIRES_REVIEW: 'La qualification de cette facture doit être vérifiée.',
@@ -60,9 +65,7 @@ export function commandClient() {
     return result;
   };
 }
-export const money = n => new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n);
-export const kinds = {invoice:'Facture',deposit:'Facture d’acompte',credit:'Avoir',correction:'Facture rectificative'};
-export const regimes = {standard:'TVA applicable',franchise:'Franchise en base',training_exempt:'Formation exonérée'};
+export {money,kinds,regimes} from '../../services/billing/display.mjs';
 export const methods = {transfer:'Virement',cheque:'Chèque',card:'Carte',cash:'Espèces',other:'Autre'};
 export function today(add=0) {
   const date=new Date();

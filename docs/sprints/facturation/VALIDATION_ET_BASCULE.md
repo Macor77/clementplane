@@ -1,0 +1,62 @@
+# Facturation · dossier de recette et de décision
+
+**Décision au 10 décembre 2026 : développement isolé autorisé. L’ouverture aux utilisateurs attend une décision de Vincent.** Les quatre PR se relisent dans l’ordre du [programme #39](https://github.com/Macor77/clementplane/issues/39), sur la branche issue du [cadrage #44](https://github.com/Macor77/clementplane/pull/44). Aucune migration de ces candidats ne figure dans les migrations de déploiement.
+
+**Bilan exécuté localement.** 26 scénarios Python (base, API, MFA, restauration et conservation), 13 tests Node de contrat et de portabilité, 453 tests Vitest et 8 scénarios Chromium existants réussis, en plus du parcours mobile de facturation. Compilation réussie. ESLint dénombre deux avertissements préexistants dans la recherche de formateurs et la disponibilité du planning.
+
+## Ce que la recette a vérifié
+
+| Domaine | Résultat observé |
+| --- | --- |
+| Missions et mobile | À 390 px, les deux fiches mission ouvrent un brouillon avec le bon prix. Depuis une mission personnelle : modification, émission, téléchargement du PDF et du XML, paiement de 75 € sur 300 €, relance personnalisée, dossier de sauvegarde sur le solde de 225 €, blocage des relances, dépôt et relecture d’un justificatif. Export propriétaire via le menu. Contrôle du menu à 1440 px. |
+| Isolement et MFA | PostgreSQL 17 et PostgREST 14.1 vérifient les politiques et rôles sur plusieurs émetteurs fictifs. Un autre scénario crée un compte via GoTrue 2.197.0 local. Connexion par mot de passe, export et changement d’IBAN refusés en AAL1, enrôlement et vérification TOTP, autorisation en AAL2 pour le propriétaire. Les réponses financières du gateway dédié sont privées et portent no-store. |
+| Numéros et écritures | Verrouillage concurrent, rejouabilité, révision obsolète, échec et rollback. Aucun numéro consommé pour les données obligatoires de routage manquantes. Acomptes, avoirs, rectifications, double imputation et facturation externe vérifiés dans la base. |
+| Interopérabilité | Six XML UBL 2.1 issus du serveur : facture avec remise et deux taux, avoir, rectification, acompte, solde après acompte, franchise. Validés contre les schémas OASIS, les règles CEN v1.3.17 et les assertions bloquantes françaises FNFE-MPE flux 2 pour le profil EN 16931. Le numéro et la date de la pièce d’origine figurent sur l’avoir. Le dépôt et le destinataire de routage relèvent de la future recette de plateforme. |
+| Données bancaires | La recette accepte uniquement un IBAN de test français avec code banque 00000 et clé modulo 97. Chiffrement AES-256 via OpenPGP, enveloppe liée à l’émetteur et à la révision, affichage limité aux quatre derniers caractères, changement journalisé et soumis à MFA. L’essai inclut le changement de clé active. Une clé de recette aléatoire est fournie au gateway dédié et reste absente du dump. Le propriétaire retrouve la valeur dans son export AAL2. |
+| Sauvegarde et restauration | Sauvegarde logique PostgreSQL, copie chiffrée AES-256-GCM et restauration sur **un deuxième serveur vierge** avec ses propres identifiants. Recréation séparée des rôles de recette, comparaison de toutes les collections financières hors nouvelle entrée d’export, vérification des empreintes, puis contrôle RLS avec un second formateur. La clé, l’identité et le contenu modifiés font échouer les vérifications. |
+| Conservation et sortie | Le coffre hors ligne de recette refuse la purge d’une copie avant la fin des dix années suivant la clôture, en l’absence de revue de conservation ou pendant un gel. Après levée motivée, expiration et purge, il garde un reçu avec l’empreinte. Une pièce émise survit à la suppression du compte Auth. Un export de 120 pièces avec 240 événements restitue tous les originaux. |
+| Changement de plateforme | Le lecteur de l’export vérifie l’émetteur, l’instantané et les empreintes, remet les octets à un autre adaptateur et écrit un manifeste. Le PDF reconstitué et le XML transféré sont comparés aux téléchargements de la recette navigateur. Le circuit e-mail prépare une enveloppe Brevo et son PDF pour inspection locale. Aucun appel de messagerie. |
+
+[Aperçu d’une facture sur mobile](recette/facture-mobile.png) · [Dossier de créance sur mobile](recette/creance-mobile.png)
+
+Le test d’interface simule Auth et le service de lecture des missions, tout en utilisant la vraie API financière locale. Le test TOTP utilise séparément le véritable service Auth. Les fenêtres sont des tailles Chromium émulées. La purge éprouvée concerne la copie du coffre de recette. Une suppression dans le système comptable actif, l’exercice des droits après résiliation auprès du représentant et l’effacement des copies hors site requièrent un processus dédié. La restitution des PDF utilise une police standard. Le navigateur propose l’impression pour les caractères non représentables. Prévoir la conservation indépendante des octets exacts de chaque pièce réellement remise, y compris les versions produites avec des polices différentes.
+
+## Reproduire sur des données fictives
+
+Avec Docker et Node disponibles, depuis la racine du dépôt :
+
+```sh
+npm ci
+node --test tests/billing/*.test.mjs tests/billing/portable_trial.mjs
+docker build --tag clementplane-billing-test tests/billing
+docker run --rm --network none --user postgres --entrypoint python3 \
+  -v "$PWD:/checkout:ro" -w /checkout clementplane-billing-test \
+  -m unittest discover -s tests/billing -v
+```
+
+La construction télécharge les outils de validation publics et vérifie leur SHA-256. Les essais financiers du conteneur utilisent uniquement le loopback. La CI ajoute le parcours navigateur, déconnecté de tous les domaines tiers. Pour le lancer hors Docker, suivre [la recette du module formateur](MODULE_FORMATEUR.md). Pour la réversibilité, utiliser un répertoire privé neuf et **l’export fictif du propriétaire** :
+
+```sh
+node services/billing/portable.mjs export-recette.json UUID-entreprise répertoire-privé
+```
+
+Le manifeste est écrit en dernier. Les fichiers identiques sont rejouables, un original de contenu différent arrête la copie. Le JSON exporté peut comprendre justificatifs et coordonnées bancaires. Le réserver au propriétaire, le protéger pendant le transfert et appliquer une durée de conservation à chaque copie.
+
+## Prérequis avant toute ouverture
+
+| Point ouvert | Preuve attendue et décision |
+| --- | --- |
+| SUPER PDP | L’entreprise et les habilitations sandbox n’existent pas encore. Obtenir un locataire fictif, vérifier l’environnement et l’émetteur, tester acceptation, rejet, réponse perdue, avoir, paiement, annuaire et statuts. Inscrire la responsabilité et le mécanisme de signature des événements au dossier fournisseur. En attendant, conserver le transport simulé. |
+| Fiscalité et e-reporting | Valider les mentions par régime, les profils d’exonération, les actes mixtes, le pays d’établissement, la territorialité et l’autoliquidation, les périodicités et corrections avec le partenaire et le conseil comptable. Le relevé produit une préparation quotidienne. Il identifie les données qui nécessitent une intervention. Valider aussi le service public avec Chorus. |
+| Sous-traitants et financement | Contrat éditeur multi-émetteurs, mandats/KYC, coûts réels, responsabilités, DPA, SLA, lieu/durée de conservation et restitution. Les conditions publiques et le code ne prouvent pas les garanties du contrat souscrit. Comparer les offres avant engagement. [Registre et questions contractuelles](DONNEES_ET_CONTRATS.md) |
+| Exploitation et données personnelles | Choisir le coffre indépendant à écriture protégée, le gestionnaire de clés, le contrôle antivirus des pièces, les durées des sauvegardes et les habilitations de récupération. Valider la stratégie de purge et la restauration à l’échelle réelle. Tester un export volumineux par lots avant de confier de gros volumes au service. Finaliser l’analyse RGPD, la notice et le contrat de sortie. |
+| Validation métier | Vincent vérifie les parcours sur téléphone physique et confirme les modèles, clauses, tarifs, échéances et pièces de correction avec des données inventées. Conserver la liste des réserves dans #43. |
+
+Les sources pour la conservation et le périmètre français sont répertoriées dans le [dossier données et contrats](DONNEES_ET_CONTRATS.md) et le [dossier de transmission](TRANSMISSION_RECETTE.md). Les outils de validation sont publiés par [OASIS](https://docs.oasis-open.org/ubl/os-UBL-2.1/), [le CEN](https://github.com/ConnectingEurope/eInvoicing-EN16931/releases/tag/validation-1.3.17) et [le FNFE-MPE](https://github.com/fnfempe/France_RFE/tree/97ba0f3d4ef2abed5780e9490d5c3a2be832ab1d/FNFE_RFE_INVOICE/UBL/EN16931).
+
+## Bascule et retour arrière proposés
+
+1. **Préproduction distincte.** Rejouer les migrations candidates sur une copie de schéma dépourvue de données réelles. Tester les contrats, volumes, SSO/MFA, cache, accès privés et restauration. Faire signer le procès-verbal de recette et désigner le responsable des incidents.
+2. **Avant décision.** Recueillir le dernier numéro et la date de chaque émetteur pilote, rapprocher les factures externes et prouver l’export. Faire valider les mandats, canaux et réglages par entreprise. Préparer une courte notice formateur sur le brouillon, l’émission, l’avoir et la relance manuelle.
+3. **Après décision explicite de Vincent uniquement.** Préparer une campagne séparée avec sauvegarde vérifiée, liste nominative d’émetteurs pilotes, périmètre validé et moyen d’arrêt. Un responsable active chaque capacité au moment convenu. Les identifiants de recette restent séparés.
+4. **En cas d’incident.** Fermer d’abord les nouvelles émissions et transmissions, préserver les pièces/numéros, arrêter les envois en attente et rapprocher les accusés. Maintenir l’accès contrôlé aux originaux. Restaurer dans un environnement séparé, puis comparer séries et journaux avant toute reprise. Une pièce déjà transmise se régularise par le circuit comptable approprié. Informer Vincent et les seuls émetteurs concernés selon le plan d’incident. Aucun message d’ouverture ou d’incident n’a été envoyé pendant la recette.

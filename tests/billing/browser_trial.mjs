@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { chromium, expect } from '@playwright/test';
+import { transferFixtures } from '../../services/billing/portable.mjs';
 import { PDFDocument } from 'pdf-lib';
+
+async function capture(page,file){
+  const folder=process.env.BILLING_TRIAL_SCREENSHOTS;
+  if(folder){await mkdir(folder,{recursive:true});await page.screenshot({path:join(folder,file)});}
+}
 
 const e=process.env, gateway=new URL(e.BILLING_TRIAL_GATEWAY);
 assert.equal(gateway.hostname,'127.0.0.1');
@@ -34,6 +41,8 @@ try {
     if(u.pathname.endsWith('/profiles'))body={id:user.id,first_name:'Camille',last_name:'Test',role:'trainer'};
     if(u.pathname.endsWith('/trainers'))body={id:e.BILLING_TRIAL_TRAINER,prenom:'Camille',nom:'Test',statut:'actif'};
     if(u.pathname.endsWith('/is_platform_admin'))body=false;
+    if(u.pathname.endsWith('/get_my_mission_proposals'))body=[{mission_id:e.BILLING_TRIAL_ASSIGNMENT,mission_title:'Atelier OF fictif',
+      formation:'Atelier OF fictif',status:'affecte',dates:[],organization_name:'Client fictif',offered_fee:180}];
     if(u.pathname.endsWith('/trainer_personal_missions'))body=u.searchParams.has('id')?mission:[mission];
     if(u.pathname.includes('/functions/'))body={mode:'disabled',status:'disconnected'};
     return route.fulfill({json:body});
@@ -50,8 +59,10 @@ try {
   await page.getByRole('button',{name:'Émettre en simulation'}).click();
   await page.getByRole('button',{name:'Confirmer l’émission fictive'}).click();
   await expect(page.locator('.bill-paper')).toContainText('TEST-1');
+  await page.locator('.bill-paper').evaluate(el=>el.scrollIntoView({block:'start'}));
+  await capture(page,'facture-mobile.png');
   const download=page.waitForEvent('download');await page.getByRole('button',{name:'Télécharger le PDF'}).click();
-  const pdf=await PDFDocument.load(await readFile(await (await download).path()));assert.ok(pdf.getPageCount()>=1);
+  const pdfBytes=await readFile(await (await download).path());const pdf=await PDFDocument.load(pdfBytes);assert.ok(pdf.getPageCount()>=1);
   await page.getByRole('button',{name:'Simuler la transmission'}).click();
   await expect(page.getByText('Transmission simulée · Aucun envoi')).toBeVisible();
   const xmlDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Télécharger le XML UBL'}).click();
@@ -63,15 +74,38 @@ try {
   await page.getByLabel('Montant (€)').fill('75');
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
   await expect(page.getByText(/Solde 225/)).toBeVisible();
+  await page.getByRole('button',{name:'Préparer une relance'}).click();
+  await page.getByLabel('Destinataire',{exact:true}).fill('client@example.invalid');
+  await page.getByLabel('Objet',{exact:true}).fill('Relance de recette personnalisée');
+  await page.getByRole('button',{name:'Enregistrer la relance simulée'}).click();
+  await expect(page.getByText('Relance de recette personnalisée',{exact:false})).toBeVisible();
   await page.getByRole('button',{name:'Ouvrir un dossier de recouvrement'}).click();
   await page.getByLabel('Nature',{exact:true}).selectOption('safeguard');
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
   await expect(page.getByText('Relances suspendues pour cette créance.')).toBeVisible();
   await expect(page.getByRole('button',{name:'Préparer une relance'})).toHaveCount(0);
+  await page.locator('input[type=file]').setInputFiles({name:'preuve-test.pdf',mimeType:'application/pdf',buffer:pdfBytes});
+  await page.getByRole('button',{name:'Joindre le justificatif'}).click();
+  const evidence=page.waitForEvent('download');await page.getByRole('button',{name:'Télécharger preuve-test.pdf'}).click();
+  assert.ok(pdfBytes.equals(await readFile(await (await evidence).path())));
+  await page.getByText('Relances suspendues pour cette créance.').evaluate(el=>el.closest('article').scrollIntoView({block:'start'}));
+  await capture(page,'creance-mobile.png');
+  await page.goto(base+'/formateur/missions/'+e.BILLING_TRIAL_ASSIGNMENT);
+  await page.getByRole('link',{name:'Facturer la prestation'}).click();
+  await expect(page.getByLabel('Désignation',{exact:true})).toHaveValue('Atelier OF fictif');
+  await expect(page.getByLabel('Prix unitaire HT (€)')).toHaveValue('180');
+  await page.goto(base+'/formateur/facturation/parametres');
+  const bundleDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Exporter les données de l’entreprise'}).click();
+  const bundle=JSON.parse(await readFile(await (await bundleDownload).path(),'utf8'));
+  assert.equal(bundle.documents.filter(d=>d.status==='issued').length,1);assert.equal(bundle.evidence.length,1);
+  const archived=new Map();
+  await transferFixtures(bundle,bundle.entity.id,(entry,bytes)=>archived.set(entry.format,bytes));
+  assert.ok(pdfBytes.equals(archived.get('pdf')));assert.match(archived.get('xml').toString(),/<cbc:ID>TEST-1/);
+  assert.equal(bundle.dispatches.length,1);assert.equal(bundle.actions.filter(a=>a.kind==='reminder').length,1);
   await page.setViewportSize({width:1440,height:950});
   await expect(page.getByRole('navigation',{name:'Navigation espace formateur',exact:true}).getByRole('link',{name:'Facturation'})).toBeVisible();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desktop overflow');
-  console.log('PASS mobile 390px → mission, brouillon, aperçu, émission, PDF lisible, XML UBL, encaissement partiel, sauvegarde et suspension de relance. Desktop 1440px.');
+  console.log('PASS mobile 390px → mission, brouillon, aperçu, émission, PDF lisible, XML UBL, encaissement partiel, relance personnalisée, sauvegarde, justificatif, mission OF et export. Desktop 1440px.');
 }catch(error){
   if(debugPage)console.error((await debugPage.locator('main').innerText()).slice(-2500));
   throw error;

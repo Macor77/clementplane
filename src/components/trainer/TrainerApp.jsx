@@ -1,3 +1,5 @@
+import BillingPage from '../../billing/BillingPage';
+import { billingEnabled } from '../../billing/config';
 import RetainedActivityReport from '../../pages/trainer/RetainedActivityReport';
 import TrainerActivity from '../../pages/trainer/TrainerActivity';
 import PersonalMissionForm from '../../pages/trainer/PersonalMissionForm';
@@ -160,6 +162,7 @@ function TrainerShell() {
         <TrainerTabs />
         <GoogleCalendarInvitation />
         <Routes>
+          {billingEnabled && <Route path="/formateur/facturation/*" element={<BillingPage />} />}
           {dossierEnabled && <Route path="/formateur/dossier" element={<Dossier key={location.pathname + location.search} />} />}
           <Route path="/formateur/bilans" element={<TrainerReports />} />
           <Route path="/formateur/bilans/:id" element={<RetainedActivityReport />} />

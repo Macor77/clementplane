@@ -1,0 +1,34 @@
+# Facturation formateur · version de recette isolée
+
+Vincent a validé le 10 décembre 2026 la propriété des pièces par entreprise juridique, la série propre à chaque émetteur et la conservation des factures après fermeture du compte. Cette validation porte sur le développement isolé.
+
+## Parcours utilisables
+
+1. Dans **Facturation → Clients**, enregistrer les coordonnées légales, le pays, la catégorie de client, les coordonnées de facturation et, si nécessaire, les conditions propres au client. Les paramètres de l'entreprise restent réservés au propriétaire.
+2. Choisir **Nouvelle facture**, ou **Facturer la prestation** dans la fiche d'une mission personnelle confirmée ou d'une affectation OF. Choisir l'émetteur si le compte en gère plusieurs. Le tarif, la désignation et l'unité disponibles sont proposés. Pour grouper des missions, les ajouter au même brouillon. Une mission peut être facturée partiellement puis soldée. Une référence externe la marque « facturée ailleurs ».
+3. Modifier les lignes, frais, quantités, prix unitaires, remises, régimes et taux de TVA, références, mentions et destinataire. Prévisualiser ou sauvegarder le brouillon. Le numéro est réservé au moment où le serveur confirme l'émission fictive.
+4. Télécharger le PDF depuis l'aperçu. Le navigateur propose aussi l'impression en PDF pour les caractères qui dépassent le jeu typographique du générateur. L'avoir référence une pièce émise. La rectification se fait après un avoir intégral de l'original. Les acomptes entièrement encaissés sont proposés en déduction sur la facture du même client.
+5. Dans **Paiements et relances**, saisir la date réelle, le montant, le mode et la référence. Annuler un encaissement erroné avec un motif, puis saisir la bonne opération. Le journal conserve les deux. Une relance éditée est enregistrée avec le statut « simulée ».
+6. Ouvrir un dossier pour une créance en impayé, litige, sauvegarde, redressement ou liquidation. Saisir mandataire, jugement, échéance, montant déclaré et actions successives. Joindre un justificatif fictif PDF, PNG ou JPEG de 1 Mo maximum. Les pièces sont privées et téléchargeables après contrôle de l'empreinte. Une procédure suspend les relances de cette seule créance. La fermeture du dossier permet leur reprise.
+7. Le tableau de facturation distingue facturé TTC net d'avoirs, encaissé, échu et solde en litige. Les statistiques de réalisation continuent à provenir des bilans de mission. Le propriétaire peut exporter les données de son entreprise avec une session AAL2.
+
+## Implémentation et essais
+
+La rubrique est conditionnée à `VITE_BILLING_FIXTURE=true`, au navigateur sur loopback et à une URL Supabase sur loopback. Les scripts SQL sont des candidats hors migrations automatiques. Le serveur PostgREST de recette expose `billing_api`. La base vérifie l'habilitation et les affectations à chaque commande, y compris au moment d'émettre. Le rapprochement des pièces n'écrit jamais dans les missions. Le compte applicatif standard ne peut pas modifier la série ou s'attribuer une entreprise.
+
+Les lignes HT sont arrondies au centime, puis la TVA est calculée sur la somme des bases par régime et taux. La base, la TVA et les acomptes déduits sont conservés dans l'instantané. Les paiements et annulations sont des mouvements distincts. Le solde est calculé après déduction des avoirs et encaissements nets. Un avoir peut produire un solde créditeur à traiter. Les dépôts de pièces en recette vérifient taille, signature de format et empreinte. Prévoir quarantaine et analyse de contenu avant des fichiers réels.
+
+Depuis la racine, avec PostgreSQL 17, psycopg 3, PostgREST 14.1, Node et Chromium disponibles :
+
+```sh
+npm ci
+python -m unittest discover -s tests/billing -v
+python tests/billing/browser_trial.py
+node --test tests/billing/provider-contract.test.mjs
+```
+
+Le parcours navigateur construit la vraie application et une base jetable, raccorde les commandes financières à PostgREST et simule les services Auth et mission adjacents. Il bloque les autres origines. Il part de la fiche de mission à 390 px, enregistre un prix modifié, prévisualise, émet, télécharge et relit le PDF, encaisse partiellement et suspend les relances. Il contrôle ensuite le menu à 1440 px. L'authentification financière utilise des JWT de test signés. Les paramètres facultatifs des binaires sont `BILLING_TEST_PGBIN`, `BILLING_TEST_POSTGREST` et `PLAYWRIGHT_CHROMIUM_EXECUTABLE`.
+
+## Limites de cette livraison
+
+Le PDF et l'instantané portent une mention de simulation. Le dû d'un acompte appliqué demande une régularisation dédiée avant l'annulation d'un paiement. Le formulaire de procédure conserve des dates saisies et ne calcule aucun délai judiciaire. Les contrôles fiscaux définitifs, l'identité bancaire vérifiée, une archive longue durée indépendante, la purge conforme et l'essai sur une pile Supabase Auth complète restent des conditions d'ouverture. Aucune relance automatique ou transmission réelle.

@@ -1,11 +1,12 @@
 name: Facturation isolée
 on:
   pull_request:
-    branches: [main, feature/facturation-cadrage-20261210]
+    branches: [main, feature/facturation-cadrage-20261210, feature/facturation-socle-isole-20261210]
     paths:
       - 'supabase/operations/billing/**'
       - 'tests/billing/**'
       - 'services/billing/**'
+      - 'src/billing/**'
       - '.github/workflows/billing-foundation.yml'
 permissions:
   contents: read

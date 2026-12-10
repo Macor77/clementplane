@@ -101,7 +101,8 @@ create policy own_membership on billing.memberships for select to authenticated,
 create function billing.permitted(p_entity uuid, p_write boolean) returns boolean
 language sql stable security invoker set search_path='' as $$
   select exists (select from billing.memberships m
-    where m.entity_id=p_entity and m.user_id=auth.uid()
+    where m.entity_id=p_entity and m.user_id=auth.uid() and m.entity_kind='trainer'
+      and public.current_trainer_profile_id() is not null
       and (not p_write or m.permission in ('owner','editor')));
 $$;
 

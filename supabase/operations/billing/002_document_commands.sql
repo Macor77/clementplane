@@ -11,6 +11,7 @@ language plpgsql immutable set search_path='' as $$
 declare
   item jsonb; lines jsonb := '[]'; quantity numeric; price numeric; discount numeric;
   rate numeric; net numeric; tax numeric; total_net numeric := 0; total_tax numeric := 0;
+  bands jsonb := '{}'; band text; previous_net numeric; band_net numeric; band_tax numeric;
 begin
   if jsonb_typeof(p_lines) is distinct from 'array' or jsonb_array_length(p_lines) not between 1 and 200 then
     raise exception 'BILLING_LINES_REQUIRED';
@@ -36,12 +37,17 @@ begin
       raise exception 'BILLING_INVALID_TAX_OR_AMOUNT';
     end if;
     net := round(quantity*price*(100-discount)/100,2);
-    tax := round(net*rate/100,2);
+    band := (item->>'regime')||'/'||trim_scale(rate)::text;
+    previous_net := coalesce((bands->band->>'net')::numeric,0);
+    band_net := previous_net+net;
+    band_tax := round(band_net*rate/100,2);
+    tax := band_tax-round(previous_net*rate/100,2);
+    bands := jsonb_set(bands,array[band],jsonb_build_object('regime',item->>'regime','rate',rate,'net',band_net,'tax',band_tax));
     total_net := total_net+net;
     total_tax := total_tax+tax;
     lines := lines || jsonb_build_array(item || jsonb_build_object('net',net,'tax',tax));
   end loop;
-  return jsonb_build_object('lines',lines,'net',total_net,'tax',total_tax,'gross',total_net+total_tax,'currency','EUR');
+  return jsonb_build_object('lines',lines,'net',total_net,'tax',total_tax,'gross',total_net+total_tax,'currency','EUR','vat_breakdown',bands);
 end $$;
 
 -- Authenticate and lock before looking up an idempotency key. A repeat with different
@@ -70,7 +76,7 @@ begin
   if response is not null then return response; end if;
   if p_document is null or p_revision is null or p_revision < 0
     or jsonb_typeof(p_content) is distinct from 'object' or octet_length(p_content::text)>262144
-    or p_content - array['lines','terms','reference','notes','due_date','service_date'] <> '{}' then
+    or p_content - array['lines','terms','reference','notes','due_date','service_date','missions','deposits','buyer_name','buyer_address','billing_email'] <> '{}' then
     raise exception 'BILLING_INVALID_DRAFT';
   end if;
   if not exists (select from billing.customers where entity_id=p_entity and id=p_customer) then
@@ -80,6 +86,7 @@ begin
     select from billing.documents where entity_id=p_entity and id=p_original and status='issued'
       and customer_id=p_customer and kind in ('invoice','deposit','correction')
   ) then raise exception 'BILLING_ORIGINAL_UNAVAILABLE'; end if;
+  perform billing.validate_sources(p_entity,coalesce(p_content->'missions','[]'),false,p_document,p_kind);
   if p_revision=0 then
     insert into billing.documents(entity_id,id,customer_id,kind,original_id,revision,content)
       values(p_entity,p_document,p_customer,p_kind,p_original,1,p_content)
@@ -112,6 +119,8 @@ begin
     raise exception 'BILLING_REVISION_CONFLICT';
   end if;
   total := billing.priced_lines(d.content->'lines');
+  total := billing.adjust_totals(d,total);
+  perform billing.validate_sources(p_entity,coalesce(d.content->'missions','[]'),true,p_document,d.kind);
   select * into strict seller from billing.entities where id=p_entity;
   select * into strict buyer from billing.customers where entity_id=p_entity and id=d.customer_id;
   if d.original_id is not null then
@@ -128,11 +137,11 @@ begin
   reference := counter.prefix || (counter.last_value+1)::text;
   frozen := jsonb_build_object('version',1,'simulation',true,'kind',d.kind,'number',reference,
     'issued_on',issued_on,'issued_at',stamp,'original_number',original_number,
-    'seller',jsonb_build_object('name',seller.legal_name,'siren',seller.siren,'address',seller.address),
-    'buyer',jsonb_build_object('name',buyer.legal_name,'address',buyer.address),
+    'seller',jsonb_build_object('name',seller.legal_name,'siren',seller.siren,'address',seller.address,'vat_number',seller.vat_number),
+    'buyer',jsonb_build_object('name',coalesce(nullif(btrim(d.content->>'buyer_name'),''),buyer.legal_name),'address',coalesce(nullif(btrim(d.content->>'buyer_address'),''),buyer.address),'email',coalesce(nullif(btrim(d.content->>'billing_email'),''),buyer.billing_email),'siren',buyer.siren,'vat_number',buyer.vat_number,'country',buyer.country,'category',buyer.category),
     'terms',coalesce(nullif(btrim(d.content->>'terms'),''),buyer.payment_terms,seller.default_terms),
     'reference',d.content->>'reference','notes',d.content->>'notes','service_date',(d.content->>'service_date')::date,
-    'due_date',(d.content->>'due_date')::date,'amounts',total);
+    'due_date',(d.content->>'due_date')::date,'amounts',total,'notices',seller.notices,'missions',coalesce(d.content->'missions','[]'));
   update billing.series set last_value=last_value+1,last_issue_date=issued_on where entity_id=p_entity;
   update billing.documents set status='issued',number=reference,issued_at=stamp,snapshot=frozen,revision=revision+1
     where entity_id=p_entity and id=p_document;

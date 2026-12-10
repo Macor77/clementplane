@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "feature/facturation-socle-isole-20261210": false
+      "feature/facturation-socle-isole-20261210": false,
+      "feature/facturation-formateur-recette": false
     }
   },
   "routes": [

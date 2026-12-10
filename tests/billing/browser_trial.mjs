@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { chromium, expect } from '@playwright/test';
+import { PDFDocument } from 'pdf-lib';
+
+const e=process.env, gateway=new URL(e.BILLING_TRIAL_GATEWAY);
+assert.equal(gateway.hostname,'127.0.0.1');
+const base='http://127.0.0.1:4279', api='http://127.0.0.1:55321';
+const server=spawn('node',['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port','4279','--strictPort','--outDir',e.BILLING_TRIAL_SITE],{stdio:'ignore'});
+let browser,debugPage;
+try {
+  for(let i=0;i<80;i++){if(server.exitCode!==null)throw new Error('Port de recette occupé');if(await fetch(base).then(r=>r.ok).catch(()=>false))break;await new Promise(r=>setTimeout(r,100));}
+  browser=await chromium.launch({executablePath:e.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined,args:['--no-sandbox']});
+  const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'}), user={id:e.BILLING_TRIAL_OWNER,email:'test@example.invalid',aud:'authenticated',role:'authenticated'};
+  debugPage=page;
+  await page.addInitScript(({token,user})=>{localStorage.setItem('sb-127-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_in:600,
+    expires_at:Math.floor(Date.now()/1000)+600,token_type:'bearer',user}));sessionStorage.setItem('timeforma_active_space','trainer');},{token:e.BILLING_TRIAL_TOKEN,user});
+  page.on('dialog',d=>d.accept());
+  const mission={id:e.BILLING_TRIAL_MISSION,trainer_id:e.BILLING_TRIAL_TRAINER,title:'Mission fictive',formation:'Atelier mobile',client_name:'Client fictif',
+    location:'Rue test',dates:[{date:'2026-12-10'}],fee:200,fee_unit:'day',status:'confirmed',created_at:'2026-12-10',updated_at:'2026-12-10'};
+  await page.route('**/*',async route=>{
+    const req=route.request(),u=new URL(req.url());
+    if(u.origin===base||u.protocol==='blob:')return route.continue();
+    if(u.origin!==api)return route.abort();
+    const headers=req.headers();
+    if(headers['accept-profile']==='billing_api'||headers['content-profile']==='billing_api'){
+      const path=u.pathname.replace(/^\/rest\/v1/,'');
+      const response=await route.fetch({url:gateway.origin+path+u.search});
+      return route.fulfill({response});
+    }
+    let body=[];
+    if(u.pathname.endsWith('/auth/v1/user'))body=user;
+    if(u.pathname.endsWith('/profiles'))body={id:user.id,first_name:'Camille',last_name:'Test',role:'trainer'};
+    if(u.pathname.endsWith('/trainers'))body={id:e.BILLING_TRIAL_TRAINER,prenom:'Camille',nom:'Test',statut:'actif'};
+    if(u.pathname.endsWith('/is_platform_admin'))body=false;
+    if(u.pathname.endsWith('/trainer_personal_missions'))body=u.searchParams.has('id')?mission:[mission];
+    if(u.pathname.includes('/functions/'))body={mode:'disabled',status:'disconnected'};
+    return route.fulfill({json:body});
+  });
+  await page.goto(base+'/formateur/missions/personnelles/'+mission.id);
+  await page.getByRole('link',{name:'Facturer la prestation'}).click();
+  await expect(page.getByLabel('Désignation',{exact:true})).toHaveValue('Atelier mobile');
+  await page.getByLabel('Prix unitaire HT (€)').fill('250');
+  await page.getByRole('button',{name:'Enregistrer le brouillon'}).click();
+  await expect(page.getByRole('status').filter({hasText:'Brouillon enregistré'})).toBeVisible();
+  await page.getByRole('button',{name:'Prévisualiser'}).click();
+  await expect(page.getByRole('article').filter({hasText:'250'})).toBeVisible();
+  await page.getByRole('button',{name:'Fermer l’aperçu'}).click();
+  await page.getByRole('button',{name:'Émettre en simulation'}).click();
+  await page.getByRole('button',{name:'Confirmer l’émission fictive'}).click();
+  await expect(page.locator('.bill-paper')).toContainText('TEST-1');
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Télécharger le PDF'}).click();
+  const pdf=await PDFDocument.load(await readFile(await (await download).path()));assert.ok(pdf.getPageCount()>=1);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile overflow');
+  await page.getByRole('link',{name:'Paiements et relances',exact:true}).click();
+  await page.getByRole('button',{name:/TEST-1/}).click();
+  await page.getByRole('button',{name:'Enregistrer un paiement'}).click();
+  await page.getByLabel('Montant (€)').fill('75');
+  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await expect(page.getByText(/Solde 225/)).toBeVisible();
+  await page.getByRole('button',{name:'Ouvrir un dossier de recouvrement'}).click();
+  await page.getByLabel('Nature',{exact:true}).selectOption('safeguard');
+  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await expect(page.getByText('Relances suspendues pour cette créance.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Préparer une relance'})).toHaveCount(0);
+  await page.setViewportSize({width:1440,height:950});
+  await expect(page.getByRole('navigation',{name:'Navigation espace formateur',exact:true}).getByRole('link',{name:'Facturation'})).toBeVisible();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desktop overflow');
+  console.log('PASS mobile 390px → mission, brouillon, aperçu, émission, PDF lisible, encaissement partiel, sauvegarde et suspension de relance. Desktop 1440px.');
+}catch(error){
+  if(debugPage)console.error((await debugPage.locator('main').innerText()).slice(-2500));
+  throw error;
+}finally{
+  await browser?.close();
+  server.kill();
+}

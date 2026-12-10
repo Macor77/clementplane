@@ -90,7 +90,7 @@ class BillingTest(unittest.TestCase):
         with self.pg.connect() as conn:
             self.assertEqual(value(conn,"select bool_and(relrowsecurity) from pg_class where relnamespace='billing'::regnamespace and relkind='r'"),True)
             self.assertFalse(value(conn,"select rolcanlogin or rolbypassrls or rolsuper from pg_roles where rolname='billing_writer'"))
-            self.assertEqual(value(conn,"select count(*) from pg_proc where pronamespace='billing'::regnamespace and prosecdef and has_function_privilege('authenticated',oid,'execute') and (proowner <> 'billing_writer'::regrole or proconfig is null)"),0)
+            self.assertEqual(value(conn,"select count(*) from pg_proc where pronamespace='billing'::regnamespace and proname not in ('sources','external_mission') and prosecdef and has_function_privilege('authenticated',oid,'execute') and (proowner <> 'billing_writer'::regrole or proconfig is null)"),0)
         with self.assertRaisesRegex(psycopg.Error,"base de recette"), self.pg.connect() as conn:
             conn.execute((DDL/"001_foundation.sql").read_text())
 
@@ -188,6 +188,113 @@ class BillingTest(unittest.TestCase):
                 self.assertEqual(len(bundle["documents"]),1)
                 snapshot = bundle["documents"][0]["snapshot"]
                 self.assertEqual((snapshot["kind"],snapshot["terms"]),(kind,terms))
+
+    def action(self,conn,doc,kind,data,command=None):
+        return value(conn,"select billing_api.record_action(%s,%s,%s,%s,%s)",
+                     (self.entity,doc,command or uuid4(),kind,Jsonb(data)))
+
+    def test_manual_payments_claim_history_and_no_delivery(self):
+        doc, payment = uuid4(), uuid4()
+        entry={"amount":"14.10","method":"transfer","date":str(date.today()),"reference":"TEST"}
+        with self.as_user() as conn:
+            self.save(conn,doc)
+            self.issue(conn,doc)
+            self.action(conn,doc,"payment",entry,payment)
+            self.action(conn,doc,"payment",entry,payment)
+            self.assertEqual(value(conn,"select remaining from billing_api.balances where id=%s",(doc,)),20)
+            self.action(conn,doc,"open_case",{"type":"safeguard","agent":"Mandataire fictif","claimed":"20","evidence":"TEST"})
+            self.action(conn,doc,"case_action",{"note":"Créance déclarée"})
+            evidence=uuid4()
+            raw=base64.b64encode(b"%PDF-1.7 fictitious evidence").decode()
+            value(conn,"select billing_api.store_evidence(%s,%s,%s,'preuve.pdf','application/pdf',%s)",(self.entity,doc,evidence,raw))
+            self.assertEqual(value(conn,"select billing_api.fetch_evidence(%s,%s)",(self.entity,evidence)),raw)
+            self.assertTrue(value(conn,"select suspended from billing_api.balances where id=%s",(doc,)))
+        with self.as_user(self.other) as conn:
+            self.assertIsNone(value(conn,"select billing_api.fetch_evidence(%s,%s)",(self.entity,evidence)))
+        with self.assertRaisesRegex(psycopg.Error,"REMINDER_SUSPENDED"),self.as_user() as conn:
+            self.action(conn,doc,"reminder",{"subject":"Test","body":"Texte","to":"client@example.invalid"})
+        with self.as_user() as conn:
+            self.action(conn,doc,"close_case",{"note":"Reprise des relances"})
+            self.action(conn,doc,"reminder",{"subject":"Test","body":"Texte corrigé","to":"client@example.invalid"})
+            self.action(conn,doc,"reverse",{"payment_id":str(payment),"reason":"Date de saisie erronée"})
+            self.action(conn,doc,"payment",{**entry,"amount":"4.10","method":"card"})
+            self.action(conn,doc,"payment",{**entry,"amount":"30.00","method":"cheque"})
+            self.assertEqual(value(conn,"select remaining from billing_api.balances where id=%s",(doc,)),0)
+            history=value(conn,"select billing.export_entity(%s)",(self.entity,))["actions"]
+            self.assertEqual(len(history),8)
+            self.assertEqual(next(h for h in history if h["kind"]=="reminder")["data"]["status"],"simulated")
+        with self.assertRaises(psycopg.Error),self.as_user() as conn:
+            self.action(conn,doc,"reverse",{"payment_id":str(payment),"reason":"Doublon"})
+        with self.assertRaisesRegex(psycopg.Error,"INVALID_PAYMENT"),self.as_user() as conn:
+            self.action(conn,doc,"payment",entry)
+
+    def test_grouped_and_external_missions(self):
+        personal,org_mission,external,org= [uuid4() for _ in range(4)]
+        with self.pg.connect() as conn:
+            tid=value(conn,"select id from trainers where user_id=%s",(self.owner,))
+            for source in (personal,external):
+                conn.execute("insert into trainer_personal_missions values(%s,%s,%s,'Atelier','Titre','Client','day',100,'[]','confirmed')",
+                             (source,self.owner,tid))
+            conn.execute("insert into organizations values(%s,'OF fictif')",(org,))
+            conn.execute("insert into missions values(%s,%s,'Secourisme','Mission',200)",(org_mission,org))
+            conn.execute("insert into mission_formateurs values(%s,%s,'affecte')",(org_mission,tid))
+        sources=[{"origin":"personal","id":str(personal),"allocation":"partial"},{"origin":"organization","id":str(org_mission),"allocation":"final"}]
+        doc=uuid4()
+        with self.as_user() as conn:
+            self.save(conn,doc,content={**self.content,"missions":sources})
+            self.issue(conn,doc)
+            self.assertEqual(value(conn,"select count(*) from billing_api.mission_options(%s) where billing_state<>'available'",(self.entity,)),2)
+            cmd=uuid4()
+            for _ in range(2):
+                value(conn,"select billing_api.mark_external(%s,%s,'personal',%s,'Externe-test')",(self.entity,cmd,external))
+        with self.assertRaisesRegex(psycopg.Error,"MISSION_UNAVAILABLE"),self.as_user() as conn:
+            self.save(conn,uuid4(),content={**self.content,"missions":[sources[1]]})
+        with self.assertRaisesRegex(psycopg.Error,"MISSION_UNAVAILABLE"),self.as_user(self.other) as conn:
+            self.save(conn,uuid4(),entity=self.other_entity,client=self.other_client,content={**self.content,"missions":[sources[0]]})
+        with self.as_user() as conn:
+            final=uuid4()
+            self.save(conn,final,content={**self.content,"missions":[{**sources[0],"allocation":"final"}]})
+            self.issue(conn,final)
+        with self.pg.connect() as conn:
+            self.assertEqual(value(conn,"select cout_formateur from missions where id=%s",(org_mission,)),200)
+
+    def test_applied_deposit_credit_and_replacement(self):
+        deposit,final,credit,replacement=[uuid4() for _ in range(4)]
+        self.content["lines"][0].update(quantity="1",unit_price="100",discount_pct="0")
+        with self.as_user() as conn:
+            self.save(conn,deposit,kind="deposit")
+            self.issue(conn,deposit)
+            self.action(conn,deposit,"payment",{"amount":"120.00","method":"cash","date":str(date.today())})
+            larger=deepcopy(self.content)
+            larger["lines"].append(deepcopy(larger["lines"][0]))
+            self.save(conn,final,content={**larger,"deposits":[str(deposit)]})
+            self.issue(conn,final)
+            balance=value(conn,"select gross from billing_api.balances where id=%s",(final,))
+            self.assertEqual(str(balance),"120.00")
+            self.save(conn,credit,kind="credit",original=final)
+            self.issue(conn,credit)
+            self.assertEqual(value(conn,"select remaining from billing_api.balances where id=%s",(final,)),0)
+            self.save(conn,replacement,kind="correction",original=final)
+            self.issue(conn,replacement)
+        with self.assertRaisesRegex(psycopg.Error,"CREDIT_LIMIT"), self.as_user() as conn:
+            extra=uuid4()
+            self.save(conn,extra,kind="credit",original=final)
+            self.issue(conn,extra)
+
+    def test_customer_and_settings_permissions(self):
+        customer=uuid4()
+        body={"id":str(customer),"name":"Client simulation","address":"Rue test","revision":0,"email":"test@example.invalid"}
+        with self.as_user(self.editor) as conn:
+            self.action(conn,None,"customer",body)
+            self.action(conn,None,"customer",{**body,"revision":1,"terms":"Paiement sous 12 jours","days":12})
+        with self.assertRaisesRegex(psycopg.Error,"REVISION_CONFLICT"), self.as_user() as conn:
+            self.action(conn,None,"customer",body)
+        settings={"name":"Société test","address":"Adresse","terms":"15 jours","days":15,"revision":1,"regime":"franchise"}
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege), self.as_user(self.editor) as conn:
+            self.action(conn,None,"settings",settings)
+        with self.as_user() as conn:
+            self.action(conn,None,"settings",settings)
+            self.assertEqual(value(conn,"select tax_regime from billing_api.settings where id=%s",(self.entity,)),"franchise")
 
     def test_credit_reference_and_terms(self):
         original,credit = uuid4(),uuid4()

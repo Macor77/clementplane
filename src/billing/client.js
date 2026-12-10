@@ -1,0 +1,67 @@
+import { supabase } from '../lib/supabaseClient';
+import { readAllRows } from '../services/readAllRows';
+import { billingEnabled } from './config';
+
+const errors = {
+  BILLING_REVISION_CONFLICT: 'Une autre modification a été enregistrée. Recharge la pièce avant de réessayer.',
+  BILLING_MISSION_UNAVAILABLE: 'Cette mission est déjà facturée ou son affectation a changé.',
+  BILLING_CREDIT_LIMIT: 'Le montant de l’avoir dépasse le montant encore disponible sur la pièce d’origine.',
+  BILLING_CREDIT_ORIGINAL_FIRST: 'Émets d’abord un avoir intégral sur la facture à remplacer.',
+  BILLING_INVALID_PAYMENT: 'Vérifie le montant restant, le mode de paiement et la date réelle d’encaissement.',
+  BILLING_REMINDER_SUSPENDED: 'La relance est suspendue ou la créance est soldée.',
+  BILLING_OWNER_MFA_REQUIRED: 'L’export nécessite le compte propriétaire et un second facteur vérifié.',
+  BILLING_OWNER_REQUIRED: 'Seul le propriétaire peut modifier les paramètres.',
+  BILLING_INVALID_TAX_OR_AMOUNT: 'Vérifie les quantités, prix, remises et régimes de TVA.',
+  BILLING_DEPOSIT_UNAVAILABLE: 'Cet acompte doit être encaissé et disponible pour ce client.',
+  BILLING_DATES_REQUIRED: 'Renseigne les dates de prestation et une échéance valide.',
+};
+function api() {
+  if (!billingEnabled) throw new Error('La facturation est disponible dans la recette locale.');
+  return supabase.schema('billing_api');
+}
+export async function rpc(name, args) {
+  const {data,error} = await api().rpc(name,args);
+  if (error) throw new Error(errors[error.message] || (error.code==='42501' ? 'Accès refusé pour cet émetteur.' :
+    'Opération non confirmée. Vérifie les informations ou recharge la page avant de réessayer.'));
+  return data;
+}
+export function rows(table,entity,order='id') {
+  return readAllRows(() => {
+    const query=api().from(table).select('*');
+    if(entity) query.eq(table==='settings'?'id':'entity_id',entity);
+    query.order(order);
+    return order==='at'?query.order('id'):query;
+  });
+}
+export async function workspace(entity) {
+  const [settings,customers,documents,balances,missions,deposits,history,evidence]=await Promise.all([
+    rows('settings',entity),rows('customers',entity),rows('invoice_list',entity),rows('balances',entity),
+    readAllRows(()=>api().rpc('mission_options',{p_entity:entity}).order('origin').order('mission_id')),
+    rows('available_deposits',entity),rows('history',entity,'at'),rows('evidence_list',entity),
+  ]);
+  if(!settings[0]) throw new Error('Cet émetteur est indisponible.');
+  return {settings:settings[0],customers,documents,balances,missions,deposits,history,evidence};
+}
+export function commandClient() {
+  // Keep the command key after an uncertain network response; only discard it on success.
+  const pending = new Map();
+  return async (name,args) => {
+    const key=JSON.stringify([name,args]);
+    if(!pending.has(key)) pending.set(key,crypto.randomUUID());
+    const result=await rpc(name,{...args,p_command:pending.get(key)});
+    pending.delete(key);
+    return result;
+  };
+}
+export const money = n => new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n);
+export const kinds = {invoice:'Facture',deposit:'Facture d’acompte',credit:'Avoir',correction:'Facture rectificative'};
+export const regimes = {standard:'TVA applicable',franchise:'Franchise en base',training_exempt:'Formation exonérée'};
+export const methods = {transfer:'Virement',cheque:'Chèque',card:'Carte',cash:'Espèces',other:'Autre'};
+export function today(add=0) {
+  const date=new Date();
+  date.setDate(date.getDate()+Number(add));
+  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(date);
+}
+export function formSaved(element) {
+  window.dispatchEvent(new CustomEvent('cp-trainer-draft-saved',{detail:element}));
+}

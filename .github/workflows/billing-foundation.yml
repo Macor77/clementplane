@@ -1,0 +1,30 @@
+name: Facturation isolée
+on:
+  pull_request:
+    branches: [main, feature/facturation-cadrage-20261210]
+    paths:
+      - 'supabase/operations/billing/**'
+      - 'tests/billing/**'
+      - '.github/workflows/billing-foundation.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Préparer PostgreSQL et le pilote Python
+        run: |
+          docker build --tag billing-test - <<'DOCKERFILE'
+          FROM postgres:17-bookworm
+          RUN apt-get update && apt-get install -y --no-install-recommends python3-psycopg && rm -rf /var/lib/apt/lists/*
+          DOCKERFILE
+      - name: Tester sur loopback sans réseau externe
+        run: |
+          docker run --rm --network none --user postgres --entrypoint python3 \
+            -e BILLING_TEST_PGBIN=/usr/lib/postgresql/17/bin -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$GITHUB_WORKSPACE:/checkout:ro" -w /checkout billing-test \
+            -m unittest discover -s tests/billing -v

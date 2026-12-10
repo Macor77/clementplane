@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "feature/facturation-socle-isole-20261210": false
+    }
+  },
   "routes": [
     {
       "src": "/(dossier-invite\\.html|formateur/dossier|dossiers-recus)/?",

@@ -108,3 +108,7 @@ Vérifier concrètement : IDOR (changement d'UUID), liens de téléchargement de
 - [Conservation (Service Public)](https://entreprendre.service-public.gouv.fr/vosdroits/F23208)
 - [Calendrier officiel (DGFiP)](https://www.impots.gouv.fr/professionnel/questions/partir-de-quand-suis-je-concerne-par-la-reforme-de-la-facturation)
 - [Opérations exonérées CGI 261 (DGFiP)](https://www.impots.gouv.fr/professionnel/questions/je-nemets-pas-de-facture-ou-je-facture-sans-tva-suis-je-concerne-par-la)
+
+## 9. Réalisation technique du 10 décembre 2026
+
+Le schéma candidat, les autorisations et le cycle brouillon/émission fictive se trouvent dans [le socle SQL isolé](../../../supabase/operations/billing/). La [recette et la matrice des permissions](RECETTE_SOCLE.md) précisent les contrôles exécutés, la reprise de numérotation et le passage aux mini-sprints suivants. Le [dossier données et contrats](DONNEES_ET_CONTRATS.md) recense les conditions encore ouvertes. Revue d'architecture en attente.

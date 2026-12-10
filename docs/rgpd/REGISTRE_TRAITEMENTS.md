@@ -64,3 +64,7 @@ Pièces déposées uniquement par le formateur, notes/dates, anciennes versions 
 ## Préférences de navigation du formateur · V1.9.0
 
 Le navigateur mémorise, par compte, la vue et les filtres de l’Agenda, le repli de la synthèse et la présentation du parcours. Les identifiants des réponses masquées avec le bandeau sont stockés dans la session de l’onglet. Supabase Auth conserve la préférence booléenne `trainer_navigation_tour_v1` dans les métadonnées du compte pour éviter de reproposer le parcours sur chaque appareil.
+
+## Projet de facturation formateurs · recette fictive du 10 décembre 2026
+
+La fiche préparatoire détaille finalités, données, rôles, destinataires, conservation et conditions de réversibilité pour le futur service. Le prototype fonctionne sur données de test. [Projet de traitement et contrats à vérifier](../sprints/facturation/DONNEES_ET_CONTRATS.md).

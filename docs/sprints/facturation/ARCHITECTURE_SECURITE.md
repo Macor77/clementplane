@@ -111,4 +111,4 @@ Vérifier concrètement : IDOR (changement d'UUID), liens de téléchargement de
 
 ## 9. Réalisation technique du 10 décembre 2026
 
-Le schéma candidat, les autorisations et le cycle brouillon/émission fictive se trouvent dans [le socle SQL isolé](../../../supabase/operations/billing/). La [recette et la matrice des permissions](RECETTE_SOCLE.md) précisent les contrôles exécutés, la reprise de numérotation et le passage aux mini-sprints suivants. Le [dossier données et contrats](DONNEES_ET_CONTRATS.md) recense les conditions encore ouvertes. Revue d'architecture en attente.
+Le schéma candidat, les autorisations et le cycle brouillon/émission fictive se trouvent dans [le socle SQL isolé](../../../supabase/operations/billing/). La [recette et la matrice des permissions](RECETTE_SOCLE.md) précisent les contrôles exécutés, la reprise de numérotation et le passage aux mini-sprints suivants. Le [dossier données et contrats](DONNEES_ET_CONTRATS.md) recense les conditions encore ouvertes. Vincent a validé l'architecture multi-émetteurs pour la poursuite du développement isolé le 10 décembre 2026.

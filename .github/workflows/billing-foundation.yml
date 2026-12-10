@@ -5,6 +5,7 @@ on:
     paths:
       - 'supabase/operations/billing/**'
       - 'tests/billing/**'
+      - 'services/billing/**'
       - '.github/workflows/billing-foundation.yml'
 permissions:
   contents: read
@@ -16,6 +17,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Vérifier le contrat de lecture sandbox sans réseau
+        run: node --test tests/billing/provider-contract.test.mjs
       - name: Préparer PostgreSQL et PostgREST
         run: |
           docker build --tag billing-test - <<'DOCKERFILE'

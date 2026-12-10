@@ -171,6 +171,24 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(value(conn,"select last_value from billing.series where entity_id=%s",(self.other_entity,)),9999)
             self.assertEqual(value(conn,"select count(*) from billing.archives where entity_id=%s",(self.entity,)),9)
 
+    def test_one_account_two_businesses_can_reuse_the_same_local_identifiers(self):
+        doc, command = uuid4(), uuid4()
+        with self.pg.connect() as conn:
+            conn.execute("insert into billing.memberships values (%s,'trainer',%s,'owner')",(self.other_entity,self.owner))
+            conn.execute("update billing.customers set payment_terms=null where entity_id=%s",(self.other_entity,))
+            conn.execute("update billing.entities set default_terms='Au comptant' where id=%s",(self.other_entity,))
+        with self.as_user() as conn:
+            self.save(conn,doc,cmd=command)
+            self.save(conn,doc,cmd=command,entity=self.other_entity,client=self.other_client,kind="deposit")
+            self.assertEqual(self.issue(conn,doc)["number"],"TEST-10000")
+            second = value(conn,"select billing.issue_simulation(%s,%s,%s,1)",(self.other_entity,doc,uuid4()))
+            self.assertEqual(second["number"],"TEST-10000")
+            for entity, kind, terms in ((self.entity,"invoice","À réception"),(self.other_entity,"deposit","Au comptant")):
+                bundle = value(conn,"select billing.export_entity(%s)",(entity,))
+                self.assertEqual(len(bundle["documents"]),1)
+                snapshot = bundle["documents"][0]["snapshot"]
+                self.assertEqual((snapshot["kind"],snapshot["terms"]),(kind,terms))
+
     def test_credit_reference_and_terms(self):
         original,credit = uuid4(),uuid4()
         with self.as_user() as conn:

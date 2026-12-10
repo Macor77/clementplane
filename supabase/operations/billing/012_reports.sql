@@ -6,7 +6,8 @@ create function billing.valid_payment_split(bands jsonb,split jsonb,total numeri
 begin
  if jsonb_typeof(split) is distinct from 'object' or split='{}' then return false; end if;
  return not exists(select from jsonb_each_text(split) t where not bands ? key or value is null
-   or value !~ '^[0-9]{1,14}([.][0-9]{1,2})?$') and (select sum(value::numeric)=total from jsonb_each_text(split));
+   or value !~ '^[0-9]{1,14}([.][0-9]{1,2})?$') and (select sum(value::numeric)=total and bool_and(value::numeric<=
+     ((bands->key->>'net')::numeric+(bands->key->>'tax')::numeric)) from jsonb_each_text(split));
 end $$;
 revoke all on function billing.valid_payment_split(jsonb,jsonb,numeric) from public,anon,authenticated,service_role;
 grant execute on function billing.valid_payment_split(jsonb,jsonb,numeric) to billing_writer;

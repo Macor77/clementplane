@@ -79,6 +79,9 @@ begin
   insert into billing.export_log(entity_id,requested_by) values (p_entity,auth.uid());
   select jsonb_build_object('format','clementplane-billing-fixture-v1','entity',to_jsonb(e),
     'access_history',coalesce((select jsonb_agg(h order by h.at,h.id) from billing.access_history h where h.entity_id=p_entity),'[]'),
+    'beneficiary_iban',billing.bank_plain(p_entity),
+    'bank_history',coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'at',a.at,'actor',a.actor,'revision',a.revision) order by a.revision)
+      from billing.bank_audit a where a.entity_id=p_entity),'[]'),
     'series',(select to_jsonb(s) from billing.series s where s.entity_id=p_entity),
     'customers',coalesce((select jsonb_agg(c order by c.id) from billing.customers c where c.entity_id=p_entity),'[]'),
     'documents',coalesce((select jsonb_agg(d order by d.id) from billing.documents d where d.entity_id=p_entity),'[]'),

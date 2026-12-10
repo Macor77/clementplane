@@ -28,10 +28,17 @@ begin
       payment:=case f->>'tax_basis' when 'cash' then 'by_rate' when 'debits' then 'none' else 'review' end;
     end if;
   end if;
+  if channel='platform' and (coalesce(b->>'routing_address','')='' or coalesce(s->'seller'->>'routing_address','')=''
+    or not starts_with(b->>'routing_address',b->>'siren') or coalesce(s->>'recovery_notice','')=''
+    or coalesce(s->>'penalty_notice','')='' or coalesce(s->>'discount_notice','')=''
+    or coalesce(s->>'service_framework','ordinary') not in ('ordinary','subcontract','joint')) then channel:='review';reason:='routing_or_terms'; end if;
   if channel='direct' then
     if f->>'email_consent'='true' and coalesce(b->>'email','') ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then
       channel:='email';
     else channel:='manual'; end if;
+  end if;
+  if channel='review' and reason in ('qualification','exemption_review','territoriality_review','missing_siren') then
+    report:='review';payment:='review';
   end if;
   return jsonb_build_object('channel',channel,'reason',reason,'transactions',report,'payments',payment);
 end $$;

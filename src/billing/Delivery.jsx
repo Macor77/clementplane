@@ -8,6 +8,7 @@ const labels = {
   review:'Vérification fiscale nécessaire',chorus:'Secteur public · Chorus Pro',
 };
 const reasons = {
+  routing_or_terms:'Vérifier les adresses de routage et les clauses de règlement avant une nouvelle émission.',
   qualification:'Vérifier le profil fiscal de l’entreprise et du client avant une nouvelle émission.',
   training_exempt:'Formation exonérée avec attestation renseignée.',exemption_review:'Vérifier la portée de l’exonération sur cette prestation.',
   missing_siren:'Le SIREN du client manque sur la pièce.',before_mandate:'Émission antérieure à l’obligation de cet émetteur.',

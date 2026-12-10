@@ -3,12 +3,13 @@
     "deploymentEnabled": {
       "feature/facturation-socle-isole-20261210": false,
       "feature/facturation-formateur-recette": false,
-      "feature/facturation-electronique-recette": false
+      "feature/facturation-electronique-recette": false,
+      "feature/facturation-validation-recette": false
     }
   },
   "routes": [
     {
-      "src": "/(dossier-invite\\.html|formateur/dossier|dossiers-recus)/?",
+      "src": "/(dossier-invite\\.html|formateur/dossier|formateur/facturation(?:/.*)?|dossiers-recus)/?",
       "headers": {
         "Cache-Control": "private, no-store",
         "CDN-Cache-Control": "no-store",

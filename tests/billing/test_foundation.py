@@ -193,6 +193,26 @@ class BillingTest(unittest.TestCase):
         return value(conn,"select billing_api.record_action(%s,%s,%s,%s,%s)",
                      (self.entity,doc,command or uuid4(),kind,Jsonb(data)))
 
+    def test_service_period_and_inherited_customer_clauses(self):
+        doc, customer = uuid4(), uuid4()
+        start = str(date.today()-timedelta(days=2))
+        with self.as_user() as conn:
+            self.action(conn,None,"customer",{"id":str(customer),"revision":0,"name":"Atelier fictif",
+                "address":"Rue test","days":15,"discount_notice":"Escompte client","penalty_notice":"Pénalités client"})
+            self.save(conn,doc,client=customer,content={**self.content,"service_start":start,"due_auto":True,
+                "due_date":"2020-01-01","discount_notice":"Escompte sur cette pièce","service_framework":"other",
+                "framework_label":"Animation en partenariat","framework_profile":"ordinary"})
+            self.issue(conn,doc)
+            s=value(conn,"select snapshot from billing.documents where id=%s",(doc,))
+            self.assertEqual(date.fromisoformat(s["due_date"]),date.fromisoformat(s["issued_on"])+timedelta(days=15))
+            self.assertEqual((s["service_start"],s["penalty_notice"],s["discount_notice"]),
+                             (start,"Pénalités client","Escompte sur cette pièce"))
+            self.assertEqual((s["framework_label"],s["electronic_framework"]),("Animation en partenariat","ordinary"))
+        with self.assertRaisesRegex(psycopg.Error,"DATES_REQUIRED"), self.as_user() as conn:
+            doc=uuid4()
+            self.save(conn,doc,content={**self.content,"service_start":str(date.today()+timedelta(days=2))})
+            self.issue(conn,doc)
+
     def test_manual_payments_claim_history_and_no_delivery(self):
         doc, payment = uuid4(), uuid4()
         entry={"amount":"14.10","method":"transfer","date":str(date.today()),"reference":"TEST"}

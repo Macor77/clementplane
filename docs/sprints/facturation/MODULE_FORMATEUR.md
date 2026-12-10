@@ -32,3 +32,13 @@ Le parcours navigateur construit la vraie application et une base jetable, racco
 ## Limites de cette livraison
 
 Le PDF et l'instantané portent une mention de simulation. Le dû d'un acompte appliqué demande une régularisation dédiée avant l'annulation d'un paiement. Le formulaire de procédure conserve des dates saisies et ne calcule aucun délai judiciaire. Les contrôles fiscaux définitifs, l'identité bancaire vérifiée, une archive longue durée indépendante, la purge conforme et l'essai sur une pile Supabase Auth complète restent des conditions d'ouverture. Aucune relance automatique ou transmission réelle.
+
+## Retours de recette du 10 décembre 2026
+
+Le sélecteur client permet de créer une fiche depuis le brouillon. L’annulation conserve la saisie et l’enregistrement sélectionne le nouveau client. Pour une mission de plusieurs jours, la première et la dernière date alimentent la période. La fin est la date de prestation effective de la facture. Les dates restent modifiables pour une prestation partielle. Pour des interventions discontinues, le formateur peut détailler les journées dans les lignes.
+
+Le délai contractuel en jours et les mentions suivent l’ordre entreprise, client, puis facture. Une échéance automatique est recalculée à l’émission selon le délai en vigueur. Une date saisie manuellement est conservée. La date de départ par défaut du délai légal en l’absence de convention distincte reste à traiter dans les paramètres avant l’ouverture réelle. Les clauses du client ou de la facture doivent respecter les règles applicables, y compris les 40 € de recouvrement en B2B. Le formateur les consulte dans une section repliée de l’éditeur. Les valeurs sont figées sur les pièces émises.
+
+Une facture adressée directement à l’OF peut décrire une sous-traitance avec le circuit ordinaire de services. Les cadres électroniques spéciaux correspondent à un circuit spécifique de validation. Un libellé personnalisé peut être accompagné d’un circuit reconnu. Si une transmission par plateforme est requise et que le circuit reste à préciser, la pièce reste en brouillon. La refonte graphique complète du modèle imprimable reste à valider en recette.
+
+Sources : [Service Public – Facturation](https://entreprendre.service-public.gouv.fr/vosdroits/F23208), [Service Public – Délais de paiement](https://entreprendre.service-public.gouv.fr/vosdroits/F23211), [AFNOR – Cas d’usage](https://fnfe-mpe.org/wp-content/uploads/2025/06/AFNOR-SG2-Cas-dusage-B2B-XP-Z12-014-ANNEXE-A.pdf).

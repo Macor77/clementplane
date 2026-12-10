@@ -42,7 +42,10 @@ function Workspace({entity,permission}) {
   if(piece)return <InvoiceEditor key={piece+':'+(record?.status||'')} document={record} {...{entity,data,source,command,reload,openDocument,write}} back={home}/>;
   const billed=data.balances.reduce((n,r)=>n+Math.round((r.gross-r.applied)*100),0)/100;
   const sum=f=>data.balances.reduce((n,r)=>n+Math.round(f(r)*100),0)/100;
-  return <><div className="bill-metrics">{[['Facturé TTC',billed],['Encaissé',sum(r=>r.paid)],['Échu',sum(r=>r.due_date<today()?Math.max(0,r.remaining):0)],['En litige',sum(r=>r.suspended?Math.max(0,r.remaining):0)]].map(([k,v])=><div key={k}><small>{k}</small><strong>{money(v)}</strong></div>)}</div>
+  return <>{permission==='owner'&&(!data.settings.recovery_notice||!data.settings.penalty_notice||!data.settings.discount_notice)&&
+    <section className="bill-card"><h3>Préparer mes conditions de facturation</h3><p>Renseigne ton délai de paiement et tes mentions pour les reprendre sur chaque facture.</p>
+      <button onClick={()=>navigate('/formateur/facturation/parametres')}>Régler mes conditions par défaut</button></section>}
+    <div className="bill-metrics">{[['Facturé TTC',billed],['Encaissé',sum(r=>r.paid)],['Échu',sum(r=>r.due_date<today()?Math.max(0,r.remaining):0)],['En litige',sum(r=>r.suspended?Math.max(0,r.remaining):0)]].map(([k,v])=><div key={k}><small>{k}</small><strong>{money(v)}</strong></div>)}</div>
     <div className="bill-tools"><h2>Factures</h2>{write&&<button className="bill-primary" onClick={()=>openDocument('new')}>Nouvelle facture</button>}</div>
     {!data.documents.length&&<p>Aucune facture pour cet émetteur.</p>}
     {data.documents.map(d=><button key={d.id} className="bill-card bill-row bill-open" onClick={()=>openDocument(d.id)}>

@@ -1,10 +1,15 @@
-import {displayDate,kinds,money,regimes} from './display.mjs';
+import {displayDate,servicePeriod,frameworkLabel,kinds,money,regimes} from './display.mjs';
 
 function documentRows(s) {
   const values = [
     [kinds[s.kind]+' · '+(s.number || 'Brouillon'),18],
     ['Simulation Clementplane · Sans transmission',10],
+    ...((s.version>=2||!s.number)?[
+      ['Émission : '+(s.issued_on?displayDate(s.issued_on):'Brouillon')+'     Échéance : '+displayDate(s.due_date),11],
+      ['Prestation · '+servicePeriod(s),12],[frameworkLabel(s),10],
+    ]:[
     ['Émission : '+(s.issued_on?displayDate(s.issued_on):'Brouillon')+'     Prestation : '+displayDate(s.service_date)+'     Échéance : '+displayDate(s.due_date),11],
+    ]),
     ['Émetteur',13],[s.seller.name,12],[s.seller.address,11],
     [['SIREN '+s.seller.siren,s.seller.vat_number].filter(Boolean).join(' · '),10],
     ['Client',13],[s.buyer.name,12],[s.buyer.address,11],

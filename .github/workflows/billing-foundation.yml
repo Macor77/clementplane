@@ -1,7 +1,7 @@
 name: Facturation isolée
 on:
   pull_request:
-    branches: [main, feature/facturation-cadrage-20261210, feature/facturation-socle-isole-20261210, feature/facturation-formateur-recette, feature/facturation-electronique-recette]
+    branches: [main, feature/facturation-cadrage-20261210, feature/facturation-socle-isole-20261210, feature/facturation-formateur-recette, feature/facturation-electronique-recette, feature/facturation-validation-recette]
     paths:
       - 'supabase/operations/billing/**'
       - 'tests/billing/**'

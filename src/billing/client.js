@@ -21,6 +21,8 @@ const errors = {
   BILLING_UBL_UNKNOWN_UNIT: 'Cette unité libre doit être associée à un code UBL avant transmission.',
   BILLING_UBL_REVIEW_EXEMPTIONS: 'La ventilation des exonérations nécessite une vérification.',
   BILLING_ROUTE_REQUIRES_REVIEW: 'La qualification de cette facture doit être vérifiée.',
+  BILLING_FRAMEWORK_REQUIRED: 'Précise le cadre de prestation personnalisé.',
+  BILLING_FRAMEWORK_REVIEW: 'Confirme un cadre de facturation électronique reconnu avant d’émettre cette pièce.',
   BILLING_DATES_REQUIRED: 'Renseigne les dates de prestation et une échéance valide.',
 };
 function api() {
@@ -48,7 +50,7 @@ export function reportRows(entity,day) {
 export async function workspace(entity) {
   const [settings,customers,documents,balances,missions,deposits,history,evidence]=await Promise.all([
     rows('settings',entity),rows('customers',entity),rows('invoice_list',entity),rows('balances',entity),
-    readAllRows(()=>api().rpc('mission_options',{p_entity:entity}).order('origin').order('mission_id')),
+    readAllRows(()=>api().rpc('mission_options_with_period',{p_entity:entity}).order('origin').order('mission_id')),
     rows('available_deposits',entity),rows('history',entity,'at'),rows('evidence_list',entity),
   ]);
   if(!settings[0]) throw new Error('Cet émetteur est indisponible.');

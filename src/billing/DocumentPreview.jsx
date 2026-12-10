@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { displayDate, kinds, money, regimes } from '../../services/billing/display.mjs';
+import { displayDate, servicePeriod, frameworkLabel, kinds, money, regimes } from '../../services/billing/display.mjs';
 
 async function downloadPdf(snapshot){
   const {renderInvoicePdf}=await import('../../services/billing/pdf.mjs');
@@ -18,7 +18,8 @@ export default function DocumentPreview({snapshot,onClose}) {
     {message&&<p role="status">{message}</p>}
     <article className="bill-paper">
       <header><small>Simulation Clementplane · Sans transmission</small><h2>{kinds[snapshot.kind]} {snapshot.number||'en brouillon'}</h2>
-        <p>Prestation du {displayDate(snapshot.service_date)} · Échéance {displayDate(snapshot.due_date)}</p>
+        <p>Prestation · {servicePeriod(snapshot)} · Échéance {displayDate(snapshot.due_date)}</p>
+        {frameworkLabel(snapshot)&&<p>{frameworkLabel(snapshot)}</p>}
         {snapshot.issued_on&&<p>Émise le {displayDate(snapshot.issued_on)}</p>}</header>
       <div className="bill-addresses">{[['Émetteur',snapshot.seller],['Client',snapshot.buyer]].map(([label,party])=><section key={label}>
         <small>{label}</small><strong>{party.name}</strong><p>{party.address}</p>

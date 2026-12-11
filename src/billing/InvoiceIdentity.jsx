@@ -53,7 +53,7 @@ async function readLogo(file) {
 
 export default function InvoiceIdentity({value,onChange,onProcessing}) {
   const [error,setError]=useState(''),[reading,setReading]=useState(false);
-  const field=(key,label,options={})=><Field label={label} value={value[key]} onChange={v=>onChange({[key]:v})} {...options}/>;
+  const field=(key,label,options={})=><Field data-field={key} label={label} value={value[key]} onChange={v=>onChange({[key]:v})} {...options}/>;
   return <div className="bill-identity-fields">
     <div className="bill-logo-field"><div>{value.logo&&<InvoiceLogo logo={value.logo}/>}
       <label className="bill-field">Logo sur les factures<input type="file" accept="image/png,image/jpeg" disabled={reading} onChange={async e=>{

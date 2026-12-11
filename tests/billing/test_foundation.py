@@ -42,6 +42,9 @@ class BillingTest(unittest.TestCase):
                 siren = value(conn,"select lpad((count(*)+1)::text,9,'0') from billing.entities")
                 conn.execute("insert into billing.entities values (%s,%s,%s,'Atelier test','Rue de la recette','Virement à 30 jours')",
                              (entity,kind,siren))
+                conn.execute("""update billing.entities set print_identity='{"status":"ei","civil_name":"Alice Exemple"}',
+                    vat_number='FR00000000001',recovery_notice='Indemnité de recouvrement 40 €',
+                    discount_notice='Sans escompte',penalty_notice='Taux BCE majoré de 10 points' where id=%s""",(entity,))
                 conn.execute("insert into billing.series values (%s,'TEST-',9999,current_date-1)",(entity,))
             for entity, kind, uid, permission in [
                 (self.entity,"trainer",self.owner,"owner"), (self.entity,"trainer",self.reader,"reader"),
@@ -65,6 +68,55 @@ class BillingTest(unittest.TestCase):
 
     def issue(self, conn, doc, cmd=None, revision=1):
         return value(conn,"select billing.issue_simulation(%s,%s,%s,%s)",(self.entity,doc,cmd or uuid4(),revision))
+
+    def test_review_and_issue_agree_after_party_changes(self):
+        doc, command = uuid4(), uuid4()
+        draft = deepcopy(self.content)
+        draft.update(requires_order=True, reference="BC-EXEMPLE")
+        draft["lines"][0].update(quantity="1", unit_price="151", discount_pct="0")
+        review = "select billing_api.review_invoice(%s,%s,'invoice',null,%s)"
+        args = (self.entity, self.client, Jsonb(draft))
+        with self.as_user() as conn:
+            self.save(conn, doc, content=draft)
+            self.assertEqual(value(conn, review, args), [])
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege), self.as_user(self.other) as conn:
+            value(conn, review, args)
+        with self.pg.connect() as conn:
+            conn.execute("update billing.entities set vat_number='' where id=%s", (self.entity,))
+        with self.as_user() as conn:
+            self.assertEqual(value(conn, review, args), ["issuer_vat"])
+        with self.assertRaisesRegex(psycopg.Error, "BILLING_MISSING_MENTIONS") as error, self.as_user() as conn:
+            self.issue(conn, doc, cmd=command)
+        self.assertEqual(json.loads(error.exception.diag.message_detail), ["issuer_vat"])
+        with self.pg.connect() as conn:
+            self.assertEqual(value(conn, "select status from billing.documents where id=%s", (doc,)), "draft")
+            self.assertEqual(value(conn, "select last_value from billing.series where entity_id=%s", (self.entity,)), 9999)
+            self.assertEqual(value(conn, "select count(*) from billing.archives where document_id=%s", (doc,)), 0)
+            conn.execute("update billing.entities set vat_number='FR00000000001' where id=%s", (self.entity,))
+        with self.as_user() as conn:
+            self.assertEqual(self.issue(conn, doc, cmd=command)["number"], "TEST-10000")
+
+    def test_conditional_review_uses_net_and_buyer_type(self):
+        draft = deepcopy(self.content)
+        draft.update(requires_order=True, requires_nda=True)
+        line = draft["lines"][0]
+        line.update(quantity="1", unit_price="300", discount_pct="50")
+        def review():
+            with self.as_user() as conn:
+                return set(value(conn, "select billing_api.review_invoice(%s,%s,'invoice',null,%s)",
+                                 (self.entity, self.client, Jsonb(draft))))
+        with self.pg.connect() as conn:
+            conn.execute("update billing.entities set vat_number='', penalty_notice='' where id=%s", (self.entity,))
+            conn.execute("update billing.customers set category='business' where id=%s", (self.client,))
+        self.assertEqual(review(), {"penalty", "order_reference", "issuer_nda"})
+        line["unit_price"] = "300.02"
+        self.assertIn("issuer_vat", review())
+        with self.pg.connect() as conn:
+            conn.execute("update billing.customers set category='individual' where id=%s", (self.client,))
+        line.update(nature="service", regime="training_exempt", vat_rate="0")
+        self.assertEqual(review(), {"issuer_certificate", "order_reference", "issuer_nda"})
+        draft.update(reference="BC-EXEMPLE", requires_nda=False)
+        self.assertEqual(review(), {"issuer_certificate"})
 
     def test_isolation_and_combined_roles(self):
         doc = uuid4()
@@ -433,7 +485,7 @@ class BillingTest(unittest.TestCase):
             conn.execute("update billing.customers set fiscal_verified=true,siren='000000002' where entity_id=%s",(self.entity,))
         with self.as_user() as conn:
             self.save(conn,doc)
-        with self.assertRaisesRegex(psycopg.Error,"UBL_LEGAL_FIELDS"),self.as_user() as conn:
+        with self.assertRaisesRegex(psycopg.Error,"BILLING_MISSING_MENTIONS"),self.as_user() as conn:
             self.issue(conn,doc)
         with self.as_user() as conn:
             self.assertEqual(value(conn,"select status from billing.documents where entity_id=%s and id=%s",(self.entity,doc)),"draft")
@@ -593,6 +645,8 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(frozen["amounts"]["lines"][0]["service_dates"],[day])
 
     def test_tax_regimes_and_chronology(self):
+        with self.pg.connect() as conn:
+            conn.execute("update billing.entities set training_certificate=true where id=%s", (self.entity,))
         for regime,rate,accepted in [("standard","0",False),("training_exempt","20",False),("franchise","0",True),("training_exempt","0",True)]:
             with self.subTest(regime=regime,rate=rate):
                 content = deepcopy(self.content)

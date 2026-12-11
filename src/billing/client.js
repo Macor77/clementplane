@@ -3,6 +3,9 @@ import { readAllRows } from '../services/readAllRows';
 import { billingEnabled } from './config';
 
 const errors = {
+  BILLING_MISSING_MENTIONS:'La situation a changé. Vérifie les mentions avant l’émission.',
+  BILLING_ORIGINAL_UNAVAILABLE:'Choisis la pièce d’origine de ce client.',
+  BILLING_CUSTOMER_UNAVAILABLE:'Choisis le client à facturer.',
   BILLING_PRINT_ADDRESS:'Complète la rue, le code postal, la ville et le pays de livraison, ou reprends l’adresse du client.',
   BILLING_PRINT_IDENTITY:'Vérifie les informations imprimées. Le SIRET doit commencer par le SIREN de ton entreprise, et la déclaration de formation doit inclure son numéro et sa région.',
   BILLING_LINE_DATES:'Vérifie les dates de chaque ligne.',
@@ -39,8 +42,8 @@ function api() {
 }
 export async function rpc(name, args) {
   const {data,error} = await api().rpc(name,args);
-  if (error) throw new Error(errors[error.message] || (error.code==='42501' ? 'Accès refusé pour cet émetteur.' :
-    'Opération non confirmée. Vérifie les informations ou recharge la page avant de réessayer.'));
+  if (error) throw Object.assign(new Error(errors[error.message] || (error.code==='42501' ? 'Accès refusé pour cet émetteur.' :
+    'Opération non confirmée. Vérifie les informations ou recharge la page avant de réessayer.')),{billingCode:error.message});
   return data;
 }
 export function rows(table,entity,order='id') {

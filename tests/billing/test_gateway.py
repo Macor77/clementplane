@@ -43,6 +43,9 @@ class GatewayTest(unittest.TestCase):
                 conn.execute("insert into auth.users values (%s)",(uid,))
                 conn.execute("insert into trainers values (%s,%s)",(uuid4(),uid))
             conn.execute("insert into billing.entities values (%s,'trainer','000000000','Atelier fictif','Rue test','30 jours')",(cls.entity,))
+            conn.execute("""update billing.entities set print_identity='{"status":"ei","civil_name":"Alice Exemple"}',
+                vat_number='FR00000000001',recovery_notice='Indemnité de 40 €',discount_notice='Sans escompte',
+                penalty_notice='Taux BCE majoré de 10 points',training_certificate=true where id=%s""",(cls.entity,))
             conn.execute("insert into billing.memberships values (%s,'trainer',%s,'owner')",(cls.entity,cls.owner))
             conn.execute("insert into billing.customers values (%s,%s,'Client fictif','Rue test',null,null)",(cls.entity,cls.customer))
             conn.execute("insert into billing.series values (%s,'TEST-',0,null)",(cls.entity,))

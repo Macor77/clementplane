@@ -31,4 +31,10 @@ La réforme ajoute selon le calendrier applicable le SIREN du client professionn
 
 Les nouveaux documents regroupent identité, client facturé, interventions, totaux et règlement. Dans les paramètres « Facture et logo », le propriétaire choisit le statut et les mentions qui le concernent. Un logo PNG ou JPEG devient une petite image RVB intégrée à la pièce. L’aperçu A4, le téléchargement et la restitution utilisent le même modèle. L’émission fige le profil de l’émetteur, le logo et les adresses. Les anciens originaux continuent d’utiliser leur modèle précédent. Pour une vente de biens, la facture permet de saisir une adresse de livraison distincte, également reprise dans le XML de recette.
 
-La simulation accepte les profils historiques encore incomplets. Une vérification exhaustive avant émission réelle reste à mettre en place, notamment pour l’identité juridique et les clauses de règlement applicables à la situation du client. L’intégration et la qualification par la plateforme agréée restent au stade de la recette hors ligne.
+## Vérification avant émission
+
+Un brouillon peut être enregistré sans client, ou avec des lignes incomplètes. « Émettre en simulation » affiche chaque donnée à compléter, sa rubrique et une action « Corriger ». Le formateur revient sur son brouillon après avoir corrigé les paramètres ou la fiche client. La modification des paramètres de l’entreprise reste réservée à son propriétaire.
+
+Le contrôle porte sur les lignes et leurs dates, l’échéance, le client et l’identité de l’émetteur selon son statut. Il tient compte des clauses de règlement applicables au client, du régime de TVA des lignes et du montant HT après remise. Le numéro de commande et la déclaration d’activité sont demandés si le formateur déclare qu’ils doivent figurer sur cette facture. Le logo et le code APE restent facultatifs. Au moment de confirmer, le serveur relit les données et contrôle les mentions avant d’attribuer un numéro ou d’archiver la pièce.
+
+Les clauses libres sont contrôlées pour leur présence. Leur rédaction et les cas fiscaux ou contractuels particuliers demandent une vérification professionnelle avant un pilote réel. La qualification par la plateforme agréée reste à effectuer en sandbox.

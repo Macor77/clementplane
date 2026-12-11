@@ -25,7 +25,7 @@ export default function DocumentPreview({snapshot,onClose}) {
       <button onClick={()=>window.print()}>Imprimer / enregistrer en PDF</button></div>
     {message&&<p role="status">{message}</p>}
     {modern&&!snapshot.number&&!snapshot.seller.print_identity?.status&&<p className="bill-print-note">
-      Avant une émission réelle, précise le statut de ton entreprise dans « Facture et logo » pour imprimer son identité juridique.</p>}
+      Complète le statut de ton entreprise dans « Facture et logo » pour que son identité juridique figure sur la facture.</p>}
     {showPdf&&pdf&&<section className="bill-a4-view"><a href={pdf} target="_blank" rel="noreferrer">Ouvrir le PDF dans un nouvel onglet</a>
       <iframe title="Facture PDF au format A4" src={pdf}/></section>}
     <article className={'bill-paper'+(showPdf?' bill-paper-detail-hidden':'')}>

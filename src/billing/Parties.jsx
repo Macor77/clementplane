@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect,useRef,useState } from 'react';
+import {focusBillingField} from './IssueReview';
 import InvoiceIdentity from './InvoiceIdentity';
 import BankSettings from './BankSettings';
 import CustomerContacts from './CustomerContacts';
@@ -6,7 +7,7 @@ import { Field } from './forms';
 import { useOperation } from './useOperation';
 import { formSaved,regimes } from './client';
 
-export function PartyForm({row,settings,entity,command,reload,done,defaults,initialName,contact}) {
+export function PartyForm({row,settings,entity,command,reload,done,defaults,initialName,contact,correction}) {
   const [values,set]=useState(()=>({
     ...(settings?{print_identity:row?.print_identity||{}}:{contacts:row?.contacts||[]}),
     id:row?.id||crypto.randomUUID(),revision:row?.revision||0,name:row?.legal_name||contact?.organization_name||initialName||'',address:row?.address||'',
@@ -17,11 +18,13 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     category:row?.category||'business',terms:(settings?row?.default_terms:row?.payment_terms)||'',
     days:row?.terms_days??'',regime:row?.tax_regime||'standard',notices:row?.notices||'',
   }));
-  const [tab,setTab]=useState('identity'),[uploading,setUploading]=useState(false),op=useOperation();
-  const field=(key,label,props={})=><Field label={label} value={values[key]} onChange={v=>set(previous=>({
+  const [tab,setTab]=useState(correction?.tab||'identity'),[uploading,setUploading]=useState(false),op=useOperation();
+  const form=useRef(null);
+  useEffect(()=>{if(correction)focusBillingField(form.current,correction);},[correction]);
+  const field=(key,label,props={})=><Field data-field={key} label={label} value={values[key]} onChange={v=>set(previous=>({
     ...previous,[key]:v,...(key==='email'?{email_consent:false}:{})
   }))} {...props}/>;
-  const check=(key,label)=><label className="bill-check"><input type="checkbox" checked={values[key]}
+  const check=(key,label)=><label className="bill-check"><input data-field={key} type="checkbox" checked={values[key]}
     onChange={e=>set(previous=>({...previous,[key]:e.target.checked}))}/>{label}</label>;
   const panels=[['identity','Identité'],['document','Facture et logo'],['tax','TVA'],['payment','Règlement'],['delivery','Transmission']];
   function section(id,title,contents) {
@@ -37,7 +40,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
   </>;
   const timing=field('tax_basis','Quand déclares-tu la TVA sur tes services taxables ?', {options:[
     ['unknown','À vérifier avec mon comptable'],['cash','À réception du paiement (encaissements)'],['debits','À la facturation (option pour les débits)']]});
-  return <><form className="bill-card" noValidate onSubmit={e=>{e.preventDefault();const node=e.currentTarget;
+  return <><form ref={form} className="bill-card" noValidate onSubmit={e=>{e.preventDefault();const node=e.currentTarget;
     const invalid=Array.from(node.elements).find(el=>el.willValidate&&!el.validity.valid);
     if(invalid){if(settings)setTab(invalid.closest('[data-settings-panel]')?.dataset.settingsPanel||'identity');
       requestAnimationFrame(()=>invalid.reportValidity());return;}
@@ -47,6 +50,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       formSaved(node);if(settings)set(previous=>({...previous,revision:(Number(values.revision)+1)}));await reload();done({id:values.id,terms_days:values.days===''?null:Number(values.days)});
     },'Informations enregistrées.');}}>
     <h2>{settings?'Paramètres de facturation':row?'Modifier le client':'Nouveau client'}</h2>
+    {correction&&<p className="bill-help">Après l’enregistrement, tu retrouveras ta facture en cours de saisie.</p>}
     {settings&&<div className="bill-sections" role="group" aria-label="Rubriques des paramètres">{panels.map(([id,label])=>
       <button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</div>}
     {section('identity',settings?'Entreprise émettrice':'Coordonnées de facturation',<>
@@ -83,7 +87,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       <p className="bill-help">Facultatif pour enregistrer la fiche. Cette préférence sert uniquement lorsqu’un envoi direct par e-mail est autorisé.</p>
     </div></details>}
     {op.feedback}<div className="bill-tools"><button className="bill-primary" disabled={op.busy||uploading}>Enregistrer</button>
-    {!settings&&<button type="button" onClick={()=>done()}>Annuler</button>}</div>
+    {(!settings||correction)&&<button type="button" onClick={()=>done()}>{correction?'Revenir à la facture':'Annuler'}</button>}</div>
   </form>{settings&&tab==='payment'&&<BankSettings entity={entity} command={command}/>}</>;
 }
 

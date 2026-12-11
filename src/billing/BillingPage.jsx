@@ -37,7 +37,7 @@ function Workspace({entity,permission}) {
   const sourceId=query.get('mission'),source=data.missions.find(m=>m.mission_id===sourceId&&m.origin===query.get('origine'));
   if(piece&&piece!=='new'&&!record)return <p role="status">Chargement de la pièce…</p>;
   if(piece&&sourceId&&(!source||['external','final'].includes(source.billing_state)))return <p>Mission indisponible ou déjà facturée. <button onClick={home}>Voir les factures</button></p>;
-  if(piece)return <InvoiceEditor saved={state?.saved} key={piece+':'+(record?.status||'')} document={record} {...{entity,data,source,command,reload,openDocument,write}} back={home}/>;
+  if(piece)return <InvoiceEditor owner={permission==='owner'} saved={state?.saved} key={piece+':'+(record?.status||'')} document={record} {...{entity,data,source,command,reload,openDocument,write}} back={home}/>;
   const billed=data.balances.reduce((n,r)=>n+Math.round((r.gross-r.applied)*100),0)/100;
   const sum=f=>data.balances.reduce((n,r)=>n+Math.round(f(r)*100),0)/100;
   return <>{permission==='owner'&&(!data.settings.recovery_notice||!data.settings.penalty_notice||!data.settings.discount_notice)&&
@@ -47,7 +47,7 @@ function Workspace({entity,permission}) {
     <div className="bill-tools"><h2>Factures</h2>{write&&<button className="bill-primary" onClick={()=>openDocument('new')}>Nouvelle facture</button>}</div>
     {!data.documents.length&&<p>Aucune facture pour cet émetteur.</p>}
     {data.documents.map(d=><button key={d.id} className="bill-card bill-row bill-open" onClick={()=>openDocument(d.id)}>
-      <span><strong>{d.number||'Brouillon'}</strong> · {d.customer_name}<small>{kinds[d.kind]}</small></span>
+      <span><strong>{d.number||'Brouillon'}</strong> · {d.customer_name||'Client à choisir'}<small>{kinds[d.kind]}</small></span>
       <span>{d.gross==null?'Modifier le brouillon':money(d.gross)}</span></button>)}
     {write&&data.missions.length>0&&<details className="bill-card"><summary>Prestations facturées dans un autre logiciel</summary>
       <Field label="Mission" value={external} options={[['','Choisir une mission'],...data.missions.filter(m=>!['final','external'].includes(m.billing_state)).map(m=>[m.origin+'/'+m.mission_id,m.title+' · '+m.customer_name])]} onChange={setExternal}/>

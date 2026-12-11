@@ -67,7 +67,15 @@ try {
   await page.getByRole('button',{name:'Prévisualiser'}).click();
   await expect(page.getByRole('article').filter({hasText:'250'})).toBeVisible();
   await page.getByRole('button',{name:'Fermer l’aperçu'}).click();
+  await page.getByLabel('Le client a établi un bon de commande').check();
   await page.getByRole('button',{name:'Émettre en simulation'}).click();
+  const review=page.getByRole('region',{name:'Vérification avant émission'});
+  await expect(review).toContainText('À compléter avant l’émission');
+  await review.getByRole('button',{name:/Corriger .*Numéro du bon de commande/}).click();
+  const reference=page.getByLabel('Référence client ou bon de commande',{exact:true});
+  await expect(reference).toBeFocused();
+  await reference.fill('BC-RECETTE');
+  await review.getByRole('button',{name:'Vérifier à nouveau'}).click();
   await page.getByRole('button',{name:'Confirmer l’émission fictive'}).click();
   await expect(page.locator('.bill-paper')).toContainText('TEST-1');
   await expect(page.locator('.bill-lines')).toContainText('Chelles (77)');

@@ -7,6 +7,7 @@ import BillingHelp from './BillingHelp';
 import MissionPicker from './MissionPicker';
 import {suggestedCustomer} from '../../services/billing/mission-customer.mjs';
 import LineIntervention from './LineIntervention';
+import IssueReview,{focusBillingField,legalItem,lineItems} from './IssueReview';
 import Delivery from './Delivery';
 import DocumentPreview from './DocumentPreview';
 
@@ -46,7 +47,7 @@ function initialDraft(existing,setting,source,customer,missions) {
 function billingParty(row) {
   return {name:row.legal_name,address:row.address,siren:row.siren,vat_number:row.vat_number,country:row.country};
 }
-export default function InvoiceEditor({entity,data,document:existing,source,command,reload,openDocument,back,write,saved}) {
+export default function InvoiceEditor({entity,data,document:existing,source,command,reload,openDocument,back,write,saved,owner}) {
   const preferred=source?suggestedCustomer([source],data.customers,data.directory):null;
   const [id]=useState(()=>existing?.id||crypto.randomUUID());
   const [revision,setRevision]=useState(existing?.revision||0);
@@ -58,7 +59,8 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
   const [checked,setChecked]=useState([]),[pendingWarning,setPendingWarning]=useState(false);
   const selectionBar=useRef(null);
   const [keys,setKeys]=useState(()=>draft.lines.map(()=>crypto.randomUUID()));
-  const [contact,setContact]=useState(null),[removing,setRemoving]=useState(false),[preview,setPreview]=useState(null),[confirm,setConfirm]=useState(false);
+  const [contact,setContact]=useState(null),[removing,setRemoving]=useState(false),[preview,setPreview]=useState(null),[review,setReview]=useState(null),[repair,setRepair]=useState(null);
+  const panel=useRef(null);
   const form=useRef(null), lastSave=useRef(null),op=useOperation();
   const [cancel,setCancel]=useState(false);
   const initial=useRef(JSON.stringify([customer,kind,original,draft]));
@@ -138,12 +140,37 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
       discount_notice:effective('discount_notice'),original_number:originals.find(d=>d.id===original)?.number,notices:setting.notices,
       terms:effective('terms')});
   }
+  const signature=JSON.stringify([customer,kind,original,draft,setting.revision,client?.revision,due]);
+  async function checkForIssue(){
+    const items=lineItems(draft,{customer,kind,original,due,today:today()});
+    const codes=await rpc('review_invoice',{p_entity:entity,p_customer:customer||null,p_kind:kind,
+      p_original:original||null,p_content:draft});
+    setReview({signature,items:[...items,...codes.map(legalItem)]});
+    requestAnimationFrame(()=>panel.current?.focus());
+  }
+  async function issue(){
+    if(pendingSessions()||!review||review.signature!==signature||review.items.length)return;
+    const saved=await save();
+    try {await command('issue_simulation',{p_entity:entity,p_document:id,p_revision:saved.revision});}
+    catch(error){
+      if(error.billingCode!=='BILLING_MISSING_MENTIONS')throw error;
+      await reload();await checkForIssue();return;
+    }
+    await reload();openDocument(id);
+  }
+  function correct(item){
+    if(item.party){setRepair(item);return;}
+    focusBillingField(form.current,item);
+  }
+  if(repair)return <PartyForm row={repair.party==='issuer'?setting:client} settings={repair.party==='issuer'}
+    entity={entity} command={command} defaults={setting} reload={reload} correction={repair}
+    done={()=>{setRepair(null);requestAnimationFrame(()=>panel.current?.focus());}}/>;
   if(creatingClient)return <PartyForm entity={entity} command={command} defaults={setting} reload={reload}
     contact={contact} initialName={contact?.organization_name||(!customer?payerName:'')} done={row=>{if(row?.id){selectClient(row);setChoosingClient(false);}setCreatingClient(false);}}/>;
   if(preview)return <DocumentPreview snapshot={preview} onClose={()=>setPreview(null)}/>;
   if(existing?.status==='issued')return <><DocumentPreview snapshot={existing.snapshot} onClose={back}/>
     <Delivery entity={entity} documentId={existing.id} client={client} invoiceEmail={existing.snapshot.buyer.email} command={command} write={write}/></>;
-  return <form ref={form} noValidate onSubmit={e=>{e.preventDefault();if(pendingSessions()||!form.current.reportValidity())return;op.run(async()=>{const result=await save();await reload();if(!existing)openDocument(result.id,true);},'Brouillon enregistré.');}}>
+  return <form ref={form} noValidate onSubmit={e=>{e.preventDefault();if(pendingSessions())return;op.run(async()=>{const result=await save();await reload();if(!existing)openDocument(result.id,true);},'Brouillon enregistré.');}}>
     <div className="bill-tools"><h2>{revision?'Brouillon':'Nouvelle facture'}</h2></div>
     {saved&&revision===existing?.revision&&<p role="status">Brouillon enregistré.</p>}
     <fieldset disabled={!write||op.busy} className="bill-fields">
@@ -210,7 +237,11 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
     {['invoice','correction'].includes(kind)&&data.deposits.filter(d=>d.customer_id===customer).map(d=><label key={d.id} className="bill-check">
       <input type="checkbox" checked={(draft.deposits||[]).includes(d.id)} onChange={e=>change('deposits',e.target.checked?[...(draft.deposits||[]),d.id]:(draft.deposits||[]).filter(i=>i!==d.id))}/>
       Déduire l’acompte {d.number} · {money(d.gross)}</label>)}
-    <div className="bill-block-title"><h3>Précisions imprimées</h3><BillingHelp label="Précisions imprimées">La référence aide le client à rapprocher ta facture de sa commande. La mention libre s’imprime en bas du document. Tu peux laisser les deux champs vides.</BillingHelp></div>
+    <div className="bill-block-title"><h3>Précisions imprimées</h3><BillingHelp label="Précisions imprimées">Si ton client a établi un bon de commande, reporte son numéro ici. La mention libre est facultative et s’imprime en bas du document.</BillingHelp></div>
+    <label className="bill-check"><input type="checkbox" checked={!!draft.requires_order}
+      onChange={e=>change('requires_order',e.target.checked)}/>Le client a établi un bon de commande</label>
+    {draft.lines.some(l=>l.nature!=='goods')&&<label className="bill-check"><input type="checkbox" checked={!!draft.requires_nda}
+      onChange={e=>change('requires_nda',e.target.checked)}/>Cette facture doit porter ma déclaration d’activité de formation</label>}
     <div className="bill-grid"><Field label="Référence client ou bon de commande" placeholder="Ex. BC-2026-014" value={draft.reference} onChange={v=>change('reference',v)}/>
       <Field label="Mention à imprimer en bas de facture" placeholder="Ex. Formation réalisée sur le site de Lyon" multiline value={draft.notes} onChange={v=>change('notes',v)}/></div>
     </section>
@@ -222,7 +253,7 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
       {draft.framework_label&&<p>Libellé conservé sur ce brouillon · {draft.framework_label}</p>}
     </details></fieldset>{op.feedback}<div className="bill-tools"><button type="button" disabled={op.busy} onClick={cancelEdit}>Annuler</button><button type="button" disabled={op.busy} onClick={()=>{if(!pendingSessions())op.run(showPreview);}}>Prévisualiser</button>
     {write&&<><button type="submit" disabled={op.busy}>Enregistrer le brouillon</button>
-      <button className="bill-primary" type="button" disabled={op.busy} onClick={()=>{if(!pendingSessions())setConfirm(true);}}>Émettre en simulation</button></>}</div>
+      <button className="bill-primary" type="button" disabled={op.busy} onClick={()=>{if(!pendingSessions())op.run(checkForIssue);}}>Émettre en simulation</button></>}</div>
     {write&&existing?.status==='draft'&&<div className="bill-tools">{removing?<><span>Supprimer ce brouillon ?</span>
       <button type="button" className="bill-danger" disabled={op.busy} onClick={()=>op.run(async()=>{
         await command('discard_draft',{p_entity:entity,p_document:id,p_revision:revision});await reload();back();
@@ -230,10 +261,8 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
       <button type="button" className="bill-danger" onClick={()=>setRemoving(true)}>Supprimer le brouillon</button>}</div>}
     {cancel&&<section className="bill-card" role="group" aria-label="Annuler les modifications"><p>Quitter et abandonner les modifications non enregistrées ?</p>
       <button type="button" onClick={()=>setCancel(false)}>Continuer la saisie</button><button type="button" onClick={leave}>Quitter sans enregistrer</button></section>}
-    {confirm&&<section className="bill-card"><p>Attribuer un numéro et figer cette pièce de test ?</p><div className="bill-tools">
-      <button type="button" onClick={()=>setConfirm(false)}>Continuer l’édition</button>
-      <button type="button" disabled={op.busy} onClick={()=>{if(pendingSessions()){setConfirm(false);return;}op.run(async()=>{checkLineDates();const saved=await save();
-        await command('issue_simulation',{p_entity:entity,p_document:id,p_revision:saved.revision});await reload();openDocument(id);
-      });}}>Confirmer l’émission fictive</button></div></section>}
+    {review&&<IssueReview panel={panel} issues={review.items} stale={review.signature!==signature}
+      owner={owner} busy={op.busy} onFix={correct} onCheck={()=>{if(!pendingSessions())op.run(checkForIssue);}}
+      onClose={()=>setReview(null)} onConfirm={()=>op.run(issue)}/>}
   </form>;
 }

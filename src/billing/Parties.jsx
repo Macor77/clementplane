@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import InvoiceIdentity from './InvoiceIdentity';
 import BankSettings from './BankSettings';
 import CustomerContacts from './CustomerContacts';
 import { Field } from './forms';
@@ -7,7 +8,7 @@ import { formSaved,regimes } from './client';
 
 export function PartyForm({row,settings,entity,command,reload,done,defaults,initialName,contact}) {
   const [values,set]=useState(()=>({
-    ...(settings?{}:{contacts:row?.contacts||[]}),
+    ...(settings?{print_identity:row?.print_identity||{}}:{contacts:row?.contacts||[]}),
     id:row?.id||crypto.randomUUID(),revision:row?.revision||0,name:row?.legal_name||contact?.organization_name||initialName||'',address:row?.address||'',
     email:row?.billing_email??contact?.email??'',siren:row?.siren||'',vat_number:row?.vat_number||'',country:row?.country||'FR',
     routing_address:row?.routing_address||'',recovery_notice:row?.recovery_notice||'',penalty_notice:row?.penalty_notice||'',discount_notice:row?.discount_notice||'',
@@ -16,13 +17,13 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     category:row?.category||'business',terms:(settings?row?.default_terms:row?.payment_terms)||'',
     days:row?.terms_days??'',regime:row?.tax_regime||'standard',notices:row?.notices||'',
   }));
-  const [tab,setTab]=useState('identity'),op=useOperation();
+  const [tab,setTab]=useState('identity'),[uploading,setUploading]=useState(false),op=useOperation();
   const field=(key,label,props={})=><Field label={label} value={values[key]} onChange={v=>set(previous=>({
     ...previous,[key]:v,...(key==='email'?{email_consent:false}:{})
   }))} {...props}/>;
   const check=(key,label)=><label className="bill-check"><input type="checkbox" checked={values[key]}
     onChange={e=>set(previous=>({...previous,[key]:e.target.checked}))}/>{label}</label>;
-  const panels=[['identity','Identité'],['tax','TVA'],['payment','Règlement'],['delivery','Transmission']];
+  const panels=[['identity','Identité'],['document','Facture et logo'],['tax','TVA'],['payment','Règlement'],['delivery','Transmission']];
   function section(id,title,contents) {
     return <section data-settings-panel={id} hidden={settings&&tab!==id} className="bill-setting-section">
       <h3>{title}</h3><div className="bill-settings-grid">{contents}</div></section>;
@@ -43,7 +44,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     op.run(async()=>{
       if(contact)await command('save_contact_customer',{p_entity:entity,p_contact:contact.contact_id,p_data:values});
       else await command('record_action',{p_entity:entity,p_document:null,p_kind:settings?'settings':'customer',p_data:values});
-      formSaved(node);await reload();done({id:values.id,terms_days:values.days===''?null:Number(values.days)});
+      formSaved(node);if(settings)set(previous=>({...previous,revision:(Number(values.revision)+1)}));await reload();done({id:values.id,terms_days:values.days===''?null:Number(values.days)});
     },'Informations enregistrées.');}}>
     <h2>{settings?'Paramètres de facturation':row?'Modifier le client':'Nouveau client'}</h2>
     {settings&&<div className="bill-sections" role="group" aria-label="Rubriques des paramètres">{panels.map(([id,label])=>
@@ -57,6 +58,8 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {!settings&&field('category','Type de client',{options:[['business','Entreprise'],['public','Secteur public'],['individual','Particulier']]})}
       {field('vat_number','Numéro de TVA intracommunautaire')}
     </>)}
+    {settings&&section('document','Identité imprimée sur les factures',<InvoiceIdentity value={values.print_identity}
+      onProcessing={setUploading} onChange={patch=>set(previous=>({...previous,print_identity:{...previous.print_identity,...patch}}))}/> )}
     {!settings&&<CustomerContacts contacts={values.contacts} onChange={contacts=>set(v=>({...v,contacts}))}/>}
     {settings&&section('tax','Situation au regard de la TVA',<>
       {field('regime','Régime de TVA proposé',{options:Object.entries(regimes)})}
@@ -79,7 +82,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {check('email_consent','Le client accepte les factures PDF à cette adresse e-mail')}
       <p className="bill-help">Facultatif pour enregistrer la fiche. Cette préférence sert uniquement lorsqu’un envoi direct par e-mail est autorisé.</p>
     </div></details>}
-    {op.feedback}<div className="bill-tools"><button className="bill-primary" disabled={op.busy}>Enregistrer</button>
+    {op.feedback}<div className="bill-tools"><button className="bill-primary" disabled={op.busy||uploading}>Enregistrer</button>
     {!settings&&<button type="button" onClick={()=>done()}>Annuler</button>}</div>
   </form>{settings&&tab==='payment'&&<BankSettings entity={entity} command={command}/>}</>;
 }

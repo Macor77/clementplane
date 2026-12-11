@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import date, timedelta
 import hashlib
+import json
 from threading import Barrier
 import unittest
 from uuid import uuid4
@@ -192,6 +193,35 @@ class BillingTest(unittest.TestCase):
     def action(self,conn,doc,kind,data,command=None):
         return value(conn,"select billing_api.record_action(%s,%s,%s,%s,%s)",
                      (self.entity,doc,command or uuid4(),kind,Jsonb(data)))
+
+    def test_print_identity_permissions_and_frozen_logo(self):
+        doc, cmd = uuid4(), uuid4()
+        profile = {"status":"ei", "civil_name":"Alice Exemple", "logo":{"w":1,"h":1,"rgb":"AQID"}}
+        with self.as_user() as conn:
+            revision = value(conn,"select revision from billing_api.settings where id=%s",(self.entity,))
+        settings = {"name":"Atelier test","address":"Rue test","terms":"30 jours","days":30,
+                    "regime":"standard","revision":revision,"print_identity":profile}
+        for user, aal in [(self.editor,"aal2"),(self.owner,"aal1")]:
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege), self.as_user(user,aal=aal) as conn:
+                self.action(conn,None,"settings",settings)
+        with self.assertRaisesRegex(psycopg.Error,"BILLING_PRINT_IDENTITY"), self.as_user() as conn:
+            self.action(conn,None,"settings",{**settings,"print_identity":{**profile,"logo":{"w":320,"h":128,"rgb":"AQID"}}})
+        shipping = {"street":"3 rue Exemple","postal":"77500","city":"Chelles","country":"FR"}
+        content = {**self.content,"lines":[{**self.content["lines"][0],"nature":"goods"}],"ship_to":shipping,"buyer_office":"Siège fictif"}
+        with self.as_user() as conn:
+            self.action(conn,None,"settings",settings,cmd)
+            self.action(conn,None,"settings",settings,cmd)
+            self.save(conn,doc,content=content)
+            self.issue(conn,doc)
+            self.action(conn,None,"settings",{**settings,"revision":revision+1,"print_identity":{}})
+            bundle=value(conn,"select billing.export_entity(%s)",(self.entity,))
+            snapshot=bundle["documents"][0]["snapshot"]
+            self.assertEqual(snapshot["print_layout"],2)
+            self.assertEqual(snapshot["seller"]["print_identity"],profile)
+            self.assertEqual(snapshot["ship_to"],shipping)
+            self.assertEqual(snapshot["buyer"]["office"],"Siège fictif")
+            self.assertEqual(bundle["entity"]["print_identity"],{})
+            self.assertEqual(json.loads(base64.b64decode(bundle["archives"][0]["base64"])),snapshot)
 
     def test_service_period_and_inherited_customer_clauses(self):
         doc, customer = uuid4(), uuid4()
@@ -516,6 +546,7 @@ class BillingTest(unittest.TestCase):
             documents.append(("franchise",dispatch(franchise)["xml"]))
             for natures, profile in [(("goods","goods"),"B1"),(("goods","service"),"M1")]:
                 content=deepcopy(base)
+                content["ship_to"]={"street":"4 rue de la Recette","postal":"77500","city":"Chelles","country":"FR"}
                 for line,nature in zip(content["lines"],natures):
                     line.update(nature=nature,unit="pièce" if nature=="goods" else "heure")
                 document=uuid4()
@@ -524,6 +555,7 @@ class BillingTest(unittest.TestCase):
                 xml=dispatch(document)["xml"]
                 documents.append((profile,xml))
                 root=ET.fromstring(xml)
+                self.assertEqual(root.findtext("{*}Delivery/{*}DeliveryLocation/{*}Address/{*}PostalZone"),"77500")
                 self.assertEqual(root.findtext("{*}ProfileID"),profile)
                 self.assertEqual([x.text for x in root.findall(".//{*}ItemClassificationCode")],["G"] if profile=="M1" else [])
             bundle=value(conn,"select billing_api.export_entity(%s)",(self.entity,))

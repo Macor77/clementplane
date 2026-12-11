@@ -86,3 +86,16 @@
 @media (max-width:640px) {
   .bill-session-action>div:not(:empty),.bill-session-action .bill-primary {width:100%;flex-basis:100%}
 }
+
+.bill-identity-fields {grid-column:1/-1;min-width:0;}
+.bill-identity-fields .bill-settings-grid {margin:1rem 0;}
+.bill-logo-field {border-bottom:1px solid #d5e0e5;padding-bottom:1rem;}
+.bill-logo-field small,.bill-identity-fields>small {display:block;margin:.35rem 0;color:#415866;}
+.bill-invoice-logo {display:block;max-width:min(160px,100%);max-height:64px;width:auto;height:auto;object-fit:contain;margin:.4rem 0;}
+.bill-paper header .bill-invoice-logo {float:right;margin:0 0 .65rem .6rem;}
+.bill-paper .bill-addresses small {display:block;}
+.bill-paper .bill-addresses section {padding:.8rem;background:#eef4f6;}
+.bill-a4-view {margin:.8rem auto;max-width:900px;}
+.bill-a4-view iframe {width:100%;height:75vh;border:1px solid #d5e0e5;margin-top:.5rem;}
+@media screen {.bill-paper-detail-hidden{display:none;}}
+@media print {.bill-a4-view{display:none;}.bill-lines>div{break-inside:avoid;}}

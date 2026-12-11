@@ -28,6 +28,10 @@ function documentRows(s) {
 }
 
 export async function renderInvoicePdf(snapshot) {
+  if (!snapshot.number || snapshot.print_layout === 2) {
+    const {renderPrintInvoice} = await import('./invoice-layout.mjs');
+    return renderPrintInvoice(snapshot);
+  }
   const {PDFDocument,StandardFonts,rgb}=await import('pdf-lib');
   const doc=await PDFDocument.create({updateMetadata:false});
   const font=await doc.embedFont(StandardFonts.Helvetica);

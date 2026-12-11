@@ -3,6 +3,8 @@ import { readAllRows } from '../services/readAllRows';
 import { billingEnabled } from './config';
 
 const errors = {
+  BILLING_PRINT_ADDRESS:'Complète la rue, le code postal, la ville et le pays de livraison, ou reprends l’adresse du client.',
+  BILLING_PRINT_IDENTITY:'Vérifie les informations imprimées. Le SIRET doit commencer par le SIREN de ton entreprise, et la déclaration de formation doit inclure son numéro et sa région.',
   BILLING_LINE_DATES:'Vérifie les dates de chaque ligne.',
   BILLING_LINE_LOCATION:'Vérifie le client final, la ville et les deux premiers chiffres du code postal.',
   BILLING_RECIPIENTS:'Vérifie les destinataires autorisés dans la fiche client, puis rouvre la facture.',

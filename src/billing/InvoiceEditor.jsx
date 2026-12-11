@@ -77,7 +77,7 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
   const effective=key=>draft[key]?.trim()||defaults[key];
   function selectClient(row){
     setCustomer(row?.id||'');setOriginal('');
-    setDraft(d=>({...d,buyer_name:undefined,buyer_address:undefined,billing_email:undefined,deposits:[],due_date:d.due_auto?today(row?.terms_days??setting.terms_days):d.due_date}));
+    setDraft(d=>({...d,buyer_name:undefined,buyer_address:undefined,buyer_office:undefined,ship_to:undefined,billing_email:undefined,deposits:[],due_date:d.due_auto?today(row?.terms_days??setting.terms_days):d.due_date}));
   }
   function checkLineDates(){
     draft.lines.forEach((line,i)=>{
@@ -133,7 +133,7 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
     checkLineDates();
     if(!client)throw new Error('Choisis le client avant de préparer l’aperçu.');
     const amounts=await rpc('preview_document',{p_entity:entity,p_customer:customer,p_kind:kind,p_original:original||null,p_content:draft});
-    setPreview({...draft,due_date:due,kind,seller:billingParty(setting),buyer:{...billingParty(client),name:draft.buyer_name||client.legal_name,address:draft.buyer_address||client.address,email:draft.billing_email||client.billing_email},amounts,
+    setPreview({...draft,due_date:due,kind,print_layout:2,ship_to:amounts.category==='service'?undefined:draft.ship_to,fiscal:{tax_basis:setting.tax_basis},seller:{...billingParty(setting),print_identity:setting.print_identity},buyer:{...billingParty(client),office:draft.buyer_office,name:draft.buyer_name||client.legal_name,address:draft.buyer_address||client.address,email:draft.billing_email||client.billing_email},amounts,
       recovery_notice:client.category==='individual'?null:effective('recovery_notice'),penalty_notice:effective('penalty_notice'),
       discount_notice:effective('discount_notice'),original_number:originals.find(d=>d.id===original)?.number,notices:setting.notices,
       terms:effective('terms')});
@@ -177,6 +177,13 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
     <details className="bill-card"><summary>Coordonnées propres à cette facture</summary>
       <Field label="Destinataire" placeholder={client?.legal_name} value={draft.buyer_name} onChange={v=>change('buyer_name',v)}/>
       <Field label="Adresse sur la pièce" multiline placeholder={client?.address} value={draft.buyer_address} onChange={v=>change('buyer_address',v)}/>
+      <Field label="Adresse légale du client si différente" multiline maxLength={500} value={draft.buyer_office} onChange={v=>change('buyer_office',v)}/>
+      {draft.lines.some(l=>l.nature==='goods')&&<>
+        <label className="bill-check"><input type="checkbox" checked={!!draft.ship_to} onChange={e=>change('ship_to',e.target.checked?{street:'',postal:'',city:'',country:'FR'}:undefined)}/>Livraison à une autre adresse</label>
+        {draft.ship_to&&<div className="bill-settings-grid">{[['street','Rue de livraison'],['postal','Code postal de livraison'],['city','Ville de livraison'],['country','Pays de livraison (code ISO)']].map(([key,label])=>
+          <Field key={key} label={label} maxLength={key==='country'?2:250} value={draft.ship_to[key]}
+            onChange={v=>setDraft(d=>({...d,ship_to:{...d.ship_to,[key]:key==='country'?v.toUpperCase():v}}))}/>)}</div>}
+      </>}
       {draft.billing_email&&<p>Adresse e-mail spécifique enregistrée sur ce brouillon : {draft.billing_email}</p>}
     </details>
     <details className="bill-card"><summary>Conditions de règlement et mentions</summary>

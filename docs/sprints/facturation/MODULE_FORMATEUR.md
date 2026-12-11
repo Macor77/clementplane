@@ -74,3 +74,11 @@ La recette couvre les deux origines de mission, la prévisualisation, le PDF, le
 ### Choix du client lors de l’ajout de missions
 
 Le formateur coche des sessions, puis les ajoute avec le bouton situé au-dessus du tableau. Si une sélection attend encore, l’enregistrement, l’aperçu et l’émission ramènent le formateur à ce bouton. Il peut aussi effacer sa sélection. Le premier ajout reprend le client de facturation lié à l’OF dans Mes contacts ou, à défaut, une fiche correspondant sans ambiguïté au nom du donneur d’ordre. Le bouton « Choisir un autre client » ouvre le sélecteur. Ce changement est conservé lors d’un ajout ultérieur et à la réouverture du brouillon. Une facture saisie sans mission dispose du sélecteur habituel.
+
+## Relancer un client et suivre un litige ou un impayé
+
+Dans **Paiements et relances**, ouvrir la facture et choisir **Relancer le client**. Le destinataire, l’objet et le message sont modifiables. **Simuler l’envoi maintenant** enregistre immédiatement une relance datée dans l’historique de recette. Annuler laisse l’historique intact.
+
+**Signaler un litige ou un impayé** suspend les relances de cette facture à la confirmation. Pendant le suivi, le formateur peut enregistrer un encaissement, joindre un justificatif ou ajouter une **note interne**. Une note consigne par exemple un appel ou un accord. Elle reste consultable par les personnes habilitées à la facturation de l’entreprise. La saisie de nouvelles échéances de suivi est retirée. Les anciennes dates restent visibles dans l’historique, sans rappel programmé. La date de jugement reste disponible pour les procédures collectives.
+
+**Terminer le suivi** demande un motif. Si un solde reste dû, la confirmation autorise de nouveau les relances manuelles. Pour enregistrer un règlement, utiliser **Enregistrer un paiement**. Les notes et les justificatifs restent accessibles après la fin du suivi.

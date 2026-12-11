@@ -108,3 +108,8 @@
 .bill-review li small {color:#465f70;}
 .bill-review li span {max-width:16rem;font-size:.9em;}
 @media(max-width:540px){.bill-review li {align-items:flex-start;flex-wrap:wrap;}}
+
+.billing .bill-case-trigger {color:#753c0a;background:#fff3dd;border-color:#b77935;font-weight:650;}
+.billing .bill-case-trigger:hover {background:#ffe5b6;}
+.billing .bill-case-active {color:#573209;background:#fff8e9;border-inline-start:4px solid #a5631b;}
+.bill-case-active h3 {margin-top:0;}

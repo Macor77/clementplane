@@ -1,4 +1,4 @@
-import {displayDate,servicePeriod,frameworkLabel,kinds,money,regimes} from './display.mjs';
+import {displayDate,operationLabel,servicePeriod,frameworkLabel,kinds,money,regimes} from './display.mjs';
 
 function documentRows(s) {
   const values = [
@@ -6,7 +6,7 @@ function documentRows(s) {
     ['Simulation Clementplane · Sans transmission',10],
     ...((s.version>=2||!s.number)?[
       ['Émission : '+(s.issued_on?displayDate(s.issued_on):'Brouillon')+'     Échéance : '+displayDate(s.due_date),11],
-      ['Prestation · '+servicePeriod(s),12],[frameworkLabel(s),10],
+      [operationLabel(s)+' · '+servicePeriod(s),12],[frameworkLabel(s),10],
     ]:[
     ['Émission : '+(s.issued_on?displayDate(s.issued_on):'Brouillon')+'     Prestation : '+displayDate(s.service_date)+'     Échéance : '+displayDate(s.due_date),11],
     ]),
@@ -16,7 +16,7 @@ function documentRows(s) {
     [[s.buyer.siren,s.buyer.vat_number,s.buyer.country].filter(Boolean).join(' · '),10],
     [s.original_number && 'Pièce d’origine : '+s.original_number,11],[s.reference && 'Référence : '+s.reference,11],
   ];
-  for (const l of s.amounts.lines) values.push([l.label,12],[
+  for (const l of s.amounts.lines) values.push([s.amounts.category==='mixed'?(l.nature==='goods'?'Produit · ':'Service · ')+l.label:l.label,12],[
     l.quantity+' '+l.unit+' × '+money(l.unit_price)+' · remise '+(l.discount_pct||0)+' % · HT '+money(l.net),10],
     [regimes[l.regime]+' · TVA '+l.vat_rate+' % · '+money(l.tax),10]);
   for(const d of s.amounts.deposits||[]) values.push(['Acompte déduit '+d.number+' : '+money(d.amounts.gross),11]);

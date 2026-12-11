@@ -11,7 +11,7 @@ import Receivables from './Receivables';
 import './billing.css';
 
 function Workspace({entity,permission}) {
-  const {pathname,search}=useLocation(),navigate=useNavigate();
+  const {pathname,search,state}=useLocation(),navigate=useNavigate();
   const tab=pathname.split('/')[3]||'factures',query=new URLSearchParams(search),piece=query.get('piece');
   const [data,setData]=useState(null),[error,setError]=useState(''),[record,setRecord]=useState(null),[epoch,setEpoch]=useState(0);
   const [external,setExternal]=useState(''),[reference,setReference]=useState('');
@@ -24,11 +24,11 @@ function Workspace({entity,permission}) {
     return()=>{active=false;};
   },[piece,entity,epoch]);
   const home=()=>navigate('/formateur/facturation');
-  function openDocument(id){setEpoch(n=>n+1);navigate('/formateur/facturation?piece='+id);}
+  function openDocument(id,saved=false){setEpoch(n=>n+1);navigate('/formateur/facturation?piece='+id+'&emetteur='+entity,{replace:saved,state:{saved}});}
   if(error)return <p role="alert">{error} <button onClick={()=>{setError('');setEpoch(n=>n+1);op.run(reload);}}>Réessayer</button>{op.feedback}</p>;
   if(!data)return <p role="status">Chargement de la facturation…</p>;
   const write=permission!=='reader';
-  if(tab==='clients')return <Parties {...{entity,data,command,reload,write}}/>;
+  if(tab==='clients')return <Parties key={search} contactId={query.get('contact')} customerId={query.get('client')} {...{entity,data,command,reload,write}}/>;
   if(tab==='parametres')return <><Parties settings owner={permission==='owner'} {...{entity,data,command,reload}}/>
     {permission==='owner'&&<BankSettings entity={entity} command={command}/>}
     {permission==='owner'&&<button onClick={()=>op.run(async()=>{
@@ -39,7 +39,7 @@ function Workspace({entity,permission}) {
   const sourceId=query.get('mission'),source=data.missions.find(m=>m.mission_id===sourceId&&m.origin===query.get('origine'));
   if(piece&&piece!=='new'&&!record)return <p role="status">Chargement de la pièce…</p>;
   if(piece&&sourceId&&(!source||['external','final'].includes(source.billing_state)))return <p>Mission indisponible ou déjà facturée. <button onClick={home}>Voir les factures</button></p>;
-  if(piece)return <InvoiceEditor key={piece+':'+(record?.status||'')} document={record} {...{entity,data,source,command,reload,openDocument,write}} back={home}/>;
+  if(piece)return <InvoiceEditor saved={state?.saved} key={piece+':'+(record?.status||'')} document={record} {...{entity,data,source,command,reload,openDocument,write}} back={home}/>;
   const billed=data.balances.reduce((n,r)=>n+Math.round((r.gross-r.applied)*100),0)/100;
   const sum=f=>data.balances.reduce((n,r)=>n+Math.round(f(r)*100),0)/100;
   return <>{permission==='owner'&&(!data.settings.recovery_notice||!data.settings.penalty_notice||!data.settings.discount_notice)&&
@@ -64,8 +64,9 @@ function Workspace({entity,permission}) {
 export default function BillingPage(){
   const [entities,setEntities]=useState([]),[entity,select]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
   const navigate=useNavigate();
-  const [preferred]=useState(()=>new URLSearchParams(window.location.search).get('emetteur'));
-  useEffect(()=>{let active=true;rows('my_entities').then(d=>{if(active){setEntities(d);select(d.find(e=>e.id===preferred)?.id||d[0]?.id||'');}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[preferred]);
+  const {search}=useLocation();
+  const preferred=new URLSearchParams(search).get('emetteur');
+  useEffect(()=>{let active=true;rows('my_entities').then(d=>{if(active){setEntities(d);select(current=>d.find(e=>e.id===preferred)?.id||d.find(e=>e.id===current)?.id||d[0]?.id||'');}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[preferred]);
   return <div className="billing"><header><h1>Facturation</h1><p>Recette fictive · Envois désactivés</p></header>
     {error&&<p role="alert">{error}</p>}{loading?<p role="status">Chargement…</p>:!entity&&!error?<p>Aucune entreprise émettrice habilitée pour ce compte.</p>:null}
     {entities.length>1&&<Field label="Entreprise émettrice" options={entities.map(e=>[e.id,e.legal_name])} value={entity} onChange={v=>{select(v);navigate('/formateur/facturation');}}/>}

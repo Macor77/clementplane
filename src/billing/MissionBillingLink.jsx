@@ -10,7 +10,9 @@ export default function MissionBillingLink({origin,id}) {
       const entities=await rows('my_entities');
       const matches=await Promise.all(entities.filter(e=>e.permission!=='reader').map(async e=>{
         const found=await rpc('mission_options',{p_entity:e.id,p_only:id});
-        return {entity:e.id,source:found.find(s=>s.origin===origin)};
+        const source=found.find(s=>s.origin===origin);
+        const draft=source?await rpc('draft_for_mission',{p_entity:e.id,p_origin:origin,p_mission:id}):null;
+        return {entity:e.id,source,draft};
       }));
       if(active)setBinding(matches.find(m=>m.source)||null);
     }
@@ -24,5 +26,6 @@ export default function MissionBillingLink({origin,id}) {
     external:'Prestation facturée dans un autre logiciel.',partial:'Prestation déjà facturée en partie.',final:'Prestation facturée.',
   }[state]}</span>}
     {['external','final'].includes(state)?<Link to={'/formateur/facturation?emetteur='+binding.entity}>Voir la facturation</Link>:
+    binding.draft?<Link className="button button--primary" to={'/formateur/facturation?piece='+binding.draft+'&emetteur='+binding.entity}>Reprendre le brouillon</Link>:
     <Link className="button button--primary" to={'/formateur/facturation?piece=new&origine='+origin+'&mission='+id+'&emetteur='+binding.entity}>Facturer la prestation</Link>}</div>;
 }

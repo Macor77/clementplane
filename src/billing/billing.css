@@ -45,3 +45,17 @@
 .bill-totals dd {text-align:right;margin:0;}
 .bill-grand {font-weight:700;font-size:1.1em;padding-top:.45rem;border-top:1px solid #c1d1d6;}
 .bill-paper footer {font-size:.87em;}
+
+.bill-sections {display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 1.25rem;padding:.3rem;border:1px solid #d5e0e5;border-radius:10px;background:#f2f6f7}
+.billing .bill-sections button{background:transparent;border-color:transparent;font-weight:600;flex:1}
+.billing .bill-sections button[aria-pressed=true]{background:white;border-color:#94b6c4;color:#124d66;box-shadow:0 1px 3px #19364918}
+.bill-settings-grid,.bill-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem 1.3rem;align-items:start}
+.bill-settings-grid .bill-field{display:grid;grid-template-rows:auto 1fr}.bill-settings-grid label{min-width:0}
+.bill-settings-grid .bill-check,.bill-settings-grid .bill-help{grid-column:1/-1}
+.bill-help{font-size:.92em;color:#455d69;margin:.3rem 0}.bill-picker{padding:.75rem 0}
+.bill-filters{margin:.8rem 0;grid-template-columns:2fr 1.5fr 1fr 1fr}.bill-filters label{display:grid;gap:.25rem;font-weight:600}
+.bill-filters :is(input,select){min-height:44px;min-width:0;width:100%;font:inherit;border:1px solid #aebfc8;border-radius:6px;padding:.4rem;background:white}
+.bill-sessions{border-collapse:collapse;width:100%;font-size:.92em;margin:.75rem 0}.bill-sessions :is(td,th){padding:.55rem;border-bottom:1px solid #d9e3e7;text-align:left}.bill-sessions label{display:flex;align-items:center;gap:.55rem;min-height:44px}
+.bill-sessions td:last-child{white-space:nowrap}.billing .bill-danger{color:#873924}
+@media(max-width:680px){.bill-settings-grid{grid-template-columns:1fr}.bill-filters{grid-template-columns:1fr 1fr}.bill-sections button{flex-basis:40%}
+.bill-sessions thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.bill-sessions,.bill-sessions tbody{display:block}.bill-sessions tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 .4rem;border-bottom:1px solid #d9e3e7;padding:.4rem 0}.bill-sessions td{border:0;padding:0 .2rem}.bill-sessions td:first-child{grid-column:1/-1}.bill-sessions td:nth-child(2){grid-column:1/-1}.bill-sessions td:nth-child(3){font-size:.88em}}

@@ -42,3 +42,13 @@ Le délai contractuel en jours et les mentions suivent l’ordre entreprise, cli
 Une facture adressée directement à l’OF peut décrire une sous-traitance avec le circuit ordinaire de services. Les cadres électroniques spéciaux correspondent à un circuit spécifique de validation. Un libellé personnalisé peut être accompagné d’un circuit reconnu. Si une transmission par plateforme est requise et que le circuit reste à préciser, la pièce reste en brouillon. La refonte graphique complète du modèle imprimable reste à valider en recette.
 
 Sources : [Service Public – Facturation](https://entreprendre.service-public.gouv.fr/vosdroits/F23208), [Service Public – Délais de paiement](https://entreprendre.service-public.gouv.fr/vosdroits/F23211), [AFNOR – Cas d’usage](https://fnfe-mpe.org/wp-content/uploads/2025/06/AFNOR-SG2-Cas-dusage-B2B-XP-Z12-014-ANNEXE-A.pdf).
+
+## Recette du 11 décembre 2026
+
+Les paramètres regroupent identité, TVA, règlement et transmission. Un formateur complète la fiche de facturation depuis son carnet ou directement dans le brouillon. Une fiche est liée au contact par son identifiant et à un émetteur. Une ancienne fiche peut être rattachée explicitement. Les liens ne déclenchent aucune invitation. L’acceptation du PDF par e-mail reste facultative à la création du client.
+
+La recherche de sessions accepte un intervalle de dates, un OF et le nom de mission. La sélection persiste entre deux filtres. Un brouillon peut grouper les sessions d’un même destinataire. Une réservation unique par émetteur empêche de réserver deux fois la facturation finale d’une session. La suppression libère la réservation et conserve une trace d’audit. Les factures numérotées restent figées.
+
+Chaque ligne indique produit ou service. La facture et le PDF identifient les opérations mixtes. Les profils ordinaires UBL B1, M1 et S1 et la ventilation des transactions B2C sont couverts par les tests. Les ventes de biens internationales, les circuits contractuels spéciaux de biens et les ventilations d’encaissement incertaines demandent une vérification. La préférence de TVA de l’émetteur sert de défaut. L’exonération de formation est limitée aux opérations éligibles.
+
+La démonstration privée utilise trois sessions et un carnet fictif. Elle conserve localement les anciennes simulations et utilise une navigation basse sur mobile. Les tests navigateur couvrent le carnet, la sélection multiple, le retour au brouillon, la suppression, la vente d’un produit et une émission de services sur plusieurs jours. Les échanges SUPER PDP restent simulés.

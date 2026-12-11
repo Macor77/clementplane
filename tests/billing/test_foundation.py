@@ -248,6 +248,38 @@ class BillingTest(unittest.TestCase):
         with self.assertRaisesRegex(psycopg.Error,"INVALID_PAYMENT"),self.as_user() as conn:
             self.action(conn,doc,"payment",entry)
 
+    def test_directory_and_draft_deletion(self):
+        contact, client, doc, cmd = (uuid4() for _ in range(4))
+        with self.pg.connect() as conn:
+            conn.execute("insert into public.trainer_availability_contacts(id,trainer_id,organization_name) select %s,id,'OF fictif' from trainers where user_id=%s",(contact,self.owner))
+        payload=Jsonb({"id":str(client),"name":"OF fictif","revision":0,"address":"Rue test"})
+        def link(conn):
+            return value(conn,"select billing_api.save_contact_customer(%s,%s,%s,%s)",(self.entity,contact,cmd,payload))
+        with self.as_user() as conn:
+            self.assertEqual(link(conn),client)
+            self.assertEqual(link(conn),client)
+            self.assertEqual(value(conn,"select customer_id from billing_api.directory(%s)",(self.entity,)),client)
+            self.save(conn,doc)
+        for uid in (self.other,self.reader):
+            with self.as_user(uid) as conn:
+                self.assertEqual(value(conn,"select count(*) from billing_api.directory(%s)",(self.entity,)),0)
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(uid) as conn:
+                link(conn)
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(uid) as conn:
+                value(conn,"select billing_api.discard_draft(%s,%s,%s,1)",(self.entity,doc,uuid4()))
+        with self.as_user() as conn:
+            discard=uuid4()
+            for _ in range(2):
+                self.assertTrue(value(conn,"select billing_api.discard_draft(%s,%s,%s,1)",(self.entity,doc,discard))["discarded"])
+            self.assertIsNone(value(conn,"select billing_api.document(%s,%s)",(self.entity,doc)))
+            self.assertEqual(value(conn,"select count(*) from billing_api.invoice_list where id=%s",(doc,)),0)
+            self.assertEqual(value(conn,"select billing_api.export_entity(%s)",(self.entity,))["documents"],[])
+            issued=uuid4()
+            self.save(conn,issued)
+            self.issue(conn,issued)
+            with self.assertRaisesRegex(psycopg.Error,"REVISION_CONFLICT"),conn.transaction():
+                value(conn,"select billing_api.discard_draft(%s,%s,%s,2)",(self.entity,issued,uuid4()))
+
     def test_grouped_and_external_missions(self):
         personal,org_mission,external,org= [uuid4() for _ in range(4)]
         with self.pg.connect() as conn:
@@ -262,6 +294,9 @@ class BillingTest(unittest.TestCase):
         doc=uuid4()
         with self.as_user() as conn:
             self.save(conn,doc,content={**self.content,"missions":sources})
+            self.assertEqual(value(conn,"select billing_api.draft_for_mission(%s,'organization',%s)",(self.entity,org_mission)),doc)
+            with self.assertRaisesRegex(psycopg.Error,"MISSION_DRAFT_EXISTS"),conn.transaction():
+                self.save(conn,uuid4(),content={**self.content,"missions":sources})
             self.issue(conn,doc)
             self.assertEqual(value(conn,"select count(*) from billing_api.mission_options(%s) where billing_state<>'available'",(self.entity,)),2)
             cmd=uuid4()
@@ -465,8 +500,20 @@ class BillingTest(unittest.TestCase):
             self.save(conn,franchise,content=exempt)
             self.issue(conn,franchise)
             documents.append(("franchise",dispatch(franchise)["xml"]))
+            for natures, profile in [(("goods","goods"),"B1"),(("goods","service"),"M1")]:
+                content=deepcopy(base)
+                for line,nature in zip(content["lines"],natures):
+                    line.update(nature=nature,unit="pièce" if nature=="goods" else "heure")
+                document=uuid4()
+                self.save(conn,document,content=content)
+                self.issue(conn,document)
+                xml=dispatch(document)["xml"]
+                documents.append((profile,xml))
+                root=ET.fromstring(xml)
+                self.assertEqual(root.findtext("{*}ProfileID"),profile)
+                self.assertEqual([x.text for x in root.findall(".//{*}ItemClassificationCode")],["G"] if profile=="M1" else [])
             bundle=value(conn,"select billing_api.export_entity(%s)",(self.entity,))
-            self.assertEqual(len(bundle["dispatches"]),6)
+            self.assertEqual(len(bundle["dispatches"]),8)
         with self.pg.connect() as conn:
             company=value(conn,"select coalesce(max(company_id),0)+1 from billing.sandbox_companies")
             conn.execute("insert into billing.sandbox_companies values(%s,%s)",(self.entity,company))

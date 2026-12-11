@@ -3,6 +3,8 @@ import { readAllRows } from '../services/readAllRows';
 import { billingEnabled } from './config';
 
 const errors = {
+  BILLING_MISSION_DRAFT_EXISTS: 'Un brouillon existe déjà pour cette session. Retrouve-le depuis sa fiche mission.',
+  BILLING_CONTACT_LINKED: 'Ce contact est déjà relié à une fiche client. Rouvre-la depuis Mes contacts.',
   BILLING_REVISION_CONFLICT: 'Une autre modification a été enregistrée. Recharge la pièce avant de réessayer.',
   BILLING_MISSION_UNAVAILABLE: 'Cette mission est déjà facturée ou son affectation a changé.',
   BILLING_CREDIT_LIMIT: 'Le montant de l’avoir dépasse le montant encore disponible sur la pièce d’origine.',
@@ -48,13 +50,14 @@ export function reportRows(entity,day) {
     .order('kind').order('source_id'));
 }
 export async function workspace(entity) {
-  const [settings,customers,documents,balances,missions,deposits,history,evidence]=await Promise.all([
+  const [settings,customers,documents,balances,missions,deposits,history,evidence,directory]=await Promise.all([
     rows('settings',entity),rows('customers',entity),rows('invoice_list',entity),rows('balances',entity),
     readAllRows(()=>api().rpc('mission_options_with_period',{p_entity:entity}).order('origin').order('mission_id')),
     rows('available_deposits',entity),rows('history',entity,'at'),rows('evidence_list',entity),
+    readAllRows(()=>api().rpc('directory',{p_entity:entity}).order('organization_name').order('contact_id')),
   ]);
   if(!settings[0]) throw new Error('Cet émetteur est indisponible.');
-  return {settings:settings[0],customers,documents,balances,missions,deposits,history,evidence};
+  return {settings:settings[0],customers,documents,balances,missions,deposits,history,evidence,directory};
 }
 export function commandClient() {
   // Keep the command key after an uncertain network response; only discard it on success.

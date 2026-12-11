@@ -80,6 +80,7 @@ class Cluster:
                 create or replace function auth.uid() returns uuid language sql stable as $$
                   select (auth.jwt()->>'sub')::uuid $$;
                 create table public.trainers(id uuid primary key,user_id uuid references auth.users on delete cascade);
+                create table public.trainer_availability_contacts(id uuid primary key,trainer_id uuid,organization_id uuid,organization_name text,contact_name text,email text);
                 create table public.organization_members(user_id uuid references auth.users on delete cascade,role text);
                 create table public.trainer_personal_missions(id uuid primary key,owner_user_id uuid,trainer_id uuid,
                   formation text,title text,client_name text,fee_unit text,fee numeric,dates jsonb,status text);

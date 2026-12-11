@@ -16,3 +16,7 @@ export function servicePeriod(snapshot) {
 export function frameworkLabel(snapshot) {
   return ({subcontract:'Sous-traitance',joint:'Cotraitance',other:snapshot.framework_label})[snapshot.service_framework]||'';
 }
+
+export function operationLabel(snapshot) {
+  return ({goods:'Livraison de biens',mixed:'Vente de biens et prestation de services'})[snapshot.amounts?.category]||'Prestation';
+}

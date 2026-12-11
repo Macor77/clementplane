@@ -1,3 +1,5 @@
+import {billingEnabled} from '../../billing/config';
+import DirectoryBillingCustomers from '../../billing/DirectoryBillingCustomers';
 import { enabled as dossierEnabled } from '../../dossier/client';
 import ActivityHelp from '../../components/trainer/ActivityHelp';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -201,6 +203,7 @@ export default function TrainerOrganizations() {
       <h1>{row.organization_name}</h1><p>{row.is_on_formaplane ? 'Organisme sur Clementplane' : 'Contact externe'}</p>
       <h2>Coordonnées</h2><dl>{[['Contact',row.contact_name],['E-mail',row.email],['Téléphone',row.phone]].filter(([,v]) => v).map(([label,v]) => <div key={label}><dt>{label}</dt><dd>{v}</dd></div>)}</dl>
       <button className="button button--soft" onClick={() => startEdit(row)}>Modifier mon contact</button>
+      {billingEnabled&&<><h2>Facturation</h2><Link className="button button--soft" to={'/formateur/facturation/clients?contact='+id}>Coordonnées et conditions de facturation</Link></>}
       <h2>Activité avec cet organisme</h2><div className="trainer-settings-actions">
         <Link className="button button--soft" to={'/formateur/missions?contact=' + id}>Missions avec cet OF</Link>
         {dossierEnabled && <Link className="button button--soft" to={'/formateur/dossier?vue=partages&contact=' + id}>Documents partagés avec cet OF</Link>}
@@ -377,6 +380,7 @@ export default function TrainerOrganizations() {
           </div>
         ) : null}
       </div>
+      {billingEnabled&&<DirectoryBillingCustomers search={query}/>}
     </div>
   );
 }

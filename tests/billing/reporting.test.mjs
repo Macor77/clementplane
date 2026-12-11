@@ -21,3 +21,8 @@ test('rejette un mauvais émetteur, une journée incohérente, un doublon ou une
   for(const rows of [[row,row],[{...row,entity_id:'other'}],[{...row,actual_date:'2027-01-01'}],[{...movement,amount:'4.00'}]])
     assert.throws(()=>prepareReportingDay(rows,entity,day),/SCOPE|DUPLICATE|ALLOCATION/);
 });
+test('sépare produits et services dans le relevé B2C d’une journée',()=>{
+  const mixed={...row,category:'mixed',lines:[{nature:'goods',net:'10.01',tax:'2.00',vat_rate:20},{nature:'service',net:'2.30',tax:'0.23',vat_rate:10}]};
+  const report=prepareReportingDay([mixed,{...row,category:'goods',source_id:'D3'}],entity,day);
+  assert.deepEqual(report.transactions.map(t=>[t.category_code,t.tax_exclusive_amount,t.tax_total]),[['TPS1','2.30','0.23'],['TLB1','22.32','4.23']]);
+});

@@ -5,9 +5,10 @@ export function prepareInvoiceMail({snapshot,plan,pdfBase64,sender}) {
       !pdfBase64?.startsWith('JVBERi0') || !sender?.email?.endsWith('.invalid')) {
     throw new Error('BILLING_MAIL_UNAVAILABLE');
   }
-  const to=plan.mail_to||snapshot.buyer.email;
+  const to=(plan.mail_to||snapshot.buyer.email).trim().toLowerCase();
+  const copies=[...new Set((plan.mail_cc||[]).map(email=>email.trim().toLowerCase()))].filter(email=>email&&email!==to);
   return {sender,to:[{email:to,...(to===snapshot.buyer.email?{name:snapshot.buyer.name}:{})}],
-    ...(plan.mail_cc?.length?{cc:plan.mail_cc.map(email=>({email}))}:{}),
+    ...(copies.length?{cc:copies.map(email=>({email}))}:{}),
     subject:'Facture '+snapshot.number,
     textContent:'Bonjour,\n\nVeuillez trouver ci-joint la pièce '+snapshot.number+'.\n\n'+snapshot.seller.name,
     attachment:[{name:'Facture-'+snapshot.number.replace(/[^\w-]/g,'-')+'.pdf',content:pdfBase64}]};

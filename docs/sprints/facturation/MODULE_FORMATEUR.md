@@ -62,3 +62,11 @@ Le carnet de chaque client contient son e-mail de facturation et des contacts no
 Dans les paramètres de règlement, le propriétaire peut enregistrer un IBAN de recette. Le coffre PostgreSQL utilise le second facteur et le chiffrement existants. L’aperçu reprend le compte courant. L’émission en fixe la valeur sur la pièce et dans son archive, le PDF et les coordonnées de virement UBL. La démo privée propose deux numéros inventés sélectionnables et conserve seulement le choix de l’exemple pour le réglage. Les anciennes pièces gardent leurs coordonnées d’origine.
 
 La validation porte sur données fictives, dans la démo et dans une base jetable. Avant toute utilisation avec des coordonnées bancaires réelles, les exigences d’exploitation, d’archivage et de gestion des clés décrites dans le dossier du sprint restent ouvertes.
+
+### Détail par intervention
+
+Dans « Contenu de la facture », chaque ligne porte ses jours de prestation ou de livraison, le client final et la ville suivie des deux premiers chiffres du code postal. Le donneur d’ordre reste le client facturé. Une mission reprend ses jours réellement planifiés. Les jours distincts et les périodes continues sont éditables. Une nouvelle ligne sans date peut être enregistrée dans un brouillon. Une émission demande des dates complètes. Les anciens originaux conservent leur présentation et leur date commune. Dans un ancien brouillon groupé, les dates ambiguës sont à compléter.
+
+Une référence client ou bon de commande suffit pour le parcours courant. Le circuit prévu par certains contrats reste accessible dans les options particulières. La préférence « Exonéré » conserve les règles du régime de formation. Le serveur conserve les contacts partageant une boîte et vérifie chaque adresse choisie. Le sélecteur et la préparation de l’e-mail regroupent les adresses identiques, y compris si la casse diffère.
+
+La recette couvre les deux origines de mission, la prévisualisation, le PDF, les périodes UBL par ligne et la distinction entre le client facturé et le client final. Les transmissions de la recette sont simulées.

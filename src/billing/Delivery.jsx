@@ -20,9 +20,14 @@ const reasons = {
 export default function Delivery({entity,documentId,command,write,client,invoiceEmail}) {
   const [delivery,setDelivery]=useState(null),[error,setError]=useState(''),op=useOperation();
   const [chosen,setChosen]=useState(''),[cc,setCc]=useState([]);
-  const recipients=[...(client?.email_consent&&client.billing_email?[{email:client.billing_email,label:'Adresse de facturation'}]:[]),
-    ...(client?.contacts||[]).filter(c=>c.invoice_mail&&c.email).map(c=>({email:c.email,label:[c.first,c.last,c.job].filter(Boolean).join(' ')}))]
-    .map(c=>({...c,email:c.email.trim().toLowerCase()}));
+  const addresses=[...(client?.email_consent&&client.billing_email?[{email:client.billing_email,label:'Adresse de facturation'}]:[]),
+    ...(client?.contacts||[]).filter(c=>c.invoice_mail&&c.email).map(c=>({email:c.email,label:[c.first,c.last,c.job].filter(Boolean).join(' ')}))];
+  const unique=new Map();
+  for(const entry of addresses){
+    const email=entry.email.trim().toLowerCase();
+    if(email&&!unique.has(email))unique.set(email,{...entry,email});
+  }
+  const recipients=[...unique.values()];
   const to=chosen||recipients.find(c=>c.email===invoiceEmail?.toLowerCase())?.email||recipients[0]?.email||'';
   useEffect(()=>{
     let active=true;

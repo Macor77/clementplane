@@ -290,6 +290,8 @@ class BillingTest(unittest.TestCase):
             conn.execute("insert into organizations values(%s,'OF fictif')",(org,))
             conn.execute("insert into missions values(%s,%s,'Secourisme','Mission',200)",(org_mission,org))
             conn.execute("insert into mission_formateurs values(%s,%s,'affecte')",(org_mission,tid))
+        with self.as_user(self.other) as conn:
+            self.assertEqual(value(conn,"select count(*) from billing_api.mission_line_options(%s)",(self.entity,)),0)
         sources=[{"origin":"personal","id":str(personal),"allocation":"partial"},{"origin":"organization","id":str(org_mission),"allocation":"final"}]
         doc=uuid4()
         with self.as_user() as conn:
@@ -449,7 +451,8 @@ class BillingTest(unittest.TestCase):
         base.update(service_start=str(date.today()-timedelta(days=2)),service_framework="other",
                     framework_label="Atelier en partenariat",framework_profile="ordinary")
         base["lines"][0]["label"]='Atelier <A> & "B"'
-        base["lines"].append(dict(base["lines"][0],vat_rate="5.5"))
+        base["lines"][0].update(service_dates=[base["service_date"],base["service_start"]],final_client="Ateliers & Cie",city="Chelles",postal_prefix="77")
+        base["lines"].append(dict(base["lines"][0],vat_rate="5.5",service_dates=[base["service_date"]],final_client="Autre site",city="Paris",postal_prefix="75"))
         with self.as_user() as conn:
             conn.execute("select set_config('app.settings.billing_bank_active','1',true),set_config('app.settings.billing_bank_v1',repeat('2',64),true)")
             value(conn,"select billing_api.set_fixture_bank(%s,%s,0,'FR4900000000000000000000001')",(self.entity,uuid4()))
@@ -464,6 +467,11 @@ class BillingTest(unittest.TestCase):
             root=ET.fromstring(receipt["xml"])
             self.assertEqual(root.findtext("{*}InvoicePeriod/{*}StartDate"),base["service_start"])
             self.assertEqual(root.findtext("{*}InvoicePeriod/{*}EndDate"),base["service_date"])
+            lines=root.findall("{*}InvoiceLine")
+            self.assertEqual(lines[0].findtext("{*}InvoicePeriod/{*}StartDate"),base["service_start"])
+            self.assertEqual(lines[1].findtext("{*}InvoicePeriod/{*}StartDate"),base["service_date"])
+            self.assertIn("Ateliers & Cie · Chelles (77)",lines[0].findtext("{*}Item/{*}Description"))
+            self.assertIn("Paris (75)",lines[1].findtext("{*}Item/{*}Description"))
             self.assertEqual(root.findtext("{*}ProfileID"),"S1")
             self.assertEqual(root.findtext("{*}PaymentMeans/{*}PayeeFinancialAccount/{*}ID"),"FR4900000000000000000000001")
             self.assertIn("Atelier &lt;A&gt; &amp;",receipt["xml"])
@@ -530,6 +538,24 @@ class BillingTest(unittest.TestCase):
         if os.environ.get("BILLING_TEST_UBL_VALIDATORS"):
             from validate_xml import validate
             validate(documents)
+
+    def test_line_dates_and_location(self):
+        day=str(date.today())
+        with self.as_user() as conn:
+            for patch in ({"service_dates":[]},{"service_dates":["2026-02-31"]},{"service_dates":[day],"period_start":"2099-12-31"},{"service_dates":[day],"postal_prefix":"77500"}):
+                content=deepcopy(self.content)
+                content["lines"][0].update(patch)
+                with self.assertRaisesRegex(psycopg.Error,"BILLING_LINE_"),conn.transaction():
+                    value(conn,"select billing_api.preview_document(%s,%s,'invoice',null,%s)",(self.entity,self.client,Jsonb(content)))
+            content=deepcopy(self.content)
+            content["service_date"]="2000-01-01"
+            content["lines"][0].update(service_dates=[day,day],final_client="Client final",city="Chelles",postal_prefix="77")
+            doc=uuid4()
+            self.save(conn,doc,content=content)
+            self.issue(conn,doc)
+            frozen=value(conn,"select snapshot from billing.documents where id=%s",(doc,))
+            self.assertEqual(frozen["service_date"],day)
+            self.assertEqual(frozen["amounts"]["lines"][0]["service_dates"],[day])
 
     def test_tax_regimes_and_chronology(self):
         for regime,rate,accepted in [("standard","0",False),("training_exempt","20",False),("franchise","0",True),("training_exempt","0",True)]:

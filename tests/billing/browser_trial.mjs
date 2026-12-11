@@ -58,6 +58,8 @@ try {
   await page.goto(base+'/formateur/missions/personnelles/'+mission.id);
   await page.getByRole('link',{name:'Facturer la prestation'}).click();
   await expect(page.getByLabel('Désignation',{exact:true})).toHaveValue('Atelier mobile');
+  await expect(page.getByLabel('Date de prestation',{exact:true})).toHaveValue('2026-12-10');
+  await expect(page.getByLabel('Client final',{exact:true})).toHaveValue('Mission fictive');
   await page.getByLabel('Prix unitaire HT (€)').fill('250');
   await page.getByRole('button',{name:'Enregistrer le brouillon'}).click();
   await expect(page.getByRole('status').filter({hasText:'Brouillon enregistré'})).toBeVisible();
@@ -67,6 +69,7 @@ try {
   await page.getByRole('button',{name:'Émettre en simulation'}).click();
   await page.getByRole('button',{name:'Confirmer l’émission fictive'}).click();
   await expect(page.locator('.bill-paper')).toContainText('TEST-1');
+  await expect(page.locator('.bill-lines')).toContainText('Chelles (77)');
   await expect(page.locator('.bill-paper')).toContainText('FR49 0000 0000 0000 0000 0000 001');
   await expect(page.locator('.bill-paper')).not.toContainText('Missions à facturer');
   await page.locator('.bill-paper').evaluate(el=>el.scrollIntoView({block:'start'}));

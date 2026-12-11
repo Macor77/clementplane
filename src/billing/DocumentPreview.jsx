@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { displayDate, operationLabel, servicePeriod, frameworkLabel, kinds, money, regimes } from '../../services/billing/display.mjs';
+import { displayDate, interventionDetails, operationLabel, servicePeriod, frameworkLabel, kinds, money, regimes } from '../../services/billing/display.mjs';
 
 async function downloadPdf(snapshot){
   const {renderInvoicePdf}=await import('../../services/billing/pdf.mjs');
@@ -18,7 +18,7 @@ export default function DocumentPreview({snapshot,onClose}) {
     {message&&<p role="status">{message}</p>}
     <article className="bill-paper">
       <header><small>Simulation Clementplane · Sans transmission</small><h2>{kinds[snapshot.kind]} {snapshot.number||'en brouillon'}</h2>
-        <p>{operationLabel(snapshot)} · {servicePeriod(snapshot)} · Échéance {displayDate(snapshot.due_date)}</p>
+        <p>{operationLabel(snapshot)}{!snapshot.amounts.lines.some(l=>l.service_dates)&&' · '+servicePeriod(snapshot)} · Échéance {displayDate(snapshot.due_date)}</p>
         {frameworkLabel(snapshot)&&<p>{frameworkLabel(snapshot)}</p>}
         {snapshot.issued_on&&<p>Émise le {displayDate(snapshot.issued_on)}</p>}</header>
       <div className="bill-addresses">{[['Émetteur',snapshot.seller],['Client',snapshot.buyer]].map(([label,party])=><section key={label}>
@@ -26,6 +26,7 @@ export default function DocumentPreview({snapshot,onClose}) {
         <small>{[party.siren&&'SIREN '+party.siren,party.vat_number,party.country].filter(Boolean).join(' · ')}</small></section>)}</div>
       {snapshot.original_number&&<p>Pièce d’origine · {snapshot.original_number}</p>}{snapshot.reference&&<p>Référence · {snapshot.reference}</p>}
       <div className="bill-lines">{snapshot.amounts.lines.map((l,i)=><div key={i}><strong>{l.label}</strong><b>{money(l.net)} HT</b>
+        {interventionDetails(l).map((text,index)=><small key={index}>{text}</small>)}
         <small>{snapshot.amounts.category==='mixed'&&(l.nature==='goods'?'Produit · ':'Service · ')}{l.quantity} {l.unit} × {money(l.unit_price)}{Number(l.discount_pct)>0&&' · Remise '+l.discount_pct+' %'} · {regimes[l.regime]} {l.vat_rate} %</small></div>)}</div>
       {snapshot.amounts.deposits?.map(d=><p key={d.id}>Acompte déduit · {d.number} · {money(d.amounts.gross)}</p>)}
       <dl className="bill-totals"><dt>Total HT</dt><dd>{money(snapshot.amounts.net)}</dd>

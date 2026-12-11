@@ -3,8 +3,10 @@ import { readAllRows } from '../services/readAllRows';
 import { billingEnabled } from './config';
 
 const errors = {
+  BILLING_LINE_DATES:'Vérifie les dates de chaque ligne.',
+  BILLING_LINE_LOCATION:'Vérifie le client final, la ville et les deux premiers chiffres du code postal.',
   BILLING_RECIPIENTS:'Vérifie les destinataires autorisés dans la fiche client, puis rouvre la facture.',
-  BILLING_CONTACT_DETAILS:'Renseigne l’e-mail de facturation et vérifie que chaque contact possède des coordonnées distinctes.',
+  BILLING_CONTACT_DETAILS:'Renseigne l’e-mail de facturation et vérifie les coordonnées des contacts.',
   BILLING_MISSION_DRAFT_EXISTS: 'Un brouillon existe déjà pour cette session. Retrouve-le depuis sa fiche mission.',
   BILLING_CONTACT_LINKED: 'Ce contact est déjà relié à une fiche client. Rouvre-la depuis Mes contacts.',
   BILLING_REVISION_CONFLICT: 'Une autre modification a été enregistrée. Recharge la pièce avant de réessayer.',
@@ -54,7 +56,7 @@ export function reportRows(entity,day) {
 export async function workspace(entity) {
   const [settings,customers,documents,balances,missions,deposits,history,evidence,directory]=await Promise.all([
     rows('settings',entity),rows('customers',entity),rows('invoice_list',entity),rows('balances',entity),
-    readAllRows(()=>api().rpc('mission_options_with_period',{p_entity:entity}).order('origin').order('mission_id')),
+    readAllRows(()=>api().rpc('mission_line_options',{p_entity:entity}).order('origin').order('mission_id')),
     rows('available_deposits',entity),rows('history',entity,'at'),rows('evidence_list',entity),
     readAllRows(()=>api().rpc('directory',{p_entity:entity}).order('organization_name').order('contact_id')),
   ]);
@@ -72,7 +74,7 @@ export function commandClient() {
     return result;
   };
 }
-export {money,kinds,regimes} from '../../services/billing/display.mjs';
+export {money,kinds,regimeOptions as regimes} from '../../services/billing/display.mjs';
 export const methods = {transfer:'Virement',cheque:'Chèque',card:'Carte',cash:'Espèces',other:'Autre'};
 export function today(add=0) {
   const date=new Date();

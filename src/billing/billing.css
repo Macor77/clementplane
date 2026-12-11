@@ -66,3 +66,9 @@
 .bill-block-title{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
 .bill-explainer{display:contents}.billing .bill-explainer button{border:1px solid #52758f;border-radius:50%;font-weight:700;min-height:28px;width:28px;padding:0;color:#265576;background:white}
 .bill-explainer p{flex-basis:100%;margin:0 0 .45rem;color:#364f60}
+
+.billing .bill-compose-paper {background:#e8f5ed;border:1px solid #aacdb8;border-inline-start:4px solid #35805a}
+.billing .bill-compose-paper>h3:first-child {color:#185232}
+.billing .bill-compose-paper .bill-line {background:#fff;border-color:#acc7b7}
+.bill-intervention {margin:.6rem 0 1rem}
+.bill-intervention .bill-tools {margin:.4rem 0 .65rem}

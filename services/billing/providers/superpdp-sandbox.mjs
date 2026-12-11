@@ -2,6 +2,9 @@
  * The caller resolves the company binding and credentials for the authorized issuer.
  * Transport and credentials must be injected; nothing is connected to the application.
  */
+import { createHash } from 'node:crypto';
+
+const externalReference = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const base = 'https://api.superpdp.tech/v1.beta/';
 
 function positiveId(value) {
@@ -13,16 +16,21 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
     throw new Error('BILLING_PROVIDER_CONFIGURATION');
   }
 
-  async function read(path, token) {
+  async function get(path, token, accept = 'application/json', deadline) {
+    const timeout = AbortSignal.timeout(8000);
     const response = await request(base + path, {
       method: 'GET',
       redirect: 'error',
       cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
-      headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
+      signal: deadline ? AbortSignal.any([timeout, deadline]) : timeout,
+      headers: { Accept: accept, Authorization: 'Bearer ' + token },
     });
     if (!response.ok) throw new Error('BILLING_PROVIDER_HTTP_' + response.status);
-    return response.json();
+    return response;
+  }
+
+  async function read(path, token) {
+    return (await get(path, token)).json();
   }
 
   async function sandboxToken() {
@@ -35,17 +43,62 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
     return token;
   }
 
+  // The list API has no external_id filter. Look through outgoing invoices before
+  // attributing an original, including pages after the first matching reference.
+  async function findOriginal(token, externalId, expectedHash) {
+    const pending = reason => ({ state: 'reconciliation_required', reason });
+    const deadline = AbortSignal.timeout(60000);
+    const query = new URLSearchParams({ direction: 'out', order: 'asc', limit: '1000' });
+    let cursor = 0;
+    let matchId;
+    try {
+      while (true) {
+        deadline.throwIfAborted();
+        const response = await get('invoices?' + query, token, 'application/json', deadline);
+        const page = await response.json();
+        if (!Array.isArray(page?.data) || typeof page.has_after !== 'boolean' ||
+            (cursor === 0 && page.has_before !== false) || (page.has_after && !page.data.length)) {
+          return pending('invalid_page');
+        }
+        for (const invoice of page.data) {
+          if (!positiveId(invoice?.id) || invoice.id <= cursor ||
+              invoice.company_id !== expectedCompanyId || invoice.direction !== 'out') {
+            return pending('invalid_page');
+          }
+          cursor = invoice.id;
+          if (invoice.external_id === externalId) {
+            if (matchId) return pending('duplicate_reference');
+            matchId = invoice.id;
+          }
+        }
+        if (!page.has_after) break;
+        query.set('starting_after_id', String(cursor));
+      }
+      if (!matchId) return pending('reference_not_found');
+
+      const original = await get('invoices/' + matchId + '?format=original', token, 'application/xml', deadline);
+      const digest = createHash('sha256');
+      for await (const chunk of original.body) digest.update(chunk);
+      if (digest.digest('hex') !== expectedHash) return pending('original_mismatch');
+      return { state: 'submitted', providerDocumentId: matchId };
+    } catch {
+      return pending('lookup_unavailable');
+    }
+  }
+
   return {
     async submitInvoice({xml,externalId,expectedHash,claimOnce}) {
       if (typeof xml!=='string' || !xml.includes('Simulation Clementplane') ||
-          !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(externalId) ||
+          typeof externalId!=='string' || !externalReference.test(externalId) ||
           typeof claimOnce!=='function') throw new Error('BILLING_PROVIDER_INVALID_DOCUMENT');
       const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(xml));
       const hash=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
       if(hash!==expectedHash)throw new Error('BILLING_PROVIDER_ARCHIVE_MISMATCH');
       const token=await sandboxToken();
       // This callback commits the unique attempt BEFORE the first possible POST.
-      if(!await claimOnce({externalId,companyId:expectedCompanyId,hash}))return {state:'reconciliation_required'};
+      if (!await claimOnce({externalId,companyId:expectedCompanyId,hash})) {
+        return findOriginal(token, externalId, hash);
+      }
       const query=new URLSearchParams({external_id:externalId,processing_rule:'B2B'});
       try {
         const response=await request(base+'invoices?'+query,{method:'POST',redirect:'error',cache:'no-store',

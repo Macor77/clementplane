@@ -451,6 +451,8 @@ class BillingTest(unittest.TestCase):
         base["lines"][0]["label"]='Atelier <A> & "B"'
         base["lines"].append(dict(base["lines"][0],vat_rate="5.5"))
         with self.as_user() as conn:
+            conn.execute("select set_config('app.settings.billing_bank_active','1',true),set_config('app.settings.billing_bank_v1',repeat('2',64),true)")
+            value(conn,"select billing_api.set_fixture_bank(%s,%s,0,'FR4900000000000000000000001')",(self.entity,uuid4()))
             doc=uuid4()
             self.save(conn,doc,content=base)
             self.issue(conn,doc)
@@ -463,6 +465,7 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(root.findtext("{*}InvoicePeriod/{*}StartDate"),base["service_start"])
             self.assertEqual(root.findtext("{*}InvoicePeriod/{*}EndDate"),base["service_date"])
             self.assertEqual(root.findtext("{*}ProfileID"),"S1")
+            self.assertEqual(root.findtext("{*}PaymentMeans/{*}PayeeFinancialAccount/{*}ID"),"FR4900000000000000000000001")
             self.assertIn("Atelier &lt;A&gt; &amp;",receipt["xml"])
             self.assertEqual(hashlib.sha256(receipt["xml"].encode()).hexdigest(),receipt["sha256"])
             self.assertEqual(ET.fromstring(receipt["xml"]).tag.split('}')[-1],"Invoice")
@@ -550,6 +553,38 @@ class BillingTest(unittest.TestCase):
             self.save(conn,doc)
         with self.assertRaisesRegex(psycopg.Error,"CHRONOLOGY"), self.as_user() as conn:
             self.issue(conn,doc)
+
+    def test_contact_recipients_and_frozen_iban(self):
+        doc, later = uuid4(), uuid4()
+        iban="FR4900000000000000000000001"
+        with self.pg.connect() as conn:
+            conn.execute("update billing.entities set french_services=true,reform_group='sme_micro' where id=%s",(self.entity,))
+            conn.execute("update billing.customers set category='individual',fiscal_verified=true,email_consent=true,billing_email='main@example.invalid',siren='000000002',contacts=%s where entity_id=%s",(Jsonb([
+                {"first":"Alix","email":"alix@example.invalid","invoice_mail":True},
+                {"phone":"0100000000","email":"unlisted@example.invalid"}]),self.entity))
+        with self.as_user() as conn:
+            conn.execute("select set_config('app.settings.billing_bank_active','1',true),set_config('app.settings.billing_bank_v1',repeat('1',64),true)")
+            value(conn,"select billing_api.set_fixture_bank(%s,%s,0,%s)",(self.entity,uuid4(),iban))
+            self.save(conn,doc)
+            self.issue(conn,doc)
+            value(conn,"select billing_api.set_fixture_bank(%s,%s,1,'FR2200000000000000000000002')",(self.entity,uuid4(),))
+            self.save(conn,later)
+            self.issue(conn,later)
+            def snapshot(d):
+                return value(conn,"select snapshot from billing.documents where id=%s",(d,))
+            self.assertEqual(snapshot(doc)["amounts"]["transfer_iban"],iban)
+            self.assertEqual(snapshot(later)["amounts"]["transfer_iban"],"FR2200000000000000000000002")
+            def dispatch(to,cc):
+                return value(conn,"select billing_api.prepare_recipients(%s,%s,%s,%s,%s)",(self.entity,doc,uuid4(),to,Jsonb(cc)))
+            for addr,cc in [("unlisted@example.invalid",[]),("main@example.invalid",["main@example.invalid"]),("outside@example.invalid",[])]:
+                with self.assertRaisesRegex(psycopg.Error,"RECIPIENTS"),conn.transaction():
+                    dispatch(addr,cc)
+            result=dispatch("alix@example.invalid",["main@example.invalid"])
+            self.assertEqual(result["plan"]["mail_to"],"alix@example.invalid")
+            self.assertEqual(result["plan"]["mail_cc"],["main@example.invalid"])
+            self.assertEqual(dispatch("alix@example.invalid",["main@example.invalid"]),result)
+            with self.assertRaisesRegex(psycopg.Error,"COMMAND_CONFLICT"),conn.transaction():
+                dispatch("main@example.invalid",[])
 
     def test_bank_key_rotation_and_scope(self):
         import secrets

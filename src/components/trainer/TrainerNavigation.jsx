@@ -1,3 +1,4 @@
+import SectionIcon from './SectionIcon';
 import { billingEnabled } from '../../billing/config';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -10,22 +11,12 @@ const base = '/formateur/';
 const sections = [
   { id: 'agenda', title: 'Agenda', tabs: [['Planning','planning'], ['Mes disponibilités','disponibilites?mode=visualiser']] },
   { id: 'missions', title: 'Missions', tabs: [['Propositions reçues','propositions','proposals'], ['Toutes mes missions','missions'], ['Bilans à compléter','bilans','reports'], ['Statistiques','statistiques']] },
-  ...(billingEnabled ? [{id:'billing',title:'Facturation',mobile:'Factures',tabs:[['Factures','facturation'],['Paiements et relances','facturation/paiements'],['Clients','facturation/clients'],['Paramètres de facturation','facturation/parametres']]}] : []),
   { id: 'of', title: 'Mes OF', tabs: [['Mes contacts','mes-of'], ...(enabled ? [['Partager mes documents','dossier?vue=partager']] : []), ['Partager mes disponibilités','partage-disponibilites'], ...(enabled ? [['Mes partages','dossier?vue=partages']] : [])] },
-  { id: 'profil', title: 'Mon profil', mobile: 'Profil', tabs: [['Ma fiche','profil'], ...(enabled ? [['Mes documents','dossier','documents']] : [])] },
-  { id: 'settings', title: 'Paramètres', tabs: [['Mon compte','parametres']] },
+  { id: 'profil', title: 'Mon profil', mobile: 'Profil', tabs: [['Ma fiche','profil'], ...(enabled ? [['Mes documents','dossier','documents']] : []), ...(billingEnabled ? [['Paramètres','parametres']] : [])] },
+  ...(billingEnabled ? [{id:'billing',title:'Facturation',mobile:'Factures',tabs:[['Factures','facturation'],['Paiements et relances','facturation/paiements'],['Clients','facturation/clients'],['Paramètres de facturation','facturation/parametres']]}] : []),
+  ...(!billingEnabled ? [{id:'settings',title:'Paramètres',tabs:[['Mon compte','parametres']]}] : []),
 ];
-const paths = {
-  billing: 'M6 3h12v18l-3-2-3 2-3-2-3 2z M9 7h6 M9 11h6 M9 15h3',
-  agenda: 'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4',
-  missions: 'M3 8h18v12H3z M8 8V5h8v3 M3 12q9 5 18 0 M10 14h4',
-  of: 'M4 21V5l10-2v18 M14 9h6v12 M2 21h20 M7 8h1 M10 7h1 M7 12h1 M10 11h1 M8 21v-4h3v4',
-  profil: 'M15.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0 M4 21v-2a8 7 0 0 1 16 0v2',
-  settings: 'M4 6h7 M15 6h5 M4 12h2 M10 12h10 M4 18h10 M18 18h2 M11 3v6 M6 9v6 M14 15v6',
-};
-export function SectionIcon({ id }) {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[id]} /></svg>;
-}
+export {default as SectionIcon} from './SectionIcon';
 function activeTab(pathname, search) {
   const page = pathname.slice(base.length).replace(/\/$/, '');
   const view = new URLSearchParams(search).get('vue');

@@ -22,6 +22,7 @@ function documentRows(s) {
   for(const d of s.amounts.deposits||[]) values.push(['Acompte déduit '+d.number+' : '+money(d.amounts.gross),11]);
   for(const band of Object.values(s.amounts.vat_breakdown||{})) values.push([regimes[band.regime]+' · '+band.rate+' % : base '+money(band.net)+' · TVA '+money(band.tax),10]);
   values.push(['Total HT '+money(s.amounts.net),12],['TVA '+money(s.amounts.tax),12],['Total TTC '+money(s.amounts.gross),15],
+    ...(s.amounts.transfer_iban?[['Paiement par virement',12],['IBAN · '+s.amounts.transfer_iban.match(/.{1,4}/g).join(' '),11]]:[]),
     [s.terms,11],[s.recovery_notice,10],[s.penalty_notice,10],[s.discount_notice,10],[s.notices,10],[s.notes,10]);
   return values.filter(([txt])=>txt);
 }

@@ -38,6 +38,8 @@ test('circuit e-mail autorisé avec PDF fictif et événements techniques distin
   const fixture={snapshot:{simulation:true,number:'T/1',buyer:{name:'Client',email:'client@example.invalid'},seller:{name:'Atelier'},fiscal:{email_consent:true}},
     plan:{channel:'email'},pdfBase64:'JVBERi0xLjQ=',sender:{email:'test@example.invalid'}};
   assert.equal(prepareInvoiceMail(fixture).attachment[0].name,'Facture-T-1.pdf');
+  const envelope=prepareInvoiceMail({...fixture,plan:{channel:'email',mail_to:'a@example.invalid',mail_cc:['b@example.invalid']}});
+  assert.deepEqual(envelope.to,[{email:'a@example.invalid'}]);assert.deepEqual(envelope.cc,[{email:'b@example.invalid'}]);
   assert.throws(()=>prepareInvoiceMail({...fixture,plan:{channel:'platform'}}),/UNAVAILABLE/);
   assert.match(transmissionLabel('brevo-fixture','opened'),/non probant/);
   assert.match(transmissionLabel('brevo-fixture','delivered'),/serveur/);

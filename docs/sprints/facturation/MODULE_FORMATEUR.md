@@ -52,3 +52,13 @@ La recherche de sessions accepte un intervalle de dates, un OF et le nom de miss
 Chaque ligne indique produit ou service. La facture et le PDF identifient les opérations mixtes. Les profils ordinaires UBL B1, M1 et S1 et la ventilation des transactions B2C sont couverts par les tests. Les ventes de biens internationales, les circuits contractuels spéciaux de biens et les ventilations d’encaissement incertaines demandent une vérification. La préférence de TVA de l’émetteur sert de défaut. L’exonération de formation est limitée aux opérations éligibles.
 
 La démonstration privée utilise trois sessions et un carnet fictif. Elle conserve localement les anciennes simulations et utilise une navigation basse sur mobile. Les tests navigateur couvrent le carnet, la sélection multiple, le retour au brouillon, la suppression, la vente d’un produit et une émission de services sur plusieurs jours. Les échanges SUPER PDP restent simulés.
+
+## Composition de la facture et destinataires
+
+La navigation de la recette reprend les cinq emplacements mobiles de Clementplane. Factures occupe le dernier, les paramètres du compte sont dans Profil et les onglets du module restent en haut. Les missions à facturer ouvrent l’éditeur. Les filtres et le suivi partiel/final sont des outils de préparation. La carte suivante contient les coordonnées, les lignes, la référence et les mentions imprimées. Les aides et l’annulation de la saisie sont accessibles sans enregistrer. L’annulation conserve toute version du brouillon enregistrée précédemment.
+
+Le carnet de chaque client contient son e-mail de facturation et des contacts nominatifs facultatifs. Lors d’un envoi direct simulé, le serveur vérifie les adresses autorisées de ce client et fige le destinataire et les copies dans l’historique de transmission. Une transmission par plateforme suit son propre routage. Les noms, fonctions et téléphones du carnet restent en dehors du document.
+
+Dans les paramètres de règlement, le propriétaire peut enregistrer un IBAN de recette. Le coffre PostgreSQL utilise le second facteur et le chiffrement existants. L’aperçu reprend le compte courant. L’émission en fixe la valeur sur la pièce et dans son archive, le PDF et les coordonnées de virement UBL. La démo privée propose deux numéros inventés sélectionnables et conserve seulement le choix de l’exemple pour le réglage. Les anciennes pièces gardent leurs coordonnées d’origine.
+
+La validation porte sur données fictives, dans la démo et dans une base jetable. Avant toute utilisation avec des coordonnées bancaires réelles, les exigences d’exploitation, d’archivage et de gestion des clés décrites dans le dossier du sprint restent ouvertes.

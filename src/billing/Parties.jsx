@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import BankSettings from './BankSettings';
+import CustomerContacts from './CustomerContacts';
 import { Field } from './forms';
 import { useOperation } from './useOperation';
 import { formSaved,regimes } from './client';
 
 export function PartyForm({row,settings,entity,command,reload,done,defaults,initialName,contact}) {
   const [values,set]=useState(()=>({
+    ...(settings?{}:{contacts:row?.contacts||[]}),
     id:row?.id||crypto.randomUUID(),revision:row?.revision||0,name:row?.legal_name||contact?.organization_name||initialName||'',address:row?.address||'',
     email:row?.billing_email??contact?.email??'',siren:row?.siren||'',vat_number:row?.vat_number||'',country:row?.country||'FR',
     routing_address:row?.routing_address||'',recovery_notice:row?.recovery_notice||'',penalty_notice:row?.penalty_notice||'',discount_notice:row?.discount_notice||'',
@@ -33,7 +36,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
   </>;
   const timing=field('tax_basis','Quand déclares-tu la TVA sur tes services taxables ?', {options:[
     ['unknown','À vérifier avec mon comptable'],['cash','À réception du paiement (encaissements)'],['debits','À la facturation (option pour les débits)']]});
-  return <form className="bill-card" noValidate onSubmit={e=>{e.preventDefault();const node=e.currentTarget;
+  return <><form className="bill-card" noValidate onSubmit={e=>{e.preventDefault();const node=e.currentTarget;
     const invalid=Array.from(node.elements).find(el=>el.willValidate&&!el.validity.valid);
     if(invalid){if(settings)setTab(invalid.closest('[data-settings-panel]')?.dataset.settingsPanel||'identity');
       requestAnimationFrame(()=>invalid.reportValidity());return;}
@@ -49,11 +52,12 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {field('name','Dénomination ou nom professionnel',{required:true})}
       {field('siren','SIREN',{pattern:'[0-9]{9}',readOnly:settings})}
       {field('address','Adresse de facturation',{required:true,multiline:true})}
-      {!settings&&field('email','E-mail de facturation',{type:'email'})}
+      {!settings&&field('email','E-mail de facturation',{type:'email',required:true})}
       {!settings&&field('country','Pays (code ISO)',{pattern:'[A-Z]{2}',required:true})}
       {!settings&&field('category','Type de client',{options:[['business','Entreprise'],['public','Secteur public'],['individual','Particulier']]})}
       {field('vat_number','Numéro de TVA intracommunautaire')}
     </>)}
+    {!settings&&<CustomerContacts contacts={values.contacts} onChange={contacts=>set(v=>({...v,contacts}))}/>}
     {settings&&section('tax','Situation au regard de la TVA',<>
       {field('regime','Régime de TVA proposé',{options:Object.entries(regimes)})}
       {values.regime==='standard'?timing:<p className="bill-help"><strong>TVA non collectée sur les opérations concernées.</strong> {values.regime==='franchise'?'Tu as choisi la franchise en base.':'L’exonération concerne les formations éligibles. Un produit vendu séparément conserve son propre régime.'}</p>}
@@ -77,7 +81,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     </div></details>}
     {op.feedback}<div className="bill-tools"><button className="bill-primary" disabled={op.busy}>Enregistrer</button>
     {!settings&&<button type="button" onClick={()=>done()}>Annuler</button>}</div>
-  </form>;
+  </form>{settings&&tab==='payment'&&<BankSettings entity={entity} command={command}/>}</>;
 }
 
 export default function Parties({data,entity,command,reload,settings=false,owner,write=true,contactId,customerId}) {

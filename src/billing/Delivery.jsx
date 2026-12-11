@@ -17,8 +17,13 @@ const reasons = {
   b2bint:'Service international qualifié, données de transaction à préparer.',domestic_b2b:'Opération en France entre entreprises.',b2c:'Opération avec un particulier.',
   territoriality_review:'Vérifier le lieu d’imposition et les obligations internationales.',public:'Le client relève de la commande publique.',
 };
-export default function Delivery({entity,documentId,command,write}) {
+export default function Delivery({entity,documentId,command,write,client,invoiceEmail}) {
   const [delivery,setDelivery]=useState(null),[error,setError]=useState(''),op=useOperation();
+  const [chosen,setChosen]=useState(''),[cc,setCc]=useState([]);
+  const recipients=[...(client?.email_consent&&client.billing_email?[{email:client.billing_email,label:'Adresse de facturation'}]:[]),
+    ...(client?.contacts||[]).filter(c=>c.invoice_mail&&c.email).map(c=>({email:c.email,label:[c.first,c.last,c.job].filter(Boolean).join(' ')}))]
+    .map(c=>({...c,email:c.email.trim().toLowerCase()}));
+  const to=chosen||recipients.find(c=>c.email===invoiceEmail?.toLowerCase())?.email||recipients[0]?.email||'';
   useEffect(()=>{
     let active=true;
     rpc('delivery',{p_entity:entity,p_document:documentId}).then(result=>{if(active)setDelivery(result);})
@@ -37,9 +42,18 @@ export default function Delivery({entity,documentId,command,write}) {
     {plan.transactions==='b2c'&&<p>Données de transaction à préparer.</p>}
     {plan.payments==='by_rate'&&<p>Les encaissements sont à suivre par taux de TVA.</p>}
     {plan.payments==='review'&&<p>Exigibilité de la TVA à vérifier.</p>}
+    {plan.channel==='email'&&(state==='simulated'?<div><p>Destinataire · {plan.mail_to||invoiceEmail}</p>
+      {plan.mail_cc?.length>0&&<p>En copie · {plan.mail_cc.join(', ')}</p>}</div>:write&&<fieldset className="bill-line"><legend>Destinataires de l’e-mail</legend>
+      <label className="bill-field">À<select aria-label="Destinataire principal" value={to} onChange={e=>{setChosen(e.target.value);setCc(cc.filter(x=>x!==e.target.value));}}>
+        {recipients.map(c=><option key={c.email} value={c.email}>{[c.label,c.email].filter(Boolean).join(' · ')}</option>)}</select></label>
+      {recipients.some(c=>c.email!==to)&&<strong>En copie (facultatif)</strong>}
+      {recipients.filter(c=>c.email!==to).map(c=><label key={c.email} className="bill-check"><input type="checkbox" checked={cc.includes(c.email)}
+        onChange={e=>setCc(e.target.checked?[...cc,c.email]:cc.filter(x=>x!==c.email))}/>{[c.label,c.email].filter(Boolean).join(' · ')}</label>)}
+      {!to&&<p>Complète les adresses autorisées dans la fiche client.</p>}</fieldset>)}
     {state==='simulated'?<p role="status">Transmission simulée · Aucun envoi</p>:
-      write&&['platform','email'].includes(plan.channel)&&<button disabled={op.busy} onClick={()=>op.run(async()=>{
-        setDelivery(await command('prepare_delivery',{p_entity:entity,p_document:documentId}));
+      write&&['platform','email'].includes(plan.channel)&&<button disabled={op.busy||(plan.channel==='email'&&!to)} onClick={()=>op.run(async()=>{
+        const args={p_entity:entity,p_document:documentId};
+        setDelivery(await (plan.channel==='email'?command('prepare_recipients',{...args,p_to:to,p_cc:cc}):command('prepare_delivery',args)));
       })}>Simuler la transmission</button>}
     {xml&&<button onClick={download}>Télécharger le XML UBL</button>} {delivery.events?.length>0&&<ul>{delivery.events.map((event,index)=><li key={index}>
       {new Date(event.at).toLocaleString('fr-FR')} · {transmissionLabel(event.provider,event.code)}</li>)}</ul>}{op.feedback}</section>;

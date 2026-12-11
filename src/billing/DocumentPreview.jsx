@@ -32,7 +32,7 @@ export default function DocumentPreview({snapshot,onClose}) {
         {Object.values(snapshot.amounts.vat_breakdown||{}).map(b=><div key={b.regime+b.rate}>
           <dt>TVA {b.rate} % <small>Base {money(b.net)}</small></dt><dd>{money(b.tax)}</dd></div>)}
         <dt className="bill-grand">Total TTC</dt><dd className="bill-grand">{money(snapshot.amounts.gross)}</dd></dl>
-      <footer>{[snapshot.terms,snapshot.recovery_notice,snapshot.penalty_notice,snapshot.discount_notice,snapshot.notices,snapshot.notes]
+      <footer>{snapshot.amounts.transfer_iban&&<section><h3>Paiement par virement</h3><p>IBAN · {snapshot.amounts.transfer_iban.match(/.{1,4}/g).join(' ')}</p></section>}{[snapshot.terms,snapshot.recovery_notice,snapshot.penalty_notice,snapshot.discount_notice,snapshot.notices,snapshot.notes]
         .filter(Boolean).map((text,i)=><p key={i}>{text}</p>)}</footer></article>
   </section>;
 }

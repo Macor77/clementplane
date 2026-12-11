@@ -11,7 +11,7 @@ export default function MissionPicker({missions,onAdd,linkedClients}){
     (!from||(m.last_day||m.day)>=from)&&(!until||(m.day&&m.day<=until))).sort((a,b)=>(b.day||'').localeCompare(a.day||''));
   const picked=missions.filter(m=>checked.includes(key(m)));
   const recipients=new Set([...linkedClients,...picked.map(m=>m.customer_name)].filter(Boolean));
-  return <details className="bill-picker"><summary>Rechercher et ajouter des sessions</summary>
+  return <div className="bill-picker">
     <div className="bill-filters"><label>Nom de la mission<input type="search" value={name} onChange={e=>setName(e.target.value)}/></label>
       <label>OF ou client<select aria-label="OF ou client" value={org} onChange={e=>setOrg(e.target.value)}><option value="">Tous</option>{clients.map(c=><option key={c}>{c}</option>)}</select></label>
       <label>Du<input type="date" value={from} max={until||undefined} onChange={e=>setFrom(e.target.value)}/></label>
@@ -23,5 +23,5 @@ export default function MissionPicker({missions,onAdd,linkedClients}){
       <p>Aucune session disponible pour ces filtres.</p>}
      {recipients.size>1&&<p role="status">Ces sessions concernent plusieurs clients. Regroupe les sessions d’un même client sur cette facture.</p>}
     <button type="button" disabled={!picked.length||recipients.size>1} onClick={()=>{onAdd(picked);select([]);}}>Ajouter les sessions sélectionnées ({picked.length})</button>
-  </details>;
+  </div>;
 }

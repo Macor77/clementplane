@@ -24,7 +24,7 @@
 .bill-paper {background:#fff;margin:1rem auto;max-width:800px;border:1px solid #cbd6db;padding:clamp(12px,4vw,45px);overflow-wrap:anywhere;}
 .bill-paper p,.billing .bill-card p {white-space:pre-line;overflow-wrap:anywhere;}
 .bill-paper p {margin:.35em 0;}
-@media(max-width:760px){.bill-metrics{grid-template-columns:repeat(2,minmax(0,1fr));}.tn-bottom:has(a[href="/formateur/facturation"]){grid-template-columns:repeat(6,minmax(0,1fr));}.tn-bottom:has(a[href="/formateur/facturation"]) a{font-size:.64rem;letter-spacing:-.02em;}.billing{padding:0 4px;}}
+@media(max-width:760px){.bill-metrics{grid-template-columns:repeat(2,minmax(0,1fr));}.billing{padding:0 4px;}}
 @media print {
   body:has(.bill-paper) * {visibility:hidden;}
   body:has(.bill-paper) .bill-paper,body:has(.bill-paper) .bill-paper * {visibility:visible;}
@@ -59,3 +59,10 @@
 .bill-sessions td:last-child{white-space:nowrap}.billing .bill-danger{color:#873924}
 @media(max-width:680px){.bill-settings-grid{grid-template-columns:1fr}.bill-filters{grid-template-columns:1fr 1fr}.bill-sections button{flex-basis:40%}
 .bill-sessions thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.bill-sessions,.bill-sessions tbody{display:block}.bill-sessions tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 .4rem;border-bottom:1px solid #d9e3e7;padding:.4rem 0}.bill-sessions td{border:0;padding:0 .2rem}.bill-sessions td:first-child{grid-column:1/-1}.bill-sessions td:nth-child(2){grid-column:1/-1}.bill-sessions td:nth-child(3){font-size:.88em}}
+
+.bill-compose-assist,.bill-compose-paper{border:1px solid #c7d7e2;border-radius:12px;padding:clamp(.8rem,2.4vw,1.5rem);margin-bottom:1.15rem;min-width:0}
+.bill-compose-assist{background:#edf4fb;border-inline-start:4px solid #427bb3}.bill-compose-paper{background:white;border-top:4px solid #183d5a}
+.bill-compose-assist h3,.bill-compose-paper>h3:first-child,.bill-block-title h3{margin:0}.bill-compose-paper>.bill-grid{margin:.8rem 0}
+.bill-block-title{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+.bill-explainer{display:contents}.billing .bill-explainer button{border:1px solid #52758f;border-radius:50%;font-weight:700;min-height:28px;width:28px;padding:0;color:#265576;background:white}
+.bill-explainer p{flex-basis:100%;margin:0 0 .45rem;color:#364f60}

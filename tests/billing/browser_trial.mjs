@@ -47,6 +47,13 @@ try {
     if(u.pathname.includes('/functions/'))body={mode:'disabled',status:'disconnected'};
     return route.fulfill({json:body});
   });
+  await page.goto(base+'/formateur/facturation/parametres');
+  const menu=page.getByRole('navigation',{name:'Navigation mobile formateur'});
+  assert.deepEqual((await menu.getByRole('link').allTextContents()).map(t=>t.replace(/\d/g,'').trim()),['Agenda','Missions','Mes OF','Profil','Factures']);
+  await page.getByRole('button',{name:'Règlement',exact:true}).click();
+  await page.getByRole('button',{name:'Utiliser le compte exemple'}).click();
+  await page.getByRole('button',{name:'Enregistrer le compte fictif'}).click();
+  await expect(page.getByText('Compte enregistré ···· 0001')).toBeVisible();
   await page.goto(base+'/formateur/missions/personnelles/'+mission.id);
   await page.getByRole('link',{name:'Facturer la prestation'}).click();
   await expect(page.getByLabel('Désignation',{exact:true})).toHaveValue('Atelier mobile');
@@ -59,6 +66,8 @@ try {
   await page.getByRole('button',{name:'Émettre en simulation'}).click();
   await page.getByRole('button',{name:'Confirmer l’émission fictive'}).click();
   await expect(page.locator('.bill-paper')).toContainText('TEST-1');
+  await expect(page.locator('.bill-paper')).toContainText('FR49 0000 0000 0000 0000 0000 001');
+  await expect(page.locator('.bill-paper')).not.toContainText('Missions à facturer');
   await page.locator('.bill-paper').evaluate(el=>el.scrollIntoView({block:'start'}));
   await capture(page,'facture-mobile.png');
   const download=page.waitForEvent('download');await page.getByRole('button',{name:'Télécharger le PDF'}).click();

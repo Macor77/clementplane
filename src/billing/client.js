@@ -3,6 +3,8 @@ import { readAllRows } from '../services/readAllRows';
 import { billingEnabled } from './config';
 
 const errors = {
+  BILLING_RECIPIENTS:'Vérifie les destinataires autorisés dans la fiche client, puis rouvre la facture.',
+  BILLING_CONTACT_DETAILS:'Renseigne l’e-mail de facturation et vérifie que chaque contact possède des coordonnées distinctes.',
   BILLING_MISSION_DRAFT_EXISTS: 'Un brouillon existe déjà pour cette session. Retrouve-le depuis sa fiche mission.',
   BILLING_CONTACT_LINKED: 'Ce contact est déjà relié à une fiche client. Rouvre-la depuis Mes contacts.',
   BILLING_REVISION_CONFLICT: 'Une autre modification a été enregistrée. Recharge la pièce avant de réessayer.',

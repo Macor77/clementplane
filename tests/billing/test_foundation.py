@@ -291,7 +291,10 @@ class BillingTest(unittest.TestCase):
             conn.execute("insert into missions values(%s,%s,'Secourisme','Mission',200)",(org_mission,org))
             conn.execute("insert into mission_formateurs values(%s,%s,'affecte')",(org_mission,tid))
         with self.as_user(self.other) as conn:
-            self.assertEqual(value(conn,"select count(*) from billing_api.mission_line_options(%s)",(self.entity,)),0)
+            self.assertEqual(value(conn,"select count(*) from billing_api.mission_options_for_invoice(%s)",(self.entity,)),0)
+        with self.as_user() as conn:
+            self.assertEqual(value(conn,"select organization_id from billing_api.mission_options_for_invoice(%s) where mission_id=%s",(self.entity,org_mission)),org)
+            self.assertIsNone(value(conn,"select organization_id from billing_api.mission_options_for_invoice(%s) where mission_id=%s",(self.entity,personal)))
         sources=[{"origin":"personal","id":str(personal),"allocation":"partial"},{"origin":"organization","id":str(org_mission),"allocation":"final"}]
         doc=uuid4()
         with self.as_user() as conn:

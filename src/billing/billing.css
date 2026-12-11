@@ -72,3 +72,17 @@
 .billing .bill-compose-paper .bill-line {background:#fff;border-color:#acc7b7}
 .bill-intervention {margin:.6rem 0 1rem}
 .bill-intervention .bill-tools {margin:.4rem 0 .65rem}
+
+.bill-session-action {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .8rem;margin:.75rem 0;padding:.65rem 0}
+.bill-session-action.has-selection {background:#dcebf8;border-radius:8px;padding:.7rem}
+.bill-session-action:focus {outline:2px solid #32689a;outline-offset:2px}
+.bill-session-action>div:not(:empty) {flex:1 1 175px}
+.bill-session-action p {margin:.3rem 0 0}
+.billing .bill-session-action .bill-primary:enabled {background:#205ba4;border-color:#1a4f91}
+.billing .bill-clear-selection {background:transparent;text-decoration:underline;border-color:transparent}
+.bill-customer {display:grid;align-content:start;justify-items:start;gap:.3rem;overflow-wrap:anywhere}
+.bill-customer>span {font-weight:600}
+.bill-customer>strong {font-size:1.13rem}
+@media (max-width:640px) {
+  .bill-session-action>div:not(:empty),.bill-session-action .bill-primary {width:100%;flex-basis:100%}
+}

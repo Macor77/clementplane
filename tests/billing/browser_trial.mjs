@@ -58,6 +58,7 @@ try {
   await page.goto(base+'/formateur/missions/personnelles/'+mission.id);
   await page.getByRole('link',{name:'Facturer la prestation'}).click();
   await expect(page.getByLabel('Désignation',{exact:true})).toHaveValue('Atelier mobile');
+  await expect(page.getByRole('region',{name:'Client à facturer'})).toContainText('Client fictif');
   await expect(page.getByLabel('Date de prestation',{exact:true})).toHaveValue('2026-12-10');
   await expect(page.getByLabel('Client final',{exact:true})).toHaveValue('Mission fictive');
   await page.getByLabel('Prix unitaire HT (€)').fill('250');

@@ -70,3 +70,7 @@ Dans « Contenu de la facture », chaque ligne porte ses jours de prestation ou 
 Une référence client ou bon de commande suffit pour le parcours courant. Le circuit prévu par certains contrats reste accessible dans les options particulières. La préférence « Exonéré » conserve les règles du régime de formation. Le serveur conserve les contacts partageant une boîte et vérifie chaque adresse choisie. Le sélecteur et la préparation de l’e-mail regroupent les adresses identiques, y compris si la casse diffère.
 
 La recette couvre les deux origines de mission, la prévisualisation, le PDF, les périodes UBL par ligne et la distinction entre le client facturé et le client final. Les transmissions de la recette sont simulées.
+
+### Choix du client lors de l’ajout de missions
+
+Le formateur coche des sessions, puis les ajoute avec le bouton situé au-dessus du tableau. Si une sélection attend encore, l’enregistrement, l’aperçu et l’émission ramènent le formateur à ce bouton. Il peut aussi effacer sa sélection. Le premier ajout reprend le client de facturation lié à l’OF dans Mes contacts ou, à défaut, une fiche correspondant sans ambiguïté au nom du donneur d’ordre. Le bouton « Choisir un autre client » ouvre le sélecteur. Ce changement est conservé lors d’un ajout ultérieur et à la réouverture du brouillon. Une facture saisie sans mission dispose du sélecteur habituel.

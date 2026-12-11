@@ -56,7 +56,7 @@ export function reportRows(entity,day) {
 export async function workspace(entity) {
   const [settings,customers,documents,balances,missions,deposits,history,evidence,directory]=await Promise.all([
     rows('settings',entity),rows('customers',entity),rows('invoice_list',entity),rows('balances',entity),
-    readAllRows(()=>api().rpc('mission_line_options',{p_entity:entity}).order('origin').order('mission_id')),
+    readAllRows(()=>api().rpc('mission_options_for_invoice',{p_entity:entity}).order('origin').order('mission_id')),
     rows('available_deposits',entity),rows('history',entity,'at'),rows('evidence_list',entity),
     readAllRows(()=>api().rpc('directory',{p_entity:entity}).order('organization_name').order('contact_id')),
   ]);

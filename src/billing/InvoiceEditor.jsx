@@ -5,6 +5,7 @@ import { formSaved, kinds, money, regimes, rpc, today } from './client';
 import { PartyForm } from './Parties';
 import BillingHelp from './BillingHelp';
 import MissionPicker from './MissionPicker';
+import {suggestedCustomer} from '../../services/billing/mission-customer.mjs';
 import LineIntervention from './LineIntervention';
 import Delivery from './Delivery';
 import DocumentPreview from './DocumentPreview';
@@ -46,15 +47,16 @@ function billingParty(row) {
   return {name:row.legal_name,address:row.address,siren:row.siren,vat_number:row.vat_number,country:row.country};
 }
 export default function InvoiceEditor({entity,data,document:existing,source,command,reload,openDocument,back,write,saved}) {
-  const candidates=source?data.customers.filter(c=>c.legal_name.toLocaleLowerCase('fr')===source.customer_name?.toLocaleLowerCase('fr')):[];
-  const preferred=candidates.length===1?candidates[0]:null;
+  const preferred=source?suggestedCustomer([source],data.customers,data.directory):null;
   const [id]=useState(()=>existing?.id||crypto.randomUUID());
   const [revision,setRevision]=useState(existing?.revision||0);
   const [customer,setCustomer]=useState(existing?.customer_id||preferred?.id||'');
   const [kind,setKind]=useState(existing?.kind||'invoice'),[original,setOriginal]=useState(existing?.original_id||'');
   const setting=data.settings;
   const [draft,setDraft]=useState(()=>initialDraft(existing,setting,source,preferred,data.missions));
-  const [creatingClient,setCreatingClient]=useState(false);
+  const [creatingClient,setCreatingClient]=useState(false),[choosingClient,setChoosingClient]=useState(false);
+  const [checked,setChecked]=useState([]),[pendingWarning,setPendingWarning]=useState(false);
+  const selectionBar=useRef(null);
   const [keys,setKeys]=useState(()=>draft.lines.map(()=>crypto.randomUUID()));
   const [contact,setContact]=useState(null),[removing,setRemoving]=useState(false),[preview,setPreview]=useState(null),[confirm,setConfirm]=useState(false);
   const form=useRef(null), lastSave=useRef(null),op=useOperation();
@@ -86,6 +88,23 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
   }
   const linked=draft.missions||[];
   const eligible=data.missions.filter(m=>!['external','final'].includes(m.billing_state)&&!linked.some(x=>x.origin===m.origin&&x.id===m.mission_id));
+  const linkedMissions=data.missions.filter(m=>linked.some(link=>link.origin===m.origin&&link.id===m.mission_id));
+  const payerName=linkedMissions.find(m=>m.customer_name)?.customer_name||'';
+  const picked=eligible.filter(m=>checked.includes(m.origin+'/'+m.mission_id));
+  function pendingSessions(){
+    if(!['invoice','deposit'].includes(kind)||!picked.length)return false;
+    setPendingWarning(true);selectionBar.current?.focus();return true;
+  }
+  function chooseCustomer(value){
+    const contact=data.directory.find(c=>'contact/'+c.contact_id===value);
+    if(value==='create'||contact){
+      setContact(contact||null);setCreatingClient(true);return;
+    }
+    const row=data.customers.find(c=>c.id===value);
+    if(row&&row.id!==customer)selectClient(row);
+    setChoosingClient(false);
+    if(!linked.length&&!row)selectClient(null);
+  }
   const originals=data.documents.filter(d=>d.customer_id===customer&&d.status==='issued'&&d.kind!=='credit');
   const change=(key,value)=>setDraft(d=>({...d,[key]:value}));
   function lineChange(index,patch){setDraft(d=>({...d,lines:d.lines.map((l,i)=>i===index?{...l,...patch}:l)}));}
@@ -95,10 +114,12 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
     const additions=selected.map(m=>newLine(setting.tax_regime,m));
     setKeys(old=>[...(blank?[]:old),...selected.map(()=>crypto.randomUUID())]);
     const links=selected.map(m=>({id:m.mission_id,origin:m.origin,allocation:kind==='deposit'?'partial':'final'}));
-    if(!customer&&selected.every(m=>m.customer_name===selected[0].customer_name)){
-      const matches=data.customers.filter(c=>c.legal_name===selected[0].customer_name);
-      if(matches.length===1)selectClient(matches[0]);
+    // The first attached sessions establish the payer. Later additions retain the chosen recipient.
+    if(!linked.length||!customer){
+      const suggested=suggestedCustomer([...linkedMissions,...selected],data.customers,data.directory);
+      if((suggested?.id||'')!==customer)selectClient(suggested);
     }
+    setChoosingClient(false);setChecked([]);setPendingWarning(false);
     setDraft(d=>({...d,missions:[...(d.missions||[]),...links],lines:[...(blank?[]:d.lines),...additions]}));
   }
   async function save(){
@@ -118,11 +139,11 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
       terms:effective('terms')});
   }
   if(creatingClient)return <PartyForm entity={entity} command={command} defaults={setting} reload={reload}
-    contact={contact} initialName={contact?.organization_name||(!preferred?source?.customer_name:'')} done={row=>{if(row?.id)selectClient(row);setCreatingClient(false);}}/>;
+    contact={contact} initialName={contact?.organization_name||(!customer?payerName:'')} done={row=>{if(row?.id){selectClient(row);setChoosingClient(false);}setCreatingClient(false);}}/>;
   if(preview)return <DocumentPreview snapshot={preview} onClose={()=>setPreview(null)}/>;
   if(existing?.status==='issued')return <><DocumentPreview snapshot={existing.snapshot} onClose={back}/>
     <Delivery entity={entity} documentId={existing.id} client={client} invoiceEmail={existing.snapshot.buyer.email} command={command} write={write}/></>;
-  return <form ref={form} onSubmit={e=>{e.preventDefault();op.run(async()=>{const result=await save();await reload();if(!existing)openDocument(result.id,true);},'Brouillon enregistré.');}}>
+  return <form ref={form} noValidate onSubmit={e=>{e.preventDefault();if(pendingSessions()||!form.current.reportValidity())return;op.run(async()=>{const result=await save();await reload();if(!existing)openDocument(result.id,true);},'Brouillon enregistré.');}}>
     <div className="bill-tools"><h2>{revision?'Brouillon':'Nouvelle facture'}</h2></div>
     {saved&&revision===existing?.revision&&<p role="status">Brouillon enregistré.</p>}
     <fieldset disabled={!write||op.busy} className="bill-fields">
@@ -132,14 +153,21 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
       {linked.map((x,i)=><div className="bill-row" key={x.origin+x.id}><Field label={data.missions.find(m=>m.mission_id===x.id&&m.origin===x.origin)?.title||'Mission liée'}
         value={x.allocation} options={kind==='deposit'?[['partial','Acompte']]:[['partial','Facturation partielle'],['final','Facturation finale']]}
         onChange={v=>change('missions',linked.map((it,n)=>n===i?{...it,allocation:v}:it))}/><button type="button" onClick={()=>change('missions',linked.filter((_,n)=>n!==i))}>Délier</button></div>)}
-      <MissionPicker linkedClients={data.missions.filter(m=>linked.some(x=>x.origin===m.origin&&x.id===m.mission_id)).map(m=>m.customer_name)} missions={eligible} onAdd={addSessions}/>
+      <MissionPicker missions={eligible} linked={linkedMissions} picked={picked} checked={checked} onCheck={ids=>{setChecked(ids);setPendingWarning(false);}}
+        onAdd={addSessions} selectionBar={selectionBar} pendingWarning={pendingWarning}/>
     </section>}
     <section className="bill-compose-paper"><h3>Contenu de la facture</h3><p className="bill-help">Les coordonnées, les lignes, les dates et les mentions figurent sur le document du client.</p>
     <div className="bill-grid">
-      <Field label="Client" value={customer} required options={[[ '', 'Choisir un client'],...data.customers.map(c=>[c.id,c.legal_name]),...data.directory.filter(c=>!c.customer_id).map(c=>['contact/'+c.contact_id,c.organization_name+' · Mes contacts']),['create','＋ Créer un nouveau client']]}
-        onChange={v=>{if(v==='create'||v.startsWith('contact/')){setContact(data.directory.find(c=>'contact/'+c.contact_id===v)||null);setCreatingClient(true);}else selectClient(data.customers.find(c=>c.id===v));}}/>
+      {linked.length>0&&client&&!choosingClient?<section className="bill-customer" aria-label="Client à facturer">
+        <span>Client à facturer</span><strong>{client.legal_name}</strong>
+        <button type="button" onClick={()=>setChoosingClient(true)}>Choisir un autre client</button>
+      </section>:<div>
+        <Field label="Client" autoFocus={choosingClient} value={choosingClient?'':customer} required={!client} options={[[ '', 'Choisir un client'],...data.customers.map(c=>[c.id,c.legal_name]),...data.directory.filter(c=>!c.customer_id).map(c=>['contact/'+c.contact_id,c.organization_name+' · Mes contacts']),['create','＋ Créer un nouveau client']]} onChange={chooseCustomer}/>
+        {linked.length>0&&!client&&payerName&&<small>Donneur d’ordre des missions · {payerName}. Choisis ou complète sa fiche de facturation.</small>}
+        {choosingClient&&client&&<button type="button" onClick={()=>setChoosingClient(false)}>Conserver {client.legal_name}</button>}
+      </div>}
       <Field label="Type de pièce" value={kind} options={Object.entries(kinds)} onChange={v=>{
-        setKind(v);setOriginal('');setDraft(d=>({...d,deposits:[],missions:['credit','correction'].includes(v)?[]:(d.missions||[]).map(x=>({...x,allocation:v==='deposit'?'partial':x.allocation}))}));}}/>
+        setKind(v);setOriginal('');setChecked([]);setPendingWarning(false);setChoosingClient(false);setDraft(d=>({...d,deposits:[],missions:['credit','correction'].includes(v)?[]:(d.missions||[]).map(x=>({...x,allocation:v==='deposit'?'partial':x.allocation}))}));}}/>
       {['credit','correction'].includes(kind)&&<Field label="Pièce d’origine" value={original} required onChange={setOriginal}
         options={[['','Choisir une pièce émise'],...originals.map(d=>[d.id,d.number])]}/>}
       <div><Field label="Échéance" type="date" value={due} onChange={v=>setDraft(d=>({...d,due_auto:false,due_date:v}))}/>
@@ -185,9 +213,9 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
         options={[...(!validation?[['','Choisir le circuit prévu par le contrat']]:[]),['ordinary','Envoi au client'],['subcontract','Validation par le titulaire du marché'],['joint','Validation par le mandataire du groupement']]}
         onChange={v=>setDraft(d=>({...d,framework_profile:v,special_validation:v!=='ordinary',service_framework:d.framework_label?'other':v}))}/>
       {draft.framework_label&&<p>Libellé conservé sur ce brouillon · {draft.framework_label}</p>}
-    </details></fieldset>{op.feedback}<div className="bill-tools"><button type="button" disabled={op.busy} onClick={cancelEdit}>Annuler</button><button type="button" disabled={op.busy} onClick={()=>op.run(showPreview)}>Prévisualiser</button>
+    </details></fieldset>{op.feedback}<div className="bill-tools"><button type="button" disabled={op.busy} onClick={cancelEdit}>Annuler</button><button type="button" disabled={op.busy} onClick={()=>{if(!pendingSessions())op.run(showPreview);}}>Prévisualiser</button>
     {write&&<><button type="submit" disabled={op.busy}>Enregistrer le brouillon</button>
-      <button className="bill-primary" type="button" disabled={op.busy} onClick={()=>setConfirm(true)}>Émettre en simulation</button></>}</div>
+      <button className="bill-primary" type="button" disabled={op.busy} onClick={()=>{if(!pendingSessions())setConfirm(true);}}>Émettre en simulation</button></>}</div>
     {write&&existing?.status==='draft'&&<div className="bill-tools">{removing?<><span>Supprimer ce brouillon ?</span>
       <button type="button" className="bill-danger" disabled={op.busy} onClick={()=>op.run(async()=>{
         await command('discard_draft',{p_entity:entity,p_document:id,p_revision:revision});await reload();back();
@@ -197,8 +225,8 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
       <button type="button" onClick={()=>setCancel(false)}>Continuer la saisie</button><button type="button" onClick={leave}>Quitter sans enregistrer</button></section>}
     {confirm&&<section className="bill-card"><p>Attribuer un numéro et figer cette pièce de test ?</p><div className="bill-tools">
       <button type="button" onClick={()=>setConfirm(false)}>Continuer l’édition</button>
-      <button type="button" disabled={op.busy} onClick={()=>op.run(async()=>{checkLineDates();const saved=await save();
+      <button type="button" disabled={op.busy} onClick={()=>{if(pendingSessions()){setConfirm(false);return;}op.run(async()=>{checkLineDates();const saved=await save();
         await command('issue_simulation',{p_entity:entity,p_document:id,p_revision:saved.revision});await reload();openDocument(id);
-      })}>Confirmer l’émission fictive</button></div></section>}
+      });}}>Confirmer l’émission fictive</button></div></section>}
   </form>;
 }

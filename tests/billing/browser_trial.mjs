@@ -49,6 +49,7 @@ try {
   });
   await page.goto(base+'/formateur/facturation/parametres');
   const menu=page.getByRole('navigation',{name:'Navigation mobile formateur'});
+  await expect(menu.getByRole('link')).toHaveCount(5);
   assert.deepEqual((await menu.getByRole('link').allTextContents()).map(t=>t.replace(/\d/g,'').trim()),['Agenda','Missions','Mes OF','Profil','Factures']);
   await page.getByRole('button',{name:'Règlement',exact:true}).click();
   await page.getByRole('button',{name:'Utiliser le compte exemple'}).click();

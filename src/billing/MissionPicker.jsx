@@ -17,6 +17,11 @@ export default function MissionPicker({missions,linked,onAdd,picked,checked,onCh
       <label>OF ou client<select aria-label="OF ou client" value={org} onChange={e=>setOrg(e.target.value)}><option value="">Tous</option>{clients.map(c=><option key={c}>{c}</option>)}</select></label>
       <label>Du<input type="date" value={from} max={until||undefined} onChange={e=>setFrom(e.target.value)}/></label>
       <label>Au<input type="date" value={until} min={from||undefined} onChange={e=>setUntil(e.target.value)}/></label></div>
+    {visible.length?<table className="bill-sessions"><thead><tr><th>Session</th><th>OF ou client</th><th>Dates</th><th>Tarif HT</th></tr></thead>
+      <tbody>{visible.map(m=><tr key={key(m)}><td><label><input type="checkbox" checked={checked.includes(key(m))}
+        onChange={e=>onCheck(e.target.checked?[...checked,key(m)]:checked.filter(k=>k!==key(m)))}/>{m.title}</label></td>
+        <td>{m.customer_name}</td><td>{m.day?displayDate(m.day):'À préciser'}{m.last_day&&m.last_day!==m.day?' – '+displayDate(m.last_day):''}</td><td>{money(m.price)}</td></tr>)}</tbody></table>:
+      <p>Aucune session disponible pour ces filtres.</p>}
     <div ref={selectionBar} tabIndex={-1} className={'bill-session-action'+(count?' has-selection':'')}>
       <div aria-live="polite">
         {count>0&&<strong>{count} {count>1?'sessions cochées':'session cochée'}{payer&&' · '+payer}</strong>}
@@ -27,10 +32,5 @@ export default function MissionPicker({missions,linked,onAdd,picked,checked,onCh
         Ajouter les sessions sélectionnées ({count})</button>
       {count>0&&<button type="button" className="bill-clear-selection" onClick={()=>onCheck([])}>Effacer la sélection</button>}
     </div>
-    {visible.length?<table className="bill-sessions"><thead><tr><th>Session</th><th>OF ou client</th><th>Dates</th><th>Tarif HT</th></tr></thead>
-      <tbody>{visible.map(m=><tr key={key(m)}><td><label><input type="checkbox" checked={checked.includes(key(m))}
-        onChange={e=>onCheck(e.target.checked?[...checked,key(m)]:checked.filter(k=>k!==key(m)))}/>{m.title}</label></td>
-        <td>{m.customer_name}</td><td>{m.day?displayDate(m.day):'À préciser'}{m.last_day&&m.last_day!==m.day?' – '+displayDate(m.last_day):''}</td><td>{money(m.price)}</td></tr>)}</tbody></table>:
-      <p>Aucune session disponible pour ces filtres.</p>}
   </div>;
 }

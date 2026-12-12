@@ -57,6 +57,17 @@ try {
   await page.getByRole('button',{name:'Utiliser le compte exemple'}).click();
   await page.getByRole('button',{name:'Enregistrer le compte fictif'}).click();
   await expect(page.getByText('Compte enregistré ···· 0001')).toBeVisible();
+  await page.goto(base+'/formateur/facturation');
+  await page.getByRole('button',{name:'Nouvelle facture'}).click();
+  await page.getByRole('checkbox',{name:'Atelier mobile'}).check();
+  const addSessions=page.getByRole('button',{name:'Ajouter les sessions sélectionnées (1)'});
+  await expect(addSessions).toBeEnabled();
+  const sessions=await page.locator('.bill-sessions').boundingBox();
+  const add=await addSessions.boundingBox();
+  const paper=await page.locator('.bill-compose-paper').boundingBox();
+  assert.ok(sessions.y+sessions.height<=add.y && add.y+add.height<=paper.y);
+  await addSessions.click();
+  await expect(page.getByLabel('Désignation',{exact:true})).toHaveValue('Atelier mobile');
   await page.goto(base+'/formateur/missions/personnelles/'+mission.id);
   await page.getByRole('link',{name:'Facturer la prestation'}).click();
   await expect(page.getByLabel('Désignation',{exact:true})).toHaveValue('Atelier mobile');

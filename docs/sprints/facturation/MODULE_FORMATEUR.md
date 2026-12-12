@@ -75,7 +75,7 @@ La recette couvre les deux origines de mission, la prévisualisation, le PDF, le
 
 ### Choix du client lors de l’ajout de missions
 
-Le formateur coche des sessions, puis les ajoute avec le bouton situé au-dessus du tableau. Si une sélection attend encore, l’enregistrement, l’aperçu et l’émission ramènent le formateur à ce bouton. Il peut aussi effacer sa sélection. Le premier ajout reprend le client de facturation lié à l’OF dans Mes contacts ou, à défaut, une fiche correspondant sans ambiguïté au nom du donneur d’ordre. Le bouton « Choisir un autre client » ouvre le sélecteur. Ce changement est conservé lors d’un ajout ultérieur et à la réouverture du brouillon. Une facture saisie sans mission dispose du sélecteur habituel.
+Le formateur coche les missions du même client, puis clique sur « Ajouter les sessions sélectionnées » sous la liste, juste avant « Contenu de la facture ». Si une sélection attend encore, l’enregistrement, l’aperçu et l’émission ramènent le formateur à ce bouton. Il peut aussi effacer sa sélection. Le premier ajout reprend le client de facturation lié à l’OF dans Mes contacts ou, à défaut, une fiche correspondant sans ambiguïté au nom du donneur d’ordre. Le bouton « Choisir un autre client » ouvre le sélecteur. Ce changement est conservé lors d’un ajout ultérieur et à la réouverture du brouillon. Une facture saisie sans mission dispose du sélecteur habituel.
 
 ## Relancer un client et suivre un litige ou un impayé
 

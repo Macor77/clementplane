@@ -13,7 +13,7 @@ const sections = [
   { id: 'missions', title: 'Missions', tabs: [['Propositions reçues','propositions','proposals'], ['Toutes mes missions','missions'], ['Bilans à compléter','bilans','reports'], ['Statistiques','statistiques']] },
   { id: 'of', title: 'Mes OF', tabs: [['Mes contacts','mes-of'], ...(enabled ? [['Partager mes documents','dossier?vue=partager']] : []), ['Partager mes disponibilités','partage-disponibilites'], ...(enabled ? [['Mes partages','dossier?vue=partages']] : [])] },
   { id: 'profil', title: 'Mon profil', mobile: 'Profil', tabs: [['Ma fiche','profil'], ...(enabled ? [['Mes documents','dossier','documents']] : []), ...(billingEnabled ? [['Paramètres','parametres']] : [])] },
-  ...(billingEnabled ? [{id:'billing',title:'Facturation',mobile:'Factures',tabs:[['Factures','facturation'],['Paiements et relances','facturation/paiements'],['Clients','facturation/clients'],['Paramètres de facturation','facturation/parametres']]}] : []),
+  ...(billingEnabled ? [{id:'billing',title:'Facturation',mobile:'Factures',tabs:[['Factures','facturation'],['Clients','facturation/clients'],['Paramètres de facturation','facturation/parametres']]}] : []),
   ...(!billingEnabled ? [{id:'settings',title:'Paramètres',tabs:[['Mon compte','parametres']]}] : []),
 ];
 export {default as SectionIcon} from './SectionIcon';

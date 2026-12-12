@@ -1,3 +1,5 @@
+import {InvoiceState} from './InvoiceList';
+import {invoiceState} from '../../services/billing/invoice-list.mjs';
 import Evidence from './Evidence';
 import { useState } from 'react';
 import { Field } from './forms';
@@ -74,23 +76,26 @@ function Movement({entity,b,history,client,command,reload,action,done}) {
     <button type="button" disabled={op.busy} onClick={()=>done()}>Annuler</button></div></form>;
 }
 
-export default function Receivables({entity,data,write,command,reload}) {
-  const [selected,select]=useState(''),[action,setAction]=useState(''),[notice,setNotice]=useState('');
+export default function Receivables({entity,data,b,buyer,write,command,reload}) {
+  const [action,setAction]=useState(''),[notice,setNotice]=useState('');
   function show(next) { setNotice('');setAction(next); }
   function finish(message='') { setNotice(message);setAction(''); }
-  const b=data.balances.find(d=>d.id===selected);
-  if(!b)return <><h2>Paiements et relances</h2>{!data.balances.length&&<p>Aucune créance à suivre.</p>}
-    {data.balances.map(x=><button key={x.id} className="bill-card bill-row bill-open" onClick={()=>{select(x.id);show('');}}><span><strong>{x.number}</strong> · {data.customers.find(c=>c.id===x.customer_id)?.legal_name}
-      <small>{x.suspended?'Relances suspendues':Number(x.remaining)===0?'Soldée':x.due_date<today()?'Échue':'À encaisser'}</small></span><strong>{money(x.remaining)}</strong></button>)}</>;
-  const history=data.history.filter(h=>h.document_id===selected),client=data.customers.find(c=>c.id===b.customer_id);
+  const history=data.history.filter(h=>h.document_id===b.id),client=data.customers.find(c=>c.id===b.customer_id);
   const newestFirst = [...history].reverse();
   const followup = b.suspended ? newestFirst.find(h=>h.kind==='open_case') : null;
-  return <><button onClick={()=>select('')}>← Paiements et relances</button><article className="bill-card"><h2>{b.number} · {client?.legal_name}</h2>
-    <p>Facturé {money(b.gross)} · Avoirs {money(b.applied)} · Encaissé {money(b.paid)}</p><strong>Solde {money(b.remaining)}</strong>
+  return <><article className="inv-overview">
+    <div><h2>{b.number} · {buyer}</h2><InvoiceState state={invoiceState(b,today())}/></div>
+    <p>Échéance du {displayDate(b.due_date)}</p>
+    <div className="inv-sums">
+      <span>Facturé TTC <b>{money(b.gross)}</b></span>
+      {Number(b.applied)>0&&<span>Avoirs <b>{money(b.applied)}</b></span>}
+      <span>Encaissé <b>{money(b.paid)}</b></span>
+      <strong>Solde {money(b.remaining)}</strong>
+    </div>
   </article>
     {notice&&<p role="status">{notice}.</p>}
-    {write&&!action&&<div className="bill-tools">
-      {b.remaining>0&&<button onClick={()=>show('payment')}>{actions.payment}</button>}
+    {write&&!action&&<div className="bill-tools inv-actions">
+      {b.remaining>0&&<button className="bill-primary" onClick={()=>show('payment')}>{actions.payment}</button>}
       {b.paid>0&&<button onClick={()=>show('reverse')}>{actions.reverse}</button>}
       {!b.suspended&&b.remaining>0&&<>
         <button onClick={()=>show('reminder')}>{actions.reminder}</button>
@@ -107,8 +112,11 @@ export default function Receivables({entity,data,write,command,reload}) {
     </section>}
     {action&&<Movement key={action} {...{entity,b,client,history,action,command,reload}} done={finish}/>}
     <Evidence {...{entity,write,command,reload}} invoice={b} files={data.evidence.filter(f=>f.document_id===b.id)}/>
-    <h3>Historique</h3>{newestFirst.map(h=><article className="bill-card" key={h.id}><strong>{recorded[h.kind]}</strong><small>{new Date(h.at).toLocaleString('fr-FR')}</small>
-      <p>{[h.data.date,h.data.amount!=null?money(h.data.amount):'',methods[h.data.method],h.data.reference,h.data.reason,
+    <section className="inv-history"><h3>Historique</h3>
+      {!newestFirst.length&&<p>Aucun mouvement enregistré.</p>}
+      {newestFirst.map(h=><article key={h.id}>
+      <div><strong>{recorded[h.kind]}</strong><time dateTime={h.at}>{new Date(h.at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris'})}</time></div>
+      <p>{[h.data.date&&displayDate(h.data.date),h.data.amount!=null?money(h.data.amount):'',methods[h.data.method],h.data.reference,h.data.reason,
         cases[h.data.type],h.data.agent,h.data.judgment_date,h.data.deadline&&'Échéance consignée, sans rappel · '+displayDate(h.data.deadline),
-        h.data.claimed&&'Déclaré '+money(h.data.claimed),h.data.note,h.data.evidence,h.data.to,h.data.subject,h.data.body].filter(Boolean).join(' · ')}</p></article>)}</>;
+        h.data.claimed&&'Déclaré '+money(h.data.claimed),h.data.note,h.data.evidence,h.data.to,h.data.subject,h.data.body].filter(Boolean).join(' · ')}</p></article>)}</section></>;
 }

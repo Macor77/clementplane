@@ -8,7 +8,6 @@ import MissionPicker from './MissionPicker';
 import {suggestedCustomer} from '../../services/billing/mission-customer.mjs';
 import LineIntervention from './LineIntervention';
 import IssueReview,{focusBillingField,legalItem,lineItems} from './IssueReview';
-import Delivery from './Delivery';
 import DocumentPreview from './DocumentPreview';
 
 function newLine(regime,mission) {
@@ -168,8 +167,6 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
   if(creatingClient)return <PartyForm entity={entity} command={command} defaults={setting} reload={reload}
     contact={contact} initialName={contact?.organization_name||(!customer?payerName:'')} done={row=>{if(row?.id){selectClient(row);setChoosingClient(false);}setCreatingClient(false);}}/>;
   if(preview)return <DocumentPreview snapshot={preview} onClose={()=>setPreview(null)}/>;
-  if(existing?.status==='issued')return <><DocumentPreview snapshot={existing.snapshot} onClose={back}/>
-    <Delivery entity={entity} documentId={existing.id} client={client} invoiceEmail={existing.snapshot.buyer.email} command={command} write={write}/></>;
   return <form ref={form} noValidate onSubmit={e=>{e.preventDefault();if(pendingSessions())return;op.run(async()=>{const result=await save();await reload();if(!existing)openDocument(result.id,true);},'Brouillon enregistré.');}}>
     <div className="bill-tools"><h2>{revision?'Brouillon':'Nouvelle facture'}</h2></div>
     {saved&&revision===existing?.revision&&<p role="status">Brouillon enregistré.</p>}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocation,useNavigate } from 'react-router-dom';
-import { commandClient,kinds,money,rows,rpc,today,workspace } from './client';
+import { Navigate,useLocation,useNavigate } from 'react-router-dom';
+import { commandClient,rows,rpc,workspace } from './client';
 import { Field } from './forms';
 import { useOperation } from './useOperation';
 import InvoiceEditor from './InvoiceEditor';
@@ -8,11 +8,16 @@ import Parties from './Parties';
 import Reporting from './Reporting';
 import Receivables from './Receivables';
 import './billing.css';
+import InvoiceList from './InvoiceList';
+import {initialList} from '../../services/billing/invoice-list.mjs';
+import DocumentPreview from './DocumentPreview';
+import Delivery from './Delivery';
 
 function Workspace({entity,permission}) {
   const {pathname,search,state}=useLocation(),navigate=useNavigate();
   const tab=pathname.split('/')[3]||'factures',query=new URLSearchParams(search),piece=query.get('piece');
   const [data,setData]=useState(null),[error,setError]=useState(''),[record,setRecord]=useState(null),[epoch,setEpoch]=useState(0);
+  const [filters,setFilters]=useState(initialList);
   const [external,setExternal]=useState(''),[reference,setReference]=useState('');
   const op=useOperation(),command=useMemo(()=>commandClient(),[]);
   const reload=useCallback(async()=>{const value=await workspace(entity);setData(value);},[entity]);
@@ -23,7 +28,13 @@ function Workspace({entity,permission}) {
     return()=>{active=false;};
   },[piece,entity,epoch]);
   const home=()=>navigate('/formateur/facturation');
-  function openDocument(id,saved=false){setEpoch(n=>n+1);navigate('/formateur/facturation?piece='+id+'&emetteur='+entity,{replace:saved,state:{saved}});}
+  function locationFor(id,follow=false){
+    return '/formateur/facturation?piece='+id+'&emetteur='+entity+(follow?'&suivi=1':'');
+  }
+  function openDocument(id,saved=false,follow=false){
+    setEpoch(n=>n+1);
+    navigate(locationFor(id,follow),{replace:saved,state:{saved}});
+  }
   if(error)return <p role="alert">{error} <button onClick={()=>{setError('');setEpoch(n=>n+1);op.run(reload);}}>Réessayer</button>{op.feedback}</p>;
   if(!data)return <p role="status">Chargement de la facturation…</p>;
   const write=permission!=='reader';
@@ -33,22 +44,32 @@ function Workspace({entity,permission}) {
       const bundle=await rpc('export_entity',{p_entity:entity});const link=document.createElement('a');
       const url=URL.createObjectURL(new Blob([JSON.stringify(bundle)],{type:'application/json'}));link.href=url;link.download='Facturation-recette.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
     })}>Exporter les données de l’entreprise</button>}{op.feedback}</>;
-  if(tab==='paiements')return <><Receivables {...{entity,data,write,command,reload}}/><Reporting entity={entity}/></>;
+  if(tab==='paiements')return <Navigate replace to={'/formateur/facturation'+search}/>;
   const sourceId=query.get('mission'),source=data.missions.find(m=>m.mission_id===sourceId&&m.origin===query.get('origine'));
-  if(piece&&piece!=='new'&&!record)return <p role="status">Chargement de la pièce…</p>;
+  if(piece&&piece!=='new'&&record?.id!==piece)return <p role="status">Chargement de la pièce…</p>;
   if(piece&&sourceId&&(!source||['external','final'].includes(source.billing_state)))return <p>Mission indisponible ou déjà facturée. <button onClick={home}>Voir les factures</button></p>;
+  if(piece&&piece!=='new'&&record.status==='issued'){
+    const balance=data.balances.find(b=>b.id===piece);
+    const follow=balance&&query.get('suivi')==='1';
+    const client=data.customers.find(c=>c.id===record.customer_id);
+    return <section className="inv-detail" key={piece}>
+      <div className="inv-navigation">
+        <button type="button" onClick={home}>← Retour aux factures</button>
+        {balance&&<button type="button" onClick={()=>navigate(locationFor(piece,!follow),{replace:true})}>
+          {follow?'Voir la facture et le PDF':'Suivi des paiements et relances'}
+        </button>}
+      </div>
+      {follow?<Receivables b={balance} buyer={record.snapshot.buyer.name} {...{entity,data,write,command,reload}}/>:<>
+        <DocumentPreview snapshot={record.snapshot}/>
+        <Delivery entity={entity} documentId={piece} client={client} invoiceEmail={record.snapshot.buyer.email} command={command} write={write}/>
+      </>}
+    </section>;
+  }
   if(piece)return <InvoiceEditor owner={permission==='owner'} saved={state?.saved} key={piece+':'+(record?.status||'')} document={record} {...{entity,data,source,command,reload,openDocument,write}} back={home}/>;
-  const billed=data.balances.reduce((n,r)=>n+Math.round((r.gross-r.applied)*100),0)/100;
-  const sum=f=>data.balances.reduce((n,r)=>n+Math.round(f(r)*100),0)/100;
   return <>{permission==='owner'&&(!data.settings.recovery_notice||!data.settings.penalty_notice||!data.settings.discount_notice)&&
     <section className="bill-card"><h3>Préparer mes conditions de facturation</h3><p>Renseigne ton délai de paiement et tes mentions pour les reprendre sur chaque facture.</p>
       <button onClick={()=>navigate('/formateur/facturation/parametres')}>Régler mes conditions par défaut</button></section>}
-    <div className="bill-metrics">{[['Facturé TTC',billed],['Encaissé',sum(r=>r.paid)],['Échu',sum(r=>r.due_date<today()?Math.max(0,r.remaining):0)],['En litige',sum(r=>r.suspended?Math.max(0,r.remaining):0)]].map(([k,v])=><div key={k}><small>{k}</small><strong>{money(v)}</strong></div>)}</div>
-    <div className="bill-tools"><h2>Factures</h2>{write&&<button className="bill-primary" onClick={()=>openDocument('new')}>Nouvelle facture</button>}</div>
-    {!data.documents.length&&<p>Aucune facture pour cet émetteur.</p>}
-    {data.documents.map(d=><button key={d.id} className="bill-card bill-row bill-open" onClick={()=>openDocument(d.id)}>
-      <span><strong>{d.number||'Brouillon'}</strong> · {d.customer_name||'Client à choisir'}<small>{kinds[d.kind]}</small></span>
-      <span>{d.gross==null?'Modifier le brouillon':money(d.gross)}</span></button>)}
+    <InvoiceList {...{data,filters,setFilters,write}} open={openDocument}/>
     {write&&data.missions.length>0&&<details className="bill-card"><summary>Prestations facturées dans un autre logiciel</summary>
       <Field label="Mission" value={external} options={[['','Choisir une mission'],...data.missions.filter(m=>!['final','external'].includes(m.billing_state)).map(m=>[m.origin+'/'+m.mission_id,m.title+' · '+m.customer_name])]} onChange={setExternal}/>
       <Field label="Référence de la facture externe" value={reference} onChange={setReference}/>
@@ -56,16 +77,19 @@ function Workspace({entity,permission}) {
         await command('mark_external',{p_entity:entity,p_origin:origin,p_mission:id,p_reference:reference.trim()});await reload();setExternal('');setReference('');
       },'Facturation externe enregistrée.')}>Marquer comme facturée</button>
       {data.missions.filter(m=>m.billing_state==='external').map(m=><p key={m.origin+m.mission_id}>{m.title} · Facturée ailleurs</p>)}</details>}{op.feedback}
+    <Reporting entity={entity}/>
   </>;
 }
 
 export default function BillingPage(){
   const [entities,setEntities]=useState([]),[entity,select]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
   const navigate=useNavigate();
-  const {search}=useLocation();
+  const {search,pathname}=useLocation();
+  const isList=!new URLSearchParams(search).has('piece')&&!['clients','parametres'].includes(pathname.split('/')[3]);
   const preferred=new URLSearchParams(search).get('emetteur');
   useEffect(()=>{let active=true;rows('my_entities').then(d=>{if(active){setEntities(d);select(current=>d.find(e=>e.id===preferred)?.id||d.find(e=>e.id===current)?.id||d[0]?.id||'');}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[preferred]);
-  return <div className="billing"><header><h1>Facturation</h1><p>Recette fictive · Envois désactivés</p></header>
+  return <div className="billing">{isList?<p className="inv-demo">Recette fictive · Envois désactivés</p>:
+    <header className="inv-page-header"><h1>Facturation</h1><p>Recette fictive · Envois désactivés</p></header>}
     {error&&<p role="alert">{error}</p>}{loading?<p role="status">Chargement…</p>:!entity&&!error?<p>Aucune entreprise émettrice habilitée pour ce compte.</p>:null}
     {entities.length>1&&<Field label="Entreprise émettrice" options={entities.map(e=>[e.id,e.legal_name])} value={entity} onChange={v=>{select(v);navigate('/formateur/facturation');}}/>}
     {entity&&<Workspace key={entity} entity={entity} permission={entities.find(e=>e.id===entity).permission}/>}

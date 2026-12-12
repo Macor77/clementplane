@@ -19,7 +19,7 @@ export default function DocumentPreview({snapshot,onClose}) {
     return ()=>{active=false;if(url)URL.revokeObjectURL(url);};
   },[snapshot]);
   return <section className="bill-preview" aria-label="Aperçu de la facture">
-    <div className="bill-tools"><button onClick={onClose}>Fermer l’aperçu</button>
+    <div className="bill-tools">{onClose&&<button onClick={onClose}>Fermer l’aperçu</button>}
       <button disabled={!pdf} aria-pressed={showPdf} onClick={()=>setShowPdf(!showPdf)}>{showPdf?'Revenir au détail':'Voir le PDF au format A4'}</button>
       <button disabled={!pdf} onClick={()=>{const a=document.createElement('a');a.href=pdf;a.download='Simulation-'+(snapshot.number||'brouillon').replace(/[^a-z0-9_-]/gi,'-')+'.pdf';a.click();}}>Télécharger le PDF</button>
       <button onClick={()=>window.print()}>Imprimer / enregistrer en PDF</button></div>

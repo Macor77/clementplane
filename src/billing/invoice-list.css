@@ -1,0 +1,144 @@
+/* Adapt to the width left by the trainer navigation, including in the installed app. */
+.inv-list,.inv-detail {container-type:inline-size;color:#20364f;line-height:1.45;min-width:0;}
+.inv-list *,.inv-detail * {box-sizing:border-box;}
+.billing .inv-page-header,.inv-heading,.inv-navigation,.inv-overview>div,.inv-history article>div {
+  display:flex;align-items:center;justify-content:space-between;gap:.55rem 1rem;flex-wrap:wrap;
+}
+.billing .inv-page-header {margin-bottom:1rem;padding:.6rem 0;}
+.billing .inv-page-header h1,.billing .inv-heading h1 {font-size:clamp(1.45rem,3vw,1.9rem);line-height:1.2;font-weight:700;letter-spacing:-.025em;margin:0;}
+.inv-demo,.billing .inv-page-header p {color:#546a80;font-size:.8rem;margin:0;}
+.inv-demo {margin-top:1.2rem;}
+.inv-heading {margin:.4rem 0 1.1rem;}
+.billing .inv-heading .bill-primary {display:flex;align-items:center;gap:.35rem;font-size:.89rem;font-weight:600;background:#205bab;border-color:#205bab;}
+.inv-heading button span {font-size:1.2rem;line-height:1;}
+.inv-register,.inv-totals,.inv-overview,.inv-history,.inv-list>.inv-empty {
+  background:white;border:1px solid #dce5ef;border-radius:12px;box-shadow:0 2px 6px #22395705;
+}
+.inv-totals {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:0 0 1rem;padding:1rem 0;}
+.inv-totals div {padding:0 1.15rem;min-width:0;}
+.inv-totals div+div {border-inline-start:1px solid #e3eaf1;}
+.inv-totals dt {font-size:.79rem;color:#52667c;}
+.inv-totals dd {font-size:clamp(1rem,2cqw,1.28rem);font-weight:650;margin:.25rem 0 0;font-variant-numeric:tabular-nums;letter-spacing:-.02em;overflow-wrap:anywhere;}
+.inv-totals div:nth-child(3) dd {color:#1556a3;}
+.inv-totals div:nth-child(4):not(.inv-zero) dd {color:#ac402e;}
+.inv-register {margin-bottom:1.2rem;}
+.inv-mobile-filter {display:none;}
+.inv-filters,.inv-controls {display:flex;align-items:center;flex-wrap:wrap;gap:.3rem .6rem;padding:0 1rem;}
+.inv-filters {border-bottom:1px solid #e4ebf3;}
+.billing .inv-filters button {display:flex;align-items:center;justify-content:center;gap:.4rem;min-height:50px;border:0;background:transparent;border-radius:0;color:#455d74;padding:.45rem .45rem;font-weight:500;font-size:.84rem;}
+.inv-filters button span {padding:.1em .55em;background:#eef2f6;border-radius:99px;color:#425870;font-size:.76rem;min-width:1.4rem;}
+.billing .inv-filters button[aria-pressed=true] {box-shadow:inset 0 -2px #2564b2;color:#144f98;font-weight:650;}
+.inv-filters button[aria-pressed=true] span {background:#ddecff;color:#154e91;}
+.inv-controls {justify-content:space-between;padding:.85rem 1.1rem;gap:.65rem;}
+.inv-controls label {position:relative;display:flex;align-items:center;margin:0;min-width:0;width:min(100%,21rem);}
+.inv-controls label svg {position:absolute;left:.7rem;pointer-events:none;color:#71869b;}
+.billing .inv-controls :is(input,select) {border:1px solid #cedae6;border-radius:7px;min-height:38px;color:#273f59;background:white;font:inherit;font-size:.84rem;padding:.45rem .7rem;max-width:100%;margin:0;}
+.billing .inv-controls input {padding-left:2.2rem;width:100%;}
+.billing .inv-controls select {width:auto;}
+.inv-controls input::placeholder {color:#607489;}
+.inv-empty {text-align:center;padding:2rem .85rem;color:#50657b;font-size:.9rem;}
+.billing .inv-empty button {display:block;margin:.75rem auto 0;font-size:.86rem;}
+.inv-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+.billing .inv-table {width:100%;border-collapse:collapse;text-align:left;background:transparent;font-size:.82rem;line-height:1.4;font-variant-numeric:tabular-nums;margin:0;}
+.inv-table :is(th,td) {padding:.65rem .52rem;vertical-align:middle;border:0;border-top:1px solid #e4ebf2;background:transparent;text-align:left;}
+.inv-table th {background:#f4f8fc;font-size:.76rem;color:#465c75;font-weight:600;white-space:nowrap;}
+.inv-table :is(td,th):first-child {padding-left:1rem;}
+.inv-table :is(td,th):last-child {padding-right:1rem;text-align:right;}
+.inv-table th:nth-child(n+4):nth-child(-n+7),.inv-table .inv-amount {text-align:right;}
+.inv-amount,.inv-date {white-space:nowrap;}
+.inv-amount span {display:none;}
+.inv-due {font-weight:650;color:#152e4b;}
+.inv-table .inv-id {width:15%;padding-block:.35rem;}
+.inv-table .inv-client {width:21%;font-weight:500;}
+.inv-client,.inv-id,.inv-overview h2 {overflow-wrap:anywhere;}
+.inv-table .inv-progress {width:14%;}
+.inv-table .inv-action {padding-block:.35rem;}
+.inv-date {color:#52657a;font-size:.79rem;}
+.billing .inv-table small {font-size:.72rem;margin:.13rem 0 0;color:#576d84;font-weight:400;}
+.billing .inv-table .inv-suspended {color:#914512;}
+.billing .inv-table button {display:inline-flex;align-items:center;justify-content:center;gap:.15rem;font-size:.82rem;min-height:34px;padding:.3rem .45rem .3rem .6rem;color:#154f99;background:#ecf4ff;border:1px solid transparent;font-weight:600;line-height:1.35;}
+.billing .inv-table .inv-id button {padding:0;gap:.45rem;text-align:left;background:transparent;border:0;justify-content:start;max-width:100%;}
+.inv-icon {width:28px;height:28px;border-radius:50%;background:#e8f3ff;color:#2163ae;flex-shrink:0;padding:5px;}
+.inv-status {display:inline-flex;align-items:center;gap:.32rem;font-size:.75rem;font-weight:550;line-height:1.4;padding:.18rem .5rem;border-radius:99px;white-space:nowrap;}
+.inv-status::before {content:'';width:6px;height:6px;flex-shrink:0;border-radius:50%;background:currentColor;}
+.inv-open {background:#eaf3ff;color:#205493;}
+.inv-paid {background:#e1f6ef;color:#116447;}
+.inv-partial,.inv-warning {background:#fff2d6;color:#81510e;}
+.inv-late {background:#ffede9;color:#9e342b;}
+.inv-neutral {background:#eff2f6;color:#495c76;}
+.billing .inv-navigation button {background:transparent;border:0;color:#18549a;padding-inline:0;font-size:.9rem;font-weight:550;}
+.inv-navigation {margin-bottom:.55rem;}
+.inv-overview,.inv-history {padding:1rem 1.2rem;overflow-wrap:anywhere;}
+.inv-overview h2 {font-size:1.12rem;margin:0;}
+.inv-overview p,.inv-history p {font-size:.86rem;color:#516477;margin:.35rem 0 0;}
+.inv-sums {font-size:.9rem;font-variant-numeric:tabular-nums;border-top:1px solid #e1e9f2;margin-top:.9rem;padding-top:.9rem;}
+.inv-sums strong {color:#154f99;font-size:1.05rem;}
+.billing .inv-actions button {font-size:.89rem;}
+.inv-history {margin-top:1rem;}
+.inv-history h3 {font-size:1rem;margin:0 0 .75rem;}
+.inv-history article {border-top:1px solid #e4ebf2;padding:.85rem 0;font-size:.87rem;}
+.inv-history article:last-child {padding-bottom:0;}
+.inv-history time {font-size:.78rem;color:#526980;}
+.inv-history article p {white-space:pre-line;}
+@media (hover:hover) {
+  .inv-table tbody tr:hover,.billing .inv-filters button:hover {background:#f7faff;}
+  .billing .inv-table .inv-action button:hover,.billing .inv-heading .bill-primary:hover {background:#154c94;color:white;}
+  .billing .inv-id button:hover,.billing .inv-navigation button:hover {text-decoration:underline;}
+}
+@container (max-width:940px){
+  .inv-totals div {padding-inline:.6rem;}
+  .inv-filters {gap:0;padding-inline:.35rem;justify-content:space-between;}
+  .billing .inv-filters button {font-size:.8rem;gap:.2rem;padding-inline:.25rem;}
+  .inv-icon {display:none;}
+  .inv-table :is(th,td) {padding-inline:.3rem;}
+}
+@container (max-width:840px) {
+  .inv-totals {grid-template-columns:repeat(2,minmax(0,1fr));padding:.85rem;gap:.85rem;}
+  .inv-totals div {padding:0;}
+  .inv-totals div+div {border:0;}
+  .inv-totals dd {margin:0;}
+  .inv-totals div:last-child {grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #e4ebf2;padding-top:.6rem;}
+  .inv-totals div:last-child dd {font-size:.85rem;}
+  .inv-filters {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:.35rem;gap:.2rem;}
+  .billing .inv-filters button {min-height:44px;border-radius:7px;padding:.2rem;font-size:.79rem;}
+  .billing .inv-filters button[aria-pressed=true] {background:#eaf3ff;box-shadow:none;}
+  .inv-controls {padding:.75rem;}
+  .billing .inv-controls :is(input,select) {min-height:44px;font-size:1rem;}
+  .billing .inv-table,.inv-table tbody {display:block;}
+  .inv-table thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+  .inv-table tbody tr {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.3rem .45rem;padding:.75rem .9rem 1rem;border-top:1px solid #d9e3ed;}
+  .inv-table tr td[class] {border:0;width:auto;padding:0;align-content:center;min-width:0;}
+  .inv-table .inv-id {grid-column:1/3;grid-row:1;}
+  .inv-table .inv-date {grid-column:3;grid-row:1;text-align:right;}
+  .inv-table .inv-client {grid-column:1/-1;grid-row:2;font-size:1rem;font-weight:600;}
+  .inv-progress {grid-column:1/3;grid-row:3;}
+  .inv-action {grid-column:3;grid-row:3;}
+  .inv-table .inv-net {display:none;}
+  .inv-table .inv-amount {grid-row:4;align-self:start;text-align:left;white-space:normal;overflow-wrap:anywhere;margin-top:.5rem;font-size:.88rem;}
+  .inv-table .inv-amount span {display:block;color:#546a80;font-size:.76rem;font-weight:400;margin-bottom:.1rem;}
+  .inv-table .inv-due {text-align:right;}
+  .billing .inv-table button {min-height:44px;font-size:.9rem;}
+  .inv-icon {display:block;}
+  .inv-overview,.inv-history {padding:1rem;}
+  .inv-actions button {flex-grow:1;}
+}
+@container (max-width:580px) {
+  .inv-heading {margin-bottom:.75rem;}
+  .inv-totals {gap:.55rem .85rem;padding:.75rem .9rem;margin-bottom:.75rem;}
+  .inv-totals div:last-child.inv-zero,.inv-filters {display:none;}
+  .inv-controls {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;}
+  .inv-controls label {grid-column:1/-1;width:100%;}
+  .billing .inv-controls select {display:block;width:100%;min-width:0;font-size:.84rem;padding-inline:.4rem;}
+  .inv-navigation {gap:0;}
+  .inv-sums span,.inv-sums strong {display:flex;justify-content:space-between;width:100%;}
+  .inv-sums strong {justify-content:flex-end;}
+  .billing .inv-heading button {padding:.5rem .65rem;font-size:.85rem;}
+}
+@container (max-width:365px){
+  .billing .inv-table button {font-size:.8rem;}
+  .billing .inv-controls select {font-size:.8rem;padding-inline:.25rem;}
+}
+@media (pointer:coarse) {
+  .billing .inv-table button,.billing .inv-controls :is(input,select) {min-height:44px;}
+}
+@media print {.inv-navigation {display:none;}}

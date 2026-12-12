@@ -9,13 +9,10 @@
 .billing .bill-primary {background:#155470;border-color:#155470;color:white;font-weight:650;}
 .billing button:disabled {opacity:.55;cursor:default;}
 .bill-card,.bill-line {background:white;border:1px solid #ccd9df;border-radius:10px;padding:1rem;margin:.75rem 0;min-width:0;}
-.billing .bill-open {width:100%;text-align:left;}
 .bill-row,.bill-tools {display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap;}
 .bill-tools {justify-content:flex-start;margin:.75rem 0;}
 .bill-tools h2 {margin-right:auto;}
-.bill-grid,.bill-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:.8rem;}
-.bill-metrics {grid-template-columns:repeat(4,minmax(0,1fr));background:#eaf1f3;border-radius:10px;padding:1rem;}
-.bill-metrics strong {font-variant-numeric:tabular-nums;}
+.bill-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:.8rem;}
 .bill-field {display:flex;flex-direction:column;gap:.25rem;min-width:0;margin:.25rem 0;font-weight:600;}
 .bill-field :is(input,textarea,select) {font:inherit;font-weight:400;border:1px solid #aebfc8;border-radius:6px;min-height:44px;padding:.45rem;background:white;color:#192f45;width:100%;box-sizing:border-box;}
 .bill-fields {border:0;padding:0;min-width:0;}
@@ -24,7 +21,7 @@
 .bill-paper {background:#fff;margin:1rem auto;max-width:800px;border:1px solid #cbd6db;padding:clamp(12px,4vw,45px);overflow-wrap:anywhere;}
 .bill-paper p,.billing .bill-card p {white-space:pre-line;overflow-wrap:anywhere;}
 .bill-paper p {margin:.35em 0;}
-@media(max-width:760px){.bill-metrics{grid-template-columns:repeat(2,minmax(0,1fr));}.billing{padding:0 4px;}}
+@media(max-width:760px){.billing{padding:0 4px;}}
 @media print {
   body:has(.bill-paper) * {visibility:hidden;}
   body:has(.bill-paper) .bill-paper,body:has(.bill-paper) .bill-paper * {visibility:visible;}

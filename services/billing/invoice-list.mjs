@@ -31,13 +31,35 @@ function paymentDates(history) {
   return result;
 }
 
+export const invoicePeriods=[
+  ['all','Toutes les périodes'], ['month','Ce mois-ci'], ['lastMonth','Mois dernier'],
+  ['quarter','Ce trimestre'], ['lastQuarter','Trimestre dernier'],
+  ['year','Cette année'], ['lastYear','Année dernière'], ['custom','Personnalisée'],
+];
+
+// day is already a Paris civil date. UTC is used only for calendar arithmetic.
+export function issuePeriod({period='all',from,to},day) {
+  if(period==='all')return null;
+  if(period==='custom'){
+    if(!from||!to)return {error:'Renseigne les deux dates de la période.'};
+    if(from>to)return {error:'La date de fin doit être égale ou postérieure à la date de début.'};
+    return {from,to};
+  }
+  const [year,month]=day.split('-').map(Number);
+  const size=({month:1,lastMonth:1,quarter:3,lastQuarter:3,year:12,lastYear:12})[period];
+  const start=Math.floor((month-1)/size)*size-(period.startsWith('last')?size:0);
+  const date=(offset,n)=>new Date(Date.UTC(year,start+offset,n)).toISOString().slice(0,10);
+  return {from:date(0,1),to:date(size,0)};
+}
+
 // The server balance already accounts for credits, deposits and payment reversals.
-export function invoiceOverview({documents,balances,history=[]},day) {
+export function invoiceOverview({documents,balances,history=[]},day,period=null) {
   const payments=paymentDates(history);
   const index=new Map(balances.map(b=>[b.id,b]));
   const totals={billed:0,paid:0,open:0,late:0,disputed:0};
   const counts=Object.fromEntries(invoiceViews.map(([key])=>[key,0]));
-  const rows=documents.map(d=>{
+  const selected=period?documents.filter(d=>d.status==='issued'&&d.issued_on>=period.from&&d.issued_on<=period.to):documents;
+  const rows=selected.map(d=>{
     const draft=d.status==='draft',credit=d.kind==='credit'&&!draft;
     const match=index.get(d.id);
     const b=!draft&&!credit&&match?.entity_id===d.entity_id?match:null;
@@ -62,7 +84,7 @@ export function invoiceOverview({documents,balances,history=[]},day) {
   return {rows,counts,totals:Object.fromEntries(Object.entries(totals).map(([k,v])=>[k,v/100]))};
 }
 
-export const initialList={view:'all',search:'',sort:'recent'};
+export const initialList={view:'all',search:'',sort:'recent',period:'all',from:'',to:''};
 export function selectInvoices(rows,{view,search,sort}) {
   const terms=fold(search).split(/\s+/);
   return rows.filter(r=>r.views.includes(view)&&terms.every(t=>r.search.includes(t))).sort((a,b)=>{

@@ -54,9 +54,9 @@ export function rows(table,entity,order='id') {
     return order==='at'?query.order('id'):query;
   });
 }
-export function reportRows(entity,day) {
-  return readAllRows(()=>api().from('report_contributions').select('*').eq('entity_id',entity).eq('actual_date',day)
-    .order('kind').order('source_id'));
+export function reportRows(entity,days) {
+  return readAllRows(()=>api().from('report_contributions').select('*').eq('entity_id',entity).in('actual_date',days)
+    .order('actual_date').order('kind').order('source_id'));
 }
 export async function workspace(entity) {
   const [settings,customers,documents,balances,missions,deposits,history,evidence,directory]=await Promise.all([

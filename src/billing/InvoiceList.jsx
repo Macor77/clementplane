@@ -1,7 +1,8 @@
 import {useMemo} from 'react';
 import {today} from './client';
+import BillingHelp from './BillingHelp';
 import {money,kinds,displayDate} from '../../services/billing/display.mjs';
-import {initialList,invoiceOverview,invoiceViews,selectInvoices} from '../../services/billing/invoice-list.mjs';
+import {initialList,invoiceOverview,invoiceViews,invoicePeriods,issuePeriod,selectInvoices} from '../../services/billing/invoice-list.mjs';
 import './invoice-list.css';
 
 function DocumentIcon(){
@@ -14,8 +15,31 @@ export function InvoiceState({state}){
   return <span className={'inv-status inv-'+state.tone}>{state.label}</span>;
 }
 
+function PeriodFilter({filters,patch,day}){
+  function select(period){
+    if(period==='custom'&&!filters.from&&!filters.to){
+      const current=issuePeriod(filters,day);
+      patch({period,from:current?.from||day.slice(0,8)+'01',to:current?.to||day});
+    }else patch({period});
+  }
+  return <div className="inv-period">
+    <label>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/>
+      </svg>
+      Émission
+      <select aria-label="Période d’émission" value={filters.period} onChange={e=>select(e.target.value)}>
+        {invoicePeriods.map(([value,label])=><option key={value} value={value}>{label}</option>)}
+      </select>
+    </label>
+    <BillingHelp label="Période d’émission">
+      Le tableau et les totaux portent sur les factures émises pendant cette période. Les paiements et les avoirs liés sont pris en compte même s’ils sont plus récents. Pour retrouver les brouillons, choisis « Toutes les périodes ».
+    </BillingHelp>
+  </div>;
+}
+
 function Summary({totals}){
-  return <dl className="inv-totals" aria-label="Ensemble des factures émises">
+  return <dl className="inv-totals" aria-label="Totaux des factures de la période">
     {[['Facturé TTC',totals.billed],['Encaissé',totals.paid],['Reste à encaisser',totals.open],
       ['Dont en retard',totals.late],['En litige ou impayé',totals.disputed]].map(([label,amount])=>
       <div key={label} className={amount===0?'inv-zero':undefined}><dt>{label}</dt><dd>{money(amount)}</dd></div>)}
@@ -57,14 +81,22 @@ function InvoiceRow({row,open,write}){
 
 export default function InvoiceList({data,filters,setFilters,open,write}){
   const day=today();
-  const {rows,totals,counts}=useMemo(()=>invoiceOverview(data,day),[data,day]);
+  const {period,from,to}=filters;
+  const range=useMemo(()=>issuePeriod({period,from,to},day),[period,from,to,day]);
+  const {rows,totals,counts}=useMemo(()=>invoiceOverview(data,day,range),[data,day,range]);
   const visible=useMemo(()=>selectInvoices(rows,filters),[rows,filters]);
   const patch=changes=>setFilters(previous=>({...previous,...changes}));
   return <section className="inv-list" aria-label="Liste des factures">
     <div className="inv-heading"><h1>Factures</h1>
+      <PeriodFilter {...{filters,patch,day}}/>
       {write&&<button type="button" className="bill-primary" onClick={()=>open('new')}><span aria-hidden="true">＋</span> Nouvelle facture</button>}
     </div>
-    {!rows.length?<p className="inv-empty">Aucune facture pour cet émetteur.</p>:<>
+    {period==='custom'&&<div className="inv-range">
+      <label>Du<input type="date" aria-label="Début de période" value={from} max="9999-12-31" onChange={e=>patch({from:e.target.value})}/></label>
+      <label>Au<input type="date" aria-label="Fin de période" value={to} max="9999-12-31" onChange={e=>patch({to:e.target.value})}/></label>
+    </div>}
+    {range?.error?<p role="alert" className="inv-range-error">{range.error}</p>:
+    !data.documents.length?<p className="inv-empty">Aucune facture pour cet émetteur.</p>:<>
       <Summary totals={totals}/>
       <div className="inv-register">
         <div className="inv-filters" role="group" aria-label="Filtrer les factures">
@@ -85,8 +117,13 @@ export default function InvoiceList({data,filters,setFilters,open,write}){
           </select>
         </div>
         <span className="inv-sr" role="status">{visible.length} résultat{visible.length!==1?'s':''}</span>
-        {!visible.length?<div className="inv-empty">Aucune facture ne correspond à ces critères.
-          <button type="button" onClick={()=>setFilters(initialList)}>Réinitialiser les filtres</button></div>:
+        {!visible.length?<div className="inv-empty">
+          {range&&filters.view==='draft'?'Les brouillons n’ont pas encore de date d’émission.':
+            !rows.length?'Aucune facture émise sur cette période.':'Aucune facture ne correspond à ces critères.'}
+          {range&&(!rows.length||filters.view==='draft')?
+            <button type="button" onClick={()=>patch({period:'all'})}>Voir toutes les périodes</button>:
+            <button type="button" onClick={()=>setFilters(initialList)}>Réinitialiser les filtres</button>}
+        </div>:
         <table className="inv-table" aria-label="Factures et règlements">
           <thead><tr>{['N° de facture','Émission','Client','HT','TTC','Encaissé','Reste TTC','État','Action'].map(h=><th key={h} scope="col">{h}</th>)}</tr></thead>
           <tbody>{visible.map(row=><InvoiceRow key={row.d.id} {...{row,open,write}}/>)}</tbody>

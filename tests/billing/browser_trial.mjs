@@ -26,6 +26,7 @@ try {
   page.on('dialog',d=>d.accept());
   const mission={id:e.BILLING_TRIAL_MISSION,trainer_id:e.BILLING_TRIAL_TRAINER,title:'Mission fictive',formation:'Atelier mobile',client_name:'Client fictif',
     location:'Rue test',dates:[{date:'2026-12-10'}],fee:200,fee_unit:'day',status:'confirmed',created_at:'2026-12-10',updated_at:'2026-12-10'};
+  const reportReads=[];
   await page.route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url());
     if(u.origin===base||u.protocol==='blob:')return route.continue();
@@ -34,6 +35,7 @@ try {
     if(headers['accept-profile']==='billing_api'||headers['content-profile']==='billing_api'){
       const path=u.pathname.replace(/^\/rest\/v1/,'');
       const response=await route.fetch({url:gateway.origin+path+u.search});
+      if(path==='/report_contributions')reportReads.push(response.status());
       return route.fulfill({response});
     }
     let body=[];
@@ -94,6 +96,16 @@ try {
   await page.getByRole('button',{name:/Retour aux factures/}).click();
   const follow=page.getByRole('button',{name:/Suivi · TEST-1/});
   await expect(follow).toBeVisible();
+  await expect(page.getByText('Données de transaction et d’encaissement')).toHaveCount(0);
+  await expect(page.getByText('Préparer le relevé de test')).toHaveCount(0);
+  await expect.poll(()=>reportReads.length).toBeGreaterThan(0);
+  const period=page.getByLabel('Période d’émission',{exact:true});
+  await period.selectOption('lastYear');
+  await expect(follow).toHaveCount(0);
+  await expect(page.locator('.inv-totals dd').first()).toHaveText(/^0,00\s*€$/);
+  await period.selectOption('month');
+  await expect(follow).toBeVisible();
+  await expect(page.locator('.inv-totals dd').first()).toContainText('300,00');
   await page.getByLabel('Rechercher une facture').fill('BC-RECETTE');
   await page.getByLabel('État des factures').selectOption('open');
   await expect(page.locator('.inv-table .inv-due')).toContainText('300,00');
@@ -105,6 +117,9 @@ try {
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
   await expect(page.getByText(/Solde 225/)).toBeVisible();
   await page.getByRole('button',{name:/Retour aux factures/}).click();
+  await expect(period).toHaveValue('month');
+  await expect.poll(()=>reportReads.length).toBeGreaterThan(1);
+  assert.ok(reportReads.every(code=>code===200||code===206));
   await expect(page.getByLabel('Rechercher une facture')).toHaveValue('BC-RECETTE');
   await expect(page.locator('.inv-table .inv-due')).toContainText('225,00');
   await expect(page.locator('.inv-table .inv-progress')).toContainText('Paiement partiel');

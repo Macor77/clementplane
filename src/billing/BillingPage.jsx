@@ -5,7 +5,7 @@ import { Field } from './forms';
 import { useOperation } from './useOperation';
 import InvoiceEditor from './InvoiceEditor';
 import Parties from './Parties';
-import Reporting from './Reporting';
+import useReporting from './Reporting';
 import Receivables from './Receivables';
 import './billing.css';
 import InvoiceList from './InvoiceList';
@@ -17,6 +17,7 @@ function Workspace({entity,permission}) {
   const {pathname,search,state}=useLocation(),navigate=useNavigate();
   const tab=pathname.split('/')[3]||'factures',query=new URLSearchParams(search),piece=query.get('piece');
   const [data,setData]=useState(null),[error,setError]=useState(''),[record,setRecord]=useState(null),[epoch,setEpoch]=useState(0);
+  const reporting=useReporting(entity,data);
   const [filters,setFilters]=useState(initialList);
   const [external,setExternal]=useState(''),[reference,setReference]=useState('');
   const op=useOperation(),command=useMemo(()=>commandClient(),[]);
@@ -61,7 +62,7 @@ function Workspace({entity,permission}) {
       </div>
       {follow?<Receivables b={balance} buyer={record.snapshot.buyer.name} {...{entity,data,write,command,reload}}/>:<>
         <DocumentPreview snapshot={record.snapshot}/>
-        <Delivery entity={entity} documentId={piece} client={client} invoiceEmail={record.snapshot.buyer.email} command={command} write={write}/>
+        <Delivery check={reporting?.failed?'unavailable':reporting?.checks.get(piece)} entity={entity} documentId={piece} client={client} invoiceEmail={record.snapshot.buyer.email} command={command} write={write}/>
       </>}
     </section>;
   }
@@ -77,7 +78,6 @@ function Workspace({entity,permission}) {
         await command('mark_external',{p_entity:entity,p_origin:origin,p_mission:id,p_reference:reference.trim()});await reload();setExternal('');setReference('');
       },'Facturation externe enregistrée.')}>Marquer comme facturée</button>
       {data.missions.filter(m=>m.billing_state==='external').map(m=><p key={m.origin+m.mission_id}>{m.title} · Facturée ailleurs</p>)}</details>}{op.feedback}
-    <Reporting entity={entity}/>
   </>;
 }
 

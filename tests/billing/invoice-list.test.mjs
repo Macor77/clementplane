@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialList,invoiceOverview,selectInvoices} from '../../services/billing/invoice-list.mjs';
+import {initialList,invoiceOverview,selectInvoices,issuePeriod} from '../../services/billing/invoice-list.mjs';
 
 const day='2026-12-12';
 const document=(id,extra={})=>({entity_id:'A',id,number:'F-'+id,status:'issued',kind:'invoice',customer_name:'École de Paris',issued_at:'2026-12-10T12:00:00Z',...extra});
@@ -53,4 +53,33 @@ test('Dates des encaissements réels, hors annulations et autres émetteurs',()=
   const result=invoiceOverview({...data,history},day);
   assert.deepEqual(result.rows[0].payment,{count:2,latest:'2026-12-10'});
   assert.equal(result.totals.paid,totals.paid);
+});
+
+test('Périodes d’émission inclusives, changement d’année et année bissextile',()=>{
+  const range=(period,date='2026-01-10')=>issuePeriod({period},date);
+  assert.equal(range('all'),null);
+  assert.deepEqual(range('month','2024-02-29'),{from:'2024-02-01',to:'2024-02-29'});
+  assert.deepEqual(range('lastMonth'),{from:'2025-12-01',to:'2025-12-31'});
+  assert.deepEqual(range('quarter','2026-06-30'),{from:'2026-04-01',to:'2026-06-30'});
+  assert.deepEqual(range('lastQuarter'),{from:'2025-10-01',to:'2025-12-31'});
+  assert.deepEqual(range('year'),{from:'2026-01-01',to:'2026-12-31'});
+  assert.deepEqual(range('lastYear'),{from:'2025-01-01',to:'2025-12-31'});
+  assert.ok(issuePeriod({period:'custom',from:day,to:'2026-11-30'},day).error);
+  assert.ok(issuePeriod({period:'custom',from:day,to:''},day).error);
+});
+
+test('Le tableau, les compteurs et les soldes suivent les pièces émises, même payées plus tard',()=>{
+  const november={documents:[document(1,{issued_on:'2026-11-01'}),document(2,{issued_on:'2026-11-30'}),
+    document(3,{issued_on:'2026-12-01'}),document(4,{status:'draft',issued_on:null})],
+    balances:[balance(1),balance(2,{suspended:true,due_date:'2026-12-01'}),balance(3)],
+    history:[{entity_id:'A',kind:'payment',id:1,document_id:1,data:{date:day}}]};
+  const result=invoiceOverview(november,day,issuePeriod({period:'lastMonth'},day));
+  assert.deepEqual(result.rows.map(r=>r.d.id),[1,2]);
+  assert.equal(result.rows[0].payment.latest,day);
+  assert.deepEqual(result.totals,{billed:600.20,paid:200.20,open:400,late:200,disputed:200});
+  assert.deepEqual(result.counts,{all:2,open:2,late:1,case:1,paid:0,draft:0});
+  assert.equal(invoiceOverview(november,day).counts.draft,1);
+  const single=issuePeriod({period:'custom',from:'2026-11-30',to:'2026-11-30'},day);
+  assert.deepEqual(invoiceOverview(november,day,single).rows.map(r=>r.d.id),[2]);
+  assert.equal(invoiceOverview(november,day,issuePeriod({period:'lastYear'},day)).totals.billed,0);
 });

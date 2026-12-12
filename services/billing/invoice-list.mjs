@@ -16,8 +16,24 @@ export function invoiceState(b, day) {
   return {label:'À encaisser',tone:'open'};
 }
 
+// The receipt date can differ from the date on which the trainer entered it.
+function paymentDates(history) {
+  const reversed=new Set(history.filter(h=>h.kind==='reverse').map(h=>h.entity_id+'/'+h.data.payment_id));
+  const result=new Map();
+  for(const event of history) {
+    if(event.kind!=='payment'||reversed.has(event.entity_id+'/'+event.id))continue;
+    const key=event.entity_id+'/'+event.document_id;
+    const entry=result.get(key)||{count:0,latest:''};
+    entry.count++;
+    if(event.data.date>entry.latest)entry.latest=event.data.date;
+    result.set(key,entry);
+  }
+  return result;
+}
+
 // The server balance already accounts for credits, deposits and payment reversals.
-export function invoiceOverview({documents,balances},day) {
+export function invoiceOverview({documents,balances,history=[]},day) {
+  const payments=paymentDates(history);
   const index=new Map(balances.map(b=>[b.id,b]));
   const totals={billed:0,paid:0,open:0,late:0,disputed:0};
   const counts=Object.fromEntries(invoiceViews.map(([key])=>[key,0]));
@@ -40,7 +56,8 @@ export function invoiceOverview({documents,balances},day) {
       if(b.suspended){views.push('case');totals.disputed+=remaining;}
     }
     for(const view of views)counts[view]++;
-    return {d,b,draft,credit,state,views,search:fold([d.customer_name,d.number,d.reference].join(' '))};
+    const payment=b?.paid>0?payments.get(d.entity_id+'/'+d.id):null;
+    return {d,b,payment,draft,credit,state,views,search:fold([d.customer_name,d.number,d.reference].join(' '))};
   });
   return {rows,counts,totals:Object.fromEntries(Object.entries(totals).map(([k,v])=>[k,v/100]))};
 }

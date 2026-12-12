@@ -167,7 +167,7 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
   if(creatingClient)return <PartyForm entity={entity} command={command} defaults={setting} reload={reload}
     contact={contact} initialName={contact?.organization_name||(!customer?payerName:'')} done={row=>{if(row?.id){selectClient(row);setChoosingClient(false);}setCreatingClient(false);}}/>;
   if(preview)return <DocumentPreview snapshot={preview} onClose={()=>setPreview(null)}/>;
-  return <form ref={form} noValidate onSubmit={e=>{e.preventDefault();if(pendingSessions())return;op.run(async()=>{const result=await save();await reload();if(!existing)openDocument(result.id,true);},'Brouillon enregistré.');}}>
+  return <form ref={form} noValidate onSubmit={e=>{e.preventDefault();if(pendingSessions())return;op.run(async()=>{const result=await save();await reload();if(!existing)openDocument(result.id,{saved:true});},'Brouillon enregistré.');}}>
     <div className="bill-tools"><h2>{revision?'Brouillon':'Nouvelle facture'}</h2></div>
     {saved&&revision===existing?.revision&&<p role="status">Brouillon enregistré.</p>}
     <fieldset disabled={!write||op.busy} className="bill-fields">

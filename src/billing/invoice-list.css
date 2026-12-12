@@ -138,6 +138,10 @@
   .billing .inv-table button {font-size:.8rem;}
   .billing .inv-controls select {font-size:.8rem;padding-inline:.25rem;}
 }
+@container (max-width:345px){
+  .inv-controls {grid-template-columns:1fr;}
+  .billing .inv-controls select {font-size:.9rem;}
+}
 @media (pointer:coarse) {
   .billing .inv-table button,.billing .inv-controls :is(input,select) {min-height:44px;}
 }

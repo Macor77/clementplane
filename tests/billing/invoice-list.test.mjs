@@ -45,3 +45,12 @@ test('Sans solde correspondant ou en cas de trop-perçu, aucune dette fictive',(
   assert.deepEqual(result.rows.map(r=>r.state.label),['À vérifier','Trop-perçu','À vérifier']);
   assert.equal(result.totals.open,0);assert.equal(result.counts.paid,0);
 });
+
+test('Dates des encaissements réels, hors annulations et autres émetteurs',()=>{
+  const entry=(id,date)=>({entity_id:'A',document_id:1,id,kind:'payment',data:{date}});
+  const history=[entry(1,'2026-12-10'),entry(2,'2026-12-11'),entry(3,'2026-12-08'),
+    {...entry(4,'2026-12-12'),entity_id:'B'},{kind:'reverse',entity_id:'A',document_id:1,data:{payment_id:2}}];
+  const result=invoiceOverview({...data,history},day);
+  assert.deepEqual(result.rows[0].payment,{count:2,latest:'2026-12-10'});
+  assert.equal(result.totals.paid,totals.paid);
+});

@@ -31,7 +31,7 @@ function Workspace({entity,permission}) {
   function locationFor(id,follow=false){
     return '/formateur/facturation?piece='+id+'&emetteur='+entity+(follow?'&suivi=1':'');
   }
-  function openDocument(id,saved=false,follow=false){
+  function openDocument(id,{saved=false,follow=false}={}){
     setEpoch(n=>n+1);
     navigate(locationFor(id,follow),{replace:saved,state:{saved}});
   }

@@ -23,7 +23,7 @@ function Summary({totals}){
 }
 
 function InvoiceRow({row,open,write}){
-  const {d,b,draft,credit,state}=row;
+  const {d,b,payment,draft,credit,state}=row;
   const amount=n=>n==null?'—':money(credit?-Number(n):n);
   const title=d.number||'Brouillon',customer=d.customer_name||'Client à choisir';
   const action=b?'Suivi':draft&&write?'Reprendre':'Voir';
@@ -38,6 +38,7 @@ function InvoiceRow({row,open,write}){
     <td className="inv-amount inv-net">{amount(d.net)}</td>
     <td className="inv-amount inv-total"><span>TTC</span>{amount(d.gross)}</td>
     <td className="inv-amount inv-paid-amount"><span>Encaissé</span>{amount(b?.paid)}
+      {payment&&<small>{payment.count>1?payment.count+' paiements':displayDate(payment.latest)}</small>}
       {Number(b?.applied)>0&&<small>Avoir {money(b.applied)}</small>}
     </td>
     <td className="inv-amount inv-due"><span>Reste TTC</span>{amount(b?.remaining)}</td>
@@ -47,7 +48,7 @@ function InvoiceRow({row,open,write}){
       {b?.remaining>0&&<small>Éch. {displayDate(b.due_date)}</small>}
     </td>
     <td className="inv-action">
-      <button type="button" aria-label={action+' · '+title+' · '+customer} onClick={()=>open(d.id,false,!!b)}>
+      <button type="button" aria-label={action+' · '+title+' · '+customer} onClick={()=>open(d.id,{follow:!!b})}>
         {action}<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m6 4 4 4-4 4" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>
       </button>
     </td>

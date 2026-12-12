@@ -3,6 +3,15 @@ import { readAllRows } from '../services/readAllRows';
 import { billingEnabled } from './config';
 
 const errors = {
+  BILLING_MISSING_MENTIONS:'La situation a changé. Vérifie les mentions avant l’émission.',
+  BILLING_ORIGINAL_UNAVAILABLE:'Choisis la pièce d’origine de ce client.',
+  BILLING_CUSTOMER_UNAVAILABLE:'Choisis le client à facturer.',
+  BILLING_PRINT_ADDRESS:'Complète la rue, le code postal, la ville et le pays de livraison, ou reprends l’adresse du client.',
+  BILLING_PRINT_IDENTITY:'Vérifie les informations imprimées. Le SIRET doit commencer par le SIREN de ton entreprise, et la déclaration de formation doit inclure son numéro et sa région.',
+  BILLING_LINE_DATES:'Vérifie les dates de chaque ligne.',
+  BILLING_LINE_LOCATION:'Vérifie le client final, la ville et les deux premiers chiffres du code postal.',
+  BILLING_RECIPIENTS:'Vérifie les destinataires autorisés dans la fiche client, puis rouvre la facture.',
+  BILLING_CONTACT_DETAILS:'Renseigne l’e-mail de facturation et vérifie les coordonnées des contacts.',
   BILLING_MISSION_DRAFT_EXISTS: 'Un brouillon existe déjà pour cette session. Retrouve-le depuis sa fiche mission.',
   BILLING_CONTACT_LINKED: 'Ce contact est déjà relié à une fiche client. Rouvre-la depuis Mes contacts.',
   BILLING_REVISION_CONFLICT: 'Une autre modification a été enregistrée. Recharge la pièce avant de réessayer.',
@@ -33,8 +42,8 @@ function api() {
 }
 export async function rpc(name, args) {
   const {data,error} = await api().rpc(name,args);
-  if (error) throw new Error(errors[error.message] || (error.code==='42501' ? 'Accès refusé pour cet émetteur.' :
-    'Opération non confirmée. Vérifie les informations ou recharge la page avant de réessayer.'));
+  if (error) throw Object.assign(new Error(errors[error.message] || (error.code==='42501' ? 'Accès refusé pour cet émetteur.' :
+    'Opération non confirmée. Vérifie les informations ou recharge la page avant de réessayer.')),{billingCode:error.message});
   return data;
 }
 export function rows(table,entity,order='id') {
@@ -45,14 +54,14 @@ export function rows(table,entity,order='id') {
     return order==='at'?query.order('id'):query;
   });
 }
-export function reportRows(entity,day) {
-  return readAllRows(()=>api().from('report_contributions').select('*').eq('entity_id',entity).eq('actual_date',day)
-    .order('kind').order('source_id'));
+export function reportRows(entity,days) {
+  return readAllRows(()=>api().from('report_contributions').select('*').eq('entity_id',entity).in('actual_date',days)
+    .order('actual_date').order('kind').order('source_id'));
 }
 export async function workspace(entity) {
   const [settings,customers,documents,balances,missions,deposits,history,evidence,directory]=await Promise.all([
     rows('settings',entity),rows('customers',entity),rows('invoice_list',entity),rows('balances',entity),
-    readAllRows(()=>api().rpc('mission_options_with_period',{p_entity:entity}).order('origin').order('mission_id')),
+    readAllRows(()=>api().rpc('mission_options_for_invoice',{p_entity:entity}).order('origin').order('mission_id')),
     rows('available_deposits',entity),rows('history',entity,'at'),rows('evidence_list',entity),
     readAllRows(()=>api().rpc('directory',{p_entity:entity}).order('organization_name').order('contact_id')),
   ]);
@@ -70,7 +79,7 @@ export function commandClient() {
     return result;
   };
 }
-export {money,kinds,regimes} from '../../services/billing/display.mjs';
+export {money,kinds,regimeOptions as regimes} from '../../services/billing/display.mjs';
 export const methods = {transfer:'Virement',cheque:'Chèque',card:'Carte',cash:'Espèces',other:'Autre'};
 export function today(add=0) {
   const date=new Date();

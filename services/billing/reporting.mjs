@@ -50,3 +50,54 @@ export function prepareReportingDay(rows,entity,date) {
   const payment=paid.size?{date,subtotals:[...paid].map(([tax_percent,[v]])=>({tax_percent,amount:decimal(v),currency_code:'EUR'}))}:null;
   return {date,transaction,transactions,payment,domestic,international,review,ready:review.length===0};
 }
+
+// Issued documents and cash movements are immutable. Rebuild only affected days,
+// including the original receipt date for a reversal, independently of UI filters.
+export async function refreshReporting(entity,{documents,history},read,previous,active=()=>true) {
+  const versions=new Map(),receipts=new Map();
+  function addDay(day){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(day))throw new Error('BILLING_REPORT_SCOPE');
+    versions.set(day,(versions.get(day)||0)+1);
+  }
+  for(const d of documents){
+    if(d.entity_id===entity&&d.status==='issued')addDay(d.issued_on);
+  }
+  for(const h of history){
+    if(h.entity_id===entity&&h.kind==='payment'){
+      receipts.set(h.id,h.data.date);
+      addDay(h.data.date);
+    }
+  }
+  for(const h of history){
+    if(h.entity_id===entity&&h.kind==='reverse')addDay(receipts.get(h.data.payment_id));
+  }
+  const days=new Map(),changed=[];
+  for(const [date,version] of versions){
+    const cached=previous?.entity===entity&&previous.days.get(date);
+    if(cached?.version===version)days.set(date,cached);
+    else changed.push(date);
+  }
+  for(let offset=0;offset<changed.length;offset+=40){
+    if(!active())return null;
+    const batch=changed.slice(offset,offset+40);
+    const grouped=new Map(batch.map(day=>[day,[]]));
+    for(const row of await read(entity,batch)){
+      if(row.entity_id!==entity||!grouped.has(row.actual_date))throw new Error('BILLING_REPORT_SCOPE');
+      grouped.get(row.actual_date).push(row);
+    }
+    for(const [date,entries] of grouped){
+      const report=prepareReportingDay(entries,entity,date);
+      const review=new Set(report.review),checks=new Map();
+      for(const row of entries){
+        if(review.has(row.source_id)){
+          const reason=row.correction?'correction':row.kind==='payment'&&!row.allocation?'allocation':'scope';
+          checks.set(row.document_id,reason);
+        }
+      }
+      days.set(date,{version:versions.get(date),report,checks});
+    }
+  }
+  const checks=new Map();
+  for(const day of days.values())for(const [id,reason] of day.checks)checks.set(id,reason);
+  return {entity,days,checks};
+}

@@ -20,3 +20,14 @@ export function frameworkLabel(snapshot) {
 export function operationLabel(snapshot) {
   return ({goods:'Livraison de biens',mixed:'Vente de biens et prestation de services'})[snapshot.amounts?.category]||'Prestation';
 }
+
+export const regimeOptions = {...regimes,training_exempt:'Exonéré'};
+
+export function interventionDetails(line) {
+  if(!line.service_dates)return [];
+  const dates=[...new Set(line.service_dates)].sort();
+  const when=line.period_start?servicePeriod({service_start:line.period_start,service_date:dates[0]}):
+    (dates.length===1?'Le ':'Les ')+dates.map(displayDate).join(', ');
+  const place=[line.city,line.postal_prefix&&'('+line.postal_prefix+')'].filter(Boolean).join(' ');
+  return [when,line.final_client&&'Client final · '+line.final_client,place].filter(Boolean);
+}

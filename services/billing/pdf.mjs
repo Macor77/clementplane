@@ -1,4 +1,4 @@
-import {displayDate,operationLabel,servicePeriod,frameworkLabel,kinds,money,regimes} from './display.mjs';
+import {displayDate,interventionDetails,operationLabel,servicePeriod,frameworkLabel,kinds,money,regimes} from './display.mjs';
 
 function documentRows(s) {
   const values = [
@@ -6,7 +6,7 @@ function documentRows(s) {
     ['Simulation Clementplane · Sans transmission',10],
     ...((s.version>=2||!s.number)?[
       ['Émission : '+(s.issued_on?displayDate(s.issued_on):'Brouillon')+'     Échéance : '+displayDate(s.due_date),11],
-      [operationLabel(s)+' · '+servicePeriod(s),12],[frameworkLabel(s),10],
+      [s.amounts.lines.some(l=>l.service_dates)?operationLabel(s):operationLabel(s)+' · '+servicePeriod(s),12],[frameworkLabel(s),10],
     ]:[
     ['Émission : '+(s.issued_on?displayDate(s.issued_on):'Brouillon')+'     Prestation : '+displayDate(s.service_date)+'     Échéance : '+displayDate(s.due_date),11],
     ]),
@@ -16,17 +16,22 @@ function documentRows(s) {
     [[s.buyer.siren,s.buyer.vat_number,s.buyer.country].filter(Boolean).join(' · '),10],
     [s.original_number && 'Pièce d’origine : '+s.original_number,11],[s.reference && 'Référence : '+s.reference,11],
   ];
-  for (const l of s.amounts.lines) values.push([s.amounts.category==='mixed'?(l.nature==='goods'?'Produit · ':'Service · ')+l.label:l.label,12],[
+  for (const l of s.amounts.lines) values.push([s.amounts.category==='mixed'?(l.nature==='goods'?'Produit · ':'Service · ')+l.label:l.label,12],...interventionDetails(l).map(value=>[value,10]),[
     l.quantity+' '+l.unit+' × '+money(l.unit_price)+' · remise '+(l.discount_pct||0)+' % · HT '+money(l.net),10],
     [regimes[l.regime]+' · TVA '+l.vat_rate+' % · '+money(l.tax),10]);
   for(const d of s.amounts.deposits||[]) values.push(['Acompte déduit '+d.number+' : '+money(d.amounts.gross),11]);
   for(const band of Object.values(s.amounts.vat_breakdown||{})) values.push([regimes[band.regime]+' · '+band.rate+' % : base '+money(band.net)+' · TVA '+money(band.tax),10]);
   values.push(['Total HT '+money(s.amounts.net),12],['TVA '+money(s.amounts.tax),12],['Total TTC '+money(s.amounts.gross),15],
+    ...(s.amounts.transfer_iban?[['Paiement par virement',12],['IBAN · '+s.amounts.transfer_iban.match(/.{1,4}/g).join(' '),11]]:[]),
     [s.terms,11],[s.recovery_notice,10],[s.penalty_notice,10],[s.discount_notice,10],[s.notices,10],[s.notes,10]);
   return values.filter(([txt])=>txt);
 }
 
 export async function renderInvoicePdf(snapshot) {
+  if (!snapshot.number || snapshot.print_layout === 2) {
+    const {renderPrintInvoice} = await import('./invoice-layout.mjs');
+    return renderPrintInvoice(snapshot);
+  }
   const {PDFDocument,StandardFonts,rgb}=await import('pdf-lib');
   const doc=await PDFDocument.create({updateMetadata:false});
   const font=await doc.embedFont(StandardFonts.Helvetica);

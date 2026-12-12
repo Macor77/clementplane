@@ -1,21 +1,23 @@
-import {useState} from 'react';
-import {Field} from './forms';
-import {reportRows,today} from './client';
-import {prepareReportingDay} from '../../services/billing/reporting.mjs';
-import {useOperation} from './useOperation';
+import {useEffect,useRef,useState} from 'react';
+import {reportRows} from './client';
+import {refreshReporting} from '../../services/billing/reporting.mjs';
 
-export default function Reporting({entity}) {
-  const [day,setDay]=useState(today()),[result,setResult]=useState(null),op=useOperation();
-  async function prepare(){
-    setResult(prepareReportingDay(await reportRows(entity,day),entity,day));
-  }
-  function download(){
-    const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));
-    a.href=url;a.download='Simulation-reporting-'+day+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
-  }
-  return <details className="bill-card"><summary>Données de transaction et d’encaissement</summary>
-    <Field label="Journée à préparer" type="date" value={day} onChange={v=>{setDay(v);setResult(null);}}/>
-    <button disabled={!day||op.busy} onClick={()=>op.run(prepare)}>Préparer le relevé de test</button>{op.feedback}
-    {result&&<div><p>{result.review.length?result.review.length+' opération(s) à vérifier.':'Relevé de test préparé.'}</p>
-      <button onClick={download}>Télécharger le relevé</button></div>}</details>;
+// Simulation only. The session belongs to the mounted issuer workspace.
+// Reopening it reconstructs the reports from the original documents and events.
+export default function useReporting(entity,data) {
+  const session=useRef(null);
+  const [result,setResult]=useState(null);
+  useEffect(()=>{
+    if(!data)return;
+    let active=true;
+    refreshReporting(entity,data,reportRows,session.current,()=>active).then(next=>{
+      if(!active||!next)return;
+      session.current=next;
+      setResult({entity,checks:next.checks});
+    }).catch(()=>{
+      if(active)setResult({entity,failed:true});
+    });
+    return ()=>{active=false;};
+  },[entity,data]);
+  return result?.entity===entity?result:null;
 }

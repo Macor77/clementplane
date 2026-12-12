@@ -24,7 +24,7 @@ def run():
             conn.execute("insert into organizations values(%s,'Client fictif')",(org,))
             conn.execute("insert into missions values(%s,%s,'Atelier OF fictif','Mission OF',180)",(assignment,org))
             conn.execute("insert into mission_formateurs values(%s,%s,'affecte')",(assignment,trainer))
-            conn.execute("insert into trainer_personal_missions values(%s,%s,%s,'Atelier mobile','Mission fictive','Client fictif','day',200,'[]','confirmed')",
+            conn.execute("insert into trainer_personal_missions values(%s,%s,%s,'Atelier mobile','Mission fictive','Client fictif','day',200,jsonb_build_array(jsonb_build_object('date','2026-12-10')),'confirmed','Chelles','77500')",
                          (mission,fixture.owner,trainer))
         def encode(data):
             return base64.urlsafe_b64encode(data).rstrip(b"=")

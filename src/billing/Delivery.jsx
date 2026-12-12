@@ -14,11 +14,27 @@ const reasons = {
   qualification:'Vérifier le profil fiscal de l’entreprise et du client avant une nouvelle émission.',
   training_exempt:'Formation exonérée avec attestation renseignée.',exemption_review:'Vérifier la portée de l’exonération sur cette prestation.',
   missing_siren:'Le SIREN du client manque sur la pièce.',before_mandate:'Émission antérieure à l’obligation de cet émetteur.',
-  b2bint:'Service international qualifié, données de transaction à préparer.',domestic_b2b:'Opération en France entre entreprises.',b2c:'Opération avec un particulier.',
+  b2bint:'Prestation facturée à un client professionnel à l’étranger.',domestic_b2b:'Opération en France entre entreprises.',b2c:'Opération avec un particulier.',
   territoriality_review:'Vérifier le lieu d’imposition et les obligations internationales.',public:'Le client relève de la commande publique.',
 };
-export default function Delivery({entity,documentId,command,write}) {
+const checks={
+  correction:'Un avoir ou un paiement annulé demande une vérification avant toute déclaration fiscale.',
+  allocation:'Vérifie la répartition du paiement entre les taux de TVA avant toute déclaration fiscale.',
+  scope:'Vérifie le régime de TVA de cette opération avant toute déclaration fiscale.',
+  unavailable:'Le contrôle fiscal est indisponible. Recharge la page pour réessayer.',
+};
+export default function Delivery({entity,documentId,command,write,client,invoiceEmail,check}) {
   const [delivery,setDelivery]=useState(null),[error,setError]=useState(''),op=useOperation();
+  const [chosen,setChosen]=useState(''),[cc,setCc]=useState([]);
+  const addresses=[...(client?.email_consent&&client.billing_email?[{email:client.billing_email,label:'Adresse de facturation'}]:[]),
+    ...(client?.contacts||[]).filter(c=>c.invoice_mail&&c.email).map(c=>({email:c.email,label:[c.first,c.last,c.job].filter(Boolean).join(' ')}))];
+  const unique=new Map();
+  for(const entry of addresses){
+    const email=entry.email.trim().toLowerCase();
+    if(email&&!unique.has(email))unique.set(email,{...entry,email});
+  }
+  const recipients=[...unique.values()];
+  const to=chosen||recipients.find(c=>c.email===invoiceEmail?.toLowerCase())?.email||recipients[0]?.email||'';
   useEffect(()=>{
     let active=true;
     rpc('delivery',{p_entity:entity,p_document:documentId}).then(result=>{if(active)setDelivery(result);})
@@ -34,12 +50,19 @@ export default function Delivery({entity,documentId,command,write}) {
   }
   return <section className="bill-card bill-delivery"><h3>Transmission</h3>
     <p><strong>{labels[plan.channel]}</strong></p>{plan.channel==='platform'&&<p>La plateforme agréée de ton entreprise transmet la facture à celle de ton client. Tu peux ensuite suivre son traitement ici.</p>}<p>{reasons[plan.reason]}</p>
-    {plan.transactions==='b2c'&&<p>Données de transaction à préparer.</p>}
-    {plan.payments==='by_rate'&&<p>Les encaissements sont à suivre par taux de TVA.</p>}
-    {plan.payments==='review'&&<p>Exigibilité de la TVA à vérifier.</p>}
+    {check&&plan.channel!=='review'&&<p role="status">{checks[check]}</p>}
+    {plan.channel==='email'&&(state==='simulated'?<div><p>Destinataire · {plan.mail_to||invoiceEmail}</p>
+      {plan.mail_cc?.length>0&&<p>En copie · {plan.mail_cc.join(', ')}</p>}</div>:write&&<fieldset className="bill-line"><legend>Destinataires de l’e-mail</legend>
+      <label className="bill-field">À<select aria-label="Destinataire principal" value={to} onChange={e=>{setChosen(e.target.value);setCc(cc.filter(x=>x!==e.target.value));}}>
+        {recipients.map(c=><option key={c.email} value={c.email}>{[c.label,c.email].filter(Boolean).join(' · ')}</option>)}</select></label>
+      {recipients.some(c=>c.email!==to)&&<strong>En copie (facultatif)</strong>}
+      {recipients.filter(c=>c.email!==to).map(c=><label key={c.email} className="bill-check"><input type="checkbox" checked={cc.includes(c.email)}
+        onChange={e=>setCc(e.target.checked?[...cc,c.email]:cc.filter(x=>x!==c.email))}/>{[c.label,c.email].filter(Boolean).join(' · ')}</label>)}
+      {!to&&<p>Complète les adresses autorisées dans la fiche client.</p>}</fieldset>)}
     {state==='simulated'?<p role="status">Transmission simulée · Aucun envoi</p>:
-      write&&['platform','email'].includes(plan.channel)&&<button disabled={op.busy} onClick={()=>op.run(async()=>{
-        setDelivery(await command('prepare_delivery',{p_entity:entity,p_document:documentId}));
+      write&&['platform','email'].includes(plan.channel)&&<button disabled={op.busy||(plan.channel==='email'&&!to)} onClick={()=>op.run(async()=>{
+        const args={p_entity:entity,p_document:documentId};
+        setDelivery(await (plan.channel==='email'?command('prepare_recipients',{...args,p_to:to,p_cc:cc}):command('prepare_delivery',args)));
       })}>Simuler la transmission</button>}
     {xml&&<button onClick={download}>Télécharger le XML UBL</button>} {delivery.events?.length>0&&<ul>{delivery.events.map((event,index)=><li key={index}>
       {new Date(event.at).toLocaleString('fr-FR')} · {transmissionLabel(event.provider,event.code)}</li>)}</ul>}{op.feedback}</section>;

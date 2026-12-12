@@ -1,11 +1,14 @@
 /** Build the existing Brevo transactional e-mail envelope for offline inspection only. */
 export function prepareInvoiceMail({snapshot,plan,pdfBase64,sender}) {
   if (snapshot?.simulation!==true || plan?.channel!=='email' ||
-      !snapshot.buyer?.email || !snapshot.fiscal?.email_consent || !snapshot.number ||
+      !(plan.mail_to||snapshot.buyer?.email) || !(snapshot.fiscal?.email_consent||snapshot.fiscal?.has_invoice_contacts) || !snapshot.number ||
       !pdfBase64?.startsWith('JVBERi0') || !sender?.email?.endsWith('.invalid')) {
     throw new Error('BILLING_MAIL_UNAVAILABLE');
   }
-  return {sender,to:[{email:snapshot.buyer.email,name:snapshot.buyer.name}],
+  const to=(plan.mail_to||snapshot.buyer.email).trim().toLowerCase();
+  const copies=[...new Set((plan.mail_cc||[]).map(email=>email.trim().toLowerCase()))].filter(email=>email&&email!==to);
+  return {sender,to:[{email:to,...(to===snapshot.buyer.email?{name:snapshot.buyer.name}:{})}],
+    ...(copies.length?{cc:copies.map(email=>({email}))}:{}),
     subject:'Facture '+snapshot.number,
     textContent:'Bonjour,\n\nVeuillez trouver ci-joint la pièce '+snapshot.number+'.\n\n'+snapshot.seller.name,
     attachment:[{name:'Facture-'+snapshot.number.replace(/[^\w-]/g,'-')+'.pdf',content:pdfBase64}]};

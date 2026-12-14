@@ -44,3 +44,75 @@ test('circuit e-mail autorisé avec PDF fictif et événements techniques distin
   assert.match(transmissionLabel('brevo-fixture','opened'),/non probant/);
   assert.match(transmissionLabel('brevo-fixture','delivered'),/serveur/);
 });
+
+function lostReceipt(listPages, original = xml) {
+  const reference = randomUUID();
+  const calls = [];
+  let claimed = false;
+  const provider = createSuperPdpSandboxProvider({
+    expectedCompanyId: 12, getAccessToken: async () => 'fictif',
+    request: async (target, options) => {
+      const url = new URL(target);
+      calls.push({url, method: options.method});
+      if (url.pathname.endsWith('/companies/me')) return Response.json({id:12, env:'sandbox'});
+      if (options.method === 'POST') throw Error('Réponse perdue');
+      if (url.pathname.endsWith('/invoices')) {
+        const after = Number(url.searchParams.get('starting_after_id'));
+        const page = listPages(after, reference);
+        return Response.json(page);
+      }
+      if (url.pathname.endsWith('/invoices/42') && url.searchParams.get('format') === 'original') {
+        return new Response(original, {headers:{'Content-Type':'application/xml'}});
+      }
+      throw Error('Requête imprévue');
+    }
+  });
+  const submit = () => provider.submitInvoice({xml, expectedHash, externalId:reference, claimOnce:async () => {
+    const first = !claimed;
+    claimed = true;
+    return first;
+  }});
+  return {calls, submit};
+}
+const outgoing = (id, external_id) => ({id, external_id, direction:'out', company_id:12});
+const pageOf = (data, has_after = false, has_before = false) => ({data, count:data.length, has_after, has_before});
+
+test('après une réponse perdue, retrouve le dépôt sur la deuxième page et compare l’original archivé', async () => {
+  const f = lostReceipt((after, ref) => after === 0
+    ? pageOf([outgoing(4, 'autre')], true)
+    : pageOf([outgoing(42, ref)], false, true));
+  assert.deepEqual(await f.submit(), {state:'reconciliation_required'});
+  const writes = f.calls.length;
+  assert.deepEqual(await f.submit(), {state:'submitted', providerDocumentId:42});
+  assert.deepEqual(f.calls.slice(writes).map(c => [c.method, c.url.pathname, c.url.search]), [
+    ['GET','/v1.beta/companies/me',''],
+    ['GET','/v1.beta/invoices','?direction=out&order=asc&limit=1000'],
+    ['GET','/v1.beta/invoices','?direction=out&order=asc&limit=1000&starting_after_id=4'],
+    ['GET','/v1.beta/invoices/42','?format=original'],
+  ]);
+  assert.equal(f.calls.filter(c => c.method === 'POST').length, 1);
+});
+
+test('une absence, un doublon, une autre entreprise ou des octets différents laissent le dépôt à vérifier', async () => {
+  const cases = [
+    {reason:'reference_not_found', list:() => pageOf([])},
+    {reason:'duplicate_reference', list:(after, ref) => after === 0
+      ? pageOf([outgoing(42, ref)], true) : pageOf([outgoing(43, ref)], false, true)},
+    {reason:'original_mismatch', list:(_, ref) => pageOf([outgoing(42, ref)]), original:xml+'\n'},
+    {reason:'invalid_page', list:(_, ref) => pageOf([{...outgoing(42, ref), company_id:13}])},
+    {reason:'invalid_page', list:(_, ref) => pageOf([{...outgoing(42, ref), direction:'in'}])},
+    {reason:'invalid_page', list:(_, ref) => pageOf([outgoing(42, ref)], true)},
+    {reason:'invalid_page', list:(_, ref) => pageOf([outgoing(42, ref)], false, true)},
+    {reason:'lookup_unavailable', list:after => {
+      if (after) throw Error('Panne pendant la lecture');
+      return pageOf([outgoing(3,'autre')], true);
+    }},
+  ];
+  for (const {reason, list, original} of cases) {
+    const f = lostReceipt(list, original);
+    await f.submit();
+    assert.deepEqual(await f.submit(), {state:'reconciliation_required', reason}, reason);
+    assert.equal(f.calls.filter(c => c.method === 'POST').length, 1);
+    assert.equal(f.calls.filter(c => c.url.searchParams.has('format')).length, reason === 'original_mismatch' ? 1 : 0);
+  }
+});

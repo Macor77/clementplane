@@ -615,9 +615,15 @@ class BillingTest(unittest.TestCase):
         with self.pg.connect() as conn:
             company=value(conn,"select coalesce(max(company_id),0)+1 from billing.sandbox_companies")
             conn.execute("insert into billing.sandbox_companies values(%s,%s)",(self.entity,company))
-            claim=lambda: value(conn,"select billing.claim_sandbox_attempt(%s,%s,%s,%s,%s)",(self.entity,doc,company,receipt["sha256"],uuid4()))
-            self.assertTrue(claim())
-            self.assertFalse(claim())
+            def claim(ref):
+                return value(conn,"select billing.claim_sandbox_attempt(%s,%s,%s,%s,%s)",
+                             (self.entity,doc,company,receipt["sha256"],ref))
+            external = uuid4()
+            self.assertTrue(claim(external))
+            self.assertFalse(claim(external))
+            with self.assertRaisesRegex(psycopg.Error,"BILLING_SANDBOX_ATTEMPT_MISMATCH"), conn.transaction():
+                claim(uuid4())
+            self.assertFalse(claim(external))
         with self.as_user(self.other) as conn:
             self.assertIsNone(value(conn,"select billing_api.delivery(%s,%s)",(self.entity,doc)))
         with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(self.reader) as conn:

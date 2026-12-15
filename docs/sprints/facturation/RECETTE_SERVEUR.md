@@ -2,14 +2,14 @@
 
 **Décision de recette** — poursuivre sur données fictives. Le programme #39 reste ouvert. La démonstration v11, les comptes utilisateurs, les envois et la production restent inchangés.
 
-Le code de référence est [aa786a1](https://github.com/Macor77/clementplane/commit/aa786a1b387924cf72927b8b82a179829585832e). Cette branche part de la PR #51 et reprend les six fichiers de la PR #52, avec un numéro SQL distinct. La nouvelle branche exclut son propre aperçu Vercel. Les scripts sont destinés à une base de recette neuve, hors des migrations automatiques. Ne pas appliquer ces scripts sur une base en service.
+Le code de référence est [8a92fd1](https://github.com/Macor77/clementplane/commit/8a92fd173ddb2e6454192a4b5a648bb23f282ac6). Cette branche part de la PR #51 et reprend les six fichiers de la PR #52, avec un numéro SQL distinct. La nouvelle branche exclut son propre aperçu Vercel. Les scripts sont destinés à une base de recette neuve, hors des migrations automatiques. Ne pas appliquer ces scripts sur une base en service.
 
 ## Ce qui a été vérifié
 
 | Exigence | Preuve du 15 décembre | État et suite |
 | --- | --- | --- |
 | Récupérer un dépôt incertain sans doublon | Tests Node des réponses perdues, recherche sur plusieurs pages, comparaison des octets et refus des doublons | Vérifié en mémoire. Confirmer avec le prestataire. |
-| Conserver les statuts sans solder la facture | Tests de reprise après coupure et de refus de page incohérente. Journal PostgreSQL, rejeu, rejet et séparation par entreprise | Vérifié par composant. Relier les deux en sandbox. |
+| Conserver les statuts sans solder la facture | Tests de reprise après coupure et de refus de page incohérente. Journal PostgreSQL, rejeu, rejet et séparation par entreprise | Vérifié de bout en bout avec un transport en mémoire et PostgreSQL. À confirmer chez le prestataire. |
 | Calculer sans navigateur | Émission, paiement antidaté, annulation et recalcul du jour initial, panne, deux processus concurrents, résultat périmé, transaction annulée | Vérifié en local. Aucun processus installé en ligne. |
 | Protéger les relances manuelles | Contrôles de solde, dernière relance, litige, double clic, destinataire de la facture et annulation | Vérifié sur le composant isolé et en SQL. Envoi réel fermé. |
 | Restaurer les pièces et les relevés | Sauvegarde chiffrée, reçu distinct, altérations, export de 120 pièces, restauration sur un autre serveur PostgreSQL local | Vérifié sur données fictives. Choix du coffre externe, clés et conservation à valider. |
@@ -17,19 +17,29 @@ Le code de référence est [aa786a1](https://github.com/Macor77/clementplane/com
 
 ## Reproduire sur base jetable
 
-Les procédures d’installation figurent dans [Validation et bascule](VALIDATION_ET_BASCULE.md). Les tests Python utilisent un serveur local créé à la demande, sans reprendre les paramètres de connexion de l’application. Le lanceur a besoin de Node pour le calcul, de psycopg, de cryptography et des binaires PostgreSQL avec XML et pgcrypto. Les tests de restauration demandent également pg_dump, createdb et pg_restore.
+Les procédures d’installation figurent dans [Validation et bascule](VALIDATION_ET_BASCULE.md). Les tests Python utilisent un serveur local créé à la demande, sans reprendre les paramètres de connexion de l’application. Le lanceur a besoin de Node et du module pg (paquet node-pg dans le conteneur de recette), de psycopg, de cryptography et des binaires PostgreSQL avec XML et pgcrypto. Les tests de restauration demandent également pg_dump, createdb et pg_restore.
 
 ```sh
 node --test tests/billing/*.test.mjs tests/billing/portable_trial.mjs
 PYTHONPATH=.:tests/billing python3 -m unittest -v test_vault test_foundation
 ```
 
-- 32 tests Node réussis, avec PDF, contrats, statuts et calculs.
-- 34 tests Python réussis avec PostgreSQL 16.13 et le coffre local. Les 30 scénarios SQL indépendants des outils de sauvegarde ont aussi réussi sous PostgreSQL 17.9.
+- 39 tests Node réussis, avec PDF, contrats, statuts et calculs.
+- 36 tests Python réussis avec PostgreSQL 16.13 et le coffre local. Les 32 scénarios SQL indépendants des outils de sauvegarde ont aussi réussi sous PostgreSQL 17.9.
 - Chromium sur le composant React de suivi, avec appels remplacés par des données fictives, à 320, 390, 768 et 1 440 pixels. Contrôles du débordement, de l’heure de Paris, de la séparation des entreprises, du double clic et des factures en litige ou soldées. Le scénario complet du dépôt passe par la CI.
 - Les essais locaux ne couvrent pas la passerelle HTTP complète, le second facteur GoTrue réel, une PWA installée ou une certification du format par le fournisseur.
 
 Le test `test_server_reporting_rebuilds_after_reversal_and_restart` montre le lancement et l’arrêt de `run_local_worker`. Ce traitement accepte uniquement une connexion de recette sur 127.0.0.1. Une liste d’entreprises explicite limite le travail. Le rôle interne sans connexion dispose seulement des deux fonctions de préparation. Le navigateur n’accède ni aux réservations ni aux brouillons internes. L’export du propriétaire comporte le journal et les versions, sans jeton de réservation.
+
+## Dépôt et encaissement en environnement local
+
+Le scénario automatisé `test_sandbox_dispatch_across_restarts` lance le connecteur sur une facture fictive, son avoir et une seconde facture refusée. Le code de la plateforme est remplacé par des réponses en mémoire. La réservation, les accusés et le journal utilisent PostgreSQL. Une réponse perdue, un premier relevé de statuts vide et une interruption de la lecture après une page donnent chacun lieu à une reprise. Le test exige une seule tentative de dépôt par pièce et deux événements conservés pour chaque dépôt accepté techniquement. Un refus immédiat reste consultable après redémarrage.
+
+La fonction privée `billing.preview_sandbox_payment` prépare un exemple de message d’encaissement en lecture seule. La recette vérifie 5,01 € répartis en 2,00 € au taux de 5,5 % et 3,01 € au taux de 20 %. Une annulation invalide immédiatement l’aperçu. Un rejet, un précédent statut d’encaissement ou une journée encore à vérifier bloquent également sa préparation. Aucun envoi de statut n’est implémenté par cette fonction.
+
+Le composant de transmission a été vérifié séparément dans Chromium aux quatre largeurs indiquées. L’essai couvre l’erreur de lecture, la conservation de la dernière information connue, le passage à une autre entreprise et l’absence de commande de dépôt pendant une actualisation. [Capture du composant isolé à 390 pixels](recette/rejet-simule-mobile.png).
+
+[Préparation du test avec deux entreprises fictives](ACCES_SANDBOX.md)
 
 ## Validation restante avant un pilote
 

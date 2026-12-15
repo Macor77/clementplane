@@ -1,0 +1,33 @@
+# SUPER PDP · préparer le premier essai
+
+**État au 15 décembre 2026** — le contrôle des accès est prêt et testé sur des réponses fictives. Aucun compte n’a été créé pour ce travail. La connexion à la plateforme attend deux applications de test.
+
+## Côté propriétaire
+
+1. Ouvrir le [guide de démarrage de SUPER PDP](https://www.superpdp.tech/documentation/2). Utiliser un compte de test ou [créer un compte](https://www.superpdp.tech/app/users/create) après vérification des conditions du fournisseur.
+2. Repérer les deux entreprises fictives du guide. **Burger Queen** est le vendeur et **Tricatel** l’acheteur. Ne pas ajouter Alter Prévention, un formateur réel ou une entreprise cliente.
+3. Dans **Applications**, utiliser **Nouvelle application** une fois par société fictive. Conserver séparément les identifiants et les secrets dans un gestionnaire de mots de passe. Le secret n’est affiché qu’une fois. Ne pas le coller dans une conversation, une issue ou une capture.
+4. S’arrêter à cette étape. L’exemple complet fourni par SUPER PDP envoie une facture et un statut. Le contrôle de Clementplane se limite à l’authentification puis à l’identité de chaque entreprise.
+
+## Contrôle réservé à l’opérateur
+
+Utiliser Node 22 sur un poste de confiance. Injecter ces variables dans le seul processus de test depuis un gestionnaire de secrets. Aucune valeur ne doit figurer dans le dépôt, les arguments du processus, les journaux, les variables VITE ou les environnements de production.
+
+| Partie | Identifiant | Secret | Identifiant numérique de société à vérifier, si connu |
+| --- | --- | --- | --- |
+| Vendeur | `SUPERPDP_SELLER_CLIENT_ID` | `SUPERPDP_SELLER_CLIENT_SECRET` | `SUPERPDP_SELLER_COMPANY_ID` |
+| Acheteur | `SUPERPDP_BUYER_CLIENT_ID` | `SUPERPDP_BUYER_CLIENT_SECRET` | `SUPERPDP_BUYER_COMPANY_ID` |
+
+```sh
+node services/billing/providers/superpdp-check.mjs --check-sandbox
+```
+
+Le contrôle demande un jeton OAuth temporaire à l’adresse officielle puis lit l’identité liée à ce jeton. Il s’arrête si le fournisseur ne confirme pas le mode sandbox, si les deux entreprises sont identiques ou si un identifiant numérique fourni ne correspond pas. Il refuse les redirections. Seuls le mode et les deux numéros internes sont renvoyés en cas de réussite. Au premier passage sans numéros attendus, rapprocher manuellement les deux numéros des sociétés prévues, puis fixer ces valeurs pour les contrôles suivants.
+
+Une erreur **CONFIGURATION** concerne les variables. **AUTH** indique une erreur d’authentification ou de transport. **IDENTITY** signale un échec du contrôle de société ou d’environnement. En cas de doute, garder les dépôts fermés. Une authentification réussie ne valide ni la transmission ni les habilitations d’un éditeur multi-entreprises.
+
+## Prochain contrôle distinct
+
+Après validation des accès, contrôler le routage entre les deux sociétés fictives, les originaux UBL, la réception, les refus et les corrections. Le parcours de délégation d’un futur formateur repose sur une autorisation distincte. Ne pas lui demander de confier ses propres secrets applicatifs à Clementplane.
+
+Sources consultées le 15 décembre 2026 — [authentification](https://www.superpdp.tech/documentation/4), [synchronisation](https://www.superpdp.tech/documentation/14), [e-reporting](https://www.superpdp.tech/documentation/15) et [exemple officiel](https://github.com/superpdp/examples/blob/main/quick_start.js).

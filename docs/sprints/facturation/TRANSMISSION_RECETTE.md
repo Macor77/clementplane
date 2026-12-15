@@ -61,6 +61,15 @@ La version de travail réunit la composition de la PR #51 (`614f28a`) et la repr
 
 L’adaptateur `syncDocumentEvents` contrôle la société sandbox, la direction, la référence externe et la pièce à chaque page. Le traitement s’arrête si le journal ne confirme pas le dernier événement. La fonction privée `billing.save_sandbox_page` rattache la page à la tentative réservée. Elle écarte les changements de pièce, les pages incomplètes qui sautent le curseur et les doublons incohérents. La date de consultation ou un rejet ne modifient jamais le montant encaissé.
 
-Le transport de test et la persistance PostgreSQL ont été vérifiés séparément. Il reste à raccorder le transport de l’éditeur au journal avec un compte fictif et à confirmer les identifiants, les formats de dates, les statuts, la pagination et le traitement des corrections du prestataire. Aucun point d’entrée webhook n’a été ouvert.
+Depuis le 15 décembre, le test intégré relie le transport simulé au journal PostgreSQL. Il reste à vérifier les identifiants, les formats de dates, les statuts, la pagination et les corrections auprès de SUPER PDP avec deux entreprises fictives. Aucun point d’entrée webhook n’a été ouvert.
 
 [Essais et conditions de poursuite](RECETTE_SERVEUR.md)
+
+
+### Conserver la première réponse et reprendre le traitement
+
+Le script 040 enregistre un accusé ou un refus avant le premier événement. Une tentative sans réponse reste à rapprocher. Le service local `runSandboxDispatch` part de l’original figé et de la société liée à l’émetteur. Il réutilise la référence d’une tentative existante. Il ne demande un dépôt initial que si son appelant le permet explicitement. Les reprises consultent les pièces et les événements. Un rejet ultérieur reste dans le journal à côté de l’accusé initial.
+
+Le service requiert le client PostgreSQL de recette et un transport injecté. Aucun transport d’émission n’est raccordé au site. Le contrôle des deux identités est un programme distinct. [Accès sandbox](ACCES_SANDBOX.md).
+
+Le script 041 limite la prévisualisation du statut `fr:212` aux factures B2B françaises de services de la simulation, validées techniquement et assorties d’une ventilation vérifiée. Le statut reprend la date effective du paiement et les montants TTC répartis par taux. Un statut 212 antérieur bloque prudemment tout nouvel aperçu pour la même pièce tant que la règle applicable aux paiements successifs n’a pas été vérifiée. Le cas d’un avoir ou d’une correction reste également à instruire. La préparation suit la structure de [l’exemple de SUPER PDP](https://github.com/superpdp/examples/blob/main/quick_start.js) et ne prouve aucune acceptation par le fournisseur.

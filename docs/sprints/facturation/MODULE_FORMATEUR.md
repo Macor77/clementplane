@@ -88,3 +88,16 @@ Dans **Factures**, ouvrir **Suivi** sur la ligne de la facture et choisir **Rela
 ### Avant une deuxième relance simulée
 
 Dans **Factures → Suivi → Relancer le client**, la dernière simulation de la facture s’affiche avec sa date, son heure de Paris et l’adresse choisie. En l’absence de relance, le formulaire le précise. Le destinataire reste modifiable. Si une autre session a déjà relancé cette facture ou si son solde a changé, recharge la fiche pour vérifier les nouvelles informations. Un litige ouvert ou un solde nul suspend la relance. La simulation ne transmet aucun message.
+
+### Comprendre le suivi de transmission
+
+Dans **Factures**, ouvre une pièce émise puis descends jusqu’à **Transmission**. Le bouton **Actualiser le suivi** relit les informations enregistrées pour cette pièce. Il ne dépose aucune facture. Les étapes les plus récentes apparaissent en premier, à l’heure de Paris.
+
+| Message | Ce que tu peux faire |
+| --- | --- |
+| Dépôt à vérifier | Attends le rapprochement. Évite de déposer à nouveau la pièce. |
+| Dépôt reçu | L’accusé est enregistré. Actualise le suivi pour consulter les prochains contrôles. |
+| Dépôt refusé | Vérifie la pièce. La simulation a conservé le refus initial. |
+| Pièce rejetée après le dépôt | Consulte l’historique pour distinguer l’accusé de réception du rejet ultérieur. |
+
+Ces informations concernent le parcours de test. L’enregistrement d’un paiement reste indépendant de la transmission.

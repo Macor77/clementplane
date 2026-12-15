@@ -44,3 +44,23 @@ La première tentative réserve la pièce et sa référence avant le dépôt. Si
 Une seule correspondance permet de récupérer le fichier original et de comparer son empreinte SHA-256 à celle du XML archivé. Le résultat confirme uniquement le dépôt technique. Une référence introuvable ou dupliquée, une page incohérente, une lecture interrompue ou un fichier différent laissent le dépôt à vérifier. Aucun de ces résultats ne déclenche un deuxième dépôt. Une recherche interrompue peut être reprise en lecture.
 
 Les tests hors ligne rejouent la perte de réponse, une correspondance sur la deuxième page, un doublon découvert après la première correspondance et les refus ci-dessus. Il reste à vérifier avec un émetteur fictif dans la sandbox le délai de visibilité d’un dépôt et la restitution à l’octet près du fichier original. [Contrat OpenAPI de SUPER PDP](https://api.superpdp.tech/openapi/superpdp.json)
+
+## Traitement côté serveur du 15 décembre 2026
+
+La version de travail réunit la composition de la PR #51 (`614f28a`) et la reprise de la PR #52 (`634af97`). Les deux scripts 035 avaient des objets différents. Le suivi des factures garde le numéro 035, le rapprochement passe en 036. La démonstration v11 continue de préparer les données en mémoire. La branche de recette ajoute un traitement indépendant du navigateur sur PostgreSQL local. Aucun processus permanent ni transfert externe n’est activé.
+
+### Préparer une journée
+
+1. La base enregistre dans la transaction de la facture ou de l’encaissement la journée à recalculer. Une annulation reprend la date du versement. Une relance ou une note laisse ces données intactes. Le script 037 reprend aussi les jours existants.
+2. Le processus local réserve une journée pour deux minutes et libère la transaction avant le calcul. Un autre processus peut traiter les autres jours. Un mouvement plus récent invalide la réservation précédente. Le résultat tardif est écarté.
+3. Le calcul appelle le même module JavaScript que l’écran. Un encaissement annulé sort de la somme uniquement si son identifiant, sa facture, son périmètre et son montant concordent. La correction reste à vérifier. Les relevés précédents restent disponibles.
+4. La base enregistre le brouillon et le statut dans une même transaction. Une erreur de calcul entraîne un nouvel essai après 30 secondes, avec un délai croissant plafonné à une heure. Une interruption du processus libère le travail à l’expiration de la réservation.
+5. Le formateur autorisé peut consulter le statut de son entreprise dans `billing_api.reporting_status`. Le propriétaire avec second facteur retrouve les révisions dans son export. Les statuts « prepared » et « review » indiquent respectivement un calcul local terminé et une vérification métier nécessaire. Aucun des deux ne constitue une déclaration.
+
+### Vérifier les événements d’une transmission fictive
+
+L’adaptateur `syncDocumentEvents` contrôle la société sandbox, la direction, la référence externe et la pièce à chaque page. Le traitement s’arrête si le journal ne confirme pas le dernier événement. La fonction privée `billing.save_sandbox_page` rattache la page à la tentative réservée. Elle écarte les changements de pièce, les pages incomplètes qui sautent le curseur et les doublons incohérents. La date de consultation ou un rejet ne modifient jamais le montant encaissé.
+
+Le transport de test et la persistance PostgreSQL ont été vérifiés séparément. Il reste à raccorder le transport de l’éditeur au journal avec un compte fictif et à confirmer les identifiants, les formats de dates, les statuts, la pagination et le traitement des corrections du prestataire. Aucun point d’entrée webhook n’a été ouvert.
+
+[Essais et conditions de poursuite](RECETTE_SERVEUR.md)

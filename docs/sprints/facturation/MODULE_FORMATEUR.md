@@ -84,3 +84,7 @@ Dans **Factures**, ouvrir **Suivi** sur la ligne de la facture et choisir **Rela
 **Signaler un litige ou un impayé** suspend les relances de cette facture à la confirmation. Pendant le suivi, le formateur peut enregistrer un encaissement, joindre un justificatif ou ajouter une **note interne**. Une note consigne par exemple un appel ou un accord. Elle reste consultable par les personnes habilitées à la facturation de l’entreprise. La saisie de nouvelles échéances de suivi est retirée. Les anciennes dates restent visibles dans l’historique, sans rappel programmé. La date de jugement reste disponible pour les procédures collectives.
 
 **Terminer le suivi** demande un motif. Si un solde reste dû, la confirmation autorise de nouveau les relances manuelles. Pour enregistrer un règlement, utiliser **Enregistrer un paiement**. Les notes et les justificatifs restent accessibles après la fin du suivi.
+
+### Avant une deuxième relance simulée
+
+Dans **Factures → Suivi → Relancer le client**, la dernière simulation de la facture s’affiche avec sa date, son heure de Paris et l’adresse choisie. En l’absence de relance, le formulaire le précise. Le destinataire reste modifiable. Si une autre session a déjà relancé cette facture ou si son solde a changé, recharge la fiche pour vérifier les nouvelles informations. Un litige ouvert ou un solde nul suspend la relance. La simulation ne transmet aucun message.

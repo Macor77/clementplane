@@ -25,9 +25,9 @@ const request=async(target,options)=>{
     if(mode==='lost')throw Error('interruption');
     return Response.json(stub);
   }
-  if(path==='invoices')return Response.json({has_after:false,has_before:false,data:[stub]});
+  if(path==='invoices')return Response.json({has_after:false,has_before:false,count:1,data:[stub]});
   if(path==='invoices/'+providerId){
-    if(url.searchParams.has('format'))return new Response(xml);
+    if(url.searchParams.has('format'))return new Response('<?xml version="1.0" encoding="UTF-8"?>\n'+xml);
     return Response.json(stub);
   }
   assert.equal(path,'invoice_events');
@@ -37,12 +37,13 @@ const request=async(target,options)=>{
   const after=Number(url.searchParams.get('starting_after_id'));
   const first=providerId*10;
   if(after===first&&!cut){ cut=true; throw Error('page unavailable'); }
-  if(after===first+1)return Response.json({data:[],has_after:false});
+  const codes=mode==='lost'?['api:uploaded','fr:213']:['api:uploaded','fr:200','fr:201','fr:202','fr:203'];
+  const last=first+codes.length-1;
+  if(after===last)return Response.json({data:[],has_after:false});
   assert.ok(after===0||after===first);
-  const event={id:after?first+1:first,invoice_id:providerId,
-    status_code:after?(mode==='lost'?'api:rejected':'api:validated'):'api:uploaded',
-    created_at:'2026-12-15T05:30:0'+(after?1:0)+'Z'};
-  return Response.json({data:[event],has_after:!after});
+  const events=codes.map((code,i)=>({id:first+i,invoice_id:providerId,status_code:code,
+    created_at:'2026-12-15T05:30:0'+i+'Z'}));
+  return Response.json({data:after?events.slice(1):events.slice(0,1),has_after:!after});
 };
 const run=(allowDeposit=false)=>runSandboxDispatch({
   entity,document,openClient,request,getAccessToken:async()=>'fiction',allowDeposit,
@@ -69,7 +70,7 @@ if(mode==='refused'){
   phase='events';
   await assert.rejects(run(),/page unavailable/);
   const resumed=await run();
-  assert.equal(resumed.afterId,providerId*10+1);
+  assert.equal(resumed.afterId,providerId*10+(mode==='lost'?1:4));
   assert.equal((await run()).afterId,resumed.afterId);
   assert.equal(reads,6);
 }

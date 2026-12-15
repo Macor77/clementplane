@@ -20,3 +20,29 @@ test('la réception du dépôt ne prouve ni validation, ni paiement',()=>{
   assert.equal(transmissionLabel('superpdp-sandbox','constructor'),'constructor');
   assert.equal(transmissionLabel('superpdp-sandbox','fr:212'),'Encaissement signalé à la plateforme');
 });
+
+const timeline=(...codes)=>({sandbox:'submitted',events:codes.map(code=>({provider:'superpdp-sandbox',code}))});
+
+test('la mise à disposition française ne prouve ni lecture ni règlement',()=>{
+  const flow=['api:uploaded','fr:200','fr:201','fr:202','fr:203'];
+  const status=deliveryStatus(timeline(...flow));
+  assert.equal(status.title,'Mise à disposition');
+  assert.match(status.detail,/lecture/);
+  assert.match(status.detail,/paiement/);
+  for (let n=200;n<=213;n++) {
+    assert.notEqual(transmissionLabel('superpdp-sandbox','fr:'+n),'fr:'+n);
+  }
+  assert.equal(transmissionLabel('brevo-fixture','fr:203'),'fr:203');
+  assert.equal(deliveryStatus(timeline('fr:212')).title,'Dépôt suivi');
+});
+
+test('les anomalies françaises restent visibles même si un autre événement arrive ensuite',()=>{
+  for(const code of ['fr:206','fr:207','fr:208','fr:210','fr:213','fr:501','ppf:flow-1-rejected']){
+    const status=deliveryStatus(timeline(code,'fr:200','fr:203','fr:212'));
+    assert.equal(status.tone,'attention',code);
+  }
+  assert.match(deliveryStatus(timeline('fr:210')).title,/refus/i);
+  assert.match(deliveryStatus(timeline('fr:213')).title,/rejet/i);
+  assert.notEqual(deliveryStatus(timeline('ppf:rejected-ack')).tone,'attention');
+  assert.equal(deliveryStatus(timeline('fr:203','fr:205')).title,'Dépôt suivi');
+});

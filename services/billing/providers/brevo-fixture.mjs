@@ -19,7 +19,14 @@ export function transmissionLabel(provider,code) {
     delivered:'Délivré au serveur destinataire',opened:'Signal de consultation non probant',request:'Accepté pour traitement',
     hard_bounce:'Échec définitif de délivrance',soft_bounce:'Échec temporaire de délivrance',blocked:'Message bloqué',
   }:{
-    'fr:212':'Encaissement signalé à la plateforme',
+    'fr:200':'Dépôt validé','fr:201':'Émission par la plateforme',
+    'fr:202':'Réception par la plateforme du client','fr:203':'Mise à disposition',
+    'fr:204':'Prise en charge','fr:205':'Approbation','fr:206':'Approbation partielle',
+    'fr:207':'Litige signalé','fr:208':'Suspension','fr:209':'Complément apporté',
+    'fr:210':'Refus du destinataire','fr:211':'Paiement transmis',
+    'fr:212':'Encaissement signalé à la plateforme','fr:213':'Rejet par la plateforme',
+    'fr:501':'Document irrecevable',
+    'api:received':'Réception technique','api:accepted':'Acceptation technique',
     'api:uploaded':'Dépôt technique reçu','api:validated':'Contrôle technique réussi','api:invalid':'Document invalide',
     'api:sent':'Transmis par la plateforme','api:rejected':'Rejeté par la plateforme','api:acknowledged':'Accusé technique reçu',
   };

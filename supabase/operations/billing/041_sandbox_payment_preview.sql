@@ -38,10 +38,17 @@ returns jsonb language sql stable security invoker set search_path='' as $$
       and a.kind='reverse' and a.data->>'payment_id'=c.source_id::text)
     and not exists(select from billing.documents adj where adj.entity_id=d.entity_id and adj.original_id=d.id
       and adj.status='issued')
+    -- French test pieces may only have api:uploaded and the four French delivery events.
+    -- Require the complete trail for this fallback. Only a separate local payment
+    -- supplies an amount. Provider events never create an accounting entry.
     and exists(select from billing.transmission_events e where e.entity_id=c.entity_id and e.document_id=c.document_id
-      and e.provider='superpdp-sandbox' and e.code='api:validated')
+      and e.provider='superpdp-sandbox'
+      having bool_or(e.code='api:validated') or
+        count(distinct e.code) filter(where e.code in ('fr:200','fr:201','fr:202','fr:203'))=4)
     and not exists(select from billing.transmission_events e where e.entity_id=c.entity_id and e.document_id=c.document_id
-      and e.provider='superpdp-sandbox' and e.code in ('fr:212','api:rejected','api:invalid'))
+      and e.provider='superpdp-sandbox' and
+        (e.code in ('fr:206','fr:207','fr:208','fr:210','fr:212','fr:213','fr:501','api:rejected','api:invalid')
+         or e.code like 'ppf:%-rejected'))
 $$;
 revoke all on function billing.preview_sandbox_payment(uuid,uuid,uuid)
   from public,anon,authenticated,service_role,billing_writer,billing_report_worker;

@@ -33,7 +33,7 @@ Le test `test_server_reporting_rebuilds_after_reversal_and_restart` montre le la
 
 ## Dépôt et encaissement en environnement local
 
-Le scénario automatisé `test_sandbox_dispatch_across_restarts` lance le connecteur sur une facture fictive, son avoir et une seconde facture refusée. Le code de la plateforme est remplacé par des réponses en mémoire. La réservation, les accusés et le journal utilisent PostgreSQL. Une réponse perdue, un premier relevé de statuts vide et une interruption de la lecture après une page donnent chacun lieu à une reprise. Le test exige une seule tentative de dépôt par pièce et deux événements conservés pour chaque dépôt accepté techniquement. Un refus immédiat reste consultable après redémarrage.
+Le scénario automatisé `test_sandbox_dispatch_across_restarts` lance le connecteur sur une facture fictive, son avoir et une seconde facture refusée. Le code de la plateforme est remplacé par des réponses en mémoire. La réservation, les accusés et le journal utilisent PostgreSQL. Une réponse perdue, un premier relevé de statuts vide et une interruption de la lecture après une page donnent chacun lieu à une reprise. Le test exige une seule tentative de dépôt par pièce. Cinq événements sont conservés pour la facture, deux pour l’avoir dont la réponse initiale a été perdue puis le rejet signalé. Un refus immédiat reste consultable après redémarrage.
 
 La fonction privée `billing.preview_sandbox_payment` prépare un exemple de message d’encaissement en lecture seule. La recette vérifie 5,01 € répartis en 2,00 € au taux de 5,5 % et 3,01 € au taux de 20 %. Une annulation invalide immédiatement l’aperçu. Un rejet, un précédent statut d’encaissement ou une journée encore à vérifier bloquent également sa préparation. Aucun envoi de statut n’est implémenté par cette fonction.
 
@@ -41,9 +41,19 @@ Le composant de transmission a été vérifié séparément dans Chromium aux qu
 
 [Préparation du test avec deux entreprises fictives](ACCES_SANDBOX.md)
 
+## Essai SUPER PDP du 15 décembre 2026
+
+| Contrôle | Constat | Portée |
+| --- | --- | --- |
+| Sociétés de test | Deux applications distinctes. Le propriétaire a obtenu le résultat OK pour les deux sociétés via OAuth sur son poste Windows. | Authentification et attribution des rôles confirmées. Aucun secret sur les serveurs de Clementplane. |
+| Pièces produites par Clementplane | Facture fictive de 300 € TTC et avoir intégral la référençant. Les deux XML ont passé le validateur web UBL, EN 16931 et règles françaises Flux 2. | Dépôt manuel unique par pièce depuis Burger Queen. Aucune émission par API dans cet essai. |
+| Historique du site | Les deux ventes présentent les étapes 200, 201, 202 et 203. Tricatel a reçu la facture et l’avoir. | Mise à disposition confirmée. Aucune preuve de lecture ou d’encaissement. |
+| Fichiers téléchargés | Dans les deux ventes, une déclaration XML UTF-8 et un LF précèdent les octets d’origine. Les deux achats ont la même déclaration sans LF. Les quatre corps correspondent aux deux empreintes initiales. | Comparaison locale des quatre fichiers issus du site. La restitution par API reste à mesurer. |
+| Reprise simulée | Les quatre fichiers sont reconnus avec un transport injecté. Modifier un chiffre du montant bloque les quatre rapprochements. Aucun nouveau dépôt. | Les identifiants de tentative et les réponses HTTP de ce test sont simulés. Le test public utilise exclusivement des cas synthétiques. |
+
 ## Validation restante avant un pilote
 
-1. **Entreprise fictive** — obtenir le compte de test SUPER PDP et ses habilitations. Vérifier la société, les permissions et l’environnement avant toute opération. Garder les secrets hors du dépôt.
+1. **Entreprises fictives** — contrôler à nouveau les permissions et les deux identités au début de chaque session. Garder les secrets hors du dépôt.
 2. **Parcours fournisseur** — enregistrer les résultats pour une facture, un avoir, une pièce rejetée, une interruption après dépôt, un paiement partiel et son annulation. Réconcilier la référence, l’original, les statuts et les montants. Vérifier qu’aucune reprise n’émet deux fois la pièce.
 3. **Points à confirmer par écrit** — accès multi-émetteurs et révocation, signatures d’événements, délais de visibilité, restitution de l’original, régularisation des périodes, contrôles d’identité, tarification, hébergement, incident et sortie. Aucun contact fournisseur lancé.
 4. **Données** — conserver le reçu de la copie séparément de la clé de déchiffrement et du fichier. Valider le coffre indépendant, les habilitations, les délais de restauration, les mesures de purge et la mise à jour du registre et de la notice. Les essais ne valent pas validation réglementaire.

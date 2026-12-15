@@ -11,8 +11,24 @@ export function deliveryStatus({sandbox,events=[]}){
     return {tone:'attention',title:'Statut à vérifier',detail:'Consulte l’historique avant toute action.'};
   }
   const history=events.filter(event=>event.provider==='superpdp-sandbox');
-  if(history.some(event=>['api:rejected','api:invalid'].includes(event.code))){
+  // SUPER PDP returns a collection of events, not a single final status.
+  // Never infer that a later event cleared a rejection or settled a balance.
+  const codes=new Set(history.map(event=>event.code));
+  const includesAny=(...values)=>values.some(code=>codes.has(code));
+  if(includesAny('api:rejected','api:invalid','fr:213','fr:501')){
     return {tone:'attention',title:'Pièce rejetée après le dépôt',detail:'Consulte l’historique pour vérifier le dernier contrôle. Le solde reste inchangé.'};
+  }
+  if(codes.has('fr:210')){
+    return {tone:'attention',title:'Refus du destinataire',detail:'Vérifie le motif du refus avant de corriger la pièce. Le solde reste inchangé.'};
+  }
+  if(history.some(event=>/^ppf:.*-rejected$/.test(event.code))){
+    return {tone:'attention',title:'Rejet d’un flux fiscal',detail:'Vérifie le retour de la plateforme avant toute correction. Ne redépose pas la pièce.'};
+  }
+  if(includesAny('fr:206','fr:207','fr:208')){
+    return {tone:'attention',title:'Historique à vérifier',detail:'Une approbation partielle, un litige ou une suspension a été signalé. Consulte les événements suivants.'};
+  }
+  if(codes.has('fr:203') && !includesAny('fr:204','fr:205','fr:209','fr:211','fr:212')){
+    return {tone:'recorded',title:'Mise à disposition',detail:'Le destinataire peut consulter la pièce. Ce statut ne confirme ni lecture ni paiement.'};
   }
   if(!history.length){
     return {tone:'pending',title:'Dépôt reçu',detail:'La plateforme de test n’a pas encore communiqué de statut.'};

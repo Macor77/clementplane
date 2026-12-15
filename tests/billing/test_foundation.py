@@ -682,12 +682,22 @@ class BillingTest(unittest.TestCase):
                 value(conn,confirm,proof[:5]+("rejected",None))
             self.assertIsNone(value(conn,preview,args))
             page={"companyId":company,"externalId":str(reference),"providerDocumentId":314,"afterId":0,
-                  "events":[{"providerEventId":57,"code":"api:validated","occurredAt":"2026-12-10T10:00:00Z"}]}
+                  "events":[{"providerEventId":57,"code":"api:uploaded","occurredAt":"2026-12-10T10:00:00Z"}]}
             value(conn,"select billing.save_sandbox_page(%s,%s,%s)",(self.entity,doc,Jsonb(page)))
             self.assertIsNone(value(conn,preview,args))
         self.assertEqual(drain(self.pg.connect,self.entity),["prepared","prepared"])
         with self.pg.connect() as conn:
+            self.assertIsNone(value(conn,preview,args))
+            record="insert into billing.transmission_events values(%s,%s,'superpdp-sandbox',%s,%s,now())"
+            with conn.transaction(force_rollback=True):
+                conn.execute(record,(self.entity,doc,'58','api:validated'))
+                equivalent=value(conn,preview,args)
+                self.assertIsNotNone(equivalent)
+            for i,code in enumerate(('fr:200','fr:201','fr:202','fr:203'),58):
+                self.assertIsNone(value(conn,preview,args))
+                conn.execute(record,(self.entity,doc,str(i),code))
             draft=value(conn,preview,args)
+            self.assertEqual(draft,equivalent)
             self.assertEqual(draft["invoice_id"],314)
             self.assertEqual(draft["status_code"],"fr:212")
             self.assertEqual(draft["details"][0]["reported_data"],[
@@ -696,13 +706,13 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(value(conn,preview,args),draft)
             self.assertIsNone(value(conn,preview,(self.other_entity,doc,pay)))
             self.assertIsNone(value(conn,preview,(self.entity,uuid4(),pay)))
-            self.assertEqual(value(conn,"select count(*) from billing.transmission_events where entity_id=%s",(self.entity,)),1)
-            with conn.transaction(force_rollback=True):
-                conn.execute("insert into billing.transmission_events values(%s,%s,'superpdp-sandbox','58','fr:212',now())",(self.entity,doc))
-                self.assertIsNone(value(conn,preview,args))
-            with conn.transaction(force_rollback=True):
-                conn.execute("insert into billing.transmission_events values(%s,%s,'superpdp-sandbox','59','api:rejected',now())",(self.entity,doc))
-                self.assertIsNone(value(conn,preview,args))
+            self.assertEqual(value(conn,"select count(*) from billing.transmission_events where entity_id=%s",(self.entity,)),5)
+            for blocking in ('fr:206','fr:207','fr:208','fr:210','fr:212','fr:213','fr:501',
+                             'api:rejected','api:invalid','ppf:flow-1-rejected'):
+                with self.subTest(blocking=blocking),conn.transaction(force_rollback=True):
+                    conn.execute("insert into billing.transmission_events values(%s,%s,'superpdp-sandbox','62',%s,now())",
+                                 (self.entity,doc,blocking))
+                    self.assertIsNone(value(conn,preview,args))
         with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user() as conn:
             value(conn,preview,args)
         with self.as_user() as conn:
@@ -803,7 +813,9 @@ class BillingTest(unittest.TestCase):
             with self.as_user() as conn:
                 info=value(conn,"select billing_api.delivery(%s,%s)",(self.entity,doc))
                 self.assertEqual(info["sandbox"],"rejected" if mode=="refused" else "submitted")
-                self.assertEqual(len(info["events"]),0 if mode=="refused" else 2)
+                codes={"normal":["api:uploaded","fr:200","fr:201","fr:202","fr:203"],
+                       "lost":["api:uploaded","fr:213"],"refused":[]}
+                self.assertEqual([event["code"] for event in info["events"]],codes[mode])
                 self.assertNotIn("external_id",info)
                 self.assertNotIn("company_id",info)
                 if mode=="normal":
@@ -817,7 +829,7 @@ class BillingTest(unittest.TestCase):
             bundle=value(conn,"select billing.export_entity(%s)",(self.entity,))
             self.assertEqual(len(bundle["sandbox_attempts"]),3)
             self.assertEqual(len(bundle["sandbox_links"]),3)
-            self.assertEqual(len(bundle["transmission_events"]),4)
+            self.assertEqual(len(bundle["transmission_events"]),7)
             self.assertEqual(len(verify_export(bundle,self.entity)),6)
             bad=deepcopy(bundle)
             bad["sandbox_links"][0]["company_id"]+=1

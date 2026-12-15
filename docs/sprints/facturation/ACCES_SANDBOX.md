@@ -1,8 +1,8 @@
 # SUPER PDP · préparer le premier essai
 
-**État au 15 décembre 2026** — le contrôle des accès est prêt et testé sur des réponses fictives. Aucun compte n’a été créé pour ce travail. La connexion à la plateforme attend deux applications de test.
+**Accès confirmés le 15 décembre 2026.** Les deux applications fictives sont créées. Le contrôle exécuté sur le poste du propriétaire a confirmé, via OAuth et la lecture de chaque société, le vendeur Burger Queen et l’acheteur Tricatel en environnement de test. Aucune clé n’a été confiée au dépôt ni à la CI. Ce résultat porte sur les accès. Les deux pièces d’essai ont emprunté l’interface web de SUPER PDP. [Preuves et limites](RECETTE_SERVEUR.md#essai-super-pdp-du-15-décembre-2026).
 
-## Côté propriétaire
+## Pour reproduire la création des accès dans un autre environnement de test
 
 1. Ouvrir le [guide de démarrage de SUPER PDP](https://www.superpdp.tech/documentation/2). Utiliser un compte de test ou [créer un compte](https://www.superpdp.tech/app/users/create) après vérification des conditions du fournisseur.
 2. Repérer les deux entreprises fictives du guide. **Burger Queen** est le vendeur et **Tricatel** l’acheteur. Ne pas ajouter Alter Prévention, un formateur réel ou une entreprise cliente.
@@ -28,7 +28,7 @@ Une erreur **CONFIGURATION** concerne les variables. **AUTH** indique une erreur
 
 ## Prochain contrôle distinct
 
-Après validation des accès, contrôler le routage entre les deux sociétés fictives, les originaux UBL, la réception, les refus et les corrections. Le parcours de délégation d’un futur formateur repose sur une autorisation distincte. Ne pas lui demander de confier ses propres secrets applicatifs à Clementplane.
+Contrôler par API les originaux UBL et les événements des deux sociétés avant de tester de nouvelles pièces, les refus et les corrections. Ne pas redéposer les pièces qui ont déjà circulé via le site. Le parcours de délégation d’un futur formateur repose sur une autorisation distincte. Ne pas lui demander de confier ses propres secrets applicatifs à Clementplane.
 
 Sources consultées le 15 décembre 2026 — [authentification](https://www.superpdp.tech/documentation/4), [synchronisation](https://www.superpdp.tech/documentation/14), [e-reporting](https://www.superpdp.tech/documentation/15) et [exemple officiel](https://github.com/superpdp/examples/blob/main/quick_start.js).
 

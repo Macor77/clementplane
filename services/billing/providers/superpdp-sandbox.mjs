@@ -1,8 +1,9 @@
-/** Server-side adapter for the SUPER PDP 1.42.0.beta contract.
+/** Server-side adapter for the SUPER PDP 1.43.0.beta contract.
  * The caller resolves the company binding and credentials for the authorized issuer.
  * Transport and credentials must be injected; nothing is connected to the application.
  */
 import { createHash } from 'node:crypto';
+import {matchOriginal, originalProof} from './superpdp-original.mjs';
 
 const externalReference = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const base = 'https://api.superpdp.tech/v1.beta/';
@@ -45,19 +46,27 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
 
   // The list API has no external_id filter. Look through outgoing invoices before
   // attributing an original, including pages after the first matching reference.
-  async function findOriginal(token, externalId, expectedHash) {
+  async function findOriginal(token, externalId, xml) {
     const pending = reason => ({ state: 'reconciliation_required', reason });
     const deadline = AbortSignal.timeout(60000);
     const query = new URLSearchParams({ direction: 'out', order: 'asc', limit: '1000' });
     let cursor = 0;
-    let matchId;
+    let matchId, count;
+    let seen = 0;
     try {
       while (true) {
         deadline.throwIfAborted();
         const response = await get('invoices?' + query, token, 'application/json', deadline);
         const page = await response.json();
-        if (!Array.isArray(page?.data) || typeof page.has_after !== 'boolean' ||
-            (cursor === 0 && page.has_before !== false) || (page.has_after && !page.data.length)) {
+        // count covers all pages. A moving or incomplete listing cannot prove uniqueness.
+        if (response.status !== 200 || !Array.isArray(page?.data) || page.data.length > 1000 ||
+            !Number.isSafeInteger(page.count) || page.count < 0 ||
+            (count !== undefined && count !== page.count) || page.has_before !== (cursor > 0)) {
+          return pending('invalid_page');
+        }
+        count = page.count;
+        seen += page.data.length;
+        if (seen > count || page.has_after !== (seen < count) || (page.has_after && !page.data.length)) {
           return pending('invalid_page');
         }
         for (const invoice of page.data) {
@@ -77,9 +86,7 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
       if (!matchId) return pending('reference_not_found');
 
       const original = await get('invoices/' + matchId + '?format=original', token, 'application/xml', deadline);
-      const digest = createHash('sha256');
-      for await (const chunk of original.body) digest.update(chunk);
-      if (digest.digest('hex') !== expectedHash) return pending('original_mismatch');
+      if (!await matchOriginal(original, originalProof(xml))) return pending('original_mismatch');
       return { state: 'submitted', providerDocumentId: matchId };
     } catch {
       return pending('lookup_unavailable');
@@ -96,7 +103,7 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
       const token=await sandboxToken();
       // This callback commits the unique attempt BEFORE the first possible POST.
       if (!await claimOnce({externalId,companyId:expectedCompanyId,hash})) {
-        return findOriginal(token, externalId, hash);
+        return findOriginal(token, externalId, xml);
       }
       const query=new URLSearchParams({external_id:externalId,processing_rule:'B2B'});
       try {

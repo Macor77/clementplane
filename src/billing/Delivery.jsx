@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { transmissionLabel } from '../../services/billing/providers/brevo-fixture.mjs';
+import {deliveryStatus} from '../../services/billing/delivery-status.mjs';
 import { rpc } from './client';
 import { useOperation } from './useOperation';
 
@@ -23,7 +24,11 @@ const checks={
   scope:'Vérifie le régime de TVA de cette opération avant toute déclaration fiscale.',
   unavailable:'Le contrôle fiscal est indisponible. Recharge la page pour réessayer.',
 };
-export default function Delivery({entity,documentId,command,write,client,invoiceEmail,check}) {
+export default function Delivery(props) {
+  return <DocumentDelivery key={props.entity+'/'+props.documentId} {...props}/>;
+}
+
+function DocumentDelivery({entity,documentId,command,write,client,invoiceEmail,check}) {
   const [delivery,setDelivery]=useState(null),[error,setError]=useState(''),op=useOperation();
   const [chosen,setChosen]=useState(''),[cc,setCc]=useState([]);
   const addresses=[...(client?.email_consent&&client.billing_email?[{email:client.billing_email,label:'Adresse de facturation'}]:[]),
@@ -44,12 +49,20 @@ export default function Delivery({entity,documentId,command,write,client,invoice
   if(error)return <p role="alert">{error}</p>;
   if(!delivery)return null;
   const {plan,state,xml}=delivery;
+  const status=deliveryStatus(delivery);
+  function refresh(){
+    op.run(async()=>{
+      const next=await rpc('delivery',{p_entity:entity,p_document:documentId});
+      if(!next){setDelivery(null);setError('Cette pièce n’est plus accessible.');return;}
+      setDelivery(next);
+    },'Suivi actualisé.');
+  }
   function download() {
     const url=URL.createObjectURL(new Blob([xml],{type:'application/xml'}));
     const a=document.createElement('a');a.href=url;a.download='Simulation-'+documentId+'.xml';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
   }
   return <section className="bill-card bill-delivery"><h3>Transmission</h3>
-    <p><strong>{labels[plan.channel]}</strong></p>{plan.channel==='platform'&&<p>La plateforme agréée de ton entreprise transmet la facture à celle de ton client. Tu peux ensuite suivre son traitement ici.</p>}<p>{reasons[plan.reason]}</p>
+    <p><strong>{labels[plan.channel]}</strong></p>{plan.channel==='platform'&&<p>Cette simulation permet de suivre le dépôt et les contrôles de la plateforme.</p>}<p>{reasons[plan.reason]}</p>
     {check&&plan.channel!=='review'&&<p role="status">{checks[check]}</p>}
     {plan.channel==='email'&&(state==='simulated'?<div><p>Destinataire · {plan.mail_to||invoiceEmail}</p>
       {plan.mail_cc?.length>0&&<p>En copie · {plan.mail_cc.join(', ')}</p>}</div>:write&&<fieldset className="bill-line"><legend>Destinataires de l’e-mail</legend>
@@ -64,6 +77,18 @@ export default function Delivery({entity,documentId,command,write,client,invoice
         const args={p_entity:entity,p_document:documentId};
         setDelivery(await (plan.channel==='email'?command('prepare_recipients',{...args,p_to:to,p_cc:cc}):command('prepare_delivery',args)));
       })}>Simuler la transmission</button>}
-    {xml&&<button onClick={download}>Télécharger le XML UBL</button>} {delivery.events?.length>0&&<ul>{delivery.events.map((event,index)=><li key={index}>
-      {new Date(event.at).toLocaleString('fr-FR')} · {transmissionLabel(event.provider,event.code)}</li>)}</ul>}{op.feedback}</section>;
+    {status&&<div role="status" className={'bill-receipt bill-receipt-'+status.tone}>
+      <strong>{status.title}</strong><p>{status.detail}</p>
+    </div>}
+    {delivery.events?.length>0&&<div className="bill-events"><h4>Historique de transmission</h4>
+      <ol>{[...delivery.events].reverse().map((event,index)=><li key={index}>
+        <time dateTime={event.at}>{new Date(event.at).toLocaleString('fr-FR',{
+          dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris',
+        })}</time> {transmissionLabel(event.provider,event.code)}</li>)}</ol>
+    </div>}
+    {state==='simulated'&&<div className="bill-tools">
+      {plan.channel==='platform'&&<button type="button" disabled={op.busy} onClick={refresh}>Actualiser le suivi</button>}
+      {xml&&<button type="button" onClick={download}>Télécharger le XML UBL</button>}
+    </div>}
+    {op.feedback}</section>;
 }

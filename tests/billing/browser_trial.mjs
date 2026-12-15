@@ -100,6 +100,10 @@ try {
   const pdfBytes=await readFile(await (await download).path());const pdf=await PDFDocument.load(pdfBytes);assert.ok(pdf.getPageCount()>=1);
   await page.getByRole('button',{name:'Simuler la transmission'}).click();
   await expect(page.getByText('Transmission simulée · Aucun envoi')).toBeVisible();
+  const deliveryReads=page.locator('.bill-delivery').getByRole('button',{name:'Actualiser le suivi'});
+  await deliveryReads.click();
+  await expect(page.getByText('Suivi actualisé.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Simuler la transmission'})).toHaveCount(0);
   const xmlDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Télécharger le XML UBL'}).click();
   assert.match(await readFile(await (await xmlDownload).path(),'utf8'),/<cbc:ID>TEST-1<\/cbc:ID>/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile overflow');

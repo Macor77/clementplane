@@ -87,12 +87,11 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
   }
 
   const provider = {
-    async submitInvoice({xml,externalId,expectedHash,claimOnce}) {
+    async submitInvoice({xml,externalId,expectedHash,claimOnce,requireReference=false}) {
       if (typeof xml!=='string' || !xml.includes('Simulation Clementplane') ||
           typeof externalId!=='string' || !externalReference.test(externalId) ||
           typeof claimOnce!=='function') throw new Error('BILLING_PROVIDER_INVALID_DOCUMENT');
-      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(xml));
-      const hash=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+      const hash=createHash('sha256').update(xml,'utf8').digest('hex');
       if(hash!==expectedHash)throw new Error('BILLING_PROVIDER_ARCHIVE_MISMATCH');
       const token=await sandboxToken();
       // This callback commits the unique attempt BEFORE the first possible POST.
@@ -108,7 +107,7 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
         if(!response.ok)return {state:'reconciliation_required'};
         const invoice=await response.json();
         if(!positiveId(invoice.id)||invoice.company_id!==expectedCompanyId||invoice.direction!=='out'||
-           (invoice.external_id!=null&&invoice.external_id!==externalId))return {state:'reconciliation_required'};
+           ((requireReference||invoice.external_id!=null)&&invoice.external_id!==externalId))return {state:'reconciliation_required'};
         return {state:'submitted',providerDocumentId:invoice.id};
       }catch{return {state:'reconciliation_required'};}
     },

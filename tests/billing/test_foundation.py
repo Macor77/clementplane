@@ -649,6 +649,63 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(state["events"][0]["code"],"delivered")
             self.assertEqual(value(conn,"select paid from billing_api.balances where entity_id=%s and id=%s",(self.entity,doc)),0)
 
+    def test_sandbox_dispatch_across_restarts(self):
+        import subprocess
+        from cluster import ROOT
+        from services.billing.fixture_vault import verify_export
+        from services.billing.report_worker import drain
+        with self.pg.connect() as conn:
+            conn.execute("""update billing.entities set french_services=true,reform_group='large_eti',
+                        tax_basis='cash',routing_address=siren where id=%s""",(self.entity,))
+            conn.execute("""update billing.customers set fiscal_verified=true,siren='000000002',
+                        routing_address='000000002' where entity_id=%s""",(self.entity,))
+            company=value(conn,"select coalesce(max(company_id),0)+1 from billing.sandbox_companies")
+            conn.execute("insert into billing.sandbox_companies values(%s,%s)",(self.entity,company))
+        original=uuid4()
+        for mode,doc in (("normal",original),("lost",uuid4()),("refused",uuid4())):
+            with self.as_user() as conn:
+                if mode=="lost":
+                    self.save(conn,doc,kind="credit",original=original)
+                else:
+                    self.save(conn,doc)
+                self.issue(conn,doc)
+                receipt=value(conn,"select billing_api.prepare_delivery(%s,%s,%s)",(self.entity,doc,uuid4()))
+                self.assertEqual(receipt["plan"]["channel"],"platform")
+            payload={"entity":str(self.entity),"document":str(doc),"companyId":company,"mode":mode}
+            subprocess.run(["node","tests/billing/sandbox_trial.mjs"],cwd=ROOT,input=json.dumps(payload).encode(),
+                           env=self.pg.env,check=True,timeout=30)
+            with self.as_user() as conn:
+                info=value(conn,"select billing_api.delivery(%s,%s)",(self.entity,doc))
+                self.assertEqual(info["sandbox"],"rejected" if mode=="refused" else "submitted")
+                self.assertEqual(len(info["events"]),0 if mode=="refused" else 2)
+                self.assertNotIn("external_id",info)
+                self.assertNotIn("company_id",info)
+                if mode=="normal":
+                    pay=self.action(conn,doc,"payment",{"amount":"2.45","method":"transfer","date":str(date.today())})
+            if mode=="normal":
+                self.assertEqual(drain(self.pg.connect,self.entity),["prepared"])
+                with self.as_user() as conn:
+                    self.action(conn,doc,"reverse",{"payment_id":str(pay),"reason":"Correction de recette"})
+                self.assertEqual(drain(self.pg.connect,self.entity),["review"])
+        with self.as_user() as conn:
+            bundle=value(conn,"select billing.export_entity(%s)",(self.entity,))
+            self.assertEqual(len(bundle["sandbox_attempts"]),3)
+            self.assertEqual(len(bundle["sandbox_links"]),3)
+            self.assertEqual(len(bundle["transmission_events"]),4)
+            self.assertEqual(len(verify_export(bundle,self.entity)),6)
+            bad=deepcopy(bundle)
+            bad["sandbox_links"][0]["company_id"]+=1
+            with self.assertRaises(ValueError):
+                verify_export(bad,self.entity)
+        with self.as_user(self.other) as conn:
+            self.assertEqual(value(conn,"select count(*) from billing.sandbox_links where entity_id=%s",(self.entity,)),0)
+            self.assertIsNone(value(conn,"select billing_api.delivery(%s,%s)",(self.entity,original)))
+        for sql in ("select external_id from billing.sandbox_attempts","select company_id from billing.sandbox_links",
+                    "select billing.sandbox_dispatch_context(null,null)",
+                    "select billing.save_sandbox_receipt(null,null,null,null,null,null,null)"):
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user() as conn:
+                conn.execute(sql)
+
     def test_sandbox_events_are_atomic_and_never_settle_a_balance(self):
         doc,reference = uuid4(),uuid4()
         with self.pg.connect() as conn:

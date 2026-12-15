@@ -70,6 +70,29 @@ def verify_export(bundle,entity):
     for section in ("sandbox_attempts","transmission_events","sandbox_links"):
         if any(row["document_id"] not in dispatched for row in bundle.get(section,[])):
             raise ValueError("Transmission sans pièce")
+    attempts={a["document_id"]:a for a in bundle.get("sandbox_attempts",[])}
+    if len(attempts)!=len(bundle.get("sandbox_attempts",[])):
+        raise ValueError("Tentative de dépôt en double")
+    linked=set()
+    remote=set()
+    refused=set()
+    for entry in bundle.get("sandbox_links",[]):
+        doc=entry["document_id"]
+        key=(entry["company_id"],entry["provider_document_id"])
+        outcome=entry.get("outcome","submitted")
+        if doc in linked or doc not in attempts or attempts[doc]["company_id"]!=key[0]:
+            raise ValueError("Rattachement du dépôt incohérent")
+        linked.add(doc)
+        if outcome=="rejected" and key[1] is None:
+            refused.add(doc)
+        elif outcome=="submitted" and type(key[1]) is int and key[1]>0 and key not in remote:
+            remote.add(key)
+        else:
+            raise ValueError("Accusé de dépôt incohérent")
+    for event in bundle.get("transmission_events",[]):
+        if event["provider"]=="superpdp-sandbox" and (event["document_id"] in refused or
+                ("sandbox_links" in bundle and event["document_id"] not in linked)):
+            raise ValueError("Événement sans dépôt confirmé")
     revisions={}
     for row in bundle.get("report_drafts",[]):
         key=(row["report_day"],row["revision"])

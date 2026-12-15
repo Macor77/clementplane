@@ -19,8 +19,9 @@ export function transmissionLabel(provider,code) {
     delivered:'Délivré au serveur destinataire',opened:'Signal de consultation non probant',request:'Accepté pour traitement',
     hard_bounce:'Échec définitif de délivrance',soft_bounce:'Échec temporaire de délivrance',blocked:'Message bloqué',
   }:{
+    'fr:212':'Encaissement signalé à la plateforme',
     'api:uploaded':'Dépôt technique reçu','api:validated':'Contrôle technique réussi','api:invalid':'Document invalide',
     'api:sent':'Transmis par la plateforme','api:rejected':'Rejeté par la plateforme','api:acknowledged':'Accusé technique reçu',
   };
-  return match[code]||code;
+  return Object.hasOwn(match,code)?match[code]:code;
 }

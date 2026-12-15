@@ -3,6 +3,7 @@
  * Transport and credentials must be injected; nothing is connected to the application.
  */
 import { createHash } from 'node:crypto';
+import {readEventPage} from './superpdp-events.mjs';
 import {matchOriginal, originalProof} from './superpdp-original.mjs';
 
 const externalReference = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -128,24 +129,7 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
           (externalId !== undefined && invoice.external_id !== externalId)) {
         throw new Error('BILLING_PROVIDER_DOCUMENT_UNAVAILABLE');
       }
-      const query = new URLSearchParams({ invoice_id: String(providerDocumentId), limit: '100' });
-      if (afterId) query.set('starting_after_id', String(afterId));
-      const page = await read('invoice_events?' + query, token);
-      if (!Array.isArray(page?.data) || page.data.length > 100 || typeof page.has_after !== 'boolean' || (page.has_after && !page.data.length)) {
-        throw new Error('BILLING_PROVIDER_INVALID_PAGE');
-      }
-      let last = afterId;
-      const events = page.data.map(event => {
-        if (event?.invoice_id !== providerDocumentId || !positiveId(event.id) || event.id <= last ||
-            typeof event.status_code !== 'string' || !event.status_code.trim() || event.status_code.length > 120 ||
-            /[\r\n\0]/.test(event.status_code) || typeof event.created_at !== 'string' ||
-            !/(Z|[+-]\d{2}:\d{2})$/i.test(event.created_at) || !Number.isFinite(Date.parse(event.created_at))) {
-          throw new Error('BILLING_PROVIDER_INVALID_EVENT');
-        }
-        last = event.id;
-        return { providerEventId: event.id, code: event.status_code, occurredAt: event.created_at };
-      });
-      return { events, nextCursor: page.has_after ? last : null };
+      return readEventPage(path=>read(path,token), providerDocumentId, afterId);
     },
     // The operator supplies a committed, issuer-specific cursor and store. A failed
     // checkpoint aborts pagination. Restart from storage, never from an in-memory guess.

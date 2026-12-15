@@ -103,7 +103,7 @@ test('synchronise les statuts par pages durables et reprend après interruption 
 });
 
 test('refuse un événement vide et arrête la lecture si le journal ne confirme pas la page',async()=>{
-  for(const status_code of ['','  ','x'.repeat(121),'delivered\n']){
+  for(const status_code of ['','  ','x'.repeat(121),'delivered\n','fr:2\t03']){
     await assert.rejects(fixture([company,invoice,{data:[{...event,status_code}],has_after:false}]).read(),/INVALID_EVENT/);
   }
   const ref='dff56bc1-1b2c-4c33-9b41-8ce9a23a294f';

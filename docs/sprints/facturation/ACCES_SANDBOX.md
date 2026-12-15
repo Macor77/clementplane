@@ -39,3 +39,18 @@ Les deux entreprises fictives sont présentes et leurs lignes Peppol sont active
 Le script 032 permet à l’opérateur d’une base de recette jetable de rattacher une paire précise de sociétés à un seul émetteur et à sa fiche client. La vérification contrôle les deux numéros, les deux adresses électroniques et le sens vendeur vers acheteur. Le suffixe de réponse, une autre société ou une adresse modifiée bloquent l’émission. Sans association, la règle de routage ordinaire reste en vigueur. L’approbation du routage est figée au moment de l’émission par le serveur. Les identifiants du compte utilisé et les secrets restent hors du dépôt.
 
 Le test automatisé utilise des identifiants synthétiques. La vérification de fichier et le contrôle de connexion par OAuth restent deux essais distincts.
+
+## Vérifier par API les deux pièces existantes
+
+Ce contrôle est indépendant du dépôt. Le service `checkSandboxExchange` dans `services/billing/providers/superpdp-exchange.mjs` reçoit le vendeur, l’acheteur, le transport et un manifeste local. Les deux numéros de société attendus sont obligatoires. Le manifeste comprend le total TTC de l’avoir intégral, les numéros de facture et d’avoir, leurs quatre identifiants distincts chez le prestataire et les empreintes calculées par `originalProof` sur les deux XML d’origine. Aucun identifiant du compte de recette n’est livré avec la branche.
+
+Les deux demandes de jeton sont les seules requêtes POST. Une fois les deux sociétés confirmées, le lecteur consulte les métadonnées, les originaux et l’historique paginé de chacune des quatre pièces. Il vérifie le sens, les types 380 et 381, la devise EUR, le total TTC, le lien entre l’avoir et la facture et les octets. Il vérifie les événements français 200 à 203 côté vendeur et 202 à 203 côté acheteur.
+
+- `verified` confirme la concordance des quatre exemplaires et la mise à disposition.
+- `pending` indique un parcours incomplet. Attendre puis reprendre uniquement la lecture.
+- `review` signale un événement nécessitant un examen. Vérifier le journal, sans nouveau dépôt.
+- Une erreur de lecture ou un écart arrête la vérification. Le code distingue le document, le sens et l’étape. Aucun détail fournisseur, jeton ou XML ne doit être communiqué.
+
+Les dépôts manuels n’ont pas la référence externe d’une tentative Clementplane. Ce contrôle ne les inscrit jamais dans le journal de soumission et ne modifie aucun solde. Un contrôle positif ne valide pas encore l’émission automatisée. Les tests de `tests/billing/exchange.test.mjs` utilisent des réponses fictives, dont des pages supplémentaires, un avoir mal rattaché et un retour de production.
+
+Référence consultée le 15 décembre 2026 — [SUPER PDP OpenAPI 1.43.0.beta](https://www.superpdp.tech/openapi/).

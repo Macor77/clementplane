@@ -1,4 +1,4 @@
-/** Operator-only identity check. No invoice route, token storage or automatic execution. */
+/** Operator-only sandbox checks. Never persist or print a token. */
 import {pathToFileURL} from 'node:url';
 
 const origin='https://api.superpdp.tech';
@@ -32,17 +32,41 @@ async function identify(party,role,request){
     const company=await response.json();
     if(company.env!=='sandbox'||!positive(company.id)||
        (party.companyId!==undefined&&company.id!==party.companyId))throw Error();
-    return company.id;
+    // A short-lived, read-only view. The consumer never receives the bearer token.
+    const get=async path=>{
+      if(typeof path!=='string' || !/^(?:invoices\/[1-9]\d*(?:\?format=original)?|invoice_events\?invoice_id=[1-9]\d*&limit=100(?:&starting_after_id=[1-9]\d*)?)$/.test(path)){
+        throw Error('SUPERPDP_READ_SCOPE');
+      }
+      try {
+        const raw=path.endsWith('?format=original');
+        const result=await request(origin+'/v1.beta/'+path,{
+          ...options(),method:'GET',headers:{Accept:raw?'application/xml':'application/json',Authorization:'Bearer '+token},
+        });
+        if(result.status!==200)throw Error();
+        return raw?result:await result.json();
+      }catch{throw Error('SUPERPDP_READ');}
+    };
+    return {id:company.id,get};
   }catch{throw Error('SUPERPDP_'+role+'_IDENTITY');}
 }
 
-export async function checkSandboxPair({seller,buyer,request}){
+async function authenticate({seller,buyer,request}){
   if(typeof request!=='function'||!valid(seller)||!valid(buyer)||seller.clientId===buyer.clientId||
      (seller.companyId!==undefined&&seller.companyId===buyer.companyId))throw Error('SUPERPDP_CONFIGURATION');
-  const sellerId=await identify(seller,'SELLER',request);
-  const buyerId=await identify(buyer,'BUYER',request);
-  if(sellerId===buyerId)throw Error('SUPERPDP_DUPLICATE_IDENTITY');
-  return {environment:'sandbox',sellerId,buyerId};
+  const out=await identify(seller,'SELLER',request);
+  const incoming=await identify(buyer,'BUYER',request);
+  if(out.id===incoming.id)throw Error('SUPERPDP_DUPLICATE_IDENTITY');
+  return {out,in:incoming};
+}
+
+export async function openSandboxReaders(options){
+  if(!positive(options.seller?.companyId)||!positive(options.buyer?.companyId))throw Error('SUPERPDP_CONFIGURATION');
+  return authenticate(options);
+}
+
+export async function checkSandboxPair(options){
+  const pair=await authenticate(options);
+  return {environment:'sandbox',sellerId:pair.out.id,buyerId:pair.in.id};
 }
 
 function config(role){

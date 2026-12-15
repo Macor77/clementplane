@@ -28,6 +28,8 @@ try {
   const mission={id:e.BILLING_TRIAL_MISSION,trainer_id:e.BILLING_TRIAL_TRAINER,title:'Mission fictive',formation:'Atelier mobile',client_name:'Client fictif',
     location:'Rue test',dates:[{date:'2026-12-10'}],fee:200,fee_unit:'day',status:'confirmed',created_at:'2026-12-10',updated_at:'2026-12-10'};
   const reportReads=[];
+  let simulatedHistory;
+  const deliveryRoutes=[];
   await page.route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url());
     if(u.origin===base||u.protocol==='blob:')return route.continue();
@@ -38,6 +40,13 @@ try {
       const response=await route.fetch({url:gateway.origin+path+u.search});
       if(response.status()>=400)console.error('Réponse de la passerelle locale',path,response.status());
       if(path==='/report_contributions')reportReads.push(response.status());
+      if(simulatedHistory){
+        deliveryRoutes.push(path);
+        if(path==='/rpc/delivery' && response.ok()){
+          const stored=await response.json();
+          return route.fulfill({response,json:{...stored,sandbox:'submitted',events:simulatedHistory}});
+        }
+      }
       return route.fulfill({response});
     }
     let body=[];
@@ -108,6 +117,29 @@ try {
   await expect(page.getByRole('button',{name:'Simuler la transmission'})).toHaveCount(0);
   const xmlDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Télécharger le XML UBL'}).click();
   assert.match(await readFile(await (await xmlDownload).path(),'utf8'),/<cbc:ID>TEST-1<\/cbc:ID>/);
+  // Keep the real fixture response and inject only the sandbox provider's timeline.
+  const trail=['api:uploaded','fr:200','fr:201','fr:202','fr:203'];
+  const examples=[['','Mise à disposition'],['fr:213','Pièce rejetée après le dépôt'],
+    ['fr:210','Refus du destinataire'],['fr:207','Historique à vérifier'],['fr:212','Dépôt suivi']];
+  for(const [extra,title] of examples){
+    simulatedHistory=(extra?[...trail,extra]:trail).map((code,index)=>({
+      provider:'superpdp-sandbox',code,at:'2026-12-15T07:56:2'+index+'Z',
+    }));
+    await deliveryReads.click();
+    await expect(page.locator('.bill-receipt strong')).toHaveText(title);
+    await expect(page.locator('.bill-events li')).toHaveCount(simulatedHistory.length);
+    await expect(page.locator('.bill-events')).toContainText('Réception par la plateforme du client');
+    await expect(page.getByRole('button',{name:'Simuler la transmission'})).toHaveCount(0);
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:844});
+      assert.ok(await page.locator('.bill-delivery').evaluate(el=>el.scrollWidth<=el.clientWidth+1),title+' '+width);
+    }
+    await page.setViewportSize({width:390,height:844});
+  }
+  simulatedHistory=undefined;
+  assert.equal(deliveryRoutes.filter(path=>path==='/rpc/delivery').length,examples.length);
+  assert.ok(!deliveryRoutes.some(path=>path.includes('prepare_delivery')||path.includes('prepare_recipients')));
+  console.log('PASS suivi fictif · 5 historiques à 320, 390, 768 et 1440 px, 5 actualisations sans dépôt.');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile overflow');
   await expect(page.getByRole('link',{name:'Paiements et relances',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:/Retour aux factures/}).click();

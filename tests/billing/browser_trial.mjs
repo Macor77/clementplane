@@ -24,6 +24,7 @@ try {
   await page.addInitScript(({token,user})=>{localStorage.setItem('sb-127-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_in:600,
     expires_at:Math.floor(Date.now()/1000)+600,token_type:'bearer',user}));sessionStorage.setItem('timeforma_active_space','trainer');},{token:e.BILLING_TRIAL_TOKEN,user});
   page.on('dialog',d=>d.accept());
+  page.on('pageerror',error=>console.error('Erreur de rendu',error.name,error.message.slice(0,250)));
   const mission={id:e.BILLING_TRIAL_MISSION,trainer_id:e.BILLING_TRIAL_TRAINER,title:'Mission fictive',formation:'Atelier mobile',client_name:'Client fictif',
     location:'Rue test',dates:[{date:'2026-12-10'}],fee:200,fee_unit:'day',status:'confirmed',created_at:'2026-12-10',updated_at:'2026-12-10'};
   const reportReads=[];
@@ -35,6 +36,7 @@ try {
     if(headers['accept-profile']==='billing_api'||headers['content-profile']==='billing_api'){
       const path=u.pathname.replace(/^\/rest\/v1/,'');
       const response=await route.fetch({url:gateway.origin+path+u.search});
+      if(response.status()>=400)console.error('Réponse de la passerelle locale',path,response.status());
       if(path==='/report_contributions')reportReads.push(response.status());
       return route.fulfill({response});
     }
@@ -199,7 +201,11 @@ try {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desktop overflow');
   console.log('PASS mobile 390px → mission, brouillon, aperçu, émission, PDF lisible, XML UBL, encaissement partiel, relance personnalisée, sauvegarde, justificatif, mission OF et export. Desktop 1440px.');
 }catch(error){
-  if(debugPage)console.error((await debugPage.locator('main').innerText()).slice(-2500));
+  // A missing root or a closed tab must never mask the original assertion.
+  if(debugPage&&!debugPage.isClosed()){
+    const summary=await debugPage.locator('body').innerText({timeout:1500}).catch(()=>'Page indisponible');
+    console.error('Écran de recette fictive',summary.slice(-1600));
+  }
   throw error;
 }finally{
   await browser?.close();

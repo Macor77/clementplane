@@ -1,0 +1,68 @@
+-- Private fixture operator only. No external endpoint or credential.
+begin;
+do $$ begin
+  if current_setting('clementplane.billing_fixture',true) is distinct from 'on' then raise exception 'Fixture required'; end if;
+end $$;
+
+create table billing.sandbox_links (
+  entity_id uuid not null, document_id uuid not null, company_id bigint not null,
+  provider_document_id bigint not null check(provider_document_id between 1 and 9007199254740991),
+  primary key(entity_id,document_id), unique(company_id,provider_document_id),
+  foreign key(entity_id,document_id) references billing.sandbox_attempts(entity_id,document_id),
+  foreign key(entity_id,company_id) references billing.sandbox_companies(entity_id,company_id)
+);
+alter table billing.sandbox_links enable row level security;
+revoke all on billing.sandbox_links from public,anon,authenticated,service_role,billing_writer;
+create trigger preserve_sandbox_link before update or delete on billing.sandbox_links
+  for each row execute function billing.guard_history();
+
+-- Bind a receipt to the reserved attempt and store a whole page or nothing.
+-- The cursor comes from the immutable journal, including on a restart.
+create function billing.save_sandbox_page(p_entity uuid,p_document uuid,p_page jsonb)
+returns bigint language plpgsql security invoker set search_path='' as $$
+declare
+  company bigint := (p_page->>'companyId')::bigint;
+  remote_id bigint := (p_page->>'providerDocumentId')::bigint;
+  cursor_in bigint := (p_page->>'afterId')::bigint;
+  item jsonb; last_seen bigint; saved bigint; incoming bigint; code_in text; stamp timestamptz;
+begin
+  perform 1 from billing.sandbox_attempts
+   where entity_id=p_entity and document_id=p_document and company_id=company
+     and external_id=(p_page->>'externalId')::uuid for update;
+  if not found then raise exception 'BILLING_SANDBOX_BINDING'; end if;
+  if cursor_in is null or cursor_in<0 or jsonb_typeof(p_page->'events') is distinct from 'array'
+     or jsonb_array_length(p_page->'events') not between 1 and 100 then
+    raise exception 'BILLING_SANDBOX_PAGE';
+  end if;
+  insert into billing.sandbox_links values(p_entity,p_document,company,remote_id) on conflict do nothing;
+  if not exists (select from billing.sandbox_links where entity_id=p_entity and document_id=p_document
+      and company_id=company and provider_document_id=remote_id) then
+    raise exception 'BILLING_SANDBOX_DOCUMENT';
+  end if;
+  select coalesce(max(event_id::bigint),0) into saved from billing.transmission_events
+    where entity_id=p_entity and document_id=p_document and provider='superpdp-sandbox';
+  if cursor_in>saved then raise exception 'BILLING_SANDBOX_CURSOR'; end if;
+  last_seen:=cursor_in;
+  for item in select value from jsonb_array_elements(p_page->'events') loop
+    incoming:=(item->>'providerEventId')::bigint;
+    code_in:=item->>'code';
+    stamp:=(item->>'occurredAt')::timestamptz;
+    if incoming is null or incoming<=last_seen or incoming>9007199254740991
+       or nullif(btrim(code_in),'') is null or code_in ~ '[[:cntrl:]]'
+       or stamp is null or not isfinite(stamp) or item->>'occurredAt' !~ '(Z|[+-][0-9]{2}:[0-9]{2})$'
+    then raise exception 'BILLING_SANDBOX_EVENT'; end if;
+    if cursor_in<saved then
+      if not exists(select from billing.transmission_events where entity_id=p_entity and document_id=p_document
+        and provider='superpdp-sandbox' and event_id=incoming::text and code=code_in and occurred_at=stamp)
+      then raise exception 'BILLING_SANDBOX_REPLAY'; end if;
+    else
+      insert into billing.transmission_events values
+        (p_entity,p_document,'superpdp-sandbox',incoming::text,code_in,stamp);
+    end if;
+    last_seen:=incoming;
+  end loop;
+  return greatest(saved,last_seen);
+end $$;
+revoke all on function billing.save_sandbox_page(uuid,uuid,jsonb)
+  from public,anon,authenticated,service_role,billing_writer;
+commit;

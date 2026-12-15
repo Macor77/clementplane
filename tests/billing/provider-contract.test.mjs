@@ -22,7 +22,7 @@ function fixture(responses) {
       return { ok: true, json: async () => body };
     },
   });
-  return { calls, read: options => reader.readDocumentEvents({providerDocumentId:81, ...options}) };
+  return { calls, reader, read: options => reader.readDocumentEvents({providerDocumentId:81, ...options}) };
 }
 
 test('reads events for the bound sandbox company, preserving codes and cursor', async () => {
@@ -63,4 +63,53 @@ test('validates input before requesting credentials and transport', async () => 
   await assert.rejects(f.read({providerDocumentId:-1}),/INVALID_CURSOR_OR_DOCUMENT/);
   await assert.rejects(f.read({afterId:'17'}),/INVALID_CURSOR_OR_DOCUMENT/);
   assert.equal(f.calls.length,0);
+});
+
+test('synchronise les statuts par pages durables et reprend après interruption sans soumission', async()=>{
+  const ref='c206debe-f011-476b-adc0-e3508b693212';
+  const doc={...invoice,external_id:ref};
+  const page={data:[event],has_after:true};
+  const end={data:[{...event,id:38,status_code:'api:rejected'}],has_after:false};
+  const log=[],calls=[];
+  let fail=true;
+  const provider=createSuperPdpSandboxReader({
+    expectedCompanyId:company.id,getAccessToken:async()=>'fiction',
+    request:async(url,options)=>{
+      assert.equal(options.method,'GET');
+      const target=new URL(url);
+      if(target.pathname.endsWith('/companies/me'))return Response.json(company);
+      if(target.pathname.endsWith('/invoices/81'))return Response.json(doc);
+      const cursor=Number(target.searchParams.get('starting_after_id'));
+      calls.push(cursor);
+      if(cursor===37&&fail)throw new Error('coupure');
+      return Response.json(cursor===0?page:end);
+    },
+  });
+  const sync=(afterId,externalId=ref)=>provider.syncDocumentEvents({
+    providerDocumentId:81,externalId,afterId,
+    savePage:async item=>{ log.push(item);return item.events.at(-1).providerEventId; },
+  });
+  await assert.rejects(sync(0),/coupure/);
+  assert.equal(log.length,1);
+  assert.equal(log[0].afterId,0);
+  assert.equal(log[0].companyId,company.id);
+  assert.equal(log[0].externalId,ref);
+  fail=false;
+  assert.deepEqual(await sync(37),{afterId:38,hasMore:false});
+  assert.deepEqual(calls,[0,37,37]);
+  assert.deepEqual(log.flatMap(p=>p.events.map(e=>e.code)),['api:uploaded','api:rejected']);
+  await assert.rejects(sync(0,ref.replace('c20','a20')),/DOCUMENT_UNAVAILABLE/);
+  assert.equal(calls.length,3);
+});
+
+test('refuse un événement vide et arrête la lecture si le journal ne confirme pas la page',async()=>{
+  for(const status_code of ['','  ','x'.repeat(121),'delivered\n']){
+    await assert.rejects(fixture([company,invoice,{data:[{...event,status_code}],has_after:false}]).read(),/INVALID_EVENT/);
+  }
+  const ref='dff56bc1-1b2c-4c33-9b41-8ce9a23a294f';
+  const source=fixture([company,{...invoice,external_id:ref},{data:[event],has_after:true}]);
+  await assert.rejects(source.reader.syncDocumentEvents({
+    providerDocumentId:81,externalId:ref,savePage:async()=>0,
+  }),/CHECKPOINT/);
+  assert.equal(source.calls.length,3);
 });

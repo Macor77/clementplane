@@ -136,10 +136,15 @@ try {
   await expect(page.locator('.inv-table .inv-progress')).toContainText('Paiement partiel');
   await follow.click();
   await page.getByRole('button',{name:'Relancer le client'}).click();
+  await expect(page.getByText('Aucune relance enregistrée pour cette facture.')).toBeVisible();
   await page.getByLabel('Destinataire',{exact:true}).fill('client@example.invalid');
   await page.getByLabel('Objet',{exact:true}).fill('Relance de recette personnalisée');
   await page.getByRole('button',{name:'Simuler l’envoi maintenant'}).click();
   await expect(page.getByText('Relance de recette personnalisée',{exact:false})).toBeVisible();
+  await page.getByRole('button',{name:'Relancer le client'}).click();
+  await expect(page.locator('form').getByText('Dernière relance simulée')).toBeVisible();
+  await expect(page.locator('form bdi')).toHaveText('client@example.invalid');
+  await page.locator('form').getByRole('button',{name:'Annuler',exact:true}).click();
   await page.getByRole('button',{name:'Signaler un litige ou un impayé'}).click();
   await page.getByLabel('Nature',{exact:true}).selectOption('safeguard');
   await expect(page.getByLabel('Date du jugement')).toBeVisible();

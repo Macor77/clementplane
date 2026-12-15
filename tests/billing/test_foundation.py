@@ -295,6 +295,30 @@ class BillingTest(unittest.TestCase):
             self.save(conn,doc,content={**self.content,"service_start":str(date.today()+timedelta(days=2))})
             self.issue(conn,doc)
 
+    def test_reminder_uses_visible_history_and_amount(self):
+        doc,first,second=uuid4(),uuid4(),uuid4()
+        request={"previous_reminder":None,"expected_remaining":"34.10","subject":"Suivi","body":"Exemple","to":"client@example.invalid"}
+        with self.as_user() as conn:
+            self.save(conn,doc)
+            self.issue(conn,doc)
+            with self.assertRaisesRegex(psycopg.Error,"INVALID_REMINDER"),conn.transaction():
+                self.action(conn,doc,"reminder",dict(request,subject="Suivi\nAutre ligne"))
+            self.assertEqual(self.action(conn,doc,"reminder",request,first),first)
+            self.assertEqual(self.action(conn,doc,"reminder",request,first),first)
+            with self.assertRaisesRegex(psycopg.Error,"REMINDER_CHANGED"),conn.transaction():
+                self.action(conn,doc,"reminder",request,second)
+            request["previous_reminder"]=str(first)
+            self.action(conn,doc,"payment",{"amount":"4.10","method":"transfer","date":str(date.today())})
+            with self.assertRaisesRegex(psycopg.Error,"REMINDER_CHANGED"),conn.transaction():
+                self.action(conn,doc,"reminder",request,second)
+            request["expected_remaining"]="30.00"
+            self.assertEqual(self.action(conn,doc,"reminder",request,second),second)
+            self.action(conn,doc,"payment",{"amount":"30.00","method":"transfer","date":str(date.today())})
+            with self.assertRaisesRegex(psycopg.Error,"REMINDER_SUSPENDED"),conn.transaction():
+                self.action(conn,doc,"reminder",dict(request,previous_reminder=str(second)))
+            self.assertEqual(value(conn,"select count(*) from billing_api.history where entity_id=%s and kind='reminder'",(self.entity,)),2)
+            self.assertEqual(value(conn,"select count(*) from billing.dispatches where entity_id=%s",(self.entity,)),0)
+
     def test_manual_payments_claim_history_and_no_delivery(self):
         doc, payment = uuid4(), uuid4()
         entry={"amount":"14.10","method":"transfer","date":str(date.today()),"reference":"TEST"}
@@ -492,6 +516,106 @@ class BillingTest(unittest.TestCase):
         with self.pg.connect() as conn:
             self.assertEqual(value(conn,"select last_value from billing.series where entity_id=%s",(self.entity,)),9999)
 
+    def test_server_reporting_rebuilds_after_reversal_and_restart(self):
+        from services.billing.report_worker import process_day, reserve, finish, calculate, run_local_worker
+        from threading import Event
+        doc = uuid4()
+        today = str(date.today())
+        day = str(date.today() - timedelta(days=2))
+        with self.pg.connect() as conn:
+            conn.execute("update billing.entities set french_services=true,reform_group='large_eti',tax_basis='cash' where id=%s",(self.entity,))
+            conn.execute("update billing.customers set fiscal_verified=true,category='individual' where entity_id=%s",(self.entity,))
+        with self.as_user() as conn:
+            self.save(conn,doc)
+        self.assertEqual(process_day(self.pg.connect,self.entity), "idle")
+        with self.as_user() as conn:
+            self.issue(conn,doc)
+        stop = Event()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            worker = pool.submit(run_local_worker,self.pg.connect,[self.entity],stop,1)
+            try:
+                for _ in range(100):
+                    with self.as_user() as conn:
+                        if value(conn,"select status from billing_api.reporting_status where entity_id=%s",(self.entity,))=="prepared":
+                            break
+                    stop.wait(0.05)
+                else:
+                    self.fail("worker did not prepare the invoice")
+            finally:
+                stop.set()
+                worker.result()
+        self.assertEqual(process_day(self.pg.connect,self.entity),"idle")
+        payment = {"amount":"5.01","method":"transfer","date":day}
+        with self.as_user() as conn:
+            key = self.action(conn,doc,"payment",payment)
+        self.assertEqual(process_day(self.pg.connect,self.other_entity),"idle")
+        job = reserve(self.pg.connect,self.entity)
+        self.assertEqual(job["day"],day)
+        self.assertIsNone(reserve(self.pg.connect,self.entity))
+        # A stopped worker leaves a lease. Only its successor can commit.
+        with self.pg.connect() as conn:
+            conn.execute("update billing.report_jobs set available_at=now()-interval '1 second' where entity_id=%s",(self.entity,))
+        self.assertEqual(process_day(self.pg.connect,self.entity),"prepared")
+        self.assertFalse(finish(self.pg.connect,job,calculate(job)))
+        def history(conn):
+            return conn.execute("""select revision, draft from billing.report_drafts
+                where entity_id=%s and report_day=%s order by revision""",(self.entity,day)).fetchall()
+        with self.pg.connect() as conn:
+            self.assertEqual(history(conn)[0][1]["payment"]["subtotals"][0]["amount"],"5.01")
+        with self.as_user() as conn:
+            self.action(conn,doc,"reverse",{"payment_id":str(key),"reason":"Erreur de saisie"})
+        self.assertEqual(process_day(self.pg.connect,self.entity),"review")
+        with self.pg.connect() as conn:
+            first, second = history(conn)
+            self.assertEqual([first[0],second[0]],[1,2])
+            self.assertIsNone(second[1]["payment"])
+            self.assertFalse(second[1]["ready"])
+            self.assertEqual(len(second[1]["review"]),1)
+            self.assertEqual(value(conn,"select count(*) from billing.report_drafts where entity_id=%s and report_day=%s",(self.entity,today)),1)
+            self.assertEqual(value(conn,"select count(*) from billing.dispatches where entity_id=%s",(self.entity,)),0)
+        for role in ("authenticated","billing_report_worker","service_role","anon"):
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege), self.pg.connect(role=role,user=self.owner) as conn:
+                conn.execute("select * from billing.report_drafts")
+        with self.as_user() as conn:
+            backup = value(conn,"select billing.export_entity(%s)",(self.entity,))
+            self.assertEqual(len(backup["report_drafts"]),3)
+            self.assertEqual(len(backup["report_status"]),2)
+            self.assertNotIn("lease",backup["report_status"][0])
+            self.assertEqual(value(conn,"select count(*) from billing_api.reporting_status where entity_id=%s and status='review'",(self.entity,)),1)
+        with self.as_user(self.other) as conn:
+            self.assertEqual(value(conn,"select count(*) from billing_api.reporting_status where entity_id=%s",(self.entity,)),0)
+
+    def test_server_reporting_atomicity_retry_concurrency(self):
+        from services.billing.report_worker import process_day, reserve, finish, calculate
+        from unittest.mock import patch
+        doc = uuid4()
+        with self.assertRaisesRegex(RuntimeError,'rollback'), self.as_user() as conn:
+            self.save(conn,doc)
+            self.issue(conn,doc)
+            raise RuntimeError("rollback")
+        self.assertIsNone(reserve(self.pg.connect,self.entity))
+        with self.as_user() as conn:
+            self.save(conn,doc)
+            self.issue(conn,doc)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = list(pool.map(lambda _:reserve(self.pg.connect,self.entity),range(2)))
+        self.assertEqual(jobs.count(None),1)
+        stale = next(j for j in jobs if j)
+        with self.as_user() as conn:
+            self.action(conn,doc,"payment",{"amount":"5.01","method":"transfer","date":stale["day"]})
+        self.assertFalse(finish(self.pg.connect,stale,calculate(stale)))
+        with patch("services.billing.report_worker.calculate",side_effect=ValueError("private data")):
+            self.assertEqual(process_day(self.pg.connect,self.entity),"retry")
+        self.assertIsNone(reserve(self.pg.connect,self.entity))
+        with self.pg.connect() as conn:
+            self.assertEqual(value(conn,"select failures from billing.report_jobs where entity_id=%s",(self.entity,)),1)
+            conn.execute("update billing.report_jobs set available_at=now()-interval '1 second' where entity_id=%s",(self.entity,))
+        self.assertEqual(process_day(self.pg.connect,self.entity),"review")
+        with self.as_user() as conn:
+            self.assertEqual(value(conn,"select status from billing_api.reporting_status where entity_id=%s",(self.entity,)),"review")
+        with self.pg.connect() as conn:
+            self.assertEqual(value(conn,"select count(*) from billing.report_drafts where entity_id=%s",(self.entity,)),1)
+
     def test_cash_reporting_contributions_and_ledger(self):
         doc=uuid4()
         with self.pg.connect() as conn:
@@ -524,6 +648,53 @@ class BillingTest(unittest.TestCase):
             state=value(conn,"select billing_api.delivery(%s,%s)",(self.entity,doc))
             self.assertEqual(state["events"][0]["code"],"delivered")
             self.assertEqual(value(conn,"select paid from billing_api.balances where entity_id=%s and id=%s",(self.entity,doc)),0)
+
+    def test_sandbox_events_are_atomic_and_never_settle_a_balance(self):
+        doc,reference = uuid4(),uuid4()
+        with self.pg.connect() as conn:
+            conn.execute("""update billing.entities set french_services=true,reform_group='large_eti',
+                     tax_basis='cash',routing_address=siren where id=%s""",(self.entity,))
+            conn.execute("""update billing.customers set fiscal_verified=true,siren='000000002',
+                     routing_address='000000002' where entity_id=%s""",(self.entity,))
+            company = value(conn,"select coalesce(max(company_id),0)+1 from billing.sandbox_companies")
+            conn.execute("insert into billing.sandbox_companies values(%s,%s)",(self.entity,company))
+        with self.as_user() as conn:
+            self.save(conn,doc)
+            self.issue(conn,doc)
+            receipt=value(conn,"select billing_api.prepare_delivery(%s,%s,%s)",(self.entity,doc,uuid4()))
+            self.assertEqual(receipt["plan"]["channel"],"platform")
+        event={"providerEventId":37,"code":"api:uploaded","occurredAt":"2026-12-10T10:00:00Z"}
+        page={"companyId":company,"externalId":str(reference),"providerDocumentId":81,"afterId":0,"events":[event]}
+        sql="select billing.save_sandbox_page(%s,%s,%s)"
+        with self.pg.connect() as conn:
+            self.assertTrue(value(conn,"select billing.claim_sandbox_attempt(%s,%s,%s,%s,%s)",
+                            (self.entity,doc,company,receipt["sha256"],reference)))
+            def persist(payload):
+                return value(conn,sql,(self.entity,doc,Jsonb(payload)))
+            self.assertEqual(persist(page),37)
+            self.assertEqual(persist(page),37)
+            second=dict(event,providerEventId=42,code="api:rejected")
+            for bad in (dict(page,companyId=company+1),dict(page,externalId=str(uuid4())),
+                        dict(page,providerDocumentId=82),dict(page,afterId=40,events=[second]),
+                        dict(page,events=[dict(event,code="api:sent")]),
+                        dict(page,afterId=37,events=[second,second])):
+                with self.assertRaisesRegex(psycopg.Error,"BILLING_SANDBOX_"),conn.transaction():
+                    persist(bad)
+            self.assertEqual(value(conn,"select count(*) from billing.transmission_events where entity_id=%s",(self.entity,)),1)
+            self.assertEqual(persist(dict(page,afterId=37,events=[second])),42)
+        with self.as_user() as conn:
+            state=value(conn,"select billing_api.delivery(%s,%s)",(self.entity,doc))
+            from services.billing.fixture_vault import verify_export
+            archive=value(conn,"select billing.export_entity(%s)",(self.entity,))
+            self.assertEqual(archive["sandbox_links"][0]["provider_document_id"],81)
+            self.assertEqual(len(archive["transmission_events"]),2)
+            verify_export(archive,self.entity)
+            self.assertEqual([x["code"] for x in state["events"]],["api:uploaded","api:rejected"])
+            self.assertEqual(value(conn,"select paid from billing_api.balances where entity_id=%s and id=%s",(self.entity,doc)),0)
+        with self.as_user(self.other) as conn:
+            self.assertIsNone(value(conn,"select billing_api.delivery(%s,%s)",(self.entity,doc)))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user() as conn:
+            value(conn,sql,(self.entity,doc,Jsonb(page)))
 
     def test_archived_ubl_and_dispatch_authorization(self):
         import os
@@ -615,9 +786,15 @@ class BillingTest(unittest.TestCase):
         with self.pg.connect() as conn:
             company=value(conn,"select coalesce(max(company_id),0)+1 from billing.sandbox_companies")
             conn.execute("insert into billing.sandbox_companies values(%s,%s)",(self.entity,company))
-            claim=lambda: value(conn,"select billing.claim_sandbox_attempt(%s,%s,%s,%s,%s)",(self.entity,doc,company,receipt["sha256"],uuid4()))
-            self.assertTrue(claim())
-            self.assertFalse(claim())
+            def claim(ref):
+                return value(conn,"select billing.claim_sandbox_attempt(%s,%s,%s,%s,%s)",
+                             (self.entity,doc,company,receipt["sha256"],ref))
+            external = uuid4()
+            self.assertTrue(claim(external))
+            self.assertFalse(claim(external))
+            with self.assertRaisesRegex(psycopg.Error,"BILLING_SANDBOX_ATTEMPT_MISMATCH"), conn.transaction():
+                claim(uuid4())
+            self.assertFalse(claim(external))
         with self.as_user(self.other) as conn:
             self.assertIsNone(value(conn,"select billing_api.delivery(%s,%s)",(self.entity,doc)))
         with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(self.reader) as conn:
@@ -750,18 +927,38 @@ class BillingTest(unittest.TestCase):
             self.save(conn,doc)
             self.issue(conn,doc)
             bundle=value(conn,"select billing_api.export_entity(%s)",(self.entity,))
+        from services.billing.report_worker import process_day
+        self.assertEqual(process_day(self.pg.connect,self.entity),"review")
+        with self.as_user() as conn:
+            bundle=value(conn,"select billing_api.export_entity(%s)",(self.entity,))
+        self.assertEqual(len(bundle["report_drafts"]),1)
         manifest=verify_export(bundle,self.entity)
         altered=deepcopy(bundle)
         altered["archives"][0]["base64"]=base64.b64encode(b"altered").decode()
         with self.assertRaisesRegex(ValueError,"Empreinte"):
             verify_export(altered,self.entity)
+        for change in ("snapshot","entity_id","report","duplicate"):
+            altered=deepcopy(bundle)
+            if change=="snapshot":
+                altered["documents"][0]["snapshot"]["number"]="FICTIF-2"
+            elif change=="entity_id":
+                altered["documents"][0]["entity_id"]=str(self.other_entity)
+            elif change=="report":
+                altered["report_drafts"][0]["draft"]["date"]="2020-01-02"
+            else:
+                altered["documents"].append(altered["documents"][0])
+            with self.assertRaises(ValueError):
+                verify_export(altered,self.entity)
         source=self.pg.base/"source.dump"
         self.pg.tool("pg_dump","-Fc","-f",source,"postgres")
         key=os.urandom(32)
         vault=FixtureVault(self.pg.base/"recovery.sqlite",key)
         self.addCleanup(vault.close)
         vault.archive("cluster","snapshot",date.today(),source.read_bytes())
-        vault.archive(str(self.entity),"portable",date.today(),canonical(bundle))
+        receipt=vault.archive_export(str(self.entity),"portable",date.today(),bundle)
+        self.assertEqual(receipt,hashlib.sha256(canonical(bundle)).hexdigest())
+        with self.assertRaisesRegex(ValueError,"Empreinte"):
+            vault.restore_export(str(self.entity),"portable","0"*64)
         source.unlink()
         target=Cluster()
         self.addCleanup(target.close)
@@ -769,7 +966,7 @@ class BillingTest(unittest.TestCase):
         self.assertNotEqual(target.port,self.pg.port)
         # Reconstruct the fixture roles separately. The backup has no role passwords.
         with target.connect() as conn:
-            conn.execute("create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; create role billing_writer nologin noinherit nobypassrls;")
+            conn.execute("create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; create role billing_writer nologin noinherit nobypassrls; create role billing_report_worker nologin noinherit nobypassrls;")
         archive=target.base/"restored.dump"
         archive.write_bytes(vault.restore("cluster","snapshot"))
         target.tool("pg_restore","--exit-on-error","--single-transaction","-d","postgres",archive)
@@ -779,7 +976,7 @@ class BillingTest(unittest.TestCase):
                 self.assertEqual(recovered[collection],bundle[collection],collection)
         with target.connect(role="authenticated",user=self.other) as conn:
             self.assertEqual(value(conn,"select count(*) from billing.documents where entity_id=%s",(self.entity,)),0)
-        portable=json.loads(vault.restore(str(self.entity),"portable"))
+        portable=vault.restore_export(str(self.entity),"portable",receipt)
         self.assertEqual(verify_export(portable,self.entity),manifest)
         self.assertEqual(verify_export(recovered,self.entity),manifest)
         with self.assertRaisesRegex(ValueError,"Émetteur"):

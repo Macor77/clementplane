@@ -29,6 +29,7 @@ function Movement({entity,b,history,client,command,reload,action,done}) {
     agent:'',judgment_date:'',claimed:'',evidence:'',note:'',subject:'Règlement de la facture '+b.number,
     to:client?.billing_email||'',body:'Bonjour,\n\nSauf erreur de ma part, le solde de la facture '+b.number+' est de '+money(b.remaining)+'. Pouvez-vous me confirmer la date prévue de règlement ?\n\nBien cordialement,',
   }));
+  const lastReminder=history.findLast(h=>h.kind==='reminder');
   const bands=Object.entries(b.vat_breakdown||{});
   const [split,setSplit]=useState({});
   const paid=history.filter(h=>h.kind==='payment'&&!history.some(r=>r.kind==='reverse'&&r.data.payment_id===h.id));
@@ -45,7 +46,7 @@ function Movement({entity,b,history,client,command,reload,action,done}) {
     ],
     case_action:[['note','Note interne',{multiline:true,required:true,placeholder:'Ex. Le service comptable vérifie le bon de commande.'}]],
     close_case:[['note','Pourquoi termines-tu le suivi ?',{multiline:true,required:true}]],
-    reminder:[['to','Destinataire',{type:'email',required:true}],['subject','Objet',{required:true}],['body','Message de relance',{multiline:true,required:true}]],
+    reminder:[['to','Destinataire',{type:'email',required:true}],['subject','Objet',{required:true,maxLength:250}],['body','Message de relance',{multiline:true,required:true}]],
   }[action];
   const confirmLabel = {
     reminder: 'Simuler l’envoi maintenant',
@@ -55,13 +56,24 @@ function Movement({entity,b,history,client,command,reload,action,done}) {
   }[action] || 'Enregistrer';
   return <form className="bill-card" onSubmit={e=>{e.preventDefault();const node=e.currentTarget;op.run(async()=>{
     const details=Object.fromEntries(fields.map(([k])=>[k,values[k]]));
+    if(action==='reminder'){
+      details.previous_reminder=lastReminder?.id??null;
+      details.expected_remaining=b.remaining;
+    }
     if(action==='payment'&&bands.length>1&&Object.values(split).some(v=>v!=='')) {
       details.rate_allocations=Object.fromEntries(bands.map(([key])=>[key,split[key]||'0']));
     }
     await command('record_action',{p_entity:entity,p_document:b.id,p_kind:action,p_data:details});
     formSaved(node);await reload();done(action==='case_action'?'Note interne enregistrée':recorded[action]);
   });}}><h3>{actions[action]}</h3>
-    {action==='reminder'&&<p>Vérifie le destinataire et le message avant de confirmer. Dans cette démo, l’envoi est simulé et la relance est conservée dans l’historique.</p>}
+    {action==='reminder'&&<>
+      {lastReminder?<p style={{overflowWrap:'anywhere'}}><strong>Dernière relance simulée</strong> le{' '}
+        <time dateTime={lastReminder.at}>{new Date(lastReminder.at).toLocaleString('fr-FR',{
+          dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris',
+        })}</time> à l’adresse <bdi>{lastReminder.data.to}</bdi>.</p>
+        :<p>Aucune relance enregistrée pour cette facture.</p>}
+      <p>Vérifie le destinataire et le message. Cette simulation reste dans l’historique. Aucun e-mail ne sera envoyé.</p>
+    </>}
     {action==='open_case'&&<p>Le signalement suspend les relances de cette facture. Le solde reste de {money(b.remaining)}.</p>}
     {action==='case_action'&&<p>Garde une trace d’un appel, d’un accord ou d’une démarche. Cette note reste dans l’historique de ton entreprise et le client ne la reçoit pas.</p>}
     {action==='close_case'&&<p>{b.remaining>0
@@ -80,7 +92,7 @@ export default function Receivables({entity,data,b,buyer,write,command,reload}) 
   const [action,setAction]=useState(''),[notice,setNotice]=useState('');
   function show(next) { setNotice('');setAction(next); }
   function finish(message='') { setNotice(message);setAction(''); }
-  const history=data.history.filter(h=>h.document_id===b.id),client=data.customers.find(c=>c.id===b.customer_id);
+  const history=data.history.filter(h=>h.entity_id===entity&&h.document_id===b.id),client=data.customers.find(c=>c.id===b.customer_id);
   const newestFirst = [...history].reverse();
   const followup = b.suspended ? newestFirst.find(h=>h.kind==='open_case') : null;
   return <><article className="inv-overview">

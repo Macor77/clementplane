@@ -19,6 +19,8 @@ const errors = {
   BILLING_CREDIT_LIMIT: 'Le montant de l’avoir dépasse le montant encore disponible sur la pièce d’origine.',
   BILLING_CREDIT_ORIGINAL_FIRST: 'Émets d’abord un avoir intégral sur la facture à remplacer.',
   BILLING_INVALID_PAYMENT: 'Vérifie le montant restant, le mode de paiement et la date réelle d’encaissement.',
+  BILLING_REMINDER_CHANGED: 'Le solde ou la dernière relance a changé. Recharge la facture et vérifie son historique.',
+  BILLING_INVALID_REMINDER: 'Vérifie le destinataire, le message et l’objet sur une seule ligne de 250 caractères maximum.',
   BILLING_REMINDER_SUSPENDED: 'La relance est suspendue ou la créance est soldée.',
   BILLING_SETTINGS_MFA_REQUIRED: 'Valide le second facteur pour modifier les paramètres de l’entreprise.',
   BILLING_OWNER_MFA_REQUIRED: 'Cette opération nécessite le compte propriétaire et un second facteur vérifié.',

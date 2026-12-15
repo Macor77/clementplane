@@ -21,13 +21,40 @@ def accounting_expiry(close):
 
 
 def verify_export(bundle,entity):
+    """Validate the structure against the issuer and the actual frozen source bytes."""
     if bundle.get("format")!="clementplane-billing-fixture-v1" or str(bundle["entity"]["id"])!=str(entity):
         raise ValueError("Émetteur ou format inattendu")
+    for section in ("documents","customers","actions","events","access_history","missions",
+                    "applied_deposits","sandbox_attempts","transmission_events","exports",
+                    "sandbox_links","report_drafts"):
+        if any(str(row.get("entity_id"))!=str(entity) for row in bundle.get(section,[])):
+            raise ValueError("Émetteur incohérent dans la copie")
+    issued={}
+    seen=set()
+    for doc in bundle["documents"]:
+        key=doc["id"]
+        if not key or key in seen or doc["status"] not in ("issued","draft"):
+            raise ValueError("Pièce invalide ou en double")
+        seen.add(key)
+        if doc["status"]=="issued":
+            if doc["snapshot"].get("simulation") is not True:
+                raise ValueError("Pièce de simulation requise")
+            issued[key]=doc["snapshot"]
     hashes={}
+    dispatched=set()
     for section,data_key,id_key in (("archives","base64","document_id"),("evidence","base64","id"),("dispatches","xml_base64","document")):
         for record in bundle.get(section,[]):
-            if section=="dispatches" and record["sha256"] is None and record[data_key] is None:
-                continue
+            doc=record["document" if section=="dispatches" else "document_id"]
+            if doc not in issued:
+                raise ValueError("Pièce liée inconnue")
+            if section=="dispatches":
+                if doc in dispatched:
+                    raise ValueError("Transmission en double")
+                dispatched.add(doc)
+                if record["plan"]["channel"]=="email" and record["sha256"] is None and record[data_key] is None:
+                    continue
+                if record["plan"]["channel"]!="platform" or not record.get(data_key):
+                    raise ValueError("Original XML manquant ou circuit incohérent")
             raw=base64.b64decode("".join(record[data_key].split()),validate=True)
             actual=hashlib.sha256(raw).hexdigest()
             if actual!=record["sha256"]:
@@ -35,11 +62,23 @@ def verify_export(bundle,entity):
             key=(section,str(record[id_key]),record.get("format"))
             if key in hashes:
                 raise ValueError("Entrée en double")
+            if section=="archives" and (record["format"]!="snapshot-json-v1" or json.loads(raw)!=issued[doc]):
+                raise ValueError("Écart avec la pièce figée")
             hashes[key]=actual
-    required={str(d["id"]) for d in bundle["documents"] if d["status"]=="issued"}
-    archived={k[1] for k in hashes if k[0]=="archives" and k[2]=="snapshot-json-v1"}
-    if required!=archived:
+    if set(issued)!={k[1] for k in hashes if k[0]=="archives"}:
         raise ValueError("Archive manquante ou inattendue")
+    for section in ("sandbox_attempts","transmission_events","sandbox_links"):
+        if any(row["document_id"] not in dispatched for row in bundle.get(section,[])):
+            raise ValueError("Transmission sans pièce")
+    revisions={}
+    for row in bundle.get("report_drafts",[]):
+        key=(row["report_day"],row["revision"])
+        if key in revisions or row["draft"]["date"]!=key[0]:
+            raise ValueError("Révision de relevé incohérente")
+        revisions[key]="prepared" if row["draft"]["ready"] else "review"
+    for job in bundle.get("report_status",[]):
+        if job["status"] in ("prepared","review") and revisions.get((job["day"],job["revision"]))!=job["status"]:
+            raise ValueError("Relevé attendu absent ou incompatible")
     return hashes
 
 
@@ -89,6 +128,20 @@ class FixtureVault:
             raise KeyError(object_id)
         close,nonce,ciphertext=row
         return self.cipher.decrypt(nonce,ciphertext,self.context(entity,object_id,close))
+
+    def archive_export(self,entity,object_id,close,bundle):
+        verify_export(bundle,entity)
+        payload=canonical(bundle)
+        self.archive(str(entity),object_id,close,payload)
+        return hashlib.sha256(payload).hexdigest()
+
+    def restore_export(self,entity,object_id,receipt):
+        payload=self.restore(str(entity),object_id)
+        if hashlib.sha256(payload).hexdigest()!=receipt:
+            raise ValueError("Empreinte de la copie différente du reçu")
+        bundle=json.loads(payload)
+        verify_export(bundle,entity)
+        return bundle
 
     def review_hold(self,entity,object_id,held,reason):
         if type(held) is not bool or not reason.strip():

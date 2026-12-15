@@ -31,3 +31,11 @@ Une erreur **CONFIGURATION** concerne les variables. **AUTH** indique une erreur
 Après validation des accès, contrôler le routage entre les deux sociétés fictives, les originaux UBL, la réception, les refus et les corrections. Le parcours de délégation d’un futur formateur repose sur une autorisation distincte. Ne pas lui demander de confier ses propres secrets applicatifs à Clementplane.
 
 Sources consultées le 15 décembre 2026 — [authentification](https://www.superpdp.tech/documentation/4), [synchronisation](https://www.superpdp.tech/documentation/14), [e-reporting](https://www.superpdp.tech/documentation/15) et [exemple officiel](https://github.com/superpdp/examples/blob/main/quick_start.js).
+
+## Vérification du routage le 15 décembre 2026
+
+Les deux entreprises fictives sont présentes et leurs lignes Peppol sont actives dans le compte de test. L’exemple UBL France téléchargé depuis la société vendeuse montre que les numéros légaux fictifs (schéma 0002) et les adresses de réception (schéma 0225) ne partagent pas le même préfixe.
+
+Le script 032 permet à l’opérateur d’une base de recette jetable de rattacher une paire précise de sociétés à un seul émetteur et à sa fiche client. La vérification contrôle les deux numéros, les deux adresses électroniques et le sens vendeur vers acheteur. Le suffixe de réponse, une autre société ou une adresse modifiée bloquent l’émission. Sans association, la règle de routage ordinaire reste en vigueur. L’approbation du routage est figée au moment de l’émission par le serveur. Les identifiants du compte utilisé et les secrets restent hors du dépôt.
+
+Le test automatisé utilise des identifiants synthétiques. La vérification de fichier et le contrôle de connexion par OAuth restent deux essais distincts.

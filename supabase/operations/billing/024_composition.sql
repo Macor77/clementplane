@@ -240,7 +240,9 @@ begin
   end if;
   if channel='platform' and s->>'service_framework'='other' and nullif(s->>'electronic_framework','') is null then channel:='review';reason:='framework_review'; end if;
   if channel='platform' and (coalesce(b->>'routing_address','')='' or coalesce(s->'seller'->>'routing_address','')=''
-    or not starts_with(b->>'routing_address',b->>'siren') or coalesce(s->>'recovery_notice','')=''
+    or not (starts_with(b->>'routing_address',b->>'siren') or
+        (s->'simulation'='true'::jsonb and s->'sandbox_route_verified'='true'::jsonb) is true)
+    or coalesce(s->>'recovery_notice','')=''
     or coalesce(s->>'penalty_notice','')='' or coalesce(s->>'discount_notice','')=''
     or coalesce(s->>'electronic_framework',s->>'service_framework','ordinary') not in ('ordinary','subcontract','joint')) then channel:='review';reason:='routing_or_terms'; end if;
   if channel='direct' then

@@ -713,6 +713,68 @@ class BillingTest(unittest.TestCase):
         with self.pg.connect() as conn:
             self.assertIsNone(value(conn,preview,args))
 
+    def test_sandbox_routing_keeps_the_two_legal_identifiers(self):
+        from xml.etree import ElementTree as ET
+        import os
+        # The test company numbers and their electronic addresses are distinct.
+        # Database IDs below are local examples, never provider account IDs.
+        doc=uuid4()
+        with self.pg.connect() as conn:
+            company=value(conn,"select coalesce(max(company_id),0)+1 from billing.sandbox_companies")
+            seller="315143296_"+str(company)
+            buyer="315143296_"+str(company+100)
+            conn.execute("insert into billing.sandbox_companies values(%s,%s)",(self.entity,company))
+            conn.execute("""update billing.entities set french_services=true,reform_group='large_eti',
+                       tax_basis='cash',routing_address=%s,vat_number='FR15000000001',
+                       legal_name='Burger Queen',print_identity='{"status":"other"}' where id=%s""",(seller,self.entity))
+            conn.execute("""update billing.customers set fiscal_verified=true,siren='000000002',
+                       routing_address=%s,vat_number='FR15000000002',legal_name='Tricatel'
+                       where entity_id=%s""",(buyer,self.entity))
+        review="select billing_api.review_invoice(%s,%s,'invoice',null,%s)"
+        args=(self.entity,self.client,Jsonb(self.content))
+        with self.as_user() as conn:
+            self.assertIn("buyer_endpoint",value(conn,review,args))
+            self.save(conn,doc)
+        with self.assertRaisesRegex(psycopg.Error,"MISSING_MENTIONS"),self.as_user() as conn:
+            self.issue(conn,doc)
+        with self.pg.connect() as conn:
+            legal=value(conn,"select siren from billing.entities where id=%s",(self.entity,))
+            conn.execute("""insert into billing.sandbox_routes(entity_id,customer_id,company_id,buyer_company_id,seller_siren,buyer_siren)
+                            values(%s,%s,%s,%s,%s,'000000002')""",(self.entity,self.client,company,company+100,legal))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user() as conn:
+            conn.execute("delete from billing.sandbox_routes")
+        with self.as_user(self.other) as conn:
+            self.assertEqual(value(conn,"select count(*) from billing.sandbox_routes where entity_id=%s",(self.entity,)),0)
+        with self.as_user() as conn:
+            self.assertEqual(value(conn,review,args),[])
+        for other in (buyer+"_replyto",seller,buyer+"9","000000002"):
+            with self.pg.connect() as conn:
+                conn.execute("update billing.customers set routing_address=%s where entity_id=%s",(other,self.entity))
+            with self.as_user() as conn:
+                self.assertIn("buyer_endpoint",value(conn,review,args))
+        with self.pg.connect() as conn:
+            conn.execute("update billing.customers set routing_address=%s where entity_id=%s",(buyer,self.entity))
+            conn.execute("update billing.entities set routing_address=%s where id=%s",(buyer,self.entity))
+        with self.assertRaisesRegex(psycopg.Error,"MISSING_MENTIONS"),self.as_user() as conn:
+            self.issue(conn,doc)
+        with self.pg.connect() as conn:
+            conn.execute("update billing.entities set routing_address=%s where id=%s",(seller,self.entity))
+        with self.as_user() as conn:
+            self.issue(conn,doc)
+            receipt=value(conn,"select billing_api.prepare_delivery(%s,%s,%s)",(self.entity,doc,uuid4()))
+            self.assertEqual(receipt["plan"]["channel"],"platform")
+            xml=receipt["xml"]
+            root=ET.fromstring(xml)
+            for role,address,number in (("Supplier",seller,legal),("Customer",buyer,"000000002")):
+                party=root.find("{*}Accounting"+role+"Party/{*}Party")
+                endpoint=party.find("{*}EndpointID")
+                self.assertEqual((endpoint.get("schemeID"),endpoint.text),("0225",address))
+                self.assertEqual(party.findtext("{*}PartyLegalEntity/{*}CompanyID"),number)
+            self.assertEqual(hashlib.sha256(xml.encode()).hexdigest(),receipt["sha256"])
+        if os.environ.get("BILLING_TEST_UBL_VALIDATORS"):
+            from validate_xml import validate
+            validate([("Routage sandbox distinct du numéro fictif",xml)])
+
     def test_sandbox_dispatch_across_restarts(self):
         import subprocess
         from cluster import ROOT

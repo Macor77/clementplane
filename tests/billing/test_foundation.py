@@ -649,6 +649,70 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(state["events"][0]["code"],"delivered")
             self.assertEqual(value(conn,"select paid from billing_api.balances where entity_id=%s and id=%s",(self.entity,doc)),0)
 
+    def test_sandbox_payment_preview_requires_current_non_reversed_daily_report(self):
+        from services.billing.report_worker import drain
+        doc,reference=uuid4(),uuid4()
+        day=str(date.today()-timedelta(days=1))
+        with self.pg.connect() as conn:
+            conn.execute("""update billing.entities set french_services=true,reform_group='large_eti',
+                        tax_basis='cash',routing_address=siren where id=%s""",(self.entity,))
+            conn.execute("""update billing.customers set fiscal_verified=true,siren='000000002',
+                        routing_address='000000002' where entity_id=%s""",(self.entity,))
+            company=value(conn,"select coalesce(max(company_id),0)+1 from billing.sandbox_companies")
+            conn.execute("insert into billing.sandbox_companies values(%s,%s)",(self.entity,company))
+        content=deepcopy(self.content)
+        content["lines"].append(dict(content["lines"][0],vat_rate="5.5"))
+        with self.as_user() as conn:
+            self.save(conn,doc,content=content)
+            self.issue(conn,doc)
+            receipt=value(conn,"select billing_api.prepare_delivery(%s,%s,%s)",(self.entity,doc,uuid4()))
+            pay=self.action(conn,doc,"payment",{"amount":"5.01","method":"transfer","date":day,
+                                "rate_allocations":{"standard/20":"3.01","standard/5.5":"2.00"}})
+        preview="select billing.preview_sandbox_payment(%s,%s,%s)"
+        args=(self.entity,doc,pay)
+        with self.pg.connect() as conn:
+            self.assertIsNone(value(conn,preview,args))
+            self.assertTrue(value(conn,"select billing.claim_sandbox_attempt(%s,%s,%s,%s,%s)",
+                                  (self.entity,doc,company,receipt["sha256"],reference)))
+            confirm="select billing.save_sandbox_receipt(%s,%s,%s,%s,%s,%s,%s)"
+            proof=(self.entity,doc,company,reference,receipt["sha256"],"submitted",314)
+            self.assertTrue(value(conn,confirm,proof))
+            self.assertTrue(value(conn,confirm,proof))
+            with self.assertRaisesRegex(psycopg.Error,"RECEIPT_CONFLICT"),conn.transaction():
+                value(conn,confirm,proof[:5]+("rejected",None))
+            self.assertIsNone(value(conn,preview,args))
+            page={"companyId":company,"externalId":str(reference),"providerDocumentId":314,"afterId":0,
+                  "events":[{"providerEventId":57,"code":"api:validated","occurredAt":"2026-12-10T10:00:00Z"}]}
+            value(conn,"select billing.save_sandbox_page(%s,%s,%s)",(self.entity,doc,Jsonb(page)))
+            self.assertIsNone(value(conn,preview,args))
+        self.assertEqual(drain(self.pg.connect,self.entity),["prepared","prepared"])
+        with self.pg.connect() as conn:
+            draft=value(conn,preview,args)
+            self.assertEqual(draft["invoice_id"],314)
+            self.assertEqual(draft["status_code"],"fr:212")
+            self.assertEqual(draft["details"][0]["reported_data"],[
+                {"amount":"2.00","value_percent":"5.5","type_code":"MEN","currency_code":"EUR","date":day},
+                {"amount":"3.01","value_percent":"20.0","type_code":"MEN","currency_code":"EUR","date":day}])
+            self.assertEqual(value(conn,preview,args),draft)
+            self.assertIsNone(value(conn,preview,(self.other_entity,doc,pay)))
+            self.assertIsNone(value(conn,preview,(self.entity,uuid4(),pay)))
+            self.assertEqual(value(conn,"select count(*) from billing.transmission_events where entity_id=%s",(self.entity,)),1)
+            with conn.transaction(force_rollback=True):
+                conn.execute("insert into billing.transmission_events values(%s,%s,'superpdp-sandbox','58','fr:212',now())",(self.entity,doc))
+                self.assertIsNone(value(conn,preview,args))
+            with conn.transaction(force_rollback=True):
+                conn.execute("insert into billing.transmission_events values(%s,%s,'superpdp-sandbox','59','api:rejected',now())",(self.entity,doc))
+                self.assertIsNone(value(conn,preview,args))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user() as conn:
+            value(conn,preview,args)
+        with self.as_user() as conn:
+            self.action(conn,doc,"reverse",{"payment_id":str(pay),"reason":"Erreur de saisie"})
+        with self.pg.connect() as conn:
+            self.assertIsNone(value(conn,preview,args))
+        self.assertEqual(drain(self.pg.connect,self.entity),["review"])
+        with self.pg.connect() as conn:
+            self.assertIsNone(value(conn,preview,args))
+
     def test_sandbox_dispatch_across_restarts(self):
         import subprocess
         from cluster import ROOT

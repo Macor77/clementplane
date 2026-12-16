@@ -1,4 +1,4 @@
-# SUPER PDP · préparer le premier essai
+# SUPER PDP · accès et essais des deux sociétés fictives
 
 **Accès confirmés le 15 décembre 2026.** Les deux applications fictives sont créées. Le contrôle exécuté sur le poste du propriétaire a confirmé, via OAuth et la lecture de chaque société, le vendeur Burger Queen et l’acheteur Tricatel en environnement de test. Aucune clé n’a été confiée au dépôt ni à la CI. Ce résultat porte sur les accès. Les deux pièces d’essai ont emprunté l’interface web de SUPER PDP. [Preuves et limites](RECETTE_SERVEUR.md#essai-super-pdp-du-15-décembre-2026).
 
@@ -7,7 +7,7 @@
 1. Ouvrir le [guide de démarrage de SUPER PDP](https://www.superpdp.tech/documentation/2). Utiliser un compte de test ou [créer un compte](https://www.superpdp.tech/app/users/create) après vérification des conditions du fournisseur.
 2. Repérer les deux entreprises fictives du guide. **Burger Queen** est le vendeur et **Tricatel** l’acheteur. Ne pas ajouter Alter Prévention, un formateur réel ou une entreprise cliente.
 3. Dans **Applications**, utiliser **Nouvelle application** une fois par société fictive. Conserver séparément les identifiants et les secrets dans un gestionnaire de mots de passe. Le secret n’est affiché qu’une fois. Ne pas le coller dans une conversation, une issue ou une capture.
-4. S’arrêter à cette étape. L’exemple complet fourni par SUPER PDP envoie une facture et un statut. Le contrôle de Clementplane se limite à l’authentification puis à l’identité de chaque entreprise.
+4. S’arrêter à cette étape. L’exemple complet fourni par SUPER PDP envoie une facture et un statut. La commande `--check-sandbox` se limite à l’authentification puis à l’identité de chaque entreprise.
 
 ## Contrôle réservé à l’opérateur
 
@@ -26,9 +26,9 @@ Le contrôle demande un jeton OAuth temporaire à l’adresse officielle puis li
 
 Une erreur **CONFIGURATION** concerne les variables. **AUTH** indique une erreur d’authentification ou de transport. **IDENTITY** signale un échec du contrôle de société ou d’environnement. En cas de doute, garder les dépôts fermés. Une authentification réussie ne valide ni la transmission ni les habilitations d’un éditeur multi-entreprises.
 
-## Prochain contrôle distinct
+## Périmètre du contrôle
 
-Contrôler par API les originaux UBL et les événements des deux sociétés avant de tester de nouvelles pièces, les refus et les corrections. Ne pas redéposer les pièces qui ont déjà circulé via le site. Le parcours de délégation d’un futur formateur repose sur une autorisation distincte. Ne pas lui demander de confier ses propres secrets applicatifs à Clementplane.
+Le 16 décembre 2026, le propriétaire a confirmé la lecture croisée par API des quatre exemplaires du premier essai. Les deux originaux UBL, les montants, le rattachement de l’avoir et les étapes de remise concordent. Ne pas redéposer les pièces qui ont déjà circulé via le site. Le parcours de délégation d’un futur formateur repose sur une autorisation distincte. Ne pas lui demander de confier ses propres secrets applicatifs à Clementplane.
 
 Sources consultées le 15 décembre 2026 — [authentification](https://www.superpdp.tech/documentation/4), [synchronisation](https://www.superpdp.tech/documentation/14), [e-reporting](https://www.superpdp.tech/documentation/15) et [exemple officiel](https://github.com/superpdp/examples/blob/main/quick_start.js).
 
@@ -54,3 +54,17 @@ Les deux demandes de jeton sont les seules requêtes POST. Une fois les deux soc
 Les dépôts manuels n’ont pas la référence externe d’une tentative Clementplane. Ce contrôle ne les inscrit jamais dans le journal de soumission et ne modifie aucun solde. Un contrôle positif ne valide pas encore l’émission automatisée. Les tests de `tests/billing/exchange.test.mjs` utilisent des réponses fictives, dont des pages supplémentaires, un avoir mal rattaché et un retour de production.
 
 Référence consultée le 15 décembre 2026 — [SUPER PDP OpenAPI 1.43.0.beta](https://www.superpdp.tech/openapi/).
+
+## Essai d’émission par API
+
+Le lanceur privé du 16 décembre 2026 utilise `runSandboxTrial` et le même adaptateur `submitInvoice` que le service de recette PostgreSQL. Il fonctionne sur le poste qui détient les clés. Il ne démarre aucun service et ne modifie aucun paramètre de l’application. Le dépôt des deux fichiers est autorisé uniquement si l’opérateur choisit explicitement `ENVOYER`. Une réponse vide après la saisie des quatre valeurs lance la lecture seule.
+
+- La facture fictive CP-API-261216-1 et son avoir intégral CP-API-261216-2 portent sur 300 € TTC. L’essai couvre uniquement les deux sociétés fictives Burger Queen et Tricatel. Les deux identifiants numériques, les empreintes des fichiers validés et les XML sont fournis séparément du dépôt Git. Les quatre valeurs OAuth sont saisies sans affichage. Aucune clé ne figure dans les fichiers ou les arguments du processus.
+- Les deux XML sont contrôlés avant la première authentification. Le lanceur confirme les deux identités et l’environnement, puis lit les ventes et les achats, avec pagination et extension du numéro de pièce. Une référence déjà utilisée pour une autre pièce, une page incohérente ou un doublon interrompent l’essai.
+- La réservation exclusive de chaque référence est synchronisée sur disque avant la requête de dépôt. Chaque fichier de réservation est conservé dans `.clementplane-sandbox` du profil utilisateur. Il contient l’identifiant de la société fictive, la référence externe, l’empreinte et la date de tentative. Il ne contient aucun secret ni texte de facture. Un fichier vide après interruption bloque également un nouveau dépôt.
+- La lecture des deux exemplaires et des historiques de la facture doit aboutir avant toute tentative pour l’avoir. Le lanceur attend les étapes 200 à 203 côté vendeur et 202 à 203 côté acheteur. Il vérifie l’avoir rattaché à la bonne facture, puis recontrôle la facture après une nouvelle tentative d’avoir. Aucun règlement n’est créé.
+- Une reprise sur le même profil conserve les réservations. Utiliser un seul poste et un seul profil. Deux ordinateurs ne partagent pas ce verrou. La recherche distante protège contre les dossiers déjà visibles et ne garantit pas l’exclusion entre postes concurrents.
+- `OK_API_2_…` indique deux tentatives pendant cette exécution suivies du contrôle des quatre exemplaires. `OK_API_1_…` ou `OK_API_0_…` indique une reprise partielle ou une vérification d’exemplaires existants. `ATTENTE` indique que le contrôle reste incomplet. `REFUS` ou `VERIFIER` demande un examen du journal du prestataire.
+- En cas d’interruption, conserver le journal local et commencer par une vérification en lecture seule. Ne jamais déposer manuellement les mêmes pièces ni supprimer la réservation pour forcer le dépôt. Une tentative sans preuve de réception ne suffit pas pour conclure à un échec. Aucun renvoi automatique n’est programmé.
+
+Les tests intégrés utilisent des numéros fictifs sans accès réseau. Ils se lancent avec `node --test tests/billing/emission.test.mjs`. La CI ne reçoit ni les clés ni les fichiers du compte. Référence technique consultée le 16 décembre 2026 — [SUPER PDP OpenAPI 1.45.0.beta](https://www.superpdp.tech/openapi/).

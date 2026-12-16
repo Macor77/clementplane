@@ -31,7 +31,7 @@ async function history(get,id,direction) {
   throw Error('page limit');
 }
 
-async function inspect(reader,manifest,kind,direction) {
+export async function inspectSandboxCopy(reader,manifest,kind,direction) {
   const record=manifest[kind], id=record[direction];
   const credit=kind==='credit';
   let stage='DOCUMENT';
@@ -39,6 +39,7 @@ async function inspect(reader,manifest,kind,direction) {
     const doc=await reader.get('invoices/'+id);
     const en=doc?.en_invoice;
     if(doc?.id!==id || doc.company_id!==reader.id || doc.direction!==direction ||
+       (direction==='out' && record.externalId!==undefined && doc.external_id!==record.externalId) ||
        en?.number!==record.number || en.type_code!==(credit?381:380) || en.currency_code!=='EUR' ||
        price(en.totals?.total_with_vat)!==price(manifest.totalWithVat) ||
        (credit && (en.preceding_invoice_references?.length!==1 ||
@@ -63,7 +64,7 @@ export async function checkSandboxExchange({seller,buyer,request,manifest}){
   const readers=await openSandboxReaders({seller,buyer,request});
   const checks=[];
   for(const kind of ['invoice','credit']){
-    for(const direction of ['out','in'])checks.push(await inspect(readers[direction],manifest,kind,direction));
+    for(const direction of ['out','in'])checks.push(await inspectSandboxCopy(readers[direction],manifest,kind,direction));
   }
   const states=checks.map(c=>c.state);
   return {state:states.includes('review')?'review':states.includes('pending')?'pending':'verified',

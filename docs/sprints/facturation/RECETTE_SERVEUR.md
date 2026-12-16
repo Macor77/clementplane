@@ -1,4 +1,4 @@
-# Facturation · recette serveur du 15 décembre 2026
+# Facturation · recette serveur des 15 et 16 décembre 2026
 
 **Décision de recette** — poursuivre sur données fictives. Le programme #39 reste ouvert. La démonstration v11, les comptes utilisateurs, les envois et la production restent inchangés.
 
@@ -48,8 +48,18 @@ Le composant de transmission a été vérifié séparément dans Chromium aux qu
 | Sociétés de test | Deux applications distinctes. Le propriétaire a obtenu le résultat OK pour les deux sociétés via OAuth sur son poste Windows. | Authentification et attribution des rôles confirmées. Aucun secret sur les serveurs de Clementplane. |
 | Pièces produites par Clementplane | Facture fictive de 300 € TTC et avoir intégral la référençant. Les deux XML ont passé le validateur web UBL, EN 16931 et règles françaises Flux 2. | Dépôt manuel unique par pièce depuis Burger Queen. Aucune émission par API dans cet essai. |
 | Historique du site | Les deux ventes présentent les étapes 200, 201, 202 et 203. Tricatel a reçu la facture et l’avoir. | Mise à disposition confirmée. Aucune preuve de lecture ou d’encaissement. |
-| Fichiers téléchargés | Dans les deux ventes, une déclaration XML UTF-8 et un LF précèdent les octets d’origine. Les deux achats ont la même déclaration sans LF. Les quatre corps correspondent aux deux empreintes initiales. | Comparaison locale des quatre fichiers issus du site. La restitution par API reste à mesurer. |
+| Fichiers téléchargés | Dans les deux ventes, une déclaration XML UTF-8 et un LF précèdent les octets d’origine. Les deux achats ont la même déclaration sans LF. Les quatre corps correspondent aux deux empreintes initiales. | Comparaison locale des quatre fichiers issus du site. Restitution par API vérifiée le 16 décembre. |
 | Reprise simulée | Les quatre fichiers sont reconnus avec un transport injecté. Modifier un chiffre du montant bloque les quatre rapprochements. Aucun nouveau dépôt. | Les identifiants de tentative et les réponses HTTP de ce test sont simulés. Le test public utilise exclusivement des cas synthétiques. |
+
+## Vérifications du 16 décembre 2026
+
+| Contrôle | Constat | Limite |
+| --- | --- | --- |
+| Lecture API des pièces déjà déposées | Le propriétaire a obtenu `OK_4_PIECES_LXLX` sous Windows. Les montants, les originaux, le lien de l’avoir et les historiques concordent. Les deux exemplaires vendeur ont une déclaration avec saut de ligne et les deux achats une déclaration seule. | Ces pièces avaient été déposées sur le site. Elles ne seront pas réémises. |
+| Nouvelle paire pour le dépôt API | Deux fichiers préparés à partir des XML de Clementplane. Numéros, dates et référence d’origine renouvelés. Le validateur web SUPER PDP a accepté les deux pièces. Les trois contrôles portent sur UBL 2.1, EN 16931 et les règles françaises Flux 2. | Le validateur n’envoie rien au destinataire. |
+| Émission avec le connecteur | Tests hors ligne du double lancement, de la réponse perdue, du redémarrage, d’un refus, de l’absence de réception, de l’altération et de la reprise du seul avoir. | Le test direct du dépôt dans le bac à sable doit être exécuté depuis le poste qui détient les clés. |
+
+Le lanceur utilise le même adaptateur de dépôt que la recette PostgreSQL et un journal de fichiers local. Il ne contient aucun accès à la production. Il ne teste pas l’interface utilisateur, l’hébergement du connecteur ou le stockage en exploitation. La version, les réglages de déploiement, les droits des utilisateurs et le traitement des données réelles restent inchangés. [Modalités et limites](ACCES_SANDBOX.md#essai-démission-par-api).
 
 ## Validation restante avant un pilote
 

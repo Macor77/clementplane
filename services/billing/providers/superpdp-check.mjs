@@ -46,7 +46,7 @@ async function identify(party,role,request){
         return raw?result:await result.json();
       }catch{throw Error('SUPERPDP_READ');}
     };
-    return {id:company.id,get};
+    return {reader:{id:company.id,get},token,name:company.formal_name};
   }catch{throw Error('SUPERPDP_'+role+'_IDENTITY');}
 }
 
@@ -55,18 +55,40 @@ async function authenticate({seller,buyer,request}){
      (seller.companyId!==undefined&&seller.companyId===buyer.companyId))throw Error('SUPERPDP_CONFIGURATION');
   const out=await identify(seller,'SELLER',request);
   const incoming=await identify(buyer,'BUYER',request);
-  if(out.id===incoming.id)throw Error('SUPERPDP_DUPLICATE_IDENTITY');
+  if(out.reader.id===incoming.reader.id)throw Error('SUPERPDP_DUPLICATE_IDENTITY');
   return {out,in:incoming};
 }
 
 export async function openSandboxReaders(options){
   if(!positive(options.seller?.companyId)||!positive(options.buyer?.companyId))throw Error('SUPERPDP_CONFIGURATION');
-  return authenticate(options);
+  const pair=await authenticate(options);
+  return {out:pair.out.reader,in:pair.in.reader};
 }
 
 export async function checkSandboxPair(options){
   const pair=await authenticate(options);
-  return {environment:'sandbox',sellerId:pair.out.id,buyerId:pair.in.id};
+  return {environment:'sandbox',sellerId:pair.out.reader.id,buyerId:pair.in.reader.id};
+}
+
+// Keep the receipt-only tool independent of the optional local dispatch module.
+export async function connectTrial(options) {
+  if(!positive(options.seller?.companyId)||!positive(options.buyer?.companyId))throw Error('SUPERPDP_CONFIGURATION');
+  const pair=await authenticate(options);
+  if(pair.out.name?.trim().toLowerCase()!=='burger queen' ||
+     pair.in.name?.trim().toLowerCase()!=='tricatel')throw Error('SUPERPDP_TRIAL_PARTIES');
+  const {createSuperPdpSandboxProvider}=await import('./superpdp-sandbox.mjs');
+  const provider=side=>createSuperPdpSandboxProvider({
+    expectedCompanyId:side.reader.id,getAccessToken:async()=>side.token,request:options.request,
+  });
+  const emitter=provider(pair.out), receiver=provider(pair.in);
+  return {
+    out:pair.out.reader,in:pair.in.reader,
+    locate:async records=>({
+      out:await emitter.locatePair('out',records),
+      in:await receiver.locatePair('in',records),
+    }),
+    submit:emitter.submitInvoice,
+  };
 }
 
 function config(role){

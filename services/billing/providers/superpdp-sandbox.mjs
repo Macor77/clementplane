@@ -1,4 +1,4 @@
-/** Server-side adapter for the SUPER PDP 1.43.0.beta contract.
+/** Server-side adapter for the SUPER PDP 1.45.0.beta contract.
  * The caller resolves the company binding and credentials for the authorized issuer.
  * Transport and credentials must be injected; nothing is connected to the application.
  */
@@ -45,56 +45,87 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
     return token;
   }
 
-  // The list API has no external_id filter. Look through outgoing invoices before
-  // attributing an original, including pages after the first matching reference.
+  // SUPER PDP has no external_id filter. Scan the entire list before concluding
+  // that a reference is absent or unique, including after the first match.
+  async function scan(token, direction, expand, visit, deadline) {
+    const query=new URLSearchParams({direction,order:'asc',limit:'1000'});
+    if (expand) query.append('expand[]','en_invoice');
+    let cursor=0, count, seen=0;
+    for (;;) {
+      deadline.throwIfAborted();
+      const response=await get('invoices?'+query,token,'application/json',deadline);
+      const page=await response.json();
+      if (response.status!==200 || !Array.isArray(page?.data) || page.data.length>1000 ||
+          !Number.isSafeInteger(page.count) || page.count<0 ||
+          (count!==undefined && count!==page.count) || page.has_before!==(cursor>0)) return 'invalid_page';
+      count=page.count;
+      seen+=page.data.length;
+      if (seen>count || page.has_after!==(seen<count) || (page.has_after && !page.data.length)) return 'invalid_page';
+      for(const doc of page.data){
+        if(!positiveId(doc?.id) || doc.id<=cursor || doc.company_id!==expectedCompanyId ||
+           doc.direction!==direction) return 'invalid_page';
+        cursor=doc.id;
+        const reason=await visit(doc);
+        if(reason)return reason;
+      }
+      if(!page.has_after)return null;
+      query.set('starting_after_id',String(cursor));
+    }
+  }
+
   async function findOriginal(token, externalId, xml) {
     const pending = reason => ({ state: 'reconciliation_required', reason });
     const deadline = AbortSignal.timeout(60000);
-    const query = new URLSearchParams({ direction: 'out', order: 'asc', limit: '1000' });
-    let cursor = 0;
-    let matchId, count;
-    let seen = 0;
+    let matchId;
     try {
-      while (true) {
-        deadline.throwIfAborted();
-        const response = await get('invoices?' + query, token, 'application/json', deadline);
-        const page = await response.json();
-        // count covers all pages. A moving or incomplete listing cannot prove uniqueness.
-        if (response.status !== 200 || !Array.isArray(page?.data) || page.data.length > 1000 ||
-            !Number.isSafeInteger(page.count) || page.count < 0 ||
-            (count !== undefined && count !== page.count) || page.has_before !== (cursor > 0)) {
-          return pending('invalid_page');
-        }
-        count = page.count;
-        seen += page.data.length;
-        if (seen > count || page.has_after !== (seen < count) || (page.has_after && !page.data.length)) {
-          return pending('invalid_page');
-        }
-        for (const invoice of page.data) {
-          if (!positiveId(invoice?.id) || invoice.id <= cursor ||
-              invoice.company_id !== expectedCompanyId || invoice.direction !== 'out') {
-            return pending('invalid_page');
-          }
-          cursor = invoice.id;
-          if (invoice.external_id === externalId) {
-            if (matchId) return pending('duplicate_reference');
-            matchId = invoice.id;
-          }
-        }
-        if (!page.has_after) break;
-        query.set('starting_after_id', String(cursor));
-      }
-      if (!matchId) return pending('reference_not_found');
-
-      const original = await get('invoices/' + matchId + '?format=original', token, 'application/xml', deadline);
+      const problem=await scan(token,'out',false,doc=>{
+        if(doc.external_id!==externalId)return;
+        if(matchId)return 'duplicate_reference';
+        matchId=doc.id;
+      },deadline);
+      if(problem)return pending(problem);
+      if(!matchId)return pending('reference_not_found');
+      const original=await get('invoices/'+matchId+'?format=original',token,'application/xml',deadline);
       if (!await matchOriginal(original, originalProof(xml))) return pending('original_mismatch');
-      return { state: 'submitted', providerDocumentId: matchId };
+      return {state:'submitted',providerDocumentId:matchId};
     } catch {
       return pending('lookup_unavailable');
     }
   }
 
   const provider = {
+    // Sender UUIDs are local to the seller. Buyers match the number first,
+    // then the complete original, accounting reference and event history.
+    async locatePair(direction,records) {
+      if(!['in','out'].includes(direction))throw Error('SUPERPDP_DIRECTION');
+      const token=await sandboxToken();
+      const found={};
+      const deadline=AbortSignal.timeout(30000);
+      const problem=await scan(token,direction,true,async doc=>{
+        // Some list entries can omit the expanded invoice. An unreadable row
+        // must never be treated as evidence that the planned number is free.
+        if(!doc.en_invoice?.number || (direction==='out' && doc.external_id==null &&
+           Object.values(records).some(r=>r.number===doc.en_invoice.number))){
+          const response=await get('invoices/'+doc.id,token,'application/json',deadline);
+          const full=await response.json();
+          if(response.status!==200 || full?.id!==doc.id || full.company_id!==expectedCompanyId ||
+             full.direction!==direction || (doc.external_id!=null && doc.external_id!==full.external_id) ||
+             (doc.en_invoice?.number && doc.en_invoice.number!==full.en_invoice?.number))return 'invalid_page';
+          doc=full;
+        }
+        const number=doc.en_invoice?.number;
+        if(typeof number!=='string'||!number.trim())return 'missing_number';
+        for(const [kind,expected] of Object.entries(records)){
+          const sameNumber=number===expected.number;
+          if(direction==='out' && sameNumber!==(doc.external_id===expected.externalId))return 'collision';
+          if(!sameNumber)continue;
+          if(found[kind])return 'duplicate_reference';
+          found[kind]=doc.id;
+        }
+      },deadline);
+      if(problem)throw Error('SUPERPDP_'+problem.toUpperCase());
+      return found;
+    },
     async submitInvoice({xml,externalId,expectedHash,claimOnce,requireReference=false}) {
       if (typeof xml!=='string' || !xml.includes('Simulation Clementplane') ||
           typeof externalId!=='string' || !externalReference.test(externalId) ||

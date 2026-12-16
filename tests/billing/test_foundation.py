@@ -708,7 +708,8 @@ class BillingTest(unittest.TestCase):
             self.assertIsNone(value(conn,preview,(self.entity,uuid4(),pay)))
             self.assertEqual(value(conn,"select count(*) from billing.transmission_events where entity_id=%s",(self.entity,)),5)
             for blocking in ('fr:206','fr:207','fr:208','fr:210','fr:212','fr:213','fr:501',
-                             'api:rejected','api:invalid','ppf:flow-1-rejected'):
+                             'api:rejected','api:invalid','ppf:flow-1-rejected','ppf:refused','ppf:rejected',
+                             'ppf:payment-received','ppf:payment-received-ack','ppf:payment-received-rejected'):
                 with self.subTest(blocking=blocking),conn.transaction(force_rollback=True):
                     conn.execute("insert into billing.transmission_events values(%s,%s,'superpdp-sandbox','62',%s,now())",
                                  (self.entity,doc,blocking))
@@ -722,6 +723,79 @@ class BillingTest(unittest.TestCase):
         self.assertEqual(drain(self.pg.connect,self.entity),["review"])
         with self.pg.connect() as conn:
             self.assertIsNone(value(conn,preview,args))
+
+    def test_sandbox_two_partial_receipts_replay_and_reverse_only_one(self):
+        """Only local entries affect the balance. No event leaves this fixture."""
+        from services.billing.report_worker import drain
+        doc,reference=uuid4(),uuid4()
+        day=str(date.today())
+        with self.pg.connect() as conn:
+            conn.execute("""update billing.entities set french_services=true,reform_group='large_eti',
+                        tax_basis='cash',routing_address=siren where id=%s""",(self.entity,))
+            conn.execute("""update billing.customers set fiscal_verified=true,siren='000000002',
+                        routing_address='000000002' where entity_id=%s""",(self.entity,))
+            company=value(conn,"select coalesce(max(company_id),0)+1 from billing.sandbox_companies")
+            conn.execute("insert into billing.sandbox_companies values(%s,%s)",(self.entity,company))
+        content=deepcopy(self.content)
+        content["lines"][0].update(quantity="1",unit_price="250.00",discount_pct="0")
+        balance="select paid,remaining from billing_api.balances where entity_id=%s and id=%s"
+        preview="select billing.preview_sandbox_payment(%s,%s,%s)"
+        with self.as_user() as conn:
+            self.save(conn,doc,content=content)
+            self.issue(conn,doc)
+            receipt=value(conn,"select billing_api.prepare_delivery(%s,%s,%s)",(self.entity,doc,uuid4()))
+            self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(0,300))
+        def append(conn,after,codes):
+            page={"companyId":company,"externalId":str(reference),"providerDocumentId":315,"afterId":after,
+                  "events":[{"providerEventId":after+n,"code":code,"occurredAt":"2026-12-16T10:00:00Z"}
+                            for n,code in enumerate(codes,1)]}
+            return value(conn,"select billing.save_sandbox_page(%s,%s,%s)",(self.entity,doc,Jsonb(page)))
+        with self.pg.connect() as conn:
+            self.assertTrue(value(conn,"select billing.claim_sandbox_attempt(%s,%s,%s,%s,%s)",
+                                  (self.entity,doc,company,receipt["sha256"],reference)))
+            self.assertTrue(value(conn,"select billing.save_sandbox_receipt(%s,%s,%s,%s,%s,%s,%s)",
+                                  (self.entity,doc,company,reference,receipt["sha256"],"submitted",315)))
+            flow=['api:uploaded','fr:200','fr:201','fr:203','fr:202']
+            for _ in range(2):
+                self.assertEqual(append(conn,0,flow),5)
+        with self.as_user() as conn:
+            data={"amount":"75.00","date":day,"method":"transfer"}
+            command=uuid4()
+            first=self.action(conn,doc,"payment",data,command)
+            self.action(conn,doc,"payment",data,command)
+            self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(75,225))
+            second=self.action(conn,doc,"payment",{**data,"amount":"45.00"})
+            self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(120,180))
+        self.assertEqual(drain(self.pg.connect,self.entity),["prepared"])
+        with self.pg.connect() as conn:
+            for key,amount in [(first,"75.00"),(second,"45.00")]:
+                # Missing details on fr:212 could report the whole invoice.
+                self.assertEqual(value(conn,preview,(self.entity,doc,key)),{
+                    "invoice_id":315,"status_code":"fr:212","details":[{"reported_data":[
+                        {"amount":amount,"currency_code":"EUR","type_code":"MEN",
+                         "value_percent":"20.0","date":day}]}]})
+            for signal in ('fr:210','fr:213','ppf:rejected','ppf:refused','ppf:payment-received','fr:212'):
+                with self.subTest(signal=signal),conn.transaction(force_rollback=True):
+                    self.assertEqual(append(conn,5,[signal]),6)
+                    for key in (first,second):
+                        self.assertIsNone(value(conn,preview,(self.entity,doc,key)))
+                    self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(120,180))
+        with self.as_user() as conn:
+            self.action(conn,doc,"reverse",{"payment_id":str(first),"reason":"Erreur de saisie"})
+            self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(45,255))
+        self.assertEqual(drain(self.pg.connect,self.entity),["review"])
+        with self.pg.connect() as conn:
+            for key in (first,second):
+                self.assertIsNone(value(conn,preview,(self.entity,doc,key)))
+            draft=value(conn,"""select draft from billing.report_drafts where entity_id=%s and report_day=%s
+                                 order by revision desc limit 1""",(self.entity,day))
+            self.assertFalse(draft["ready"])
+            self.assertEqual(len(draft["review"]),1)
+            self.assertEqual([x["amount"] for row in draft["domestic"] for x in row["subtotals"]],["45.00"])
+            self.assertEqual(value(conn,"select count(*) from billing.transmission_events where entity_id=%s",
+                                   (self.entity,)),5)
+            self.assertEqual(value(conn,"select count(*) from billing.sandbox_attempts where entity_id=%s",
+                                   (self.entity,)),1)
 
     def test_sandbox_routing_keeps_the_two_legal_identifiers(self):
         from xml.etree import ElementTree as ET

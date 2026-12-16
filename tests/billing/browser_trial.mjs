@@ -118,10 +118,14 @@ try {
   const xmlDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Télécharger le XML UBL'}).click();
   assert.match(await readFile(await (await xmlDownload).path(),'utf8'),/<cbc:ID>TEST-1<\/cbc:ID>/);
   // Keep the real fixture response and inject only the sandbox provider's timeline.
-  const trail=['api:uploaded','fr:200','fr:201','fr:202','fr:203'];
+  const trail=['api:uploaded','fr:200','fr:201','fr:203','fr:202'];
   const examples=[['','Mise à disposition'],['fr:213','Pièce rejetée après le dépôt'],
-    ['fr:210','Refus du destinataire'],['fr:207','Historique à vérifier'],['fr:212','Dépôt suivi']];
-  for(const [extra,title] of examples){
+    ['fr:210','Refus du destinataire'],['fr:207','Historique à vérifier'],['fr:212','Dépôt suivi'],
+    ['ppf:refused','Historique à vérifier','Dépôt du fichier fiscal de refus'],
+    ['ppf:rejected','Historique à vérifier','Dépôt du fichier fiscal de rejet'],
+    ['ppf:payment-received','Historique à vérifier','Dépôt du fichier fiscal d’encaissement'],
+    ['ppf:payment-received-ack','Historique à vérifier','Accusé technique du fichier fiscal d’encaissement']];
+  for(const [extra,title,label] of examples){
     simulatedHistory=(extra?[...trail,extra]:trail).map((code,index)=>({
       provider:'superpdp-sandbox',code,at:'2026-12-15T07:56:2'+index+'Z',
     }));
@@ -129,6 +133,7 @@ try {
     await expect(page.locator('.bill-receipt strong')).toHaveText(title);
     await expect(page.locator('.bill-events li')).toHaveCount(simulatedHistory.length);
     await expect(page.locator('.bill-events')).toContainText('Réception par la plateforme du client');
+    if(label)await expect(page.locator('.bill-events')).toContainText(label);
     await expect(page.getByRole('button',{name:'Simuler la transmission'})).toHaveCount(0);
     for(const width of [320,390,768,1440]){
       await page.setViewportSize({width,height:844});
@@ -139,7 +144,7 @@ try {
   simulatedHistory=undefined;
   assert.equal(deliveryRoutes.filter(path=>path==='/rpc/delivery').length,examples.length);
   assert.ok(!deliveryRoutes.some(path=>path.includes('prepare_delivery')||path.includes('prepare_recipients')));
-  console.log('PASS suivi fictif · 5 historiques à 320, 390, 768 et 1440 px, 5 actualisations sans dépôt.');
+  console.log('PASS suivi fictif · '+examples.length+' historiques à 320, 390, 768 et 1440 px, '+examples.length+' actualisations sans dépôt.');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile overflow');
   await expect(page.getByRole('link',{name:'Paiements et relances',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:/Retour aux factures/}).click();

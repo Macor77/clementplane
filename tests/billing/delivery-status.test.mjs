@@ -46,3 +46,18 @@ test('les anomalies françaises restent visibles même si un autre événement a
   assert.notEqual(deliveryStatus(timeline('ppf:rejected-ack')).tone,'attention');
   assert.equal(deliveryStatus(timeline('fr:203','fr:205')).title,'Dépôt suivi');
 });
+
+test('le dépôt d’un fichier fiscal ne suffit ni à établir un rejet ni à solder la facture',()=>{
+  for(const code of ['ppf:rejected','ppf:refused','ppf:payment-received','ppf:payment-received-ack']){
+    const events=timeline('fr:200','fr:203',code,'fr:202');
+    const status=deliveryStatus(events);
+    assert.equal(status.tone,'attention',code);
+    assert.equal(status.title,'Historique à vérifier');
+    assert.notEqual(transmissionLabel('superpdp-sandbox',code),code);
+  }
+  assert.equal(deliveryStatus(timeline('ppf:rejected','fr:213')).title,'Pièce rejetée après le dépôt');
+  assert.equal(deliveryStatus(timeline('ppf:refused','fr:210')).title,'Refus du destinataire');
+  assert.equal(deliveryStatus(timeline('ppf:payment-received','fr:212')).title,'Dépôt suivi');
+  assert.equal(deliveryStatus(timeline('ppf:payment-received-rejected','fr:212')).title,'Rejet d’un flux fiscal');
+  assert.equal(deliveryStatus(timeline('fr:203','ppf:flow-1-ack')).title,'Mise à disposition');
+});

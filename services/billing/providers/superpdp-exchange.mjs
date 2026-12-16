@@ -2,7 +2,7 @@
  * external_id, so these results must never be attached to a dispatch attempt.
  */
 import {openSandboxReaders} from './superpdp-check.mjs';
-import {readEventPage} from './superpdp-events.mjs';
+import {readEventPage,unpairedFiscalNotice} from './superpdp-events.mjs';
 import {matchOriginal} from './superpdp-original.mjs';
 
 const positive = value => Number.isSafeInteger(value) && value>0;
@@ -21,6 +21,7 @@ async function history(get,id,direction) {
     const {events,nextCursor}=await readEventPage(get,id,after);
     for(const event of events)codes.add(event.code);
     if(nextCursor===null){
+      if(unpairedFiscalNotice(codes)==='decision')return 'review';
       if([...codes].some(code=>['api:rejected','api:invalid','fr:206','fr:207','fr:208','fr:210','fr:213','fr:501'].includes(code)
          || /^ppf:.*-rejected$/.test(code)))return 'review';
       const required=direction==='out'?['fr:200','fr:201','fr:202','fr:203']:['fr:202','fr:203'];

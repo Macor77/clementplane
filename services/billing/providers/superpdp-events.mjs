@@ -1,3 +1,13 @@
+// A file sent to the PPF is not itself a decision about the invoice.
+// Check the complete history, not the order of the French and fiscal events.
+export function unpairedFiscalNotice(codes) {
+  if((codes.has('ppf:refused') && !codes.has('fr:210')) ||
+     (codes.has('ppf:rejected') && !codes.has('fr:213')))return 'decision';
+  if((codes.has('ppf:payment-received') || codes.has('ppf:payment-received-ack')) &&
+     !codes.has('fr:212'))return 'payment';
+  return null;
+}
+
 // Both the sender's journal and the read-only buyer check use the same cursor rules.
 export async function readEventPage(read, providerDocumentId, afterId) {
   const positiveId = value => Number.isSafeInteger(value) && value > 0;

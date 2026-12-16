@@ -58,14 +58,26 @@ Le composant de transmission a été vérifié séparément dans Chromium aux qu
 | Lecture API des pièces déjà déposées | Le propriétaire a obtenu `OK_4_PIECES_LXLX` sous Windows. Les montants, les originaux, le lien de l’avoir et les historiques concordent. Les deux exemplaires vendeur ont une déclaration avec saut de ligne et les deux achats une déclaration seule. | Ces pièces avaient été déposées sur le site. Elles ne seront pas réémises. |
 | Nouvelle paire pour le dépôt API | Deux fichiers préparés à partir des XML de Clementplane. Numéros, dates et référence d’origine renouvelés. Le validateur web SUPER PDP a accepté les deux pièces. Les trois contrôles portent sur UBL 2.1, EN 16931 et les règles françaises Flux 2. | Le validateur n’envoie rien au destinataire. |
 | Première émission par API | Après la tentative sous Windows, le contrôle a signalé `SUPERPDP_MISSING_NUMBER`. Une seule facture CP-API-261216-1 de 300 € TTC a été retrouvée dans les ventes, avec son exemplaire dans les achats. Les deux XML téléchargés correspondent au fichier préparé, avec les deux variantes de déclaration déjà observées. Les historiques couvrent 200 à 203 côté vendeur et 202 à 203 côté acheteur. | Le vendeur affiche 203 avant 202. L’instant où le numéro est devenu lisible par API reste inconnu. Aucun avoir CP-API-261216-2 visible lors de la consultation. |
-| Reprise limitée à l’avoir | Essais hors ligne avec numéro temporairement ou durablement absent, exemplaires manquants ou discordants, interruption, réponse perdue et redémarrage. Les nouvelles lectures portent sur la même pièce. | Reste à confirmer sur le poste du propriétaire le rattachement API de la facture, le dépôt de l’avoir seul et la remise des quatre exemplaires. |
+| Reprise limitée à l’avoir | Le 16 décembre, capture Windows du propriétaire avec `OK_API_1_LXLX` sur le lanceur 3d2b708. Seul l’avoir a fait l’objet d’une tentative. Après une nouvelle lecture du numéro en attente, les quatre originaux, les montants, le rattachement et la remise concordent. La facture n’a pas été réémise. | Résultat dans le bac à sable pour ces deux pièces uniquement. Conserver le journal et utiliser d’autres références pour les essais suivants. |
+
+### Rejets et encaissements partiels sur base jetable
+
+Les contrôles suivants utilisent un transport simulé. Ils n’appellent pas le compte du propriétaire. La [documentation SUPER PDP 1.45.0.beta](https://www.superpdp.tech/openapi/#superpdp/tag/invoice_events/POST/v1.beta/invoice_events) indique que sans détail, le statut d’encaissement peut reprendre le total de la facture. Une annulation de saisie locale ne constitue pas un remboursement d’acompte.
+
+| Cas | Résultat attendu |
+| --- | --- |
+| Signal de refus ou de rejet du portail public de facturation avant le statut français | Demander une vérification et suspendre l’avoir. Conserver le motif précis dès réception du statut. Ne pas confondre le dépôt du fichier fiscal avec un rejet du flux par le portail. |
+| Facture fictive de 300 € TTC, premier versement de 75 € saisi deux fois avec la même référence de commande | Solde de 225 €. Un seul versement comptabilisé. |
+| Deuxième versement de 45 € | Solde de 180 €. Chaque aperçu contient sa date, son montant exact et le taux de TVA. Aucun envoi. |
+| Signal fiscal d’encaissement, refus ou rejet | Suspendre les aperçus. Les seuls événements du prestataire ne modifient pas le solde. |
+| Annulation des 75 € | Solde de 255 €. Les 45 € restent au relevé, la correction demande une revue et la journée ne peut plus servir à une déclaration automatique. |
 
 Le lanceur utilise le même adaptateur de dépôt que la recette PostgreSQL et un journal de fichiers local. Il ne contient aucun accès à la production. Il ne teste pas l’interface utilisateur, l’hébergement du connecteur ou le stockage en exploitation. La version, les réglages de déploiement, les droits des utilisateurs et le traitement des données réelles restent inchangés. [Modalités et limites](ACCES_SANDBOX.md#essai-démission-par-api).
 
 ## Validation restante avant un pilote
 
 1. **Entreprises fictives** — contrôler à nouveau les permissions et les deux identités au début de chaque session. Garder les secrets hors du dépôt.
-2. **Parcours fournisseur** — enregistrer les résultats pour une facture, un avoir, une pièce rejetée, une interruption après dépôt, un paiement partiel et son annulation. Réconcilier la référence, l’original, les statuts et les montants. Vérifier qu’aucune reprise n’émet deux fois la pièce.
+2. **Parcours fournisseur** — la facture et l’avoir après interruption sont confirmés. Utiliser de nouvelles pièces fictives pour un rejet et un paiement partiel. Confirmer le protocole de correction d’un encaissement déjà déclaré avant tout essai de correction externe. Vérifier les références, les originaux, les statuts et les montants, sans renvoi automatique.
 3. **Points à confirmer par écrit** — accès multi-émetteurs et révocation, signatures d’événements, délais de visibilité, restitution de l’original, régularisation des périodes, contrôles d’identité, tarification, hébergement, incident et sortie. Aucun contact fournisseur lancé.
 4. **Données** — conserver le reçu de la copie séparément de la clé de déchiffrement et du fichier. Valider le coffre indépendant, les habilitations, les délais de restauration, les mesures de purge et la mise à jour du registre et de la notice. Les essais ne valent pas validation réglementaire.
 5. **Retour arrière** — arrêter le processus local par son signal d’arrêt et conserver les résultats de recette si nécessaire. Pour abandonner cette version, revenir sur la branche de composition et recréer une base jetable. Aucune modification du site en ligne à annuler.

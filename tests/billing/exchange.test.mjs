@@ -33,6 +33,7 @@ function fixture(change={}) {
       const codes=outgoing?['api:uploaded','fr:200','fr:201','fr:202','fr:203']:['fr:202','fr:203'];
       if(change.pending&&!outgoing)codes.pop();
       if(change.reject)codes.push('fr:213');
+      if(change.signal && outgoing && invoice_id===17)codes.push(change.signal);
       const after=Number(url.searchParams.get('starting_after_id'));
       const data=codes.map((status_code,i)=>({invoice_id,id:i+1,status_code,created_at:'2026-12-15T08:50:00Z'}));
       if(change.foreign)data[0].invoice_id+=2;
@@ -89,6 +90,17 @@ test('une divergence de pièce, de lien, de devise ou de montant ne produit jama
 test('un événement absent ou un rejet est distinct d’un échange complet',async()=>{
   assert.equal((await fixture({pending:true}).run()).state,'pending');
   assert.equal((await fixture({reject:true}).run()).state,'review');
+});
+
+test('un signal fiscal isolé de refus ou de rejet suspend la validation des copies',async()=>{
+  for(const signal of ['ppf:refused','ppf:rejected','ppf:payment-received-rejected','ppf:flow-1-rejected']){
+    const f=fixture({signal});
+    assert.equal((await f.run()).state,'review',signal);
+    assert.ok(f.calls.every(([verb,path])=>verb==='GET'||path==='/oauth2/token'));
+  }
+  for(const signal of ['ppf:validated','ppf:flow-1-ack','ppf:flow-1-response-ok','ppf:payment-received']){
+    assert.equal((await fixture({signal}).run()).state,'verified',signal);
+  }
 });
 
 test('les lecteurs demandent deux sociétés attendues et refusent les chemins hors lecture', async()=>{

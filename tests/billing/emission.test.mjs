@@ -67,6 +67,7 @@ function fixture(change={}){
       const codes=out?['fr:200','fr:201','fr:203','fr:202']:['fr:202','fr:203'];
       if(change.incomplete)codes.pop();
       if(change.rejected&&out)codes.push('fr:213');
+      if(change.signal&&out)codes.push(change.signal);
       return Response.json({data:codes.map((status_code,i)=>({invoice_id:id,id:i+1,status_code,created_at:'2026-12-16T08:30:45Z'})),has_after:false});
     }
     if(u.searchParams.has('format')){
@@ -242,4 +243,15 @@ test('la reprise interrompt un changement de société pendant la numérotation'
   const flags={blanks:{11:1}},f=fixture(flags);
   await assert.rejects(f.run({wait:async()=>{flags.invalidDetail=true;}}),/INVALID_PAGE/);
   assert.equal(f.posts.length,1);
+});
+
+test('un refus ou un rejet tardif bloque aussi l’avoir après relance du contrôle',async()=>{
+  for(const signal of ['api:invalid','api:rejected','fr:210','fr:213','fr:501',
+                       'ppf:refused','ppf:rejected','ppf:flow-1-rejected']){
+    const f=fixture({signal});
+    assert.equal((await f.run()).state,'review',signal);
+    assert.equal((await f.run({creditOnlyFor})).state,'review',signal);
+    assert.deepEqual(f.posts.map(p=>p.body),[documents.invoice.xml]);
+    assert.equal(f.locks.size,1);
+  }
 });

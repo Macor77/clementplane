@@ -47,7 +47,9 @@ returns jsonb language sql stable security invoker set search_path='' as $$
         count(distinct e.code) filter(where e.code in ('fr:200','fr:201','fr:202','fr:203'))=4)
     and not exists(select from billing.transmission_events e where e.entity_id=c.entity_id and e.document_id=c.document_id
       and e.provider='superpdp-sandbox' and
-        (e.code in ('fr:206','fr:207','fr:208','fr:210','fr:212','fr:213','fr:501','api:rejected','api:invalid')
+        (e.code in ('fr:206','fr:207','fr:208','fr:210','fr:212','fr:213','fr:501','api:rejected','api:invalid',
+                    -- The PPF file may appear before the corresponding French event.
+                    'ppf:refused','ppf:rejected','ppf:payment-received','ppf:payment-received-ack')
          or e.code like 'ppf:%-rejected'))
 $$;
 revoke all on function billing.preview_sandbox_payment(uuid,uuid,uuid)

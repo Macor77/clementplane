@@ -72,6 +72,16 @@ Les contrôles suivants utilisent un transport simulé. Ils n’appellent pas le
 | Signal fiscal d’encaissement, refus ou rejet | Suspendre les aperçus. Les seuls événements du prestataire ne modifient pas le solde. |
 | Annulation des 75 € | Solde de 255 €. Les 45 € restent au relevé, la correction demande une revue et la journée ne peut plus servir à une déclaration automatique. |
 
+### Documents non conformes avant transmission
+
+Le test `test_archived_ubl_and_dispatch_authorization` valide les originaux fictifs créés dans PostgreSQL avant de modifier des copies en mémoire. Les trois contrôles sont exécutés séparément sur une facture et sur un avoir dans le conteneur de recette sans réseau. Aucun fichier du propriétaire n’est requis.
+
+- Un centime ajouté au montant à payer doit déclencher [BR-CO-16](https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-tc434/BR-CO-16/).
+- Cinq euros ajoutés au seul total de TVA doivent déclencher [BR-CO-14](https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-tc434/BR-CO-14/).
+- L’absence du montant à payer doit être détectée par le schéma UBL 2.1 au niveau de `PayableAmount`.
+
+Ces tests vérifient les validateurs en recette. Ils ne créent aucun événement de rejet chez SUPER PDP. Une erreur de validation avant dépôt, une erreur HTTP au dépôt, un rejet ultérieur de la plateforme et un refus du destinataire restent quatre situations distinctes.
+
 Le lanceur utilise le même adaptateur de dépôt que la recette PostgreSQL et un journal de fichiers local. Il ne contient aucun accès à la production. Il ne teste pas l’interface utilisateur, l’hébergement du connecteur ou le stockage en exploitation. La version, les réglages de déploiement, les droits des utilisateurs et le traitement des données réelles restent inchangés. [Modalités et limites](ACCES_SANDBOX.md#essai-démission-par-api).
 
 ## Validation restante avant un pilote

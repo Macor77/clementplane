@@ -1071,6 +1071,35 @@ class BillingTest(unittest.TestCase):
         if os.environ.get("BILLING_TEST_UBL_VALIDATORS"):
             from validate_xml import validate
             validate(documents)
+            # Only change in-memory copies of two already validated fixture XMLs.
+            for label,original in documents[:2]:
+                self.check_invalid_ubl_amounts(label,original)
+
+    def check_invalid_ubl_amounts(self,label,original):
+        from decimal import Decimal
+        from lxml import etree
+        from validate_xml import validate
+        # A schema error is not proof of a semantic rule and conversely.
+        due="{*}LegalMonetaryTotal/{*}PayableAmount"
+        tax="{*}TaxTotal/{*}TaxAmount"
+        for path,offset,rule in [(due,"0.01","BR-CO-16"),(tax,"5.00","BR-CO-14")]:
+            with self.subTest(document=label,rule=rule):
+                copy=etree.fromstring(original.encode())
+                field=copy.find(path)
+                self.assertIsNotNone(field)
+                field.text=format(Decimal(field.text)+Decimal(offset),".2f")
+                with self.assertRaises(AssertionError) as err:
+                    validate([(label,etree.tostring(copy,encoding="unicode"))])
+                name,stylesheet,errors=err.exception.args[0]
+                self.assertEqual((name,stylesheet),(label,"EN16931.xslt"))
+                self.assertIn(rule,[identifier for identifier,_ in errors])
+        with self.subTest(document=label,rule="UBL-PayableAmount"):
+            copy=etree.fromstring(original.encode())
+            field=copy.find(due)
+            self.assertIsNotNone(field)
+            field.getparent().remove(field)
+            with self.assertRaisesRegex(etree.DocumentInvalid,"PayableAmount"):
+                validate([(label,etree.tostring(copy,encoding="unicode"))])
 
     def test_line_dates_and_location(self):
         day=str(date.today())

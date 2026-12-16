@@ -9,10 +9,11 @@ const codes=new Set([
   'SUPERPDP_CONFIGURATION','SUPERPDP_SELLER_AUTH','SUPERPDP_BUYER_AUTH','SUPERPDP_SELLER_IDENTITY',
   'SUPERPDP_BUYER_IDENTITY','SUPERPDP_DUPLICATE_IDENTITY','SUPERPDP_TRIAL_PARTIES','SUPERPDP_TRIAL_FILES',
   'SUPERPDP_JOURNAL','SUPERPDP_INCONSISTENT_PAIR','SUPERPDP_RECEIPT_CONFLICT','SUPERPDP_MISSING_NUMBER',
-  'SUPERPDP_COLLISION','SUPERPDP_DUPLICATE_REFERENCE','SUPERPDP_INVALID_PAGE',
+  'SUPERPDP_COLLISION','SUPERPDP_DUPLICATE_REFERENCE','SUPERPDP_INVALID_PAGE','SUPERPDP_INVOICE_BINDING',
   'BILLING_PROVIDER_SANDBOX_IDENTITY','BILLING_PROVIDER_HTTP_429',
 ]);
 const messages={
+  WAIT_NUMBER:'     Numéro en attente. Nouvelle lecture de la même pièce, sans renvoi…',
   CHECK_FACTURE:'1/4  Recherche de la facture dans les ventes et les achats…',
   SEND_FACTURE:'     Première tentative de dépôt de la facture fictive…',
   READ_FACTURE:'2/4  Contrôle de la facture et de sa mise à disposition…',
@@ -24,7 +25,7 @@ const messages={
 };
 const say=text=>process.stdout.write(text+'\n');
 
-export async function trialConsole({sellerId,buyerId,documents,request}){
+export async function trialConsole({sellerId,buyerId,documents,request,creditOnlyFor}){
   if(!process.stdin.isTTY || !process.stdout.isTTY || process.argv.length!==2 ||
      Number(process.versions.node.split('.')[0])<22 || typeof request!=='function' ||
      process.execArgv.length || process.env.NODE_OPTIONS || process.env.NODE_DEBUG ||
@@ -34,7 +35,9 @@ export async function trialConsole({sellerId,buyerId,documents,request}){
   }
   say('CLEMENTPLANE   /   SUPER PDP       BAC À SABLE');
   say('Vendeur • Burger Queen      Acheteur • Tricatel');
-  say('CP-API-261216-1   Facture fictive de 300 € TTC');
+  const creditOnly=creditOnlyFor!==undefined;
+  const keyword=creditOnly?'AVOIR':'ENVOYER';
+  say('CP-API-261216-1   Facture fictive de 300 € TTC'+(creditOnly?' • lecture seule':''));
   say('CP-API-261216-2   Avoir intégral de 300 € TTC après réception de la facture');
   say('Aucun e-mail ou paiement. Les pièces du précédent essai restent inchangées.');
   say('Utilise un seul PC. Le journal de reprise est conservé dans ton dossier utilisateur.');
@@ -62,18 +65,20 @@ export async function trialConsole({sellerId,buyerId,documents,request}){
     const buyer={companyId:buyerId,clientId:await secret('3/4  Tricatel • Client ID'),
       clientSecret:await secret('4/4  Tricatel • Client Secret')};
     if(seller.clientSecret===buyer.clientSecret)throw Error('SUPERPDP_CONFIGURATION');
-    say('Pour déposer les deux pièces fictives manquantes uniquement, tape ENVOYER puis Entrée.');
+    say(creditOnly?'Pour déposer uniquement l’avoir fictif s’il manque, tape AVOIR puis Entrée.':
+      'Pour déposer les pièces fictives manquantes uniquement, tape ENVOYER puis Entrée.');
     say('Pour consulter uniquement, appuie sur Entrée sans rien taper. Ctrl+C pour quitter.');
     let choice;
     do{
       choice=(await prompt('Choix masqué')).toUpperCase();
-      if(choice && choice!=='ENVOYER')say('Choix inconnu. Retape ENVOYER ou appuie sur Entrée pour lire.');
-    }while(choice && choice!=='ENVOYER');
+      if(choice && choice!==keyword)say('Choix inconnu. Retape '+keyword+' ou appuie sur Entrée pour lire.');
+    }while(choice && choice!==keyword);
     ui.close();
-    const allowDeposit=choice==='ENVOYER';
-    say(allowDeposit?'Essai de dépôt autorisé dans le bac à sable.':'Vérification en lecture seule.');
+    const allowDeposit=choice===keyword;
+    say(allowDeposit?(creditOnly?'Dépôt limité à l’avoir dans le bac à sable.':
+      'Essai de dépôt autorisé dans le bac à sable.'):'Vérification en lecture seule.');
     say('Contrôle des deux entreprises auprès de SUPER PDP…');
-    const outcome=await runSandboxTrial({seller,buyer,documents,request,allowDeposit,
+    const outcome=await runSandboxTrial({seller,buyer,documents,request,allowDeposit,creditOnlyFor,
       claimOnce:trialJournal(join(homedir(),'.clementplane-sandbox')),
       progress:code=>say(messages[code]),
     });
@@ -92,6 +97,8 @@ export async function trialConsole({sellerId,buyerId,documents,request}){
     const value=error?.message;
     const known=codes.has(value)||/^SUPERPDP_(INVOICE|CREDIT)_(OUT|IN)_(DOCUMENT|ORIGINAL|EVENTS)$/.test(value);
     say('Contrôle interrompu. Ne change pas de PC et ne supprime pas le journal.');
+    if(value==='SUPERPDP_MISSING_NUMBER')say('Une pièce reste sans numéro. Ne force aucun envoi.');
+    if(value==='SUPERPDP_INVOICE_BINDING')say('Impossible de confirmer les deux exemplaires attendus de la facture.');
     say('Code à communiquer • '+(known?value:'ESSAI_INTERROMPU'));
     return 1;
   }finally{ui.close();}

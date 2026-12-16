@@ -70,11 +70,11 @@ async function locate(session,records) {
   return manifest;
 }
 
-async function verify(session,manifest,kind) {
+async function verify(session,manifest,kind,readNumbered) {
   const forms=[];
   for(const side of ['out','in']){
     if(!manifest[kind][side])return {state:'pending'};
-    const check=await inspectSandboxCopy(session[side],manifest,kind,side);
+    const check=await inspectSandboxCopy(session[side],manifest,kind,side,readNumbered);
     if(check.state!=='verified')return {state:check.state};
     forms.push(check.form);
   }
@@ -84,15 +84,35 @@ async function verify(session,manifest,kind) {
 // New submissions require an explicit choice and a durable claim. Even after an
 // HTTP timeout the only operation allowed on the same piece is reconciliation.
 export async function runSandboxTrial({seller,buyer,documents,request,claimOnce,
-    allowDeposit=false,wait=delay,progress=()=>{}}) {
+    allowDeposit=false,creditOnlyFor,wait=delay,progress=()=>{}}) {
+  const pinned=creditOnlyFor===undefined?null:{out:creditOnlyFor?.out,in:creditOnlyFor?.in};
+  if(pinned && (pinned.out===pinned.in || ![pinned.out,pinned.in].every(id=>Number.isSafeInteger(id)&&id>0)))
+    throw Error('SUPERPDP_CONFIGURATION');
   if(typeof allowDeposit!=='boolean'||(allowDeposit&&typeof claimOnce!=='function')||
      !seller?.companyId || !buyer?.companyId || seller.companyId===buyer.companyId)throw Error('SUPERPDP_CONFIGURATION');
   const records=prepare(documents,seller.companyId,buyer.companyId);
-  const session=await connectTrial({seller,buyer,request});
+  // The list can expose a receipt before the parsed invoice is available.
+  // Retry only the identity-checked GET for that same id, never a submission.
+  let retriesLeft=8;
+  async function readNumbered(read){
+    for(const seconds of [1,2,4,8,0]){
+      const doc=await read();
+      const number=doc.en_invoice?.number;
+      if(typeof number==='string' && number.trim())return doc;
+      if(!seconds || !retriesLeft || (number!=null && typeof number!=='string'))
+        throw Error('SUPERPDP_MISSING_NUMBER');
+      retriesLeft--;
+      progress('WAIT_NUMBER');
+      await wait(seconds*1000);
+    }
+  }
+  const session=await connectTrial({seller,buyer,request,readNumbered});
   const forms=[],submitted=[];
   const observed=new Map();
   async function snapshot(){
     const manifest=await locate(session,records);
+    if(pinned && (manifest.invoice.out!==pinned.out || manifest.invoice.in!==pinned.in))
+      throw Error('SUPERPDP_INVOICE_BINDING');
     for(const kind of kinds)for(const side of ['out','in']){
       const key=kind+'-'+side, id=manifest[kind][side];
       if(observed.has(key)&&observed.get(key)!==id)throw Error('SUPERPDP_RECEIPT_CONFLICT');
@@ -110,6 +130,7 @@ export async function runSandboxTrial({seller,buyer,documents,request,claimOnce,
     const record=records[kind];
     let expectedId=manifest[kind].out;
     if(!expectedId){
+      if(pinned && kind!=='credit')throw Error('SUPERPDP_INVOICE_BINDING');
       if(!allowDeposit)return {state:'pending',kind,submitted};
       const reply=await session.submit({...record,requireReference:true,claimOnce:async binding=>{
         const reserved=await claimOnce(binding);
@@ -125,10 +146,10 @@ export async function runSandboxTrial({seller,buyer,documents,request,claimOnce,
       const found=manifest[kind].out;
       if(found&&expectedId&&found!==expectedId)throw Error('SUPERPDP_RECEIPT_CONFLICT');
       expectedId??=found;
-      const check=await verify(session,manifest,kind);
+      const check=await verify(session,manifest,kind,readNumbered);
       if(check.state==='verified'){
         if(kind==='credit' && submitted.includes('credit')){
-          const original=await verify(session,manifest,'invoice');
+          const original=await verify(session,manifest,'invoice',readNumbered);
           if(original.state!=='verified')return {state:'review',kind:'invoice',submitted};
         }
         forms.push(...check.forms);

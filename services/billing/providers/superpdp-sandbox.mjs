@@ -96,7 +96,7 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
   const provider = {
     // Sender UUIDs are local to the seller. Buyers match the number first,
     // then the complete original, accounting reference and event history.
-    async locatePair(direction,records) {
+    async locatePair(direction,records,readNumbered=read=>read()) {
       if(!['in','out'].includes(direction))throw Error('SUPERPDP_DIRECTION');
       const token=await sandboxToken();
       const found={};
@@ -104,14 +104,20 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
       const problem=await scan(token,direction,true,async doc=>{
         // Some list entries can omit the expanded invoice. An unreadable row
         // must never be treated as evidence that the planned number is free.
-        if(!doc.en_invoice?.number || (direction==='out' && doc.external_id==null &&
+        const listed=doc.en_invoice?.number;
+        if(listed==null || (typeof listed==='string' && !listed.trim()) || (direction==='out' && doc.external_id==null &&
            Object.values(records).some(r=>r.number===doc.en_invoice.number))){
-          const response=await get('invoices/'+doc.id,token,'application/json',deadline);
-          const full=await response.json();
-          if(response.status!==200 || full?.id!==doc.id || full.company_id!==expectedCompanyId ||
-             full.direction!==direction || (doc.external_id!=null && doc.external_id!==full.external_id) ||
-             (doc.en_invoice?.number && doc.en_invoice.number!==full.en_invoice?.number))return 'invalid_page';
-          doc=full;
+          let reference=doc.external_id;
+          doc=await readNumbered(async()=>{
+            const response=await get('invoices/'+doc.id,token,'application/json',deadline);
+            const full=await response.json();
+            if(response.status!==200 || full?.id!==doc.id || full.company_id!==expectedCompanyId ||
+               full.direction!==direction || (reference!=null && reference!==full.external_id) ||
+               (typeof listed==='string' && listed.trim() && listed!==full.en_invoice?.number))
+              throw Error('SUPERPDP_INVALID_PAGE');
+            reference??=full.external_id;
+            return full;
+          });
         }
         const number=doc.en_invoice?.number;
         if(typeof number!=='string'||!number.trim())return 'missing_number';

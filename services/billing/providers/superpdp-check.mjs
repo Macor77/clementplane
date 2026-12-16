@@ -84,8 +84,8 @@ export async function connectTrial(options) {
   return {
     out:pair.out.reader,in:pair.in.reader,
     locate:async records=>({
-      out:await emitter.locatePair('out',records),
-      in:await receiver.locatePair('in',records),
+      out:await emitter.locatePair('out',records,options.readNumbered),
+      in:await receiver.locatePair('in',records,options.readNumbered),
     }),
     submit:emitter.submitInvoice,
   };

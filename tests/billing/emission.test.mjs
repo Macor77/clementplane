@@ -55,7 +55,7 @@ function fixture(change={}){
       if(change.broken)throw Error('lookup unavailable');
       const records=copies.filter(c=>c.direction===direction);
       const after=Number(u.searchParams.get('starting_after_id'));
-      const data=records.filter(c=>c.id>after).slice(0,1).map(doc=>change.unexpanded?
+      const data=records.filter(c=>c.id>after).slice(0,1).map(doc=>change.unexpanded||change.blanks?.[doc.id]>0?
         {id:doc.id,company_id,direction,external_id:doc.external_id}:doc);
       return Response.json({data,count:records.length+(change.moving?1:0),has_before:after>0,has_after:records.some(r=>r.id>data[0]?.id)});
     }
@@ -64,7 +64,7 @@ function fixture(change={}){
     const doc=copies.find(c=>c.id===id&&c.company_id===company_id);
     if(!doc)throw Error('unknown');
     if(events){
-      const codes=out?['fr:200','fr:201','fr:202','fr:203']:['fr:202','fr:203'];
+      const codes=out?['fr:200','fr:201','fr:203','fr:202']:['fr:202','fr:203'];
       if(change.incomplete)codes.pop();
       if(change.rejected&&out)codes.push('fr:213');
       return Response.json({data:codes.map((status_code,i)=>({invoice_id:id,id:i+1,status_code,created_at:'2026-12-16T08:30:45Z'})),has_after:false});
@@ -72,6 +72,10 @@ function fixture(change={}){
     if(u.searchParams.has('format')){
       return new Response('<?xml version="1.0" encoding="UTF-8"?>'+(out?'\n':'')+
         (id<20?documents.invoice:documents.credit).xml+(change.modified&&!out?' ':''));
+    }
+    if(change.blanks?.[id]>0 || change.detailOnly?.[id]>0){
+      (change.blanks??change.detailOnly)[id]--;
+      return Response.json({...doc,en_invoice:null});
     }
     return Response.json(change.invalidDetail?{...doc,company_id:100}:doc);
   };
@@ -191,4 +195,51 @@ test('une liste sans détail exige une seconde lecture liée à la bonne sociét
   f.locks.clear();
   await assert.rejects(f.run(),/INVALID_PAGE/);
   assert.equal(f.posts.length,2);
+});
+
+test('un numéro tardif relit le même document sans répéter le dépôt',async()=>{
+  for(const flags of [{blanks:{11:2,12:1,21:1,22:1}},{detailOnly:{11:1,22:1}}]){
+    const waits=[],f=fixture(flags);
+    const result=await f.run({wait:async ms=>waits.push(ms)});
+    assert.equal(result.state,'verified');
+    assert.deepEqual(waits,flags.blanks?[1000,2000,1000,1000,1000]:[1000,1000]);
+    assert.deepEqual(f.posts.map(p=>p.body),[documents.invoice.xml,documents.credit.xml]);
+  }
+});
+test('un numéro durablement absent bloque la suite, y compris au redémarrage',async()=>{
+  const f=fixture({blanks:{11:100}});
+  for(let i=0;i<2;i++){
+    const waits=[];
+    await assert.rejects(f.run({wait:async ms=>waits.push(ms)}),/SUPERPDP_MISSING_NUMBER/);
+    assert.deepEqual(waits,[1000,2000,4000,8000]);
+    assert.equal(f.posts.length,1);
+    assert.equal(f.locks.size,1);
+  }
+});
+const creditOnlyFor={out:11,in:12};
+test('la reprise exige les deux exemplaires connus, même sans réservation locale',async()=>{
+  const f=fixture();
+  for(const value of [null,{},false,{out:11,in:11},{out:11,in:'12'},{out:0,in:12}]){
+    await assert.rejects(f.run({creditOnlyFor:value}),/CONFIGURATION/);
+  }
+  assert.equal(f.calls.length,0);
+  await assert.rejects(f.run({creditOnlyFor}),/INVOICE_BINDING/);
+  assert.equal(f.posts.length,0);
+  assert.equal(f.locks.size,0);
+  await f.run();
+  f.copies.splice(2);f.locks.clear();f.posts.length=0;
+  for(const wrong of [{out:10,in:12},{out:11,in:13},{out:12,in:11}]){
+    await assert.rejects(f.run({creditOnlyFor:wrong}),/INVOICE_BINDING/);
+  }
+  assert.equal((await f.run({creditOnlyFor,allowDeposit:false})).kind,'credit');
+  assert.equal(f.posts.length,0);
+  assert.equal(f.locks.size,0);
+  assert.deepEqual((await f.run({creditOnlyFor})).submitted,['credit']);
+  assert.deepEqual((await f.run({creditOnlyFor})).submitted,[]);
+  assert.deepEqual(f.posts.map(p=>p.body),[documents.credit.xml]);
+});
+test('la reprise interrompt un changement de société pendant la numérotation',async()=>{
+  const flags={blanks:{11:1}},f=fixture(flags);
+  await assert.rejects(f.run({wait:async()=>{flags.invalidDetail=true;}}),/INVALID_PAGE/);
+  assert.equal(f.posts.length,1);
 });

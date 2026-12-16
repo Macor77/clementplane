@@ -31,16 +31,19 @@ async function history(get,id,direction) {
   throw Error('page limit');
 }
 
-export async function inspectSandboxCopy(reader,manifest,kind,direction) {
+export async function inspectSandboxCopy(reader,manifest,kind,direction,readNumbered=read=>read()) {
   const record=manifest[kind], id=record[direction];
   const credit=kind==='credit';
   let stage='DOCUMENT';
   try {
-    const doc=await reader.get('invoices/'+id);
+    const doc=await readNumbered(async()=>{
+      const copy=await reader.get('invoices/'+id);
+      if(copy?.id!==id || copy.company_id!==reader.id || copy.direction!==direction ||
+         (direction==='out' && record.externalId!==undefined && copy.external_id!==record.externalId))throw Error();
+      return copy;
+    });
     const en=doc?.en_invoice;
-    if(doc?.id!==id || doc.company_id!==reader.id || doc.direction!==direction ||
-       (direction==='out' && record.externalId!==undefined && doc.external_id!==record.externalId) ||
-       en?.number!==record.number || en.type_code!==(credit?381:380) || en.currency_code!=='EUR' ||
+    if(en?.number!==record.number || en.type_code!==(credit?381:380) || en.currency_code!=='EUR' ||
        price(en.totals?.total_with_vat)!==price(manifest.totalWithVat) ||
        (credit && (en.preceding_invoice_references?.length!==1 ||
           en.preceding_invoice_references[0]?.reference!==manifest.invoice.number)))throw Error();
@@ -49,8 +52,9 @@ export async function inspectSandboxCopy(reader,manifest,kind,direction) {
     if(!form)throw Error();
     stage='EVENTS';
     return {form,state:await history(reader.get,id,direction)};
-  } catch {
+  } catch(error) {
     // Drop response bodies, headers, URLs and transport messages.
+    if(error?.message==='SUPERPDP_MISSING_NUMBER')throw Error('SUPERPDP_MISSING_NUMBER');
     throw Error('SUPERPDP_'+kind.toUpperCase()+'_'+direction.toUpperCase()+'_'+stage);
   }
 }

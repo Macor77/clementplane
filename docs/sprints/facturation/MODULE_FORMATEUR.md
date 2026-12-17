@@ -103,3 +103,14 @@ Dans **Factures**, ouvre une pièce émise puis descends jusqu’à **Transmissi
 | Pièce rejetée après le dépôt | Consulte l’historique pour distinguer l’accusé de réception du rejet ultérieur. |
 
 Ces informations concernent le parcours de test. L’enregistrement d’un paiement reste indépendant de la transmission.
+
+## Rattachement individuel à SUPER PDP en recette
+
+Dans **Facturation → Paramètres de facturation → Transmission**, le propriétaire d’une entreprise fictive peut répéter le parcours d’autorisation. Le pilote privé doit être ouvert pour ce compte. La session de recette doit avoir validé le second facteur.
+
+1. Vérifier la dénomination et le SIREN de l’émetteur, puis choisir **Simuler le rattachement**. L’essai se limite à l’émission. Les adresses de réception restent inchangées.
+2. Choisir **Annuler la demande**, **Tester un autre SIREN** ou **Simuler mon accord**. Un refus ou un SIREN différent laisse l’entreprise sans lien. Aucune application à créer par le formateur et aucun identifiant à copier.
+3. En cas de coupure pendant la confirmation, choisir **Relire le statut**. Une seule confirmation peut aboutir. La page affiche le résultat enregistré pour ce compte et cette entreprise.
+4. Pour déconnecter, choisir **Retirer le lien fictif** puis **Confirmer le retrait**. Aucun document n’est supprimé. Pour rattacher de nouveau l’entreprise, simuler un nouvel accord.
+
+La page de recette n’utilise aucun compte SUPER PDP et ne donne aucun droit de transmission. Une demande en cours expire après cinq minutes ou lors d’un changement de session. Le retrait du pilote efface le rattachement fictif. La réinscription ne le réactive pas.

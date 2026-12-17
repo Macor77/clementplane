@@ -131,3 +131,9 @@ node services/billing/portable.mjs --verify UUID-entreprise répertoire-copié r
 | Contrôle de volume local complémentaire | 1 000 pièces synthétiques simples, soit 3 000 fichiers hors manifeste et identifiant de lot. Le retrait du dernier XML est détecté. La reprise produit le même reçu. Un PDF altéré est refusé. Cet essai ne mesure pas un transfert réseau ni un export SQL de cette taille. |
 
 L’outil traite encore un export JSON complet en mémoire. La pagination du côté serveur, les volumes avec pièces jointes réelles, un support indépendant protégé contre la réécriture, la récupération après perte de clé et le transfert chez un autre prestataire restent à éprouver. Aucun mécanisme de purge en production. Voir les [conditions et la procédure de départ](DONNEES_ET_CONTRATS.md#super-pdp-et-sortie-dune-entreprise).
+
+## Rattachement du propriétaire au prestataire
+
+[Parcours de recette du 17 décembre](https://github.com/Macor77/clementplane/actions/runs/50077649509) sur `c20f451`. Les contrôles de la base isolée et du navigateur couvrent l’annulation, le mauvais SIREN, deux validations simultanées, le changement de session, l’expiration, la perte de réponse après enregistrement et la relecture. Le retrait individuel, la suspension générale et la perte du rôle de propriétaire invalident les liens simulés. Le parcours de facturation reste séparé. Le navigateur a vérifié le panneau à 320, 390, 768 et 1 440 pixels.
+
+Avant un essai avec le fournisseur, reprendre les [conditions du raccordement](DONNEES_ET_CONTRATS.md#rattachement-simulé-du-17-décembre-2026). Les simulations ne prouvent ni le consentement chez le prestataire, ni la validité d’un mandat, ni un transfert externe. Les exemples de régularisation des encaissements et de notifications signées sont encore attendus.

@@ -80,3 +80,14 @@ Les modalités de correction d’un encaissement, de cumul des versements et d�
 - Traiter séparément la conservation, les gels liés aux litiges et le sort des copies de sauvegarde. La fermeture ne déclenche aucune purge. L’[essai de reprise](VALIDATION_ET_BASCULE.md#contrôle-de-restitution) reste limité à la recette.
 
 La revue publique et le premier retour du support laissent ouverts la validation des conditions applicables, l’identité et le mandat du représentant après départ, l’extraction complète chez le prestataire, le coffre indépendant, le transfert sécurisé et les validations comptables et juridiques.
+
+### Rattachement simulé du 17 décembre 2026
+
+Le [guide du prestataire](https://www.superpdp.tech/documentation/4/#authorization-code) décrit une délégation OAuth par code d’autorisation. Le scénario retient une seule application pour les propriétaires fictifs. L’option `superpdp_send_and_receive=send` masque la proposition de nouvelle adresse de réception. Il s’agit d’un choix d’interface, sans restriction de droits présumée. Aucun paramètre de création d’adresse ni préremplissage de l’e-mail. Aucun périmètre OAuth supplémentaire.
+
+Les deux vérifications suivantes sont indépendantes.
+
+- Le module de recette conserve seulement un état simulé par propriétaire et entreprise. La base contrôle le second facteur, la participation au pilote, la session de la demande, le SIREN et la version du dernier état. Les boutons de simulation ne sont jamais une preuve d’autorisation du prestataire. Aucune lecture de ce statut n’est autorisée pour décider d’un envoi.
+- Le [banc de test côté serveur](../../../services/billing/providers/superpdp-delegation.mjs) utilise un client OAuth fictif injecté et une adresse de retour réservée aux essais. L’état aléatoire et le vérificateur PKCE restent associés à une seule demande. Les réponses sont contrôlées par entreprise et par environnement. La rotation est sérialisée dans le processus. Un retour perdu interrompt la reprise automatique. L’essai de retrait cible le dernier jeton de renouvellement fictif. Voir les [recommandations de sécurité OAuth](https://www.rfc-editor.org/rfc/rfc9700).
+
+Le contrôle réel nécessitera une application de test commune, une URL de retour déclarée, une bibliothèque OAuth maintenue, un stockage serveur chiffré, une vérification serveur de la correspondance entre entreprise distante et émetteur, et une gestion durable des opérations concurrentes, y compris les révocations incertaines. Aucun secret saisi dans l’interface de facturation. La délégation de chaque entreprise doit être réalisée par son propre représentant. La création d’une application de production reste exclue de la recette.

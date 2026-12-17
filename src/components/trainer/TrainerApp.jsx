@@ -1,4 +1,4 @@
-import BillingPage from '../../billing/BillingPage';
+import { lazy, Suspense } from 'react';
 import { billingEnabled } from '../../billing/config';
 import { PilotScope, usePilotAccess } from '../../billing/usePilotAccess';
 import RetainedActivityReport from '../../pages/trainer/RetainedActivityReport';
@@ -33,6 +33,7 @@ import { Dossier } from '../../dossier/Dossier';
 import { enabled as dossierEnabled } from '../../dossier/client';
 
 const ACTIVE_SPACE_KEY = 'timeforma_active_space';
+const BillingPage = lazy(() => import('../../billing/BillingPage'));
 
 function TrainerNavigationFooter({
   initials,
@@ -168,7 +169,9 @@ function TrainerShell() {
         <Routes>
           {billingEnabled && <Route path="/formateur/facturation/*" element={
             pilot === undefined ? <span role="status">Chargement…</span> :
-              pilot ? <BillingPage key={pilot} /> : <Navigate replace to="/formateur/planning" />
+              pilot ? <Suspense fallback={<span role="status">Chargement…</span>}>
+                <BillingPage key={pilot} />
+              </Suspense> : <Navigate replace to="/formateur/planning" />
           } />}
           {dossierEnabled && <Route path="/formateur/dossier" element={<Dossier key={location.pathname + location.search} />} />}
           <Route path="/formateur/bilans" element={<TrainerReports />} />

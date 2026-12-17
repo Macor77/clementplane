@@ -70,6 +70,20 @@ Les sources pour la conservation et le périmètre français sont répertoriées
 
 La sélection se fait par identifiant de compte côté serveur, indépendamment de l’appartenance à une entreprise. La liste nominative reste hors du dépôt et du code livré au navigateur. Tester deux formateurs de la même entreprise dont un seul a été retenu. La restriction locale de recette ne constitue pas un contrôle d’accès de production.
 
+### Contrôles du pilote en environnement isolé
+
+La [recette du 17 décembre 2026](https://github.com/Macor77/clementplane/actions/runs/50071441501) sur `b1976c3` a réussi avec 97 tests Node, 52 tests Python et les parcours Chromium. Les comptes et les entreprises sont fictifs. [Règles d’accès et fonctionnement de l’arrêt](ARCHITECTURE_SECURITE.md#10-accès-au-pilote-privé-en-recette).
+
+| Vérification | Résultat et limite |
+| --- | --- |
+| Sélection individuelle | Cinq places maximum. Une sixième attribution est refusée. Une liste vide, un interrupteur absent ou désactivé et une place désactivée ne donnent aucun accès. Deux comptes propriétaires de la même entreprise reçoivent des réponses différentes si un seul est retenu. |
+| Accès aux données | Après retrait, le serveur masque les pièces, les justificatifs, les coordonnées bancaires et les missions à facturer. Les commandes de brouillon, paiement, marquage externe et export sont refusées. La réactivation restitue les pièces conservées. |
+| Téléphone simulé et ordinateur | La navigation habituelle et les paramètres restent présents hors sélection. Les fiches de mission personnelle et de mission OF, le carnet et les liens directs ont été contrôlés. Aucune lecture financière observée après le contrôle d’accès négatif. |
+| Interruption en session | Sur une facture affichée, le retrait de la place puis le retour du focus ramènent au planning. Une panne de lecture et une réponse destinée à un autre profil n’ouvrent aucun écran financier. Un retour depuis le cache de navigation a été simulé avec le service indisponible. |
+| Contrôles restant à faire | Vérifier le changement de compte sur le même appareil, l’expiration de session, les notifications, l’application installée et la navigation arrière réelle sur téléphone. Valider le circuit d’habilitation des participants avant la première ouverture. |
+
+Aucun déploiement, ajout d’un formateur réel ou élargissement de la liste n’a été réalisé. Cette recette ne vaut pas accord de mise en production.
+
 ### Décision après le pilote
 
 Recueillir auprès des participants les difficultés, erreurs et besoins non couverts sur le parcours mission, facture, paiement, correction et export. Vérifier aussi l’absence d’impact pour les autres comptes. Faire le bilan avec Vincent et maintenir le périmètre fermé jusqu’à sa décision explicite d’élargir, poursuivre ou suspendre le pilote. Aucune généralisation automatique.

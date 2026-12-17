@@ -16,6 +16,8 @@ L’ancien lien `/formateur/facturation/paiements` redirige vers la liste unique
 
 ## Implémentation et essais
 
+Depuis le 17 décembre 2026, la [sélection du pilote privé](ARCHITECTURE_SECURITE.md#10-accès-au-pilote-privé-en-recette) complète les habilitations habituelles. Hors sélection, le formateur retrouve ses paramètres au même endroit et ne voit ni rubrique de facturation ni raccourci dans ses missions ou ses contacts. Un lien direct le ramène à son agenda. Les participants ne voient que les entreprises qui leur sont accessibles.
+
 La rubrique est conditionnée à `VITE_BILLING_FIXTURE=true`, au navigateur sur loopback et à une URL Supabase sur loopback. Les scripts SQL sont des candidats hors migrations automatiques. Le serveur PostgREST de recette expose `billing_api`. La base vérifie l'habilitation et les affectations à chaque commande, y compris au moment d'émettre. Le rapprochement des pièces n'écrit jamais dans les missions. Le compte applicatif standard ne peut pas modifier la série ou s'attribuer une entreprise.
 
 Les lignes HT sont arrondies au centime, puis la TVA est calculée sur la somme des bases par régime et taux. La base, la TVA et les acomptes déduits sont conservés dans l'instantané. Les paiements et annulations sont des mouvements distincts. Le solde est calculé après déduction des avoirs et encaissements nets. Un avoir peut produire un solde créditeur à traiter. Les dépôts de pièces en recette vérifient taille, signature de format et empreinte. Prévoir quarantaine et analyse de contenu avant des fichiers réels.

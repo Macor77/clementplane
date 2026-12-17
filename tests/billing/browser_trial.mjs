@@ -30,11 +30,13 @@ try {
     location:'Rue test',dates:[{date:'2026-12-10'}],fee:200,fee_unit:'day',status:'confirmed',created_at:'2026-12-10',updated_at:'2026-12-10'};
   const reportReads=[];
   const financialReads=[];
+  const billingPages=[];
   let gateMode='normal';
   let simulatedHistory,historyComplete,paymentCheck;
   const deliveryRoutes=[];
   await page.route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url());
+    if(u.origin===base&&/\/BillingPage-[^/]+\.js$/.test(u.pathname))billingPages.push(u.pathname);
     if(u.origin===base||u.protocol==='blob:')return route.continue();
     if(u.origin!==api)return route.abort();
     const headers=req.headers();
@@ -109,6 +111,7 @@ try {
     assert.deepEqual(financialReads,[]);
   }
   gateMode='normal';
+  assert.deepEqual(billingPages,[]);
   console.log('PASS pilote privé · aucun menu, raccourci de mission ou appel financier hors sélection, accès direct refusé, panne et mauvais profil.');
   await page.setViewportSize({width:390,height:844});
   await page.goto(base+'/formateur/facturation/parametres');
@@ -117,6 +120,7 @@ try {
   await expect(menu.getByRole('link')).toHaveCount(5);
   assert.deepEqual((await menu.getByRole('link').allTextContents()).map(t=>t.replace(/\d/g,'').trim()),['Agenda','Missions','Mes OF','Profil','Factures']);
   await page.getByRole('button',{name:'Règlement',exact:true}).click();
+  assert.ok(billingPages.length>0,'Écran financier chargé à la demande après autorisation');
   await page.getByRole('button',{name:'Utiliser le compte exemple'}).click();
   await page.getByRole('button',{name:'Enregistrer le compte fictif'}).click();
   await expect(page.getByText('Compte enregistré ···· 0001')).toBeVisible();
@@ -488,13 +492,20 @@ try {
   await expect(billingLink).toBeVisible();
   await billingLink.click();
   await expect(page.locator('.billing')).toContainText('TEST-1');
+  await page.context().setOffline(true);
+  await expect(page).toHaveURL(base+'/formateur/planning');
+  await hiddenBilling();
+  await page.context().setOffline(false);
+  await expect(billingLink).toBeVisible();
+  await billingLink.click();
+  await expect(page.locator('.billing')).toContainText('TEST-1');
   await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
   await hiddenBilling();
   gateMode='unavailable';
   await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
   await expect(page).toHaveURL(base+'/formateur/planning');
   await hiddenBilling();
-  console.log('PASS pilote privé · retrait en session, réactivation, retour arrière simulé sans facture résiduelle.');
+  console.log('PASS pilote privé · retrait en session, réactivation, déconnexion réseau, retour arrière simulé sans facture résiduelle.');
 }catch(error){
   // A missing root or a closed tab must never mask the original assertion.
   if(debugPage&&!debugPage.isClosed()){

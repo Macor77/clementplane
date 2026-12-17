@@ -235,6 +235,19 @@ try {
   console.log('FIXTURE_PAYMENT_RETURN');
   assert.equal(String((await reply)[0]).trim(),'COMMITTED');
   process.stdin.pause();
+  // Simulate a return online in a visible tab. No click and no provider access.
+  const background=page.waitForResponse(r=>r.url().endsWith('/rpc/delivery'));
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  assert.equal((await (await background).json()).payment_check,'matched');
+  await expect(page.locator('.bill-receipt strong')).toHaveText('Encaissements concordants');
+  // Drop only the next fixture read and verify recovery on tab activation.
+  await page.route('**/rpc/delivery',route=>route.abort(),{times:1});
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText(/Suivi indisponible/)).toBeVisible();
+  await expect(page.locator('.bill-receipt strong')).toHaveCount(0);
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('.bill-receipt strong')).toHaveText('Encaissements concordants');
+  await expect(page.getByText(/Suivi indisponible/)).toHaveCount(0);
   for(let read=0;read<2;read++){
     const response=page.waitForResponse(r=>r.url().endsWith('/rpc/delivery'));
     await deliveryReads.click();
@@ -270,7 +283,7 @@ try {
   assert.equal(bundle.actions.filter(a=>a.kind==='payment').length,1);
   assert.equal(bundle.transmission_events.length,6);
   assert.doesNotMatch(JSON.stringify(bundle),/payment_digest|paymentDigest|reported_data/);
-  console.log('PASS suivi PostgreSQL → PostgREST → Chromium · deux relectures, six événements, un paiement de 75 €, solde 225 €, XML et PDF identiques.');
+  console.log('PASS suivi PostgreSQL → PostgREST → Chromium · retour en ligne, coupure, reprise et deux relectures, six événements, un paiement de 75 €, solde 225 €, XML et PDF identiques.');
   assert.equal(bundle.dispatches.length,1);assert.equal(bundle.actions.filter(a=>a.kind==='reminder').length,1);
   await page.setViewportSize({width:1440,height:950});
   await page.goto(base+'/formateur/facturation');

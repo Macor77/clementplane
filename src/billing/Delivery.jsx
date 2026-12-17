@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { transmissionLabel } from '../../services/billing/providers/brevo-fixture.mjs';
 import {deliveryStatus} from '../../services/billing/delivery-status.mjs';
 import { rpc } from './client';
@@ -30,6 +30,7 @@ export default function Delivery(props) {
 
 function DocumentDelivery({entity,documentId,command,write,client,invoiceEmail,check}) {
   const [delivery,setDelivery]=useState(null),[error,setError]=useState(''),op=useOperation();
+  const [stale,setStale]=useState(false),generation=useRef(0);
   const [chosen,setChosen]=useState(''),[cc,setCc]=useState([]);
   const addresses=[...(client?.email_consent&&client.billing_email?[{email:client.billing_email,label:'Adresse de facturation'}]:[]),
     ...(client?.contacts||[]).filter(c=>c.invoice_mail&&c.email).map(c=>({email:c.email,label:[c.first,c.last,c.job].filter(Boolean).join(' ')}))];
@@ -46,13 +47,45 @@ function DocumentDelivery({entity,documentId,command,write,client,invoiceEmail,c
       .catch(e=>{if(active)setError(e.message);});
     return ()=>{active=false;};
   },[entity,documentId]);
+  const follow=delivery?.state==='simulated'&&delivery?.plan?.channel==='platform';
+  useEffect(()=>{
+    if(!follow||op.busy||error)return;
+    let active=true,reading=false;
+    const background=async()=>{
+      if(reading||document.visibilityState!=='visible'||navigator.onLine===false)return;
+      reading=true;
+      const version=generation.current;
+      try{
+        const result=await rpc('delivery',{p_entity:entity,p_document:documentId});
+        if(!active||version!==generation.current)return;
+        if(!result){setDelivery(null);setError('Cette pièce n’est plus accessible.');return;}
+        setDelivery(result);
+        setStale(false);
+      }catch{
+        if(active&&version===generation.current)setStale(true);
+      }finally{reading=false;}
+    };
+    const timer=setInterval(background,60000);
+    window.addEventListener('online',background);
+    document.addEventListener('visibilitychange',background);
+    return ()=>{
+      active=false;
+      clearInterval(timer);
+      window.removeEventListener('online',background);
+      document.removeEventListener('visibilitychange',background);
+    };
+  },[entity,documentId,follow,error,op.busy]);
   if(error)return <p role="alert">{error}</p>;
   if(!delivery)return null;
   const {plan,state,xml}=delivery;
-  const status=deliveryStatus(delivery);
+  const status=stale?null:deliveryStatus(delivery);
   function refresh(){
     op.run(async()=>{
-      const next=await rpc('delivery',{p_entity:entity,p_document:documentId});
+      generation.current++;
+      let next;
+      try{next=await rpc('delivery',{p_entity:entity,p_document:documentId});}
+      catch(e){setStale(true);throw e;}
+      setStale(false);
       if(!next){setDelivery(null);setError('Cette pièce n’est plus accessible.');return;}
       setDelivery(next);
     },'Suivi actualisé.');
@@ -77,6 +110,7 @@ function DocumentDelivery({entity,documentId,command,write,client,invoiceEmail,c
         const args={p_entity:entity,p_document:documentId};
         setDelivery(await (plan.channel==='email'?command('prepare_recipients',{...args,p_to:to,p_cc:cc}):command('prepare_delivery',args)));
       })}>Simuler la transmission</button>}
+    {stale&&<p role="status">Suivi indisponible. L’historique affiché peut être incomplet. Actualise le suivi pour réessayer.</p>}
     {status&&<div role="status" className={'bill-receipt bill-receipt-'+status.tone}>
       <strong>{status.title}</strong><p>{status.detail}</p>
     </div>}
@@ -90,5 +124,5 @@ function DocumentDelivery({entity,documentId,command,write,client,invoiceEmail,c
       {plan.channel==='platform'&&<button type="button" disabled={op.busy} onClick={refresh}>Actualiser le suivi</button>}
       {xml&&<button type="button" onClick={download}>Télécharger le XML UBL</button>}
     </div>}
-    {op.feedback}</section>;
+    {!stale&&op.feedback}</section>;
 }

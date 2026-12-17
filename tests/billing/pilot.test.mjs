@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {pilotDocuments} from '../../services/billing/providers/superpdp-pilot.mjs';
+import {runPaymentPilot} from '../../services/billing/providers/superpdp-check.mjs';
+
+const seller={companyId:7,clientId:'A',clientSecret:'alpha'};
+const buyer={companyId:8,clientId:'B',clientSecret:'beta'};
+const documents=pilotDocuments(7,8);
+
+function fixture(flags={}){
+  const submissions=[],locks=new Set(),reports=[],records=[],payments=[],calls=[];
+  const claimOnce=async ({externalId})=>{
+    if(locks.has(externalId))return false;
+    locks.add(externalId);
+    return true;
+  };
+  async function request(target,o){
+    const url=new URL(target),path=url.pathname.split('/').pop();
+    calls.push([url.origin,o.method,o.redirect,path]);
+    if(path==='token')return Response.json({access_token:new URLSearchParams(o.body).get('client_id')});
+    if(path==='validation_reports'){
+      assert.equal(o.headers?.Authorization,undefined);
+      const xml=await o.body.get('file').text();
+      reports.push(xml);
+      return Response.json({data:[{is_valid:flags.valid??(xml===documents.invoice.xml)}]});
+    }
+    const out=o.headers.Authorization==='Bearer A',company_id=out?7:8,direction=out?'out':'in';
+    if(!out)assert.equal(o.headers.Authorization,'Bearer B');
+    const company={id:company_id,env:flags.live&&!out?'production':'sandbox',formal_name:out?'Burger Queen':'Tricatel'};
+    if(path==='me')return Response.json(company);
+    if(path==='directory_entries')return Response.json({data:[{
+      company:flags.foreign?{...company,id:9}:company,status:flags.directory??'created',
+      identifier:'0225:315143296_'+company_id,directory:'peppol',is_replyto:!!flags.reply,
+    }]});
+    if(o.method==='POST'){
+      assert.equal(out,true);
+      if(path==='invoice_events'){
+        payments.push(JSON.parse(o.body));
+        if(flags.lost75)throw Error('offline');
+        return Response.json({});
+      }
+      assert.equal(path,'invoices');
+      const negative=o.body===documents.negative.xml;
+      const item=negative?documents.negative:documents.invoice;
+      assert.equal(item.xml,o.body);
+      assert.equal(item.externalId,url.searchParams.get('external_id'));
+      submissions.push(item.number);
+      if(flags.refuse||(negative&&flags.refuseNegative))return new Response(null,{status:400});
+      const doc={id:negative?20:10,direction,company_id,external_id:item.externalId,
+        en_invoice:{number:item.number,type_code:380,currency_code:'EUR',totals:{total_with_vat:'300.00'}}};
+      records.push(doc);
+      if(!negative&&!flags.missing)records.push({...doc,id:11,direction:'in',company_id:8,external_id:null});
+      if(flags.lost)throw Error('offline');
+      return Response.json(doc);
+    }
+    if(path==='invoices'){
+      const data=records.filter(doc=>doc.direction===direction);
+      return Response.json({data,count:data.length,has_before:false,has_after:false});
+    }
+    const id=Number(path==='invoice_events'?url.searchParams.get('invoice_id'):path);
+    const doc=records.find(r=>r.id===id&&r.company_id===company_id);
+    assert.ok(doc);
+    if(url.searchParams.has('format'))return new Response((id===20?documents.negative:documents.invoice).xml+
+      (!out&&flags.tamper?' ':''));
+    if(path!=='invoice_events')return Response.json(doc);
+    const codes=id===20?[flags.negative??'api:invalid']:out?['fr:200','fr:201','fr:203','fr:202']:['fr:202','fr:203'];
+    if(out&&flags.extra)codes.push(flags.extra);
+    if(out&&id===10&&payments.length&&!flags.invisible)codes.push('fr:212');
+    return Response.json({data:codes.map((status_code,i)=>({invoice_id:id,id:i+1,status_code,
+      created_at:'2026-12-17T10:00:00Z',details:status_code==='fr:212'?payments[0]?.details:undefined})),has_after:false});
+  }
+  const run=mode=>runPaymentPilot({seller,buyer,request,mode,claimOnce,wait:async()=>{}});
+  return {run,reports,submissions,payments,locks,calls,records};
+}
+
+test('deux entreprises, validation comparative, facture synthétique et 75 € sans double dépôt',async()=>{
+  const f=fixture();
+  assert.equal(await f.run(),'FACTURE_ABSENTE');
+  assert.equal(f.reports.length,0);
+  assert.equal(await f.run('CONTROLER'),'OK_CONTROLE');
+  assert.deepEqual(f.reports,[documents.invoice.xml,documents.negative.xml]);
+  assert.equal(f.locks.size,0);
+  assert.equal(await f.run('TESTER'),'OK_75');
+  assert.equal(await f.run('TESTER'),'OK_75');
+  assert.equal(await f.run(),'OK_75');
+  assert.deepEqual(f.submissions,['CP-PILOT-261217-1']);
+  assert.deepEqual(f.payments,[{invoice_id:10,status_code:'fr:212',details:[{reported_data:[
+    {date:'2026-12-17',amount:'75.00',value_percent:'20.0',currency_code:'EUR',type_code:'MEN'},
+  ]}]}]);
+  assert.equal(f.locks.size,2);
+  assert.ok(f.calls.every(([origin,,redirect])=>origin==='https://api.superpdp.tech'&&redirect==='error'));
+});
+
+test('la pièce à un centime d’écart exige un choix distinct après rapprochement et un rejet explicite',async()=>{
+  for(const [flags,expected] of [[{},'OK_75_REJET'],[{refuseNegative:true},'REFUS_HTTP_NEGATIF'],
+    [{negative:'fr:210'},'VERIFIER_NEGATIF'],[{negative:'api:uploaded'},'ATTENTE_REJET']]){
+    const f=fixture(flags);
+    assert.equal(await f.run('REJET'),'FACTURE_ABSENTE');
+    assert.equal(await f.run('TESTER'),'OK_75');
+    assert.equal(await f.run('REJET'),expected);
+    await f.run('REJET');
+    assert.deepEqual(f.submissions,['CP-PILOT-261217-1','CP-PILOT-261217-2']);
+    assert.equal(f.payments.length,1);
+  }
+});
+
+test('production, annuaire tiers, mauvaise adresse et validation indécise ne déclenchent aucun dépôt',async()=>{
+  for(const flags of [{live:true},{directory:'pending'},{directory:'error'},{foreign:true},{reply:true},{valid:true},{valid:false}]){
+    const f=fixture(flags);
+    if(flags.live)await assert.rejects(f.run('TESTER'),/BUYER_IDENTITY/);
+    else assert.match(await f.run('TESTER'),/^(ANNUAIRE_A_VERIFIER|ECART_NON_DETECTE|TEMOIN_INVALIDE)$/);
+    assert.equal(f.locks.size+f.submissions.length+f.payments.length,0);
+  }
+});
+
+test('copie modifiée, refus, absence, statut concurrent ou incomplet bloquent les 75 €',async()=>{
+  for(const flags of [{tamper:true},{missing:true},{refuse:true},{extra:'fr:213'},{extra:'fr:210'},
+    {extra:'fr:212'},{extra:'ppf:payment-received'},{extra:'fr:207'}]){
+    const f=fixture(flags);
+    if(flags.tamper)await assert.rejects(f.run('TESTER'),/INVOICE_IN_ORIGINAL/);
+    else assert.match(await f.run('TESTER'),/^(VERIFIER_FACTURE|ATTENTE_REMISE|REFUS_HTTP|VERIFIER_75)$/);
+    assert.equal(f.payments.length,0);
+    assert.equal(f.submissions.length,1);
+  }
+});
+
+test('coupure à chaque écriture et changement du montant dans le retour',async()=>{
+  const f=fixture({lost:true,lost75:true});
+  assert.equal(await f.run('TESTER'),'DEPOT_INCERTAIN');
+  assert.equal(await f.run('TESTER'),'OK_75');
+  f.payments[0].details[0].reported_data[0].amount='300.00';
+  assert.equal(await f.run('TESTER'),'VERIFIER_75');
+  assert.equal(f.payments.length,1);
+  assert.equal(f.submissions.length,1);
+  const g=fixture({lost75:true,invisible:true});
+  assert.equal(await g.run('TESTER'),'ATTENTE_75');
+  assert.equal(await g.run('TESTER'),'ATTENTE_75');
+  assert.equal(g.payments.length,1);
+});

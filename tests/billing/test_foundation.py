@@ -995,6 +995,25 @@ class BillingTest(unittest.TestCase):
             from validate_xml import validate
             validate([("Routage sandbox distinct du numéro fictif",xml)])
 
+    def test_payment_pilot_ubl_and_wrong_balance(self):
+        import os
+        import subprocess
+        from cluster import ROOT
+        script="""import {pilotDocuments} from './services/billing/providers/superpdp-pilot.mjs';
+                  console.log(JSON.stringify(pilotDocuments(7,8)));"""
+        docs=json.loads(subprocess.check_output(["node","--input-type=module","-e",script],cwd=ROOT,timeout=10))
+        good,bad=docs["invoice"],docs["negative"]
+        self.assertEqual(good["xml"].replace(good["number"],bad["number"]).replace(
+            '>300.00</cbc:PayableAmount>', '>300.01</cbc:PayableAmount>'),bad["xml"])
+        if os.environ.get("BILLING_TEST_UBL_VALIDATORS"):
+            from validate_xml import validate
+            validate([("pilot",good["xml"])])
+            with self.assertRaises(AssertionError) as err:
+                validate([("negative",bad["xml"])])
+            name,stylesheet,errors=err.exception.args[0]
+            self.assertEqual((name,stylesheet),("negative","EN16931.xslt"))
+            self.assertIn("BR-CO-16",[identifier for identifier,_ in errors])
+
     def test_sandbox_dispatch_across_restarts(self):
         import subprocess
         from cluster import ROOT

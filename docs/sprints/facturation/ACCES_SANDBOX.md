@@ -74,3 +74,20 @@ Le lanceur privé du 16 décembre 2026 utilise `runSandboxTrial` et le même ada
 - En cas d’interruption, conserver le journal local et commencer par une vérification en lecture seule. Ne jamais déposer manuellement les mêmes pièces ni supprimer la réservation pour forcer le dépôt. Une tentative sans preuve de réception ne suffit pas pour conclure à un échec. Aucun renvoi automatique n’est programmé.
 
 Les tests intégrés utilisent des numéros fictifs sans accès réseau. Ils se lancent avec `node --test tests/billing/emission.test.mjs`. La CI ne reçoit ni les clés ni les fichiers du compte. Référence technique consultée le 16 décembre 2026 — [SUPER PDP OpenAPI 1.45.0.beta](https://www.superpdp.tech/openapi/).
+
+## Pilote de règlement partiel et de rejet · 17 décembre 2026
+
+Le lanceur privé appelle `runPaymentPilot`. Les identifiants restent sur le poste de l’opérateur. Les deux exemples sont synthétiques, créés par `pilotDocuments`. Les pièces déjà contrôlées le 16 décembre et les factures des formateurs sont hors périmètre.
+
+| Choix | Opérations de recette | Preuve recherchée |
+| --- | --- | --- |
+| Entrée | Lecture après authentification | Adresses des deux entreprises de test et résultat déjà visible |
+| CONTROLER | Deux rapports de validation, sans dépôt | Témoin à 300 € accepté et écart d’un centime détecté |
+| TESTER | Contrôles précédents, une facture fictive et un signal de 75 € au maximum | Les deux originaux, la remise puis un unique retour détaillé de 75 € avec TVA à 20 % |
+| REJET | Seulement après concordance du règlement, essai distinct sur le fichier erroné | Rejet après dépôt lié à cette pièce et à son original |
+
+Une réponse HTTP 400, un rapport négatif avant dépôt, un refus par le destinataire et un rejet enregistré après dépôt ont des résultats différents. Une réponse manquante n’autorise pas une seconde tentative. Une adresse de réponse seule ou une entreprise ambiguë bloque tout dépôt. La consultation porte sur les entrées des deux sociétés de test, sans couvrir l’annuaire national.
+
+En cas d’erreur sur le règlement, conserver les références, consulter les événements et confirmer le procédé de correction auprès du prestataire avant toute intervention externe. L’annulation dans la base de recette rétablit le solde et signale une vérification. Le lanceur ne transmet ni contrepassation ni montant négatif. Aucun mouvement bancaire.
+
+Les tests de `pilot.test.mjs` emploient un transport simulé. Le contrôle Python de la facture témoin utilise les validateurs locaux UBL, EN 16931 et français et attend BR-CO-16 pour le montant erroné. Ces essais ne valent pas une exécution sur les comptes SUPER PDP.

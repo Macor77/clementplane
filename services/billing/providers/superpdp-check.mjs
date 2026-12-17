@@ -34,7 +34,7 @@ async function identify(party,role,request){
        (party.companyId!==undefined&&company.id!==party.companyId))throw Error();
     // A short-lived, read-only view. The consumer never receives the bearer token.
     const get=async path=>{
-      if(typeof path!=='string' || !/^(?:invoices\/[1-9]\d*(?:\?format=original)?|invoice_events\?invoice_id=[1-9]\d*&limit=100(?:&starting_after_id=[1-9]\d*)?)$/.test(path)){
+      if(typeof path!=='string' || !/^(?:directory_entries|invoices\/[1-9]\d*(?:\?format=original)?|invoice_events\?invoice_id=[1-9]\d*&limit=100(?:&starting_after_id=[1-9]\d*)?)$/.test(path)){
         throw Error('SUPERPDP_READ_SCOPE');
       }
       try {
@@ -71,7 +71,7 @@ export async function checkSandboxPair(options){
 }
 
 // Keep the receipt-only tool independent of the optional local dispatch module.
-export async function connectTrial(options) {
+async function trialSession(options) {
   if(!positive(options.seller?.companyId)||!positive(options.buyer?.companyId))throw Error('SUPERPDP_CONFIGURATION');
   const pair=await authenticate(options);
   if(pair.out.name?.trim().toLowerCase()!=='burger queen' ||
@@ -88,7 +88,36 @@ export async function connectTrial(options) {
       in:await receiver.locatePair('in',records,options.readNumbered),
     }),
     submit:emitter.submitInvoice,
+    readEvents:emitter.readDocumentEvents,
+    postPayment:payload=>options.request(origin+'/v1.beta/invoice_events',{
+      method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),
+      headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+pair.out.token},
+      body:JSON.stringify(payload),
+    }),
   };
+}
+
+export async function connectTrial(options){
+  const {out,in:incoming,locate,submit}=await trialSession(options);
+  return {out,in:incoming,locate,submit};
+}
+
+export async function runPaymentPilot({seller,buyer,request,mode='LIRE',claimOnce,progress=()=>{},wait}){
+  if(!['LIRE','CONTROLER','TESTER','REJET'].includes(mode)||
+      (['TESTER','REJET'].includes(mode)&&typeof claimOnce!=='function'))throw Error('SUPERPDP_CONFIGURATION');
+  const {executePilot}=await import('./superpdp-pilot.mjs');
+  const sleep=wait??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
+  let retries=8;
+  const readNumbered=async read=>{
+    for(const ms of [0,1000,2000,4000,8000]){
+      if(ms){if(!retries--)break;await sleep(ms);}
+      const doc=await read();
+      if(typeof doc.en_invoice?.number==='string'&&doc.en_invoice.number.trim())return doc;
+    }
+    throw Error('SUPERPDP_MISSING_NUMBER');
+  };
+  const session=await trialSession({seller,buyer,request,readNumbered});
+  return executePilot({session,request,mode,claimOnce,progress,wait,postPayment:session.postPayment});
 }
 
 function config(role){

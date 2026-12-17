@@ -84,6 +84,17 @@ async function directoryState(side){
   return entry.status==='created'?'OK':'ETAT';
 }
 
+// The buyer's original for this fixed pilot contains the UTF-8 declaration
+// and no line feeds BETWEEN tags. Derive one more digest from our template.
+// The downloaded bytes, amounts, names and line feeds inside notes are never
+// transformed. Keep the sender, other documents and shared verifier strict.
+function buyerInvoice(record){
+  const compact=record.xml.replaceAll('>\n<','><');
+  const expected=originalProof(compact).find(item=>item.form==='xml');
+  if(!expected)throw Error('SUPERPDP_TRIAL_FILES');
+  return {...record,proof:[...record.proof,{...expected,form:'pilot-in-compact'}]};
+}
+
 async function validatePair(documents,request){
   for(const key of ['invoice','negative']){
     const record=documents[key],form=new FormData();
@@ -127,15 +138,16 @@ const paymentResult=history=>{
 // The caller authenticates and binds the two sandbox readers before entry.
 // Only TESTER may submit the control invoice. REJET is a separate opt-in
 // after a confirmed payment. A read never attempts either write.
-export async function executePilot({session,request,mode,claimOnce,postPayment,progress,wait=delay}){
+export async function executePilot({session,request,mode,resumeInvoice,claimOnce,postPayment,progress,wait=delay}){
+  if(mode==='REPRENDRE'&&!resumeInvoice)throw Error('SUPERPDP_CONFIGURATION');
   const seller=session.out.id,buyer=session.in.id;
   const docs=pilotDocuments(seller,buyer);
   const [outgoing,incoming]=await Promise.all([session.out,session.in].map(directoryState));
   const ready=outgoing==='OK'&&incoming==='OK';
   const diagnostic='ANNUAIRE_BQ_'+outgoing+'_TR_'+incoming;
   progress(ready?'ANNUAIRE_OK':diagnostic);
-  if(mode!=='LIRE'){
-    if(!ready)return diagnostic;
+  if(mode!=='LIRE'&&!ready)return diagnostic;
+  if(mode==='CONTROLER'||mode==='TESTER'){
     const validation=await validatePair(docs,request);
     if(validation!=='CONTROLE_OK')return validation;
     progress(validation);
@@ -144,6 +156,8 @@ export async function executePilot({session,request,mode,claimOnce,postPayment,p
   const seen={};
   async function snapshot(){
     const ids=await session.locate(docs);
+    if(resumeInvoice&&(ids.out.invoice!==resumeInvoice.out||ids.in.invoice!==resumeInvoice.in))
+      throw Error('SUPERPDP_INVOICE_BINDING');
     const all=[...Object.values(ids.out),...Object.values(ids.in)];
     if(all.length!==new Set(all).size)throw Error('SUPERPDP_INCONSISTENT_PAIR');
     for(const kind of ['invoice','negative']){
@@ -158,6 +172,8 @@ export async function executePilot({session,request,mode,claimOnce,postPayment,p
     }
   }
   async function deposit(kind){
+    if(kind==='invoice'&&(mode!=='TESTER'||resumeInvoice))throw Error('SUPERPDP_INVOICE_BINDING');
+    if(kind==='negative'&&mode!=='REJET')throw Error('SUPERPDP_CONFIGURATION');
     const record=docs[kind];
     const reply=await session.submit({...record,requireReference:true,claimOnce:async binding=>
       (await claimOnce(binding))===true});
@@ -179,7 +195,8 @@ export async function executePilot({session,request,mode,claimOnce,postPayment,p
     if(invoice.in&&invoice.out){
       const results=[];
       for(const side of ['out','in']){
-        const copy=await inspectSandboxCopy(session[side],{invoice,totalWithVat:'300.00'},'invoice',side);
+        const record=side==='in'?buyerInvoice(invoice):invoice;
+        const copy=await inspectSandboxCopy(session[side],{invoice:record,totalWithVat:'300.00'},'invoice',side);
         if(copy.state==='review')return 'VERIFIER_FACTURE';
         results.push(copy.state);
       }
@@ -192,7 +209,7 @@ export async function executePilot({session,request,mode,claimOnce,postPayment,p
   progress('REMISE_OK');
   const history=await events(session,invoice);
   let status=paymentResult(history);
-  if(status==='ATTENTE_75'&&mode==='TESTER'&&!negative.out){
+  if(status==='ATTENTE_75'&&['TESTER','REPRENDRE'].includes(mode)&&!negative.out){
     // Re-read the seller's complete history immediately before reservation.
     if(!['fr:200','fr:201','fr:202','fr:203'].every(c=>history.some(e=>e.code===c)))return 'ATTENTE_REMISE';
     if(history.some(e=>!e.code.startsWith('api:')&&!e.code.startsWith('ppf:')&&
@@ -217,6 +234,10 @@ export async function executePilot({session,request,mode,claimOnce,postPayment,p
   progress(status);
   if(!negative.out){
     if(mode!=='REJET')return ready?'OK_75':'OK_75_ANNUAIRE_A_VERIFIER';
+    // Recheck the two controls only for a separately requested negative test.
+    const validation=await validatePair(docs,request);
+    if(validation!=='CONTROLE_OK')return validation;
+    progress(validation);
     const result=await deposit('negative');
     if(result!=='DEPOSE')return result==='REFUS_HTTP'?'REFUS_HTTP_NEGATIF':'NEGATIF_INCERTAIN';
     negative.out=seen.outnegative;

@@ -66,8 +66,11 @@ function fixture(flags={}){
     const id=Number(path==='invoice_events'?url.searchParams.get('invoice_id'):path);
     const doc=records.find(r=>r.id===id&&r.company_id===company_id);
     assert.ok(doc);
-    if(url.searchParams.has('format'))return new Response((id===20?documents.negative:documents.invoice).xml+
-      (!out&&flags.tamper?' ':''));
+    if(url.searchParams.has('format')){
+      const xml=(id===20?documents.negative:documents.invoice).xml;
+      if(flags.original)return flags.original(xml,out,id);
+      return new Response(xml+(!out&&flags.tamper?' ':''));
+    }
     if(path!=='invoice_events')return Response.json(doc);
     const codes=id===20?[flags.negative??'api:invalid']:out?['fr:200','fr:201','fr:203','fr:202']:['fr:202','fr:203'];
     if(out&&flags.extra)codes.push(flags.extra);
@@ -75,7 +78,7 @@ function fixture(flags={}){
     return Response.json({data:codes.map((status_code,i)=>({invoice_id:id,id:i+1,status_code,
       created_at:'2026-12-17T10:00:00Z',details:status_code==='fr:212'?payments[0]?.details:undefined})),has_after:false});
   }
-  const run=mode=>runPaymentPilot({seller,buyer,request,mode,claimOnce,wait:async()=>{}});
+  const run=(mode,resumeInvoice)=>runPaymentPilot({seller,buyer,request,mode,resumeInvoice,claimOnce,wait:async()=>{}});
   return {run,reports,submissions,payments,locks,calls,records};
 }
 
@@ -189,4 +192,76 @@ test('les erreurs HTTP et les pages incomplètes sont réduites à des codes san
     assert.equal(await f.run('CONTROLER'),'ANNUAIRE_BQ_'+code+'_TR_OK');
     assert.equal(f.reports.length+f.locks.size+f.submissions.length+f.payments.length,0);
   }
+});
+
+const existing={out:10,in:11};
+const preamble='<?xml version="1.0" encoding="UTF-8"?>';
+function priorDeposit(flags={}){
+  const f=fixture(flags);
+  const {number,externalId}=documents.invoice;
+  const en_invoice={number,type_code:380,currency_code:'EUR',totals:{total_with_vat:'300.00'}};
+  f.records.push({id:10,direction:'out',company_id:7,external_id:externalId,en_invoice},
+    {id:11,direction:'in',company_id:8,external_id:null,en_invoice});
+  return f;
+}
+const delivered=(xml,out)=>preamble+(out?'\n'+xml:xml.split('>\n<').join('><'));
+
+test('reprise sur deux originaux déjà remis, avec les seuls sauts de ligne de présentation retirés côté achat',async()=>{
+  const f=priorDeposit({original:(xml,out)=>new Response(delivered(xml,out))});
+  assert.equal(await f.run('LIRE',existing),'ATTENTE_75');
+  assert.equal(f.locks.size+f.reports.length+f.payments.length,0);
+  assert.equal(await f.run('REPRENDRE',existing),'OK_75');
+  assert.equal(await f.run('REPRENDRE',existing),'OK_75');
+  assert.equal(f.reports.length,0);
+  assert.deepEqual(f.submissions,[]);
+  assert.equal(f.payments.length,1);
+  assert.equal(f.payments[0].invoice_id,existing.out);
+  assert.equal(await f.run('REJET',existing),'OK_75_REJET');
+  assert.deepEqual(f.submissions,[documents.negative.number]);
+  assert.equal(f.payments.length,1);
+});
+
+test('la reprise refuse une modification de texte, de montant, de routage, un fichier tronqué ou un vendeur compacté',async()=>{
+  for(const change of [
+    s=>s.replace('300.00','300.01'),s=>s.replace('315143296_8','315143296_9'),
+    s=>s.replace('\n#PMD#','#PMD#'),s=>s.replace('de formation','de  formation'),
+    s=>s.replace('><cbc:ID>', '> <cbc:ID>'),s=>s.slice(0,-1),s=>s+' ',s=>s.replace(preamble,''),
+  ]){
+    const f=priorDeposit({original:(xml,out)=>new Response(out?delivered(xml,true):change(delivered(xml,false)))});
+    await assert.rejects(f.run('REPRENDRE',existing),/INVOICE_IN_ORIGINAL/);
+    assert.equal(f.locks.size+f.submissions.length+f.payments.length,0);
+  }
+  const compactSeller=priorDeposit({original:xml=>new Response(delivered(xml,false))});
+  await assert.rejects(compactSeller.run('REPRENDRE',existing),/INVOICE_OUT_ORIGINAL/);
+  assert.equal(compactSeller.locks.size,0);
+  const partial=priorDeposit({original:(xml,out)=>new Response(delivered(xml,out),{status:out?200:206})});
+  await assert.rejects(partial.run('REPRENDRE',existing),/INVOICE_IN_ORIGINAL/);
+  assert.equal(partial.locks.size,0);
+});
+
+test('identités de reprise obligatoires, aucun dépôt possible si la facture manque ou change',async()=>{
+  for(const pair of [undefined,{},null,{out:10,in:10},{out:'10',in:11},{out:0,in:11}]){
+    const f=fixture();
+    await assert.rejects(f.run('REPRENDRE',pair),/CONFIGURATION/);
+    assert.equal(f.calls.length,0);
+  }
+  for(const mode of ['REPRENDRE','REJET','LIRE']){
+    for(const f of [fixture(),priorDeposit()]){
+      await assert.rejects(f.run(mode,{out:10,in:12}),/INVOICE_BINDING/);
+      assert.equal(f.locks.size+f.submissions.length+f.payments.length+f.reports.length,0);
+    }
+  }
+  const f=fixture();
+  await assert.rejects(f.run('TESTER',existing),/CONFIGURATION/);
+  assert.equal(f.calls.length,0);
+});
+
+test('après coupure pendant les 75 €, reprise par consultation uniquement, sans facture ni second paiement',async()=>{
+  const f=priorDeposit({lost75:true,invisible:true});
+  assert.equal(await f.run('REPRENDRE',existing),'ATTENTE_75');
+  assert.equal(await f.run('REPRENDRE',existing),'ATTENTE_75');
+  assert.equal(await f.run('REJET',existing),'ATTENTE_75');
+  assert.equal(f.payments.length,1);
+  assert.equal(f.submissions.length,0);
+  assert.equal(f.reports.length,0);
 });

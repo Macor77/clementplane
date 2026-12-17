@@ -109,9 +109,13 @@ export async function connectTrial(options){
   return {out,in:incoming,locate,submit};
 }
 
-export async function runPaymentPilot({seller,buyer,request,mode='LIRE',claimOnce,progress=()=>{},wait}){
-  if(!['LIRE','CONTROLER','TESTER','REJET'].includes(mode)||
-      (['TESTER','REJET'].includes(mode)&&typeof claimOnce!=='function'))throw Error('SUPERPDP_CONFIGURATION');
+export async function runPaymentPilot({seller,buyer,request,mode='LIRE',resumeInvoice,claimOnce,progress=()=>{},wait}){
+  const bound=resumeInvoice===undefined?null:{out:resumeInvoice?.out,in:resumeInvoice?.in};
+  if(!['LIRE','CONTROLER','TESTER','REPRENDRE','REJET'].includes(mode)||
+      (['TESTER','REPRENDRE','REJET'].includes(mode)&&typeof claimOnce!=='function')||
+      (mode==='REPRENDRE'&&!bound)||
+      (bound&&(!positive(bound.out)||!positive(bound.in)||bound.out===bound.in||['TESTER','CONTROLER'].includes(mode))))
+    throw Error('SUPERPDP_CONFIGURATION');
   const {executePilot}=await import('./superpdp-pilot.mjs');
   const sleep=wait??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
   let retries=8;
@@ -124,7 +128,7 @@ export async function runPaymentPilot({seller,buyer,request,mode='LIRE',claimOnc
     throw Error('SUPERPDP_MISSING_NUMBER');
   };
   const session=await trialSession({seller,buyer,request,readNumbered});
-  return executePilot({session,request,mode,claimOnce,progress,wait,postPayment:session.postPayment});
+  return executePilot({session,request,mode,resumeInvoice:bound,claimOnce,progress,wait,postPayment:session.postPayment});
 }
 
 function config(role){

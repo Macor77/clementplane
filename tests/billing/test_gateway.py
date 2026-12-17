@@ -83,14 +83,18 @@ class GatewayTest(unittest.TestCase):
         raise RuntimeError("PostgREST local indisponible")
 
     @classmethod
+    def fixture_session(cls,user,aal="aal2"):
+        header = b64(b'{"alg":"HS256","typ":"JWT"}')
+        claims = b64(json.dumps({"sub":user,"role":"authenticated","aal":aal,"exp":int(time.time())+120}).encode())
+        signed = header+b"."+claims
+        signature = b64(hmac.new(cls.secret.encode(),signed,hashlib.sha256).digest())
+        return (signed+b"."+signature).decode()
+
+    @classmethod
     def call(cls,path,user=None,payload=None,aal="aal2",profile=None,token=None):
         headers = {"Content-Type":"application/json"}
         if user:
-            header = b64(b'{"alg":"HS256","typ":"JWT"}')
-            claims = b64(json.dumps({"sub":user,"role":"authenticated","aal":aal,"exp":int(time.time())+120}).encode())
-            signed = header+b"."+claims
-            signature = b64(hmac.new(cls.secret.encode(),signed,hashlib.sha256).digest())
-            headers["Authorization"] = "Bearer "+(signed+b"."+signature).decode()
+            headers["Authorization"] = "Bearer "+cls.fixture_session(user,aal)
         if token:
             headers["Authorization"]="Bearer "+token
         if profile:
@@ -125,6 +129,41 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(self.call("rpc/issue_simulation",self.other,request)[0],403)
         self.assertEqual(self.call("rpc/export_entity",self.owner,{"p_entity":self.entity},aal="aal1")[0],403)
         self.assertEqual(self.call("rpc/export_entity",self.owner,{"p_entity":self.entity})[1]["archives"][0]["document_id"],doc)
+
+    def test_revoke_export_without_waiting_for_session_expiry(self):
+        # Two fictional memberships. Reuse the same still-valid local session
+        # throughout to verify that each request observes current permissions.
+        subject,second=str(uuid4()),str(uuid4())
+        with self.pg.connect() as conn:
+            conn.execute("insert into auth.users values (%s)",(subject,))
+            conn.execute("insert into public.trainers values (%s,%s)",(uuid4(),subject))
+            conn.execute("insert into billing.entities values (%s,'trainer','000000002','Atelier B','Rue test','30 jours')",(second,))
+            conn.execute("insert into billing.series values (%s,'B-',0,null)",(second,))
+            for entity in (self.entity,second):
+                conn.execute("insert into billing.memberships values (%s,'trainer',%s,'owner')",(entity,subject))
+        token=self.fixture_session(subject)
+        def export(entity):
+            return self.call("rpc/export_entity",payload={"p_entity":entity},token=token)
+        def visible():
+            return {row["id"] for row in self.call("my_entities",token=token)[1]}
+        self.assertEqual(visible(),{self.entity,second})
+        self.assertEqual(export(self.entity)[1]["recovery_index"]["entity_id"],self.entity)
+        with self.pg.connect() as conn:
+            conn.execute("update billing.memberships set permission='reader' where user_id=%s and entity_id=%s",
+                         (subject,self.entity))
+        self.assertEqual(export(self.entity)[0],403)
+        self.assertEqual(visible(),{self.entity,second})
+        with self.pg.connect() as conn:
+            conn.execute("delete from billing.memberships where user_id=%s and entity_id=%s",(subject,self.entity))
+        self.assertEqual(export(self.entity)[0],403)
+        self.assertEqual(visible(),{second})
+        self.assertEqual(export(second)[1]["recovery_index"]["entity_id"],second)
+        with self.pg.connect() as conn:
+            conn.execute("delete from auth.users where id=%s",(subject,))
+        self.assertEqual(visible(),set())
+        self.assertEqual(export(second)[0],403)
+        self.assertEqual(export(self.entity)[0],403)
+        self.assertEqual(self.call("rpc/export_entity",self.owner,{"p_entity":self.entity})[0],200)
 
     def test_api_surface(self):
         self.assertEqual(self.call("my_entities",self.owner)[1][0]["id"],self.entity)

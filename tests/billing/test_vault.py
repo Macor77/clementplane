@@ -4,6 +4,7 @@ from copy import deepcopy
 import hashlib
 import os
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 
@@ -58,6 +59,29 @@ class VaultTest(unittest.TestCase):
             self.vault.archive("A","piece",after,self.data)
         self.assertFalse(self.vault.purge_expired_fixture("A","piece",after))
         self.assertEqual(self.vault.db.execute("select count(*) from purge_receipts").fetchone()[0],1)
+
+    def test_interrupted_purge_preserves_copy_and_other_issuer(self):
+        other=b"Exemplaire fictif distinct"
+        self.vault.archive("B","piece",date(2024,2,29),other)
+        self.vault.review_hold("B","piece",True,"Litige fictif durable")
+        self.vault.review_hold("A","piece",False,"Fin de conservation en recette")
+        # Interrupt after both the receipt insertion and the removal of the
+        # encrypted copy, before commit. Neither change may outlive the error.
+        self.vault.db.execute("""create temp trigger simulate_interruption before delete on holds
+            begin select raise(abort,'interruption de recette'); end""")
+        after=date(2034,3,1)
+        with self.assertRaisesRegex(sqlite3.IntegrityError,"interruption"):
+            self.vault.purge_expired_fixture("A","piece",after)
+        reopened=FixtureVault(self.path,self.key)
+        self.addCleanup(reopened.close)
+        self.assertEqual(reopened.restore("A","piece"),self.data)
+        self.assertEqual(reopened.db.execute("select count(*) from purge_receipts").fetchone()[0],0)
+        self.assertTrue(reopened.purge_expired_fixture("A","piece",after))
+        self.assertFalse(reopened.purge_expired_fixture("A","piece",after))
+        self.assertFalse(reopened.purge_expired_fixture("B","piece",after))
+        self.assertEqual(reopened.restore("B","piece"),other)
+        self.assertEqual(reopened.db.execute("select entity,sha256 from purge_receipts").fetchall(),
+                         [("A",hashlib.sha256(self.data).hexdigest())])
 
     def test_ciphertext_and_binding(self):
         self.assertNotIn(self.data,self.path.read_bytes())

@@ -411,6 +411,7 @@ try {
     b=>{b.actions.find(a=>a.kind==='payment').data.amount=1;},
     b=>{b.actions.find(a=>a.kind==='reverse').data.payment_id='inconnu';},
     b=>{b.documents.find(d=>d.kind==='credit').original_id=byKind('credit').id;},
+    b=>{b.documents.find(d=>d.kind==='credit').original_id=null;},
     b=>{b.series.entity_id='autre';},
     b=>{delete b.recovery_index;},
     b=>{delete b.report_status;},
@@ -421,7 +422,7 @@ try {
     await assert.rejects(transferFixtures(altered,altered.entity.id,()=>{copies++;}));
     assert.equal(copies,0);
   }
-  console.log('PASS inventaire · neuf copies incohérentes refusées avant le premier fichier.');
+  console.log('PASS inventaire · dix copies incohérentes refusées avant le premier fichier.');
   const copies=[];
   await transferFixtures(finalBundle,finalBundle.entity.id,(entry,bytes)=>{
     if(entry.format==='xml')copies.push(bytes.toString());

@@ -29,6 +29,7 @@ function checkInventory(bundle,entity,issued){
   for(const doc of issued.values()){
     const s=doc.snapshot;
     if(s?.number!==doc.number||s?.kind!==doc.kind||s?.seller?.siren!==bundle.entity.siren||
+        Boolean(doc.original_id)!==Boolean(s.original_number)||doc.original_id===doc.id||
         (doc.original_id&&(!issued.has(doc.original_id)||issued.get(doc.original_id).snapshot.number!==s.original_number)))
       throw Error('Identité de la pièce ou de son original incohérente');
   }

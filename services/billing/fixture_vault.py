@@ -43,7 +43,9 @@ def verify_inventory(bundle,entity,issued):
                 or snapshot.get("seller",{}).get("siren")!=bundle["entity"].get("siren")):
             raise ValueError("Identité de la pièce incohérente")
         original=doc.get("original_id")
-        if original and (original not in issued or issued[original]["number"]!=snapshot.get("original_number")):
+        if (bool(original)!=bool(snapshot.get("original_number")) or
+                (original and (original not in issued or original==doc["id"] or
+                               issued[original]["number"]!=snapshot.get("original_number")))):
             raise ValueError("Pièce d’origine incohérente")
     payments={}
     for action in bundle["actions"]:

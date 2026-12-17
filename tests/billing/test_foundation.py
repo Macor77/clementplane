@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import psycopg
 from psycopg.types.json import Jsonb
-from cluster import Cluster, DDL
+from cluster import Cluster, set_pilot, DDL
 
 
 def value(conn, sql, args=()):
@@ -59,6 +59,7 @@ class BillingTest(unittest.TestCase):
             for entity,client in ((self.entity,self.client),(self.other_entity,self.other_client)):
                 conn.execute("insert into billing.customers values (%s,%s,'Client fictif','Rue du test',null,'À réception')",
                              (entity,client))
+            set_pilot(conn,self.owner,self.reader,self.editor,self.other)
         self.content = {"lines":[{"label":"Formation", "unit":"jour", "quantity":"1.5","unit_price":"21.05",
                                  "discount_pct":"10","regime":"standard","vat_rate":"20"}],
                         "service_date":str(date.today()),"due_date":str(date.today()+timedelta(days=30))}
@@ -137,6 +138,83 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(self.save(conn,doc,revision=1)["revision"],2)
         with self.assertRaisesRegex(psycopg.Error,"CUSTOMER_UNAVAILABLE"), self.as_user() as conn:
             self.save(conn,uuid4(),client=self.other_client)
+
+    def test_private_pilot_capacity_and_default_deny(self):
+        extra,overflow=uuid4(),uuid4()
+        with self.pg.connect() as conn:
+            for uid in (extra,overflow):
+                conn.execute("insert into auth.users values (%s)",(uid,))
+                conn.execute("insert into public.trainers values (%s,%s)",(uuid4(),uid))
+                conn.execute("insert into billing.memberships values (%s,'trainer',%s,'owner')",(self.entity,uid))
+            conn.execute("insert into billing.pilot_seats(slot,user_id) values(5,%s)",(extra,))
+            with self.assertRaises(psycopg.errors.CheckViolation),conn.transaction():
+                conn.execute("insert into billing.pilot_seats values(6,%s,true)",(overflow,))
+            with self.assertRaises(psycopg.errors.UniqueViolation),conn.transaction():
+                conn.execute("insert into billing.pilot_seats values(5,%s,true)",(overflow,))
+        def visible(user):
+            with self.as_user(user) as conn:
+                return conn.execute("select entity_id from billing_api.pilot_access").fetchall()
+        self.assertEqual(visible(extra),[])
+        self.assertEqual(visible(overflow),[])
+        with self.pg.connect() as conn:
+            conn.execute("update billing.pilot_seats set enabled=true where slot=5")
+        self.assertEqual(visible(extra),[(self.entity,)])
+        with self.as_user(extra) as conn:
+            self.assertEqual(conn.execute("select user_id from billing.pilot_seats").fetchall(),[(extra,)])
+            for query in ("update billing.pilot_control set enabled=true",
+                          "delete from billing.pilot_seats","select slot from billing.pilot_seats"):
+                with self.assertRaises(psycopg.errors.InsufficientPrivilege),conn.transaction():
+                    conn.execute(query)
+        with self.pg.connect() as conn:
+            conn.execute("delete from billing.pilot_control")
+        self.assertEqual(visible(self.owner),[])
+        with self.pg.connect() as conn:
+            conn.execute("insert into billing.pilot_control default values")
+        self.assertEqual(visible(extra),[])
+        with self.pg.connect() as conn:
+            conn.execute("delete from billing.pilot_seats")
+            conn.execute("update billing.pilot_control set enabled=true")
+        self.assertEqual(visible(self.owner),[])
+
+    def test_private_pilot_revoke_blocks_missions_and_frozen_files(self):
+        doc,mission,proof=uuid4(),uuid4(),uuid4()
+        with self.pg.connect() as conn:
+            trainer=value(conn,"select id from trainers where user_id=%s",(self.owner,))
+            conn.execute("""insert into trainer_personal_missions(id,owner_user_id,trainer_id,formation,title,client_name,
+                fee,fee_unit,dates,status) values(%s,%s,%s,'Atelier','Essai','Client',200,'day','[]','confirmed')""",
+                (mission,self.owner,trainer))
+        lookup="select count(*) from billing_api.mission_options(%s,%s)"
+        with self.as_user() as conn:
+            self.assertEqual(value(conn,lookup,(self.entity,mission)),1)
+            self.save(conn,doc)
+            self.issue(conn,doc)
+            self.action(conn,doc,"open_case",{"type":"dispute"})
+            raw=base64.b64encode(b"%PDF-1.7 preuve privee").decode()
+            value(conn,"select billing_api.store_evidence(%s,%s,%s,'preuve.pdf','application/pdf',%s)",
+                  (self.entity,doc,proof,raw))
+            with self.pg.connect() as operator:
+                operator.execute("update billing.pilot_seats set enabled=false where user_id=%s",(self.owner,))
+            self.assertEqual(value(conn,lookup,(self.entity,mission)),0)
+            self.assertIsNone(value(conn,"select billing_api.fetch_evidence(%s,%s)",(self.entity,proof)))
+            self.assertIsNone(value(conn,"select billing_api.document(%s,%s)",(self.entity,doc)))
+            self.assertIsNone(value(conn,"select billing_api.delivery(%s,%s)",(self.entity,doc)))
+            for table in ("history","balances","invoice_list","bank_summary","evidence_list","settings","my_entities"):
+                self.assertEqual(value(conn,"select count(*) from billing_api."+table),0,table)
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege),conn.transaction():
+                self.save(conn,uuid4())
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege),conn.transaction():
+                self.action(conn,doc,"payment",{"amount":"5","date":str(date.today()),"method":"card"})
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege),conn.transaction():
+                value(conn,"select billing.external_mission(%s,%s,'personal',%s,'TEST')",(self.entity,uuid4(),mission))
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege),conn.transaction():
+                value(conn,"select billing_api.export_entity(%s)",(self.entity,))
+        with self.as_user(self.reader) as conn:
+            self.assertEqual(value(conn,"select count(*) from billing_api.invoice_list"),1)
+        with self.pg.connect() as conn:
+            conn.execute("update billing.pilot_seats set enabled=true where user_id=%s",(self.owner,))
+        with self.as_user() as conn:
+            self.assertEqual(value(conn,"select billing_api.fetch_evidence(%s,%s)",(self.entity,proof)),raw)
+            self.assertEqual(value(conn,"select count(*) from billing_api.invoice_list"),1)
 
     def test_private_grants_and_provisioning(self):
         for role in ("authenticated","billing_writer"):
@@ -1507,6 +1585,7 @@ class BillingTest(unittest.TestCase):
         # Fixture provisioning only. Closing an account does not grant anyone ownership.
         with self.pg.connect() as conn:
             conn.execute("insert into billing.memberships values (%s,'trainer',%s,'owner')",(self.entity,representative))
+            conn.execute("insert into billing.pilot_seats values (1,%s,true)",(representative,))
         with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(representative,aal="aal1") as conn:
             value(conn,request,ids)
         with self.as_user(representative) as conn:

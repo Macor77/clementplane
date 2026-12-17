@@ -16,7 +16,7 @@ from uuid import uuid4
 
 from psycopg import sql
 
-from cluster import Cluster
+from cluster import Cluster, set_pilot
 
 
 def b64(value):
@@ -57,6 +57,7 @@ class GatewayTest(unittest.TestCase):
             conn.execute("insert into billing.memberships values (%s,'trainer',%s,'owner')",(cls.entity,cls.owner))
             conn.execute("insert into billing.customers values (%s,%s,'Client fictif','Rue test',null,null)",(cls.entity,cls.customer))
             conn.execute("insert into billing.series values (%s,'TEST-',0,null)",(cls.entity,))
+            set_pilot(conn,cls.owner)
         cls.start_gateway(binary,password)
 
     @classmethod
@@ -141,6 +142,7 @@ class GatewayTest(unittest.TestCase):
             conn.execute("insert into billing.series values (%s,'B-',0,null)",(second,))
             for entity in (self.entity,second):
                 conn.execute("insert into billing.memberships values (%s,'trainer',%s,'owner')",(entity,subject))
+            conn.execute("insert into billing.pilot_seats values(2,%s,true)",(subject,))
         token=fixture_session(self.secret,subject)
         def export(entity):
             return self.call("rpc/export_entity",payload={"p_entity":entity},token=token)
@@ -165,10 +167,44 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(export(self.entity)[0],403)
         self.assertEqual(self.call("rpc/export_entity",self.owner,{"p_entity":self.entity})[0],200)
 
+    def test_private_pilot_same_entity_and_live_stop(self):
+        # Equivalent owner permissions, distinct decisions for this pilot.
+        with self.pg.connect() as conn:
+            conn.execute("insert into billing.memberships values (%s,'trainer',%s,'owner')",(self.entity,self.other))
+        token=fixture_session(self.secret,self.other)
+        def check_hidden():
+            self.assertEqual(self.call("pilot_access",token=token),(200,[]))
+            self.assertEqual(self.call("my_entities",token=token),(200,[]))
+            self.assertEqual(self.call("settings",token=token),(200,[]))
+            self.assertEqual(self.call("rpc/export_entity",payload={"p_entity":self.entity},token=token)[0],403)
+        try:
+            check_hidden()
+            self.assertEqual(len(self.call("pilot_access",self.owner)[1]),1)
+            with self.pg.connect() as conn:
+                conn.execute("insert into billing.pilot_seats values (3,%s,true)",(self.other,))
+            status,[access]=self.call("pilot_access",token=token)
+            self.assertEqual(status,200)
+            self.assertEqual(set(access),{"account_id","trainer_id","entity_id","permission"})
+            self.assertEqual((access["account_id"],access["entity_id"],access["permission"]),
+                             (self.other,self.entity,"owner"))
+            with self.pg.connect() as conn:
+                conn.execute("update billing.pilot_control set enabled=false")
+            check_hidden()
+            self.assertEqual(self.call("pilot_access",self.owner),(200,[]))
+            with self.pg.connect() as conn:
+                conn.execute("update billing.pilot_control set enabled=true")
+                conn.execute("update billing.pilot_seats set enabled=false where user_id=%s",(self.other,))
+            check_hidden()
+            self.assertEqual(len(self.call("pilot_access",self.owner)[1]),1)
+        finally:
+            with self.pg.connect() as conn:
+                conn.execute("delete from billing.memberships where user_id=%s",(self.other,))
+                set_pilot(conn,self.owner)
+
     def test_api_surface(self):
         self.assertEqual(self.call("my_entities",self.owner)[1][0]["id"],self.entity)
         self.assertEqual(self.call("my_entities",self.other),(200,[]))
         self.assertEqual(self.call("my_entities")[0],401)
         self.assertEqual(self.call("my_entities",self.owner,profile="billing")[0],406)
-        for resource in ("archives","memberships","series","events"):
+        for resource in ("archives","memberships","series","events","pilot_seats","pilot_control"):
             self.assertEqual(self.call(resource,self.owner)[0],404,resource)

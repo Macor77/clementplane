@@ -134,6 +134,13 @@ class BillingTest(unittest.TestCase):
             self.save(conn,uuid4(),client=self.other_client)
 
     def test_private_grants_and_provisioning(self):
+        for role in ("authenticated","billing_writer"):
+            with self.pg.connect() as conn:
+                for col in ("entity_id","document_id","complete","run_id","more_expected","checked_through"):
+                    self.assertEqual(value(conn,"select has_column_privilege(%s,'billing.sandbox_syncs',%s,'SELECT')",
+                                           (role,col)),col in ("entity_id","document_id","complete"))
+                self.assertFalse(value(conn,"select has_table_privilege(%s,'billing.sandbox_syncs','INSERT,UPDATE,DELETE')",
+                                       (role,)))
         for role in ("anon","service_role"):
             with self.assertRaises(psycopg.errors.InsufficientPrivilege), self.pg.connect(role=role) as conn:
                 conn.execute("select * from billing.entities")

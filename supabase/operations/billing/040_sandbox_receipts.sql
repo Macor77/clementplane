@@ -96,9 +96,10 @@ revoke all on function billing.begin_sandbox_sync(uuid,uuid,bigint,uuid,bigint),
   from public,anon,authenticated,service_role,billing_writer,billing_report_worker;
 
 -- Expose a status, never an operator credential, external reference or company ID.
-create policy read_my_sync on billing.sandbox_syncs for select to authenticated
+-- prepare_recipients calls delivery under the restricted billing_writer role.
+create policy read_my_sync on billing.sandbox_syncs for select to authenticated,billing_writer
   using (billing.permitted(entity_id,false));
-grant select(entity_id,document_id,complete) on billing.sandbox_syncs to authenticated;
+grant select(entity_id,document_id,complete) on billing.sandbox_syncs to authenticated,billing_writer;
 create policy read_my_attempt on billing.sandbox_attempts for select to authenticated
   using (billing.permitted(entity_id,false));
 create policy read_my_receipt on billing.sandbox_links for select to authenticated

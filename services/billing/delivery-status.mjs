@@ -1,7 +1,7 @@
 import {unpairedFiscalNotice} from './providers/superpdp-events.mjs';
 
 /** Summarise only the technical progress of a simulated platform transmission. */
-export function deliveryStatus({sandbox,events=[],history_complete}){
+export function deliveryStatus({sandbox,events=[],history_complete,payment_check}){
   if(!sandbox)return null;
   if(sandbox==='rejected'){
     return {tone:'attention',title:'Dépôt refusé',detail:'Vérifie la pièce avant toute correction. La facture reste enregistrée.'};
@@ -37,6 +37,19 @@ export function deliveryStatus({sandbox,events=[],history_complete}){
   }
   if(history_complete===false){
     return {tone:'pending',title:'Suivi incomplet',detail:'Il reste des statuts à vérifier. Ne redépose pas la pièce. Le solde reste inchangé.'};
+  }
+  if(codes.has('fr:212')){
+    if(history_complete===true && payment_check==='matched'){
+      return {tone:'recorded',title:'Encaissements concordants',detail:'Les montants, les dates et la répartition de TVA correspondent aux règlements saisis. Le solde reste inchangé.'};
+    }
+    if(payment_check==='mismatch'){
+      return {tone:'attention',title:'Écart d’encaissement',detail:'Compare les montants, les dates et la TVA avec les règlements saisis. Le solde reste inchangé.'};
+    }
+    const reason=payment_check==='correction'?'Une correction ou une annulation nécessite un contrôle.':
+      payment_check==='missing'?'Aucun règlement local ne correspond à ce signal.':
+      payment_check==='ambiguous'?'Plusieurs règlements ou statuts sont identiques.':
+      'Le détail disponible ne permet pas de confirmer le règlement.';
+    return {tone:'attention',title:'Encaissement à vérifier',detail:reason+' Aucun règlement ajouté automatiquement.'};
   }
   if(codes.has('fr:203') && !includesAny('fr:204','fr:205','fr:209','fr:211','fr:212')){
     return {tone:'recorded',title:'Mise à disposition',detail:'Le destinataire peut consulter la pièce. Ce statut ne confirme ni lecture ni paiement.'};

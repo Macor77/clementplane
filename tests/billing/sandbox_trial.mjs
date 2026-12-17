@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {runSandboxDispatch} from '../../services/billing/sandbox-dispatch.mjs';
 const {Client}=createRequire(import.meta.url)('pg');
-const {entity,document,companyId,mode}=JSON.parse(readFileSync(0,'utf8'));
+const {entity,document,companyId,mode,paymentDay}=JSON.parse(readFileSync(0,'utf8'));
 assert.equal(process.env.PGHOST,'127.0.0.1');
 assert.equal(process.env.PGUSER,'fixture_owner');
 const openClient=()=>new Client();
@@ -39,11 +39,15 @@ const request=async(target,options)=>{
   const first=providerId*10;
   if(after===first&&!cut){ cut=true; throw Error('page unavailable'); }
   const codes=mode==='lost'?['api:validated','fr:213']:['api:uploaded','fr:200','fr:201','fr:202','fr:203'];
+  if(mode==='payment')codes.push('fr:212');
   const last=first+codes.length-1;
   if(after===last)return Response.json({data:[],has_after:false});
   assert.ok(after===0||after===first);
   const events=codes.map((code,i)=>({id:first+i,invoice_id:providerId,status_code:code,
-    created_at:'2026-12-15T05:30:0'+i+'Z'}));
+    created_at:(mode==='payment'?paymentDay:'2026-12-15')+'T05:30:0'+i+'Z'}));
+  if(mode==='payment')events.at(-1).details=[{notes:[{message:'NEVER_PERSIST_THIS_NOTE'}],reported_data:[
+    {date:paymentDay,amount:'75.00',value_percent:'20.0',type_code:'MEN',currency_code:'EUR'},
+  ]}];
   return Response.json({data:after?events.slice(1):events.slice(0,1),has_after:!after});
 };
 const run=(allowDeposit=false)=>runSandboxDispatch({
@@ -84,7 +88,7 @@ if(mode==='refused'){
   await checkHistory(false);
   phase='events';
   const resumed=await run();
-  assert.equal(resumed.afterId,providerId*10+(mode==='lost'?1:4));
+  assert.equal(resumed.afterId,providerId*10+(mode==='lost'?1:mode==='payment'?5:4));
   await checkHistory(true);
   phase='offline';
   await assert.rejects(run(),/offline before first page/);

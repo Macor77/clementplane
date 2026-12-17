@@ -16,6 +16,12 @@ revoke all on billing.sandbox_links from public,anon,authenticated,service_role,
 create trigger preserve_sandbox_link before update or delete on billing.sandbox_links
   for each row execute function billing.guard_history();
 
+-- Only a comparison key is kept for explicit, supported incoming payments.
+-- An absent key is a reason for review, never a full-amount receipt.
+alter table billing.transmission_events add column payment_digest text
+  check(payment_digest is null or (provider='superpdp-sandbox' and code='fr:212'
+    and payment_digest ~ '^[0-9a-f]{64}$'));
+
 -- A receipt and a fully read event history are separate facts. This temporary
 -- operator state contains no credentials and is not an authoritative event.
 create table billing.sandbox_syncs (
@@ -39,7 +45,7 @@ declare
   remote_id bigint := (p_page->>'providerDocumentId')::bigint;
   cursor_in bigint := (p_page->>'afterId')::bigint;
   item jsonb; last_seen bigint; saved bigint; incoming bigint; code_in text; stamp timestamptz;
-  active_run uuid; finished boolean;
+  active_run uuid; finished boolean; payment_key text;
 begin
   perform 1 from billing.sandbox_attempts
    where entity_id=p_entity and document_id=p_document and company_id=company
@@ -66,18 +72,22 @@ begin
   for item in select value from jsonb_array_elements(p_page->'events') loop
     incoming:=(item->>'providerEventId')::bigint;
     code_in:=item->>'code';
+    payment_key:=item->>'paymentDigest';
     stamp:=(item->>'occurredAt')::timestamptz;
     if incoming is null or incoming<=last_seen or incoming>9007199254740991
        or nullif(btrim(code_in),'') is null or code_in ~ '[[:cntrl:]]'
+       or (payment_key is not null and (code_in<>'fr:212' or jsonb_typeof(item->'paymentDigest')<>'string'
+           or payment_key !~ '^[0-9a-f]{64}$'))
        or stamp is null or not isfinite(stamp) or item->>'occurredAt' !~ '(Z|[+-][0-9]{2}:[0-9]{2})$'
     then raise exception 'BILLING_SANDBOX_EVENT'; end if;
     if cursor_in<saved then
       if not exists(select from billing.transmission_events where entity_id=p_entity and document_id=p_document
-        and provider='superpdp-sandbox' and event_id=incoming::text and code=code_in and occurred_at=stamp)
+        and provider='superpdp-sandbox' and event_id=incoming::text and code=code_in and occurred_at=stamp
+        and payment_digest is not distinct from payment_key)
       then raise exception 'BILLING_SANDBOX_REPLAY'; end if;
     else
       insert into billing.transmission_events values
-        (p_entity,p_document,'superpdp-sandbox',incoming::text,code_in,stamp);
+        (p_entity,p_document,'superpdp-sandbox',incoming::text,code_in,stamp,payment_key);
     end if;
     last_seen:=incoming;
   end loop;

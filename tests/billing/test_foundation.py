@@ -18,6 +18,10 @@ def value(conn, sql, args=()):
     return conn.execute(sql, args).fetchone()[0]
 
 
+def payment_digest(day,parts):
+    return hashlib.sha256(f"fr:212|EUR|MEN|{day}|{parts}".encode()).hexdigest()
+
+
 class BillingTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -721,6 +725,14 @@ class BillingTest(unittest.TestCase):
                 {"amount":"2.00","value_percent":"5.5","type_code":"MEN","currency_code":"EUR","date":day},
                 {"amount":"3.01","value_percent":"20.0","type_code":"MEN","currency_code":"EUR","date":day}])
             self.assertEqual(value(conn,preview,args),draft)
+            for parts,expected in [("550:200|2000:301","matched"),("550:201|2000:300","mismatch"),
+                                   ("550:200|2000:302","mismatch")]:
+                with self.subTest(parts=parts),conn.transaction(force_rollback=True):
+                    conn.execute("""insert into billing.transmission_events values
+                        (%s,%s,'superpdp-sandbox','62','fr:212',now(),%s)""",(self.entity,doc,payment_digest(day,parts)))
+                    self.confirm_fixture_history(conn,doc,company,reference,314,62)
+                    self.assertEqual(value(conn,"select billing.sandbox_payment_status(%s,%s)",(self.entity,doc)),expected)
+                    self.assertIsNone(value(conn,preview,args))
             self.assertIsNone(value(conn,preview,(self.other_entity,doc,pay)))
             self.assertIsNone(value(conn,preview,(self.entity,uuid4(),pay)))
             self.assertEqual(value(conn,"select count(*) from billing.transmission_events where entity_id=%s",(self.entity,)),5)
@@ -763,12 +775,15 @@ class BillingTest(unittest.TestCase):
             self.issue(conn,doc)
             receipt=value(conn,"select billing_api.prepare_delivery(%s,%s,%s)",(self.entity,doc,uuid4()))
             self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(0,300))
-        def append(conn,after,codes,run=None,more=False):
+        def append(conn,after,codes,run=None,more=False,digests=None):
             page={"companyId":company,"externalId":str(reference),"providerDocumentId":315,"afterId":after,
                   "events":[{"providerEventId":after+n,"code":code,"occurredAt":"2026-12-16T10:00:00Z"}
                             for n,code in enumerate(codes,1)]}
             if run is not None:
                 page.update(runId=run,hasMore=more)
+            if digests is not None:
+                for event,digest in zip(page["events"],digests):
+                    event["paymentDigest"]=digest
             return value(conn,"select billing.save_sandbox_page(%s,%s,%s)",(self.entity,doc,Jsonb(page)))
         def start(conn):
             return value(conn,"select billing.begin_sandbox_sync(%s,%s,%s,%s,%s)",
@@ -827,6 +842,27 @@ class BillingTest(unittest.TestCase):
                         self.assertIsNone(value(conn,preview,(self.entity,doc,key)))
                     self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(120,180))
             self.assertIsNotNone(value(conn,preview,(self.entity,doc,first)))
+            a,b=payment_digest(day,"2000:7500"),payment_digest(day,"2000:4500")
+            check="select billing.sandbox_payment_status(%s,%s)"
+            other_date=payment_digest(str(date.today()-timedelta(days=1)),"2000:7500")
+            for keys,expected in [([a,b],"matched"),([b,a],"matched"),([a,a],"ambiguous"),
+                                  ([a],"mismatch"),([a,None],"unavailable"),([other_date,b],"mismatch"),
+                                  ([payment_digest(day,"2000:12000")],"mismatch"),
+                                  ([payment_digest(day,"2000:30000")],"mismatch")]:
+                with self.subTest(keys=keys),conn.transaction(force_rollback=True):
+                    run=start(conn)["runId"]
+                    cursor=append(conn,5,["fr:212"]*len(keys),run,digests=keys)
+                    self.assertIsNone(value(conn,check,(self.entity,doc)))
+                    self.assertEqual(append(conn,5,["fr:212"]*len(keys),run,digests=keys),cursor)
+                    with self.assertRaisesRegex(psycopg.Error,"BILLING_SANDBOX_REPLAY"),conn.transaction():
+                        append(conn,5,["fr:212"],run,digests=["0"*64])
+                    self.assertTrue(finish(conn,run,cursor))
+                    self.assertEqual(value(conn,check,(self.entity,doc)),expected)
+                    self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(120,180))
+                    self.assertIsNone(value(conn,preview,(self.entity,doc,first)))
+            for code,digest in [("fr:212","texte privé"),("fr:211",a),("fr:212",123)]:
+                with self.assertRaisesRegex(psycopg.Error,"BILLING_SANDBOX_EVENT"),conn.transaction():
+                    append(conn,5,[code],start(conn)["runId"],digests=[digest])
         with self.as_user() as conn:
             self.action(conn,doc,"reverse",{"payment_id":str(first),"reason":"Erreur de saisie"})
             self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(45,255))
@@ -843,6 +879,59 @@ class BillingTest(unittest.TestCase):
                                    (self.entity,)),5)
             self.assertEqual(value(conn,"select count(*) from billing.sandbox_attempts where entity_id=%s",
                                    (self.entity,)),1)
+
+    def test_sandbox_payment_from_provider_to_trainer_never_changes_balance(self):
+        import subprocess
+        from cluster import ROOT
+        doc=uuid4()
+        day=str(date.today())
+        with self.pg.connect() as conn:
+            conn.execute("""update billing.entities set french_services=true,reform_group='large_eti',
+                        tax_basis='cash',routing_address=siren where id=%s""",(self.entity,))
+            conn.execute("""update billing.customers set fiscal_verified=true,siren='000000002',
+                        routing_address='000000002' where entity_id=%s""",(self.entity,))
+            company=value(conn,"select coalesce(max(company_id),0)+1 from billing.sandbox_companies")
+            conn.execute("insert into billing.sandbox_companies values(%s,%s)",(self.entity,company))
+        content=deepcopy(self.content)
+        content["lines"][0].update(quantity="1",unit_price="250.00",discount_pct="0")
+        delivery="select billing_api.delivery(%s,%s)"
+        ids=(self.entity,doc)
+        balance="select paid,remaining from billing_api.balances where entity_id=%s and id=%s"
+        with self.as_user() as conn:
+            self.save(conn,doc,content=content)
+            self.issue(conn,doc)
+            value(conn,"select billing_api.prepare_delivery(%s,%s,%s)",(*ids,uuid4()))
+        payload={"entity":str(self.entity),"document":str(doc),"companyId":company,"mode":"payment","paymentDay":day}
+        subprocess.run(["node","tests/billing/sandbox_trial.mjs"],cwd=ROOT,input=json.dumps(payload).encode(),
+                       env=self.pg.env,check=True,timeout=30)
+        with self.as_user() as conn:
+            state=value(conn,delivery,ids)
+            self.assertEqual(state["payment_check"],"missing")
+            self.assertEqual(conn.execute(balance,ids).fetchone(),(0,300))
+            entry={"amount":"75.00","date":day,"method":"transfer"}
+            first=self.action(conn,doc,"payment",entry)
+            self.assertEqual(value(conn,delivery,ids)["payment_check"],"matched")
+            self.assertEqual(conn.execute(balance,ids).fetchone(),(75,225))
+            with conn.transaction(force_rollback=True):
+                self.action(conn,doc,"payment",entry)
+                self.assertEqual(value(conn,delivery,ids)["payment_check"],"ambiguous")
+            with conn.transaction(force_rollback=True):
+                self.action(conn,doc,"payment",{**entry,"amount":"0.01"})
+                self.assertEqual(value(conn,delivery,ids)["payment_check"],"mismatch")
+            self.action(conn,doc,"reverse",{"payment_id":str(first),"reason":"Correction de recette"})
+            self.assertEqual(value(conn,delivery,ids)["payment_check"],"correction")
+            self.assertEqual(conn.execute(balance,ids).fetchone(),(0,300))
+            archive=value(conn,"select billing.export_entity(%s)",(self.entity,))
+            self.assertEqual(len(archive["transmission_events"]),6)
+            self.assertEqual(len(archive["sandbox_attempts"]),1)
+            for source in (state,archive):
+                text=json.dumps(source)
+                for disallowed in ("payment_digest","paymentDigest","NEVER_PERSIST_THIS_NOTE","reported_data",
+                                   payment_digest(day,"2000:7500")):
+                    self.assertNotIn(disallowed,text)
+        with self.as_user(self.other) as conn:
+            self.assertIsNone(value(conn,delivery,ids))
+            self.assertIsNone(value(conn,"select billing.sandbox_payment_status(%s,%s)",ids))
 
     def test_sandbox_routing_keeps_the_two_legal_identifiers(self):
         from xml.etree import ElementTree as ET

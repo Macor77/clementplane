@@ -47,7 +47,8 @@ begin
         from billing.transmission_events v where v.entity_id=p_entity group by v.entity_id,v.document_id
       ) history using(entity_id,document_id) where t.entity_id=p_entity),'[]'),
     'sandbox_attempts',coalesce((select jsonb_agg(t order by t.document_id) from billing.sandbox_attempts t where t.entity_id=p_entity),'[]'),
-    'transmission_events',coalesce((select jsonb_agg(t order by t.occurred_at,t.event_id) from billing.transmission_events t where t.entity_id=p_entity),'[]'),
+    'transmission_events',coalesce((select jsonb_agg(to_jsonb(t)-'payment_digest' order by t.occurred_at,t.event_id)
+      from billing.transmission_events t where t.entity_id=p_entity),'[]'),
     'report_drafts',coalesce((select jsonb_agg(r order by r.report_day,r.revision)
       from billing.report_drafts r where r.entity_id=p_entity),'[]'),
     'report_status',coalesce((select jsonb_agg(jsonb_build_object('day',j.report_day,'revision',j.revision,

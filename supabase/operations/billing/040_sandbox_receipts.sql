@@ -106,11 +106,78 @@ create policy read_my_receipt on billing.sandbox_links for select to authenticat
   using (billing.permitted(entity_id,false));
 grant select(entity_id,document_id) on billing.sandbox_attempts to authenticated;
 grant select(entity_id,document_id,outcome) on billing.sandbox_links to authenticated;
+
+-- Use the same invoker-scoped contribution view as the preview. Neither a
+-- technical receipt nor a match creates or updates billing.actions.
+grant select(entity_id,document_id,kind,scope,category,correction,amount,actual_date,breakdown,allocation)
+  on billing_api.report_contributions to billing_writer;
+create function billing.sandbox_payment_status(p_entity uuid,p_document uuid)
+returns text language sql stable security invoker set search_path='' as $$
+  with history as (
+    select e.code,e.payment_digest from billing.transmission_events e
+    where e.entity_id=p_entity and e.document_id=p_document and e.provider='superpdp-sandbox'
+  ), received as (
+    select count(*) n,count(payment_digest) detailed,count(distinct payment_digest) distinct_keys,
+           array_agg(payment_digest order by payment_digest) keys
+    from history where code='fr:212'
+  ), local_entries as (
+    -- One key per payment, not one sum per day. Rates are in hundredths of
+    -- a percentage point and amounts in cents. Reject any loss of precision.
+    select case when c.scope='domestic' and c.category='service' and not c.correction
+                 and c.amount>0 and bands.checked and bands.total=c.amount
+                 and bands.n between 1 and 32 and bands.n=bands.unique_rates
+      then encode(sha256(convert_to('fr:212|EUR|MEN|'||c.actual_date||'|'||bands.parts,'UTF8')),'hex')
+      end as digest
+    from billing_api.report_contributions c
+    cross join lateral (
+      select sum(x.part) total,
+        count(*) filter(where x.part>0) n,
+        count(distinct x.rate) filter(where x.part>0) unique_rates,
+        bool_and(coalesce(x.regime='standard' and x.rate>0 and x.rate<=100
+          and x.rate*100=trunc(x.rate*100) and x.part>=0 and x.part*100=trunc(x.part*100),false)) checked,
+        string_agg(trim_scale(x.rate*100)::text||':'||trim_scale(x.part*100)::text,'|' order by x.rate)
+          filter(where x.part>0) parts
+      from (
+        select split.value::numeric part,(c.breakdown->split.key->>'rate')::numeric rate,
+               c.breakdown->split.key->>'regime' regime
+        from jsonb_each_text(c.allocation) split
+      ) x
+    ) bands
+    where c.entity_id=p_entity and c.document_id=p_document and c.kind='payment'
+  ), recorded as (
+    select count(*) n,count(digest) detailed,count(distinct digest) distinct_keys,
+           array_agg(digest order by digest) keys from local_entries
+  )
+  select case
+    when r.n=0 then null
+    when exists(select from history where code in ('api:rejected','api:invalid','fr:206','fr:207','fr:208',
+         'fr:210','fr:213','fr:501','ppf:refused','ppf:rejected') or code like 'ppf:%-rejected')
+      then 'unavailable'
+    when exists(select from billing.actions a where a.entity_id=p_entity and a.document_id=p_document and a.kind='reverse')
+      or exists(select from billing.documents a where a.entity_id=p_entity and a.original_id=p_document and a.status='issued')
+      then 'correction'
+    when r.n<>r.detailed or l.n<>l.detailed then 'unavailable'
+    when l.n=0 then 'missing'
+    when r.n<>r.distinct_keys or l.n<>l.distinct_keys then 'ambiguous'
+    when r.keys<>l.keys then 'mismatch'
+    when exists(select from history having bool_or(code='api:validated')
+      or count(distinct code) filter(where code in ('fr:200','fr:201','fr:202','fr:203'))=4) then 'matched'
+    else 'unavailable' end
+  from received r cross join recorded l
+  join billing.sandbox_syncs s on s.entity_id=p_entity and s.document_id=p_document and s.complete
+  join billing.documents d on d.entity_id=s.entity_id and d.id=s.document_id
+  where d.kind='invoice' and d.status='issued' and d.snapshot->'simulation'='true'::jsonb
+$$;
+revoke all on function billing.sandbox_payment_status(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function billing.sandbox_payment_status(uuid,uuid) to authenticated,billing_writer;
+
 create or replace function billing_api.delivery(p_entity uuid,p_document uuid)
 returns jsonb language sql stable security invoker set search_path='' as $$
   select jsonb_build_object('plan',coalesce(t.plan,billing.delivery_plan(d.snapshot)),'state',t.state,'at',t.at,
     'sandbox',coalesce(l.outcome,case when a.document_id is not null then 'reconciliation_required' end),
     'history_complete',case when l.outcome='submitted' then coalesce(s.complete,false) end,
+    'payment_check',case when l.outcome='submitted' and s.complete
+      then billing.sandbox_payment_status(d.entity_id,d.id) end,
     'xml',convert_from(t.xml_bytes,'UTF8'),'sha256',encode(t.sha256,'hex'),'events',coalesce((
       select jsonb_agg(jsonb_build_object('provider',e.provider,'code',e.code,'at',e.occurred_at)
         order by e.occurred_at,e.event_id)

@@ -28,7 +28,7 @@ try {
   const mission={id:e.BILLING_TRIAL_MISSION,trainer_id:e.BILLING_TRIAL_TRAINER,title:'Mission fictive',formation:'Atelier mobile',client_name:'Client fictif',
     location:'Rue test',dates:[{date:'2026-12-10'}],fee:200,fee_unit:'day',status:'confirmed',created_at:'2026-12-10',updated_at:'2026-12-10'};
   const reportReads=[];
-  let simulatedHistory,historyComplete;
+  let simulatedHistory,historyComplete,paymentCheck;
   const deliveryRoutes=[];
   await page.route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url());
@@ -44,7 +44,8 @@ try {
         deliveryRoutes.push(path);
         if(path==='/rpc/delivery' && response.ok()){
           const stored=await response.json();
-          return route.fulfill({response,json:{...stored,sandbox:'submitted',history_complete:historyComplete,events:simulatedHistory}});
+          return route.fulfill({response,json:{...stored,sandbox:'submitted',history_complete:historyComplete,
+            payment_check:paymentCheck,events:simulatedHistory}});
         }
       }
       return route.fulfill({response});
@@ -120,19 +121,27 @@ try {
   // Keep the real fixture response and inject only the sandbox provider's timeline.
   const trail=['api:uploaded','fr:200','fr:201','fr:203','fr:202'];
   const examples=[['','Mise à disposition'],['fr:213','Pièce rejetée après le dépôt'],
-    ['fr:210','Refus du destinataire'],['fr:207','Historique à vérifier'],['fr:212','Dépôt suivi'],
+    ['fr:210','Refus du destinataire'],['fr:207','Historique à vérifier'],['fr:212','Encaissement à vérifier'],
+    ['fr:212','Encaissements concordants',null,true,'matched','répartition de TVA'],
+    ['fr:212','Écart d’encaissement',null,true,'mismatch','solde reste inchangé'],
+    ['fr:212','Encaissement à vérifier',null,true,'ambiguous','identiques'],
+    ['fr:212','Encaissement à vérifier',null,true,'missing','Aucun règlement local'],
+    ['fr:212','Encaissement à vérifier',null,true,'correction','annulation'],
+    ['fr:212','Suivi incomplet',null,false,'matched'],
     ['ppf:refused','Historique à vérifier','Dépôt du fichier fiscal de refus'],
     ['ppf:rejected','Historique à vérifier','Dépôt du fichier fiscal de rejet'],
     ['ppf:payment-received','Historique à vérifier','Dépôt du fichier fiscal d’encaissement'],
     ['ppf:payment-received-ack','Historique à vérifier','Accusé technique du fichier fiscal d’encaissement'],
     ['','Suivi incomplet',null,false],['fr:213','Pièce rejetée après le dépôt',null,false]];
-  for(const [extra,title,label,complete=true] of examples){
+  for(const [extra,title,label,complete=true,check,message] of examples){
     historyComplete=complete;
+    paymentCheck=check;
     simulatedHistory=(extra?[...trail,extra]:trail).map((code,index)=>({
       provider:'superpdp-sandbox',code,at:'2026-12-15T07:56:2'+index+'Z',
     }));
     await deliveryReads.click();
     await expect(page.locator('.bill-receipt strong')).toHaveText(title);
+    if(message)await expect(page.locator('.bill-receipt p')).toContainText(message);
     await expect(page.locator('.bill-events li')).toHaveCount(simulatedHistory.length);
     await expect(page.locator('.bill-events')).toContainText('Réception par la plateforme du client');
     if(label)await expect(page.locator('.bill-events')).toContainText(label);

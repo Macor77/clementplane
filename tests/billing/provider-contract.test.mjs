@@ -1,10 +1,48 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import { createSuperPdpSandboxReader } from '../../services/billing/providers/superpdp-sandbox.mjs';
 
 const company = { id: 6, env: 'sandbox' };
 const invoice = { id: 81, company_id: 6, direction: 'out' };
 const event = { invoice_id: 81, id: 37, status_code: 'api:uploaded', created_at: '2026-12-10T10:00:00Z' };
+const band=(amount,value_percent)=>({amount,value_percent,currency_code:'EUR',date:'2026-12-17',type_code:'MEN'});
+const payment=async(details,code='fr:212')=>{
+  const raw={...event,status_code:code,details,status_text:'texte confidentiel',data:{reason:'interne'}};
+  const result=await fixture([company,invoice,{data:[raw],has_after:false}]).read();
+  return result.events[0];
+};
+
+test('encaissement partiel par taux, sans arrondi ni conservation des notes',async()=>{
+  const line=band('3.01','20.0'),other=band('2.00','5.50');
+  const digest=createHash('sha256').update('fr:212|EUR|MEN|2026-12-17|550:200|2000:301').digest('hex');
+  for(const rows of [[line,other],[other,band('3.0100','20')]]){
+    const result=await payment([{reported_data:rows,notes:[{message:'confidentiel'}]}]);
+    assert.deepEqual(result,{providerEventId:37,occurredAt:event.created_at,code:'fr:212',paymentDigest:digest});
+  }
+  for(const changed of [[band('3.02','20'),other],[band('3.00','20'),band('2.01','5.5')],
+      [band('3.01','10'),other],[line,other].map(r=>({...r,date:'2026-12-16'}))]){
+    const result=await payment([{reported_data:changed}]);
+    assert.match(result.paymentDigest,/^[a-f0-9]{64}$/);
+    assert.notEqual(result.paymentDigest,digest);
+  }
+});
+
+test('un paiement incomplet ou ambigu conserve son statut sans inventer le total de la facture',async()=>{
+  const row=band('75.00','20');
+  const bad=[undefined,null,[],[{}],[{reported_data:[]}],[{reported_data:[row]},{reported_data:[row]}],
+    [{reported_data:[row,band('5','20.00')]}],[{reported_data:[row,{...band('4','10'),date:'2026-12-15'}]}]];
+  for(const fields of [{amount:'75.001'},{amount:'0.00'},{amount:'-75.00'},{amount:75},{amount:'1e2'},
+    {date:'2026-02-29'},{date:'2026-12-17T00:00Z'},{type_code:'OTHER'},{currency_code:'USD'},
+    {change:true},{change_direction_code:'DE'},{value_percent:'0'},{value_percent:'20.009'},{value_percent:null}]){
+    bad.push([{reported_data:[{...row,...fields}]}]);
+  }
+  for(const details of bad){
+    const result=await payment(details);
+    assert.deepEqual(result,{providerEventId:37,occurredAt:event.created_at,code:'fr:212',paymentDigest:null});
+  }
+  assert.equal(Object.hasOwn(await payment([{reported_data:[row]}],'fr:211'),'paymentDigest'),false);
+});
 
 function fixture(responses) {
   const calls = [];

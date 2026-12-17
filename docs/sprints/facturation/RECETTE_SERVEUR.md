@@ -109,6 +109,23 @@ L’export de recette du propriétaire ajoute un index des statuts par pièce, p
 
 Les contrôles utilisent `tests/billing/test_vault.py`, `tests/billing/portable_trial.mjs` et le scénario PostgreSQL `test_sandbox_dispatch_across_restarts` avec une facture, un avoir rejeté et un dépôt refusé.
 
+## Comparaison des encaissements · 17 décembre 2026
+
+Le scénario `test_sandbox_payment_from_provider_to_trainer_never_changes_balance` traite un retour simulé par le connecteur, avec une interruption et une reprise du journal, puis vérifie la réponse destinée au formateur. Seule une action de règlement ou d’annulation change le solde de la facture testée. L’essai utilise une base jetable, sans transfert d’argent ni appel à un compte SUPER PDP.
+
+| Cas sur une facture fictive de 300 € | Contrôle attendu |
+| --- | --- |
+| Un statut signale 75 € avant toute saisie | Vérification demandée. Solde de 300 €. |
+| Le formateur enregistre 75 € à la même date et au même taux | Concordance. Solde de 225 €. |
+| Écart d’un centime, de date ou de ventilation entre taux | Écart signalé, sans création ni correction de règlement. |
+| Deux signaux ou deux versements identiques | Vérification demandée, sans rapprochement arbitraire. |
+| Deux versements de 75 € et 45 € | Deux signaux concordent même en ordre inverse. Un signal unique de 120 € ou de 300 € reste à vérifier. |
+| Annulation de la saisie de 75 € sur la facture à un versement | La concordance disparaît. Le solde repasse à 300 €. Aucun message correctif transmis. |
+| Détail inexploitable ou absent | Le statut reste visible, sans présumer du montant. Aucun nouvel aperçu d’encaissement. |
+| Journal incomplet, refus, litige ou rejet | L’alerte de transmission reste prioritaire. |
+
+Le calcul relit les règlements à chaque consultation. La comparaison porte sur les montants en centimes, la date effective et chaque taux de TVA. L’historique doit être complet et présenter une validation technique ou les quatre étapes de remise. Les hypothèses et limites figurent dans [le protocole de transmission](TRANSMISSION_RECETTE.md#comparaison-en-lecture-seule-des-encaissements).
+
 ## Validation restante avant un pilote
 
 1. **Entreprises fictives** — contrôler à nouveau les permissions et les deux identités au début de chaque session. Garder les secrets hors du dépôt.

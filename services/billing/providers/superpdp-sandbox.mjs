@@ -13,6 +13,37 @@ function positiveId(value) {
   return Number.isSafeInteger(value) && value > 0;
 }
 
+// Normalize only the ordinary EUR service payments produced by the preview.
+// A malformed or incomplete receipt still blocks another preview. Keep its
+// status but never infer the full invoice total or persist the provider notes.
+function hundredths(value) {
+  if(typeof value!=='string'||value.length>32)return null;
+  const m=/^([0-9]{1,14})(?:\.([0-9]{1,2})0*)?$/.exec(value);
+  if(!m)return null;
+  const scaled=BigInt(m[1])*100n+BigInt((m[2]??'').padEnd(2,'0'));
+  return scaled>0n?scaled:null;
+}
+
+function paymentDigest(details) {
+  if(!Array.isArray(details)||details.length!==1)return null;
+  const rows=details[0]?.reported_data;
+  if(!Array.isArray(rows)||!rows.length||rows.length>32)return null;
+  const day=rows[0]?.date;
+  if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return null;
+  const date=new Date(day+'T00:00:00Z');
+  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==day)return null;
+  const bands=new Map();
+  for(const row of rows){
+    if(row?.date!==day||row.currency_code!=='EUR'||row.type_code!=='MEN'||
+       (row.change!=null&&row.change!==false)||row.change_direction_code!=null)return null;
+    const amount=hundredths(row.amount),rate=hundredths(row.value_percent);
+    if(!amount||!rate||rate>10000n||bands.has(Number(rate)))return null;
+    bands.set(Number(rate),amount);
+  }
+  const parts=[...bands].sort(([a],[b])=>a-b).map(([rate,amount])=>rate+':'+amount);
+  return createHash('sha256').update(['fr:212','EUR','MEN',day,...parts].join('|')).digest('hex');
+}
+
 export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToken, request }) {
   if (!positiveId(expectedCompanyId) || typeof getAccessToken !== 'function' || typeof request !== 'function') {
     throw new Error('BILLING_PROVIDER_CONFIGURATION');
@@ -166,7 +197,7 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
           (externalId !== undefined && invoice.external_id !== externalId)) {
         throw new Error('BILLING_PROVIDER_DOCUMENT_UNAVAILABLE');
       }
-      return readEventPage(path=>read(path,token), providerDocumentId, afterId);
+      return readEventPage(path=>read(path,token), providerDocumentId, afterId, paymentDigest);
     },
     // The operator supplies a committed, issuer-specific cursor and store. A failed
     // checkpoint aborts pagination. Restart from storage, never from an in-memory guess.

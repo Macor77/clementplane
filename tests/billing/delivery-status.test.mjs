@@ -44,7 +44,7 @@ test('la mise à disposition française ne prouve ni lecture ni règlement',()=>
     assert.notEqual(transmissionLabel('superpdp-sandbox','fr:'+n),'fr:'+n);
   }
   assert.equal(transmissionLabel('brevo-fixture','fr:203'),'fr:203');
-  assert.equal(deliveryStatus(timeline('fr:212')).title,'Dépôt suivi');
+  assert.equal(deliveryStatus(timeline('fr:212')).title,'Encaissement à vérifier');
 });
 
 test('les anomalies françaises restent visibles même si un autre événement arrive ensuite',()=>{
@@ -68,7 +68,23 @@ test('le dépôt d’un fichier fiscal ne suffit ni à établir un rejet ni à s
   }
   assert.equal(deliveryStatus(timeline('ppf:rejected','fr:213')).title,'Pièce rejetée après le dépôt');
   assert.equal(deliveryStatus(timeline('ppf:refused','fr:210')).title,'Refus du destinataire');
-  assert.equal(deliveryStatus(timeline('ppf:payment-received','fr:212')).title,'Dépôt suivi');
+  assert.equal(deliveryStatus(timeline('ppf:payment-received','fr:212')).title,'Encaissement à vérifier');
   assert.equal(deliveryStatus(timeline('ppf:payment-received-rejected','fr:212')).title,'Rejet d’un flux fiscal');
   assert.equal(deliveryStatus(timeline('fr:203','ppf:flow-1-ack')).title,'Mise à disposition');
+});
+
+test('la concordance n’est affichée que sur un historique complet et sans alerte prioritaire',()=>{
+  const check=(payment_check,...extra)=>deliveryStatus({...timeline('fr:203','fr:212',...extra),history_complete:true,payment_check});
+  assert.equal(check('matched').title,'Encaissements concordants');
+  assert.equal(check('mismatch').title,'Écart d’encaissement');
+  for(const value of ['missing','ambiguous','correction','unavailable','other',null]){
+    assert.equal(check(value).tone,'attention');
+    assert.equal(check(value).title,'Encaissement à vérifier');
+  }
+  assert.equal(check('matched','fr:213').title,'Pièce rejetée après le dépôt');
+  assert.equal(check('matched','fr:210').title,'Refus du destinataire');
+  assert.equal(check('matched','ppf:payment-received-rejected').title,'Rejet d’un flux fiscal');
+  assert.equal(deliveryStatus({...timeline('fr:212'),payment_check:'matched',history_complete:false}).title,'Suivi incomplet');
+  assert.notEqual(deliveryStatus({...timeline('fr:212'),payment_check:'matched'}).tone,'recorded');
+  assert.equal(deliveryStatus({...timeline('fr:203'),payment_check:'matched'}).title,'Mise à disposition');
 });

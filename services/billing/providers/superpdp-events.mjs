@@ -9,7 +9,7 @@ export function unpairedFiscalNotice(codes) {
 }
 
 // Both the sender's journal and the read-only buyer check use the same cursor rules.
-export async function readEventPage(read, providerDocumentId, afterId) {
+export async function readEventPage(read, providerDocumentId, afterId, paymentDigest) {
   const positiveId = value => Number.isSafeInteger(value) && value > 0;
   if (!positiveId(providerDocumentId) || !Number.isSafeInteger(afterId) || afterId < 0) {
     throw new Error('BILLING_PROVIDER_INVALID_CURSOR_OR_DOCUMENT');
@@ -29,7 +29,9 @@ export async function readEventPage(read, providerDocumentId, afterId) {
       throw new Error('BILLING_PROVIDER_INVALID_EVENT');
     }
     last = event.id;
-    return { providerEventId: event.id, code: event.status_code, occurredAt: event.created_at };
+    const stored={providerEventId:event.id,code:event.status_code,occurredAt:event.created_at};
+    if(paymentDigest && stored.code==='fr:212')stored.paymentDigest=paymentDigest(event.details);
+    return stored;
   });
   return { events, nextCursor: page.has_after ? last : null };
 }

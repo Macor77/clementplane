@@ -116,6 +116,7 @@ async function events(session,record){
   let afterId=0;
   for(let i=0;i<10;i++){
     const page=await session.readEvents({providerDocumentId:record.out,externalId:record.externalId,afterId});
+    if(i>0&&!page.events.length)throw Error('SUPERPDP_INVALID_PAGE');
     result.push(...page.events);
     if(page.nextCursor===null)return result;
     afterId=page.nextCursor;

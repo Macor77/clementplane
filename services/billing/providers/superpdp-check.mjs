@@ -18,7 +18,7 @@ async function identify(party,role,request){
       body:new URLSearchParams({grant_type:'client_credentials',
         client_id:party.clientId,client_secret:party.clientSecret}).toString(),
     });
-    if(response.status!==200)throw Error();
+    if(response.status!==200||response.redirected||response.headers?.has('content-range'))throw Error();
     const data=await response.json();
     if(typeof data.access_token!=='string'||!/^[A-Za-z0-9._~+/-]+=*$/.test(data.access_token)
       || (data.token_type!=null&&String(data.token_type).toLowerCase()!=='bearer'))throw Error();
@@ -28,7 +28,7 @@ async function identify(party,role,request){
     const response=await request(origin+'/v1.beta/companies/me',{
       ...options(),method:'GET',headers:{Accept:'application/json',Authorization:'Bearer '+token},
     });
-    if(response.status!==200)throw Error();
+    if(response.status!==200||response.redirected||response.headers?.has('content-range'))throw Error();
     const company=await response.json();
     if(company.env!=='sandbox'||!positive(company.id)||
        (party.companyId!==undefined&&company.id!==party.companyId))throw Error();
@@ -44,7 +44,7 @@ async function identify(party,role,request){
           ...options(),method:'GET',headers:{Accept:raw?'application/xml':'application/json',Authorization:'Bearer '+token},
         });
         status=result.status;
-        if(status!==200)throw Error();
+        if(status!==200||result.redirected||result.headers?.has('content-range'))throw Error();
         return raw?result:await result.json();
       }catch{
         const failure=Error('SUPERPDP_READ');

@@ -89,3 +89,11 @@ La fiche compare les ensembles de versements sur un journal complet. Elle indiqu
 Pour une transmission de plateforme simulée, la fiche visible relit le suivi local chaque minute, au retour en ligne et quand l’onglet redevient visible. Changer de pièce ou fermer la fiche arrête cette lecture. Une actualisation manuelle prime sur une réponse automatique ancienne. Si la lecture échoue, l’historique précédent est signalé comme potentiellement incomplet et la concordance est masquée jusqu’à la prochaine réussite.
 
 Ces opérations relisent uniquement les données déjà disponibles pour ce formateur chez Clementplane. Le prestataire ne reçoit aucune requête depuis la page. La lecture côté serveur dépend d’un opérateur de recette distinct. Aucune souscription en production.
+
+## Source des événements et protection de la lecture · 17 décembre 2026
+
+Le [guide de synchronisation SUPER PDP](https://www.superpdp.tech/documentation/14) décrit la consultation régulière des événements par entreprise. Le [contrat de consultation](https://www.superpdp.tech/openapi/#superpdp/tag/invoice_events/GET/v1.beta/invoice_events) autorise un filtre par facture. La recette conserve pour chaque pièce de l’entreprise le dernier identifiant enregistré, reprend strictement après celui-ci et poursuit tant que la plateforme annonce une page suivante. La date d’un paiement ne sert jamais de curseur.
+
+L’opérateur contrôle la société, son environnement, la pièce sortante et sa référence avant chaque page. Le lecteur de statuts expose seulement la consultation et la synchronisation. Il refuse les réponses partielles ou redirigées, les horodatages incohérents et les pages vides annoncées comme contenant la suite. Un arrêt interrompt aussi la requête en cours. Aucun corps de notification reçu de l’extérieur ne peut valider une facture ou enregistrer un paiement. Aucun point d’entrée public ni abonnement externe n’est ouvert.
+
+Les pages consultées ne précisent pas le contrat de signature des notifications entrantes. Avant d’en activer une, obtenir du fournisseur les en-têtes, la méthode de signature, les octets signés, la tolérance d’horloge, l’identifiant de livraison et les modalités de rotation. Prévoir un test de doublon, un message modifié et une notification hors délai. La relecture authentifiée restera la source du statut.

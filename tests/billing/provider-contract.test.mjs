@@ -57,7 +57,7 @@ function fixture(responses) {
       calls.push(new URL(url));
       const body = responses[calls.length - 1];
       assert.ok(body, 'unexpected request');
-      return { ok: true, json: async () => body };
+      return Response.json(body);
     },
   });
   return { calls, reader, read: options => reader.readDocumentEvents({providerDocumentId:81, ...options}) };
@@ -214,4 +214,81 @@ test('suivi périodique cloisonné, borné et sans dépôt, même après erreur'
   control.abort();
   assert.ok((await waiting).done);
   assert.equal(scans.length,3);
+});
+
+test('le lecteur est limité aux statuts et refuse les réponses HTTP partielles ou redirigées',async()=>{
+  for(const at of [0,1,2])for(const override of [
+    {status:206},{headers:new Headers({'Content-Range':'bytes 0-19/98'})},{redirected:true},
+  ]){
+    const inputs=[company,invoice,{data:[event],has_after:false}];
+    let index=0;
+    const reader=createSuperPdpSandboxReader({expectedCompanyId:6,getAccessToken:async()=>'fiction',
+      request:async()=>{
+        const i=index++;
+        return {ok:true,status:200,headers:new Headers(),json:async()=>inputs[i],...(i===at?override:{})};
+      }});
+    assert.equal(reader.submitInvoice,undefined);
+    assert.ok(Object.isFrozen(reader));
+    await assert.rejects(reader.readDocumentEvents({providerDocumentId:81}),/RESPONSE/);
+    assert.equal(index,at+1);
+  }
+});
+
+test('la date et le code des retours sont vérifiés avant tout enregistrement de page',async()=>{
+  const ref='c206debe-f011-476b-adc0-e3508b693212';
+  for(const bad of [{created_at:'2026-02-29T04:00:00Z'},{created_at:'2026-11-31T12:00:00+01:00'},
+    {created_at:'2026-12-17T24:00:00Z'},{created_at:'17 Dec 2026 10:00:00Z'},
+    {created_at:'2026-01-01T04:00:00+23:56'},{status_code:'fr:212 '},{status_code:' fr:213'}]){
+    const f=fixture([company,{...invoice,external_id:ref},
+      {data:[event,{...event,id:38,...bad}],has_after:false}]);
+    let saves=0;
+    await assert.rejects(f.reader.syncDocumentEvents({providerDocumentId:81,externalId:ref,
+      savePage:async()=>{saves++;return 38;}}),/INVALID_EVENT/);
+    assert.equal(saves,0);
+  }
+  for(const created_at of ['2026-12-17T06:56:46.958008Z','2028-02-29T17:56:46+01:00']){
+    const f=fixture([company,invoice,{data:[{...event,created_at}],has_after:false}]);
+    assert.equal((await f.read()).events[0].occurredAt,created_at);
+  }
+});
+
+test('une page vide après une promesse de suite ne clôt pas la lecture',async()=>{
+  const ref='c206debe-f011-476b-adc0-e3508b693212';
+  const doc={...invoice,external_id:ref};
+  const source=fixture([company,doc,{data:[event],has_after:true},company,doc,{data:[],has_after:false}]);
+  const saved=[];
+  await assert.rejects(source.reader.syncDocumentEvents({providerDocumentId:81,externalId:ref,
+    savePage:async p=>{saved.push(p);return p.events.at(-1).providerEventId;}}),/INCOMPLETE/);
+  assert.equal(saved.length,1);
+  assert.equal(saved[0].hasMore,true);
+});
+
+test('arrêter le suivi interrompt la lecture en cours sans valider le journal ni passer à une autre pièce',async()=>{
+  const {watchSandbox}=await import('../../services/billing/sandbox-dispatch.mjs');
+  const controller=new AbortController(),entity='f300ffdf-20dc-42fe-a171-5884666aed00';
+  const sql=[],requests=[];
+  let closed=0,interrupted=false;
+  const openClient=()=>({
+    host:'127.0.0.1',database:'postgres',user:'fixture_owner',connect:async()=>{},end:async()=>{closed++;},
+    query:async query=>{
+      sql.push(query);
+      if(query.includes('from billing.sandbox_attempts'))return {rows:[{document_id:entity},{document_id:entity.slice(0,-1)+'1'}]};
+      if(query.includes('sandbox_dispatch_context'))return {rows:[{value:{state:'submitted',externalId:entity,companyId:6,providerDocumentId:81}}]};
+      return {rows:[{value:{runId:entity,afterId:0}}]};
+    },
+  });
+  const session=watchSandbox({entity,companyId:6,signal:controller.signal,openClient,getAccessToken:async()=>'fiction',
+    request:async(url,options)=>{
+      requests.push(options.method);
+      controller.abort();
+      interrupted=options.signal.aborted;
+      options.signal.throwIfAborted();
+      return Response.json(company);
+    }});
+  assert.equal((await session.next()).done,true);
+  assert.equal(interrupted,true);
+  assert.deepEqual(requests,['GET']);
+  assert.equal(closed,2);
+  assert.equal(sql.filter(q=>q.includes('begin_sandbox_sync')).length,1);
+  assert.ok(!sql.some(q=>/finish_sandbox_sync|claim_sandbox_attempt|save_sandbox_page/.test(q)));
 });

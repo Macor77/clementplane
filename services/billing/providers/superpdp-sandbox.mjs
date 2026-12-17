@@ -59,6 +59,8 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
       headers: { Accept: accept, Authorization: 'Bearer ' + token },
     });
     if (!response.ok) throw new Error('BILLING_PROVIDER_HTTP_' + response.status);
+    if(response.status!==200||response.redirected||response.headers?.has('content-range'))
+      throw Error('BILLING_PROVIDER_INCOMPLETE_RESPONSE');
     return response;
   }
 
@@ -208,7 +210,10 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
       }
       for (let i=0;i<maxPages;i++) {
         const {events,nextCursor}=await provider.readDocumentEvents({providerDocumentId,externalId,afterId});
-        if (!events.length) return {afterId,hasMore:false};
+        if (!events.length){
+          if(i>0)throw Error('BILLING_SANDBOX_INCOMPLETE');
+          return {afterId,hasMore:false};
+        }
         const saved=await savePage({companyId:expectedCompanyId,externalId,providerDocumentId,afterId,events,
           hasMore:nextCursor!==null});
         if (saved!==events.at(-1).providerEventId) throw new Error('BILLING_PROVIDER_CHECKPOINT');
@@ -221,4 +226,8 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
   return provider;
 }
 
-export const createSuperPdpSandboxReader = createSuperPdpSandboxProvider;
+// The status reader never exposes the submission path, even to its caller.
+export function createSuperPdpSandboxReader(options){
+  const {readDocumentEvents,syncDocumentEvents}=createSuperPdpSandboxProvider(options);
+  return Object.freeze({readDocumentEvents,syncDocumentEvents});
+}

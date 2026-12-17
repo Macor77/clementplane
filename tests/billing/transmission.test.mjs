@@ -9,7 +9,7 @@ const expectedHash=createHash('sha256').update(xml).digest('hex');
 function rehearsal(reply,env='sandbox') {
   const posts=[];let claimed=false;
   const provider=createSuperPdpSandboxProvider({expectedCompanyId:12,getAccessToken:async()=>'fictif',request:async(url,options)=>{
-    if(options.method==='GET')return {ok:true,json:async()=>({id:12,env})};
+    if(options.method==='GET')return Response.json({id:12,env});
     posts.push({url:new URL(url),options});return reply();
   }});
   const args={xml,expectedHash,externalId:randomUUID(),claimOnce:async()=>{if(claimed)return false;claimed=true;return true;}};

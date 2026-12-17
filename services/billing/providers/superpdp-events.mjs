@@ -8,6 +8,15 @@ export function unpairedFiscalNotice(codes) {
   return null;
 }
 
+// Accept the provider's microseconds and numeric offsets. Date.parse alone
+// can silently roll invalid civil dates or a 24:00 timestamp into tomorrow.
+function timestamp(value){
+  if(typeof value!=='string'||value.length>35)return false;
+  const m=/^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))$/i.exec(value);
+  if(!m||m[1].startsWith('0000-')||!Number.isFinite(Date.parse(value)))return false;
+  return new Date(m[1]+'T00:00:00Z').toISOString().slice(0,10)===m[1];
+}
+
 // Both the sender's journal and the read-only buyer check use the same cursor rules.
 export async function readEventPage(read, providerDocumentId, afterId, paymentDigest) {
   const positiveId = value => Number.isSafeInteger(value) && value > 0;
@@ -24,8 +33,8 @@ export async function readEventPage(read, providerDocumentId, afterId, paymentDi
   const events = page.data.map(event => {
     if (event?.invoice_id !== providerDocumentId || !positiveId(event.id) || event.id <= last ||
         typeof event.status_code !== 'string' || !event.status_code.trim() || event.status_code.length > 120 ||
-        /[\x00-\x1f\x7f]/.test(event.status_code) || typeof event.created_at !== 'string' ||
-        !/(Z|[+-]\d{2}:\d{2})$/i.test(event.created_at) || !Number.isFinite(Date.parse(event.created_at))) {
+        event.status_code!==event.status_code.trim()||/[\x00-\x1f\x7f]/.test(event.status_code)||
+        !timestamp(event.created_at)) {
       throw new Error('BILLING_PROVIDER_INVALID_EVENT');
     }
     last = event.id;

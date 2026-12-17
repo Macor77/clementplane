@@ -19,6 +19,7 @@ async function history(get,id,direction) {
   let after=0;
   for(let page=0;page<10;page++){
     const {events,nextCursor}=await readEventPage(get,id,after);
+    if(page>0&&!events.length)throw Error('SUPERPDP_INVALID_PAGE');
     for(const event of events)codes.add(event.code);
     if(nextCursor===null){
       if(unpairedFiscalNotice(codes)==='decision')return 'review';

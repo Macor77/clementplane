@@ -293,6 +293,58 @@ try {
   await expect(page.getByRole('navigation',{name:'Navigation espace formateur',exact:true}).getByRole('link',{name:'Facturation'})).toBeVisible();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desktop overflow');
   console.log('PASS mobile 390px → mission, brouillon, aperçu, émission, PDF lisible, XML UBL, encaissement partiel, relance personnalisée, sauvegarde, justificatif, mission OF et export. Desktop 1440px.');
+  // Correcting a local entry must never send an event or erase the history.
+  await follow.click();
+  await page.getByRole('button',{name:'Annuler un encaissement'}).click();
+  await page.getByLabel('Encaissement à annuler').selectOption({index:1});
+  await page.getByLabel('Motif de correction').fill('Erreur de saisie fictive');
+  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await expect(page.getByText(/Solde 300/)).toBeVisible();
+  await expect(page.getByRole('button',{name:'Annuler un encaissement'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Voir la facture et le PDF'}).click();
+  await expect(page.locator('.bill-receipt strong')).toHaveText('Encaissement à vérifier');
+  await expect(page.locator('.bill-receipt p')).toContainText('annulation');
+  await expect(page.locator('.bill-events li')).toHaveCount(6);
+  await page.getByRole('button',{name:/Retour aux factures/}).click();
+  await page.getByRole('button',{name:'Nouvelle facture'}).click();
+  await page.getByLabel('Client',{exact:true}).selectOption({label:'Client fictif'});
+  await page.getByLabel('Type de pièce').selectOption('credit');
+  await page.getByLabel('Pièce d’origine').selectOption({label:'TEST-1'});
+  await page.getByLabel('Désignation',{exact:true}).fill('Avoir intégral atelier fictif');
+  await page.getByLabel('Prix unitaire HT (€)').fill('250');
+  await page.getByLabel('Date de prestation',{exact:true}).fill('2026-12-10');
+  await page.getByRole('button',{name:'Émettre en simulation'}).click();
+  await page.getByRole('button',{name:'Confirmer l’émission fictive'}).click({timeout:8000});
+  await expect(page.locator('.bill-paper')).toContainText('TEST-2');
+  await expect(page.locator('.bill-paper')).toContainText('TEST-1');
+  await page.getByRole('button',{name:'Simuler la transmission'}).click();
+  const creditDownload=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Télécharger le XML UBL'}).click();
+  const creditXml=await readFile(await (await creditDownload).path(),'utf8');
+  assert.match(creditXml,/<CreditNote /);
+  assert.match(creditXml,/<cac:InvoiceDocumentReference><cbc:ID>TEST-1<\/cbc:ID>/);
+  assert.match(creditXml,/<cbc:TaxInclusiveAmount currencyID="EUR">300\.00<\/cbc:TaxInclusiveAmount>/);
+  await page.goto(base+'/formateur/facturation');
+  await follow.click();
+  await expect(page.getByText(/Solde 0,00/)).toBeVisible();
+  await expect(page.getByRole('button',{name:'Relancer le client'})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Enregistrer un paiement'})).toHaveCount(0);
+  await page.goto(base+'/formateur/facturation/parametres');
+  const corrected=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Exporter les données de l’entreprise'}).click();
+  const finalBundle=JSON.parse(await readFile(await (await corrected).path(),'utf8'));
+  const byKind=kind=>finalBundle.documents.find(d=>d.kind===kind&&d.status==='issued');
+  assert.equal(byKind('credit').original_id,byKind('invoice').id);
+  assert.equal(finalBundle.actions.filter(a=>a.kind==='reverse').length,1);
+  assert.equal(finalBundle.actions.filter(a=>a.kind==='reminder').length,1);
+  assert.equal(finalBundle.transmission_events.length,6);
+  assert.equal(finalBundle.sandbox_attempts.length,1);
+  const copies=[];
+  await transferFixtures(finalBundle,finalBundle.entity.id,(entry,bytes)=>{
+    if(entry.format==='xml')copies.push(bytes.toString());
+  });
+  assert.deepEqual(copies.sort(),[creditXml,xmlBytes.toString()].sort());
+  console.log('PASS correction · annulation 75 €, retour à 300 €, avoir intégral relié, solde nul, relances bloquées, deux originaux exportés.');
 }catch(error){
   // A missing root or a closed tab must never mask the original assertion.
   if(debugPage&&!debugPage.isClosed()){

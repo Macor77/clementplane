@@ -55,6 +55,16 @@ Les essais de décembre concernent deux entreprises fictives. Aucun mandat de pr
 
 À titre de calcul sur le premier palier, 1 000 factures comptabilisées sur un mois représentent 10 € HT hors vérifications et autres flux. Ce calcul ne constitue pas un devis. Le tarif « Compte » n’entre pas dans cette simulation.
 
+### Réponse du support SUPER PDP du 17 décembre 2026
+
+Le support confirme le modèle éditeur. Une seule application OAuth est prévue pour Clementplane. Chaque entreprise cliente effectue elle-même le [parcours de rattachement OAuth 2.1 par code d’autorisation](https://www.superpdp.tech/documentation/4#authorization-code). L’éditeur ne réalise pas la démarche à sa place. Les deux applications fictives des premiers contrôles restent des outils de test distincts de ce futur parcours.
+
+Le fournisseur indique qu’il facture l’éditeur pour les factures émises et reçues de ses clients et pour les contrôles d’identité de chaque entreprise. Il renvoie aux [tarifs](https://www.superpdp.tech/tarifs/) et aux [conditions générales](https://www.superpdp.tech/legal/11/) qui, selon lui, font office de contrat. La création d’une application de production est présentée comme une étape de souscription. Aucun engagement n’a été pris. La mutualisation du minimum et des volumes, le détail des autres frais, les engagements de service et la restitution par entreprise restent à préciser.
+
+**Conséquence pour le pilote privé.** Distinguer l’accès aux écrans accordé par Clementplane, les habilitations dans l’entreprise et l’autorisation donnée par cette entreprise au prestataire. L’inscription sur la liste privée ne vaut ni mandat ni autorisation de transmission. Avant toute connexion réelle, reproduire avec une application unique et des entreprises fictives le rattachement, l’annulation du parcours, la révocation et la reprise. Vérifier la concordance de l’entreprise et du compte avant chaque opération. En cas de retrait du pilote, interrompre les opérations initiées depuis Clementplane et vérifier séparément l’état des délégations chez le fournisseur.
+
+Les modalités de correction d’un encaissement, de cumul des versements et d’authentification des notifications ne sont pas précisées dans ce premier retour. Les essais externes correspondants restent en attente.
+
 ### Cas à faire confirmer avec des exemples d’API
 
 1. Sur une facture de services de 300 €, un premier encaissement de 75 € est représenté par un statut 212. Au versement suivant de 45 €, obtenir le corps de la requête, le détail TVA, les dates et le résultat attendu sur chaque exemplaire. Distinguer montant du mouvement et cumul de 120 €. Inclure deux paiements de même montant le même jour.
@@ -69,4 +79,4 @@ Les essais de décembre concernent deux entreprises fictives. Aucun mandat de pr
 - À la date convenue, retirer les droits et les délégations concernés. En cas de perte d’habilitation, révoquer sans délai. Aucun transfert de propriété automatique. Si le compte est déjà fermé, vérifier le mandat du demandeur par un canal indépendant avant toute remise.
 - Traiter séparément la conservation, les gels liés aux litiges et le sort des copies de sauvegarde. La fermeture ne déclenche aucune purge. L’[essai de reprise](VALIDATION_ET_BASCULE.md#contrôle-de-restitution) reste limité à la recette.
 
-La vérification publique laisse ouverts le contrat signé, l’identité et le mandat du représentant après départ, l’extraction complète chez le prestataire, le coffre indépendant, le transfert sécurisé et les validations comptables et juridiques. Aucun contact externe effectué.
+La revue publique et le premier retour du support laissent ouverts la validation des conditions applicables, l’identité et le mandat du représentant après départ, l’extraction complète chez le prestataire, le coffre indépendant, le transfert sécurisé et les validations comptables et juridiques.

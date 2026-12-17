@@ -82,6 +82,10 @@ La [recette du 17 décembre 2026](https://github.com/Macor77/clementplane/action
 | Interruption en session | Sur une facture affichée, le retrait de la place puis le retour du focus ramènent au planning. Une panne de lecture et une réponse destinée à un autre profil n’ouvrent aucun écran financier. Un retour depuis le cache de navigation a été simulé avec le service indisponible. |
 | Contrôles restant à faire | Vérifier le changement de compte sur le même appareil, l’expiration de session, les notifications, l’application installée et la navigation arrière réelle sur téléphone. Valider le circuit d’habilitation des participants avant la première ouverture. |
 
+Le [contrôle complémentaire sur la version f7ec903](https://github.com/Macor77/clementplane/actions/runs/50072170186) confirme les 149 tests et le parcours Chromium. La page de facturation est chargée à la demande après autorisation. La coupure réseau retire le module, la reconnexion relit les droits. Le test navigateur bloque les service workers et ne couvre donc pas le préchargement de l’application installée. La compilation conserve un avertissement de taille du fichier JavaScript principal.
+
+Le [retour de SUPER PDP](DONNEES_ET_CONTRATS.md#réponse-du-support-super-pdp-du-17-décembre-2026) introduit un parcours de rattachement individuel de chaque entreprise à une application unique. Le tester sur données fictives avant de proposer la transmission aux participants. La sélection des comptes et la souscription au service du fournisseur sont deux décisions séparées.
+
 Aucun déploiement, ajout d’un formateur réel ou élargissement de la liste n’a été réalisé. Cette recette ne vaut pas accord de mise en production.
 
 ### Décision après le pilote

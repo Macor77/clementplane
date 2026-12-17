@@ -119,3 +119,10 @@
 .bill-events ol {list-style:none;margin:0;padding:0;}
 .bill-events li {display:flex;flex-wrap:wrap;gap:.25rem .8rem;overflow-wrap:anywhere;padding:.6rem 0;border-top:1px solid #dce5eb;}
 .bill-events time {font-variant-numeric:tabular-nums;color:#465f70;}
+
+.billing .bill-connection {border-left:4px solid #166887;}
+.bill-connection .bill-simulation {font-weight:650;font-size:.85rem;padding:.3rem .6rem;border-radius:20px;background:#e6f4f8;color:#10536c;}
+.bill-connection [role="status"] {background:#f3f7fa;border-radius:8px;padding:.65rem .85rem;}
+.bill-connection [role="status"] p {margin:0;}
+.bill-connection .bill-tools button {max-width:100%;overflow-wrap:anywhere;white-space:normal;}
+@media (max-width:540px){.bill-connection .bill-tools button {width:100%;}}

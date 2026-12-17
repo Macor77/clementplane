@@ -31,6 +31,7 @@ try {
   const reportReads=[];
   const financialReads=[];
   const billingPages=[];
+  let loseFixtureReply=false,acceptedFixtures=0;
   let gateMode='normal';
   let simulatedHistory,historyComplete,paymentCheck;
   const deliveryRoutes=[];
@@ -48,6 +49,17 @@ try {
           entity_id:'autre',permission:'owner'}]});
       }else financialReads.push(path);
       const response=await route.fetch({url:gateway.origin+path+u.search});
+      if(path==='/rpc/fixture_connection'){
+        const request=req.postDataJSON();
+        assert.deepEqual(Object.keys(request).sort(),['p_action','p_entity','p_version']);
+        if(request.p_action==='accept'&&response.ok()){
+          acceptedFixtures++;
+          if(loseFixtureReply){
+            loseFixtureReply=false;
+            return route.fulfill({status:503,json:{message:'Réponse perdue en recette'}});
+          }
+        }
+      }
       if(response.status()>=400)console.error('Réponse de la passerelle locale',path,response.status());
       if(path==='/report_contributions')reportReads.push(response.status());
       if(simulatedHistory){
@@ -119,6 +131,42 @@ try {
   await expect(menu.getByRole('link',{name:'Factures',exact:true})).toBeVisible();
   await expect(menu.getByRole('link')).toHaveCount(5);
   assert.deepEqual((await menu.getByRole('link').allTextContents()).map(t=>t.replace(/\d/g,'').trim()),['Agenda','Missions','Mes OF','Profil','Factures']);
+  const transmission=page.getByRole('button',{name:'Transmission',exact:true});
+  const connection=page.getByRole('region',{name:'Rattachement à SUPER PDP'});
+  const choose=label=>connection.getByRole('button',{name:label,exact:true}).click();
+  await transmission.click();
+  await expect(connection).toContainText('Non reliée');
+  await choose('Simuler le rattachement');
+  await choose('Annuler la demande');
+  await expect(connection).toContainText('Annulée');
+  await choose('Simuler le rattachement');
+  await choose('Tester un autre SIREN');
+  await expect(connection).toContainText('Entreprise différente');
+  await choose('Simuler le rattachement');
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await connection.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'rattachement '+width);
+  }
+  await page.setViewportSize({width:390,height:844});
+  loseFixtureReply=true;
+  await choose('Simuler mon accord');
+  await expect(connection.getByRole('alert')).toBeVisible();
+  await choose('Relire le statut');
+  await expect(connection).toContainText('Reliée en simulation');
+  assert.equal(acceptedFixtures,1);
+  await page.reload();
+  await transmission.click();
+  await expect(connection).toContainText('Reliée en simulation');
+  await choose('Retirer le lien fictif');
+  await choose('Garder le lien');
+  await choose('Retirer le lien fictif');
+  await choose('Confirmer le retrait');
+  await expect(connection).toContainText('Déconnectée');
+  await choose('Simuler le rattachement');
+  await choose('Simuler mon accord');
+  await expect(connection).toContainText('Reliée en simulation');
+  assert.equal(acceptedFixtures,2);
+  console.log('PASS rattachement fictif · annulation, autre SIREN, accord, réponse perdue, relecture, retrait et nouvel accord sur quatre largeurs.');
   await page.getByRole('button',{name:'Règlement',exact:true}).click();
   assert.ok(billingPages.length>0,'Écran financier chargé à la demande après autorisation');
   await page.getByRole('button',{name:'Utiliser le compte exemple'}).click();
@@ -490,6 +538,9 @@ try {
   await page.evaluate(()=>window.dispatchEvent(new Event('online')));
   const billingLink=page.locator('.tn-menu a[href="/formateur/facturation"]');
   await expect(billingLink).toBeVisible();
+  await page.goto(base+'/formateur/facturation/parametres');
+  await transmission.click();
+  await expect(connection).toContainText('Non reliée');
   await billingLink.click();
   await expect(page.locator('.billing')).toContainText('TEST-1');
   await page.context().setOffline(true);

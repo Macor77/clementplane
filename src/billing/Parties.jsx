@@ -2,6 +2,7 @@ import { useEffect,useRef,useState } from 'react';
 import {focusBillingField} from './IssueReview';
 import InvoiceIdentity from './InvoiceIdentity';
 import BankSettings from './BankSettings';
+import FixtureConnection from './FixtureConnection';
 import CustomerContacts from './CustomerContacts';
 import { Field } from './forms';
 import { useOperation } from './useOperation';
@@ -88,7 +89,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     </div></details>}
     {op.feedback}<div className="bill-tools"><button className="bill-primary" disabled={op.busy||uploading}>Enregistrer</button>
     {(!settings||correction)&&<button type="button" onClick={()=>done()}>{correction?'Revenir à la facture':'Annuler'}</button>}</div>
-  </form>{settings&&tab==='payment'&&<BankSettings entity={entity} command={command}/>}</>;
+  </form>{settings&&tab==='delivery'&&<FixtureConnection key={entity} entity={entity} company={row}/>}{settings&&tab==='payment'&&<BankSettings entity={entity} command={command}/>}</>;
 }
 
 export default function Parties({data,entity,command,reload,settings=false,owner,write=true,contactId,customerId}) {

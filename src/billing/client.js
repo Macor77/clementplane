@@ -3,6 +3,7 @@ import { readAllRows } from '../services/readAllRows';
 import { billingEnabled } from './config';
 
 const errors = {
+  BILLING_CONNECTION_CHANGED:'La demande a changé ou a expiré. Relis le statut avant de poursuivre.',
   BILLING_MISSING_MENTIONS:'La situation a changé. Vérifie les mentions avant l’émission.',
   BILLING_ORIGINAL_UNAVAILABLE:'Choisis la pièce d’origine de ce client.',
   BILLING_CUSTOMER_UNAVAILABLE:'Choisis le client à facturer.',

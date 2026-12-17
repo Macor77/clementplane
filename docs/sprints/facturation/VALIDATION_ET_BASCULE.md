@@ -54,11 +54,31 @@ Le manifeste est écrit en dernier. Les fichiers identiques sont rejouables, un 
 
 Les sources pour la conservation et le périmètre français sont répertoriées dans le [dossier données et contrats](DONNEES_ET_CONTRATS.md) et le [dossier de transmission](TRANSMISSION_RECETTE.md). Les outils de validation sont publiés par [OASIS](https://docs.oasis-open.org/ubl/os-UBL-2.1/), [le CEN](https://github.com/ConnectingEurope/eInvoicing-EN16931/releases/tag/validation-1.3.17) et [le FNFE-MPE](https://github.com/fnfempe/France_RFE/tree/97ba0f3d4ef2abed5780e9490d5c3a2be832ab1d/FNFE_RFE_INVOICE/UBL/EN16931).
 
+## Pilote privé de facturation
+
+**Décision de Vincent du 17 décembre 2026.** La première ouverture en production sera limitée à **4 ou 5 formateurs choisis nominativement par Vincent**. Elle doit permettre de vérifier le fonctionnement sur le terrain et l’adéquation aux besoins des formateurs. Vincent validera la liste et la date d’activation lorsque le module sera prêt. Aucun accès n’est activé par cette décision de périmètre.
+
+### Critères à vérifier avant ouverture
+
+| Situation | Résultat attendu |
+| --- | --- |
+| Formateur sélectionné | Le compte autorisé voit la facturation uniquement dans son espace formateur et pour les entreprises où il détient aussi les droits nécessaires. |
+| Autre formateur, nouveau compte ou utilisateur en espace OF | Aucun menu, bouton dans les missions, raccourci, compteur, paramètre, aide, annonce ou notification de facturation. L’interface habituelle reste inchangée sur ordinateur, mobile et application installée. |
+| Lien direct, favori ou requête API sans autorisation | Aucune page de facturation ni donnée accessible. Le serveur refuse la lecture, les écritures, l’export, les téléchargements et la transmission. |
+| Liste indisponible, session expirée, retrait d’un participant ou bascule de compte | Refus par défaut. Retirer les vues et données précédentes, y compris au retour en ligne. Vérifier qu’aucune donnée ne réapparaît via le cache ou le bouton Retour. |
+| Arrêt du pilote | Pouvoir retirer un accès ou suspendre le module entier sans interrompre les missions et le planning. Conserver les pièces, les numéros et les historiques. Organiser la restitution aux personnes habilitées. |
+
+La sélection se fait par identifiant de compte côté serveur, indépendamment de l’appartenance à une entreprise. La liste nominative reste hors du dépôt et du code livré au navigateur. Tester deux formateurs de la même entreprise dont un seul a été retenu. La restriction locale de recette ne constitue pas un contrôle d’accès de production.
+
+### Décision après le pilote
+
+Recueillir auprès des participants les difficultés, erreurs et besoins non couverts sur le parcours mission, facture, paiement, correction et export. Vérifier aussi l’absence d’impact pour les autres comptes. Faire le bilan avec Vincent et maintenir le périmètre fermé jusqu’à sa décision explicite d’élargir, poursuivre ou suspendre le pilote. Aucune généralisation automatique.
+
 ## Bascule et retour arrière proposés
 
 1. **Préproduction distincte.** Rejouer les migrations candidates sur une copie de schéma dépourvue de données réelles. Tester les contrats, volumes, SSO/MFA, cache, accès privés et restauration. Faire signer le procès-verbal de recette et désigner le responsable des incidents.
 2. **Avant décision.** Recueillir le dernier numéro et la date de chaque émetteur pilote, rapprocher les factures externes et prouver l’export. Faire valider les mandats, canaux et réglages par entreprise. Préparer une courte notice formateur sur le brouillon, l’émission, l’avoir et la relance manuelle.
-3. **Après décision explicite de Vincent uniquement.** Préparer une campagne séparée avec sauvegarde vérifiée, liste nominative d’émetteurs pilotes, périmètre validé et moyen d’arrêt. Un responsable active chaque capacité au moment convenu. Les identifiants de recette restent séparés.
+3. **Après décision explicite de Vincent uniquement.** Préparer une campagne séparée avec sauvegarde vérifiée, liste validée des 4 ou 5 comptes formateurs et de leurs entreprises autorisées, périmètre validé et moyen d’arrêt. Un responsable active chaque capacité au moment convenu. Les identifiants de recette restent séparés.
 4. **En cas d’incident.** Fermer d’abord les nouvelles émissions et transmissions, préserver les pièces/numéros, arrêter les envois en attente et rapprocher les accusés. Maintenir l’accès contrôlé aux originaux. Restaurer dans un environnement séparé, puis comparer séries et journaux avant toute reprise. Une pièce déjà transmise se régularise par le circuit comptable approprié. Informer Vincent et les seuls émetteurs concernés selon le plan d’incident. Aucun message d’ouverture ou d’incident n’a été envoyé pendant la recette.
 
 ## Contrôle de restitution

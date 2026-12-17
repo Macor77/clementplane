@@ -29,6 +29,8 @@ try {
   const mission={id:e.BILLING_TRIAL_MISSION,trainer_id:e.BILLING_TRIAL_TRAINER,title:'Mission fictive',formation:'Atelier mobile',client_name:'Client fictif',
     location:'Rue test',dates:[{date:'2026-12-10'}],fee:200,fee_unit:'day',status:'confirmed',created_at:'2026-12-10',updated_at:'2026-12-10'};
   const reportReads=[];
+  const financialReads=[];
+  let gateMode='normal';
   let simulatedHistory,historyComplete,paymentCheck;
   const deliveryRoutes=[];
   await page.route('**/*',async route=>{
@@ -38,6 +40,11 @@ try {
     const headers=req.headers();
     if(headers['accept-profile']==='billing_api'||headers['content-profile']==='billing_api'){
       const path=u.pathname.replace(/^\/rest\/v1/,'');
+      if(path==='/pilot_access'){
+        if(gateMode==='unavailable')return route.fulfill({status:503,json:{message:'Recette indisponible'}});
+        if(gateMode==='wrongProfile')return route.fulfill({json:[{account_id:user.id,trainer_id:'autre',
+          entity_id:'autre',permission:'owner'}]});
+      }else financialReads.push(path);
       const response=await route.fetch({url:gateway.origin+path+u.search});
       if(response.status()>=400)console.error('Réponse de la passerelle locale',path,response.status());
       if(path==='/report_contributions')reportReads.push(response.status());
@@ -62,8 +69,51 @@ try {
     if(u.pathname.includes('/functions/'))body={mode:'disabled',status:'disconnected'};
     return route.fulfill({json:body});
   });
+  async function operator(line){
+    const reply=once(process.stdin,'data',{signal:AbortSignal.timeout(15000)});
+    process.stdin.resume();
+    console.log(line);
+    assert.equal(String((await reply)[0]).trim(),'COMMITTED');
+    process.stdin.pause();
+  }
+  async function hiddenBilling(){
+    await expect(page.locator('.trainer-app')).toBeVisible();
+    await expect(page.locator('a[href^="/formateur/facturation"],.billing')).toHaveCount(0);
+    await expect(page.locator('.trainer-app')).not.toContainText(/Facturation|Facturer la prestation|Autres contacts de facturation/);
+    await expect(page.locator('.tn-bottom a[href="/formateur/parametres"]')).toHaveCount(1);
+  }
+  async function privatePage(path){
+    const read=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/pilot_access'));
+    await page.goto(base+path);
+    await read;
+    await hiddenBilling();
+  }
+  await operator('FIXTURE_PILOT_OFF');
+  await privatePage('/formateur/facturation/parametres?piece=confidentiel');
+  await expect(page).toHaveURL(base+'/formateur/planning');
+  await privatePage('/formateur/missions/personnelles/'+mission.id);
+  await expect(page.getByRole('heading',{name:'Atelier mobile'})).toBeVisible();
+  await hiddenBilling();
+  await page.setViewportSize({width:1440,height:950});
+  await privatePage('/formateur/missions/'+e.BILLING_TRIAL_ASSIGNMENT);
+  await expect(page.locator('.trainer-app')).toContainText('Atelier OF fictif');
+  await hiddenBilling();
+  await privatePage('/formateur/mes-of');
+  await expect(page.locator('.tn-menu a[href="/formateur/parametres"]')).toBeVisible();
+  assert.deepEqual(financialReads,[]);
+  await operator('FIXTURE_PILOT_ON');
+  for(const mode of ['unavailable','wrongProfile']){
+    gateMode=mode;
+    await privatePage('/formateur/facturation/clients');
+    await expect(page).toHaveURL(base+'/formateur/planning');
+    assert.deepEqual(financialReads,[]);
+  }
+  gateMode='normal';
+  console.log('PASS pilote privé · aucun menu, raccourci de mission ou appel financier hors sélection, accès direct refusé, panne et mauvais profil.');
+  await page.setViewportSize({width:390,height:844});
   await page.goto(base+'/formateur/facturation/parametres');
   const menu=page.getByRole('navigation',{name:'Navigation mobile formateur'});
+  await expect(menu.getByRole('link',{name:'Factures',exact:true})).toBeVisible();
   await expect(menu.getByRole('link')).toHaveCount(5);
   assert.deepEqual((await menu.getByRole('link').allTextContents()).map(t=>t.replace(/\d/g,'').trim()),['Agenda','Missions','Mes OF','Profil','Factures']);
   await page.getByRole('button',{name:'Règlement',exact:true}).click();
@@ -233,11 +283,7 @@ try {
   assert.equal(simulatedHistory,undefined);
   await expect(deliveryReads).toBeVisible();
   async function recordReturn(){
-    const reply=once(process.stdin,'data',{signal:AbortSignal.timeout(15000)});
-    process.stdin.resume();
-    console.log('FIXTURE_PAYMENT_RETURN');
-    assert.equal(String((await reply)[0]).trim(),'COMMITTED');
-    process.stdin.pause();
+    await operator('FIXTURE_PAYMENT_RETURN');
   }
   await recordReturn();
   // Simulate a return online in a visible tab. No click and no provider access.
@@ -429,6 +475,26 @@ try {
   });
   assert.deepEqual(copies.sort(),[creditXml,xmlBytes.toString()].sort());
   console.log('PASS correction · annulations de 75 € puis 45 €, retour à 300 €, avoir intégral relié, solde nul, relances bloquées, deux originaux exportés.');
+  await page.goto(base+'/formateur/facturation');
+  await expect(page.locator('.billing')).toContainText('TEST-1');
+  await operator('FIXTURE_PILOT_OFF');
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await expect(page).toHaveURL(base+'/formateur/planning');
+  await hiddenBilling();
+  await expect(page.locator('body')).not.toContainText('TEST-1');
+  await operator('FIXTURE_PILOT_ON');
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  const billingLink=page.locator('.tn-menu a[href="/formateur/facturation"]');
+  await expect(billingLink).toBeVisible();
+  await billingLink.click();
+  await expect(page.locator('.billing')).toContainText('TEST-1');
+  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
+  await hiddenBilling();
+  gateMode='unavailable';
+  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+  await expect(page).toHaveURL(base+'/formateur/planning');
+  await hiddenBilling();
+  console.log('PASS pilote privé · retrait en session, réactivation, retour arrière simulé sans facture résiduelle.');
 }catch(error){
   // A missing root or a closed tab must never mask the original assertion.
   if(debugPage&&!debugPage.isClosed()){

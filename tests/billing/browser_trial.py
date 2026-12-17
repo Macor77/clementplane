@@ -77,7 +77,20 @@ def run():
                               stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as client:
             try:
                 requested=0
+                toggles=["OFF","ON","OFF","ON"]
                 for line in client.stdout:
+                    if line.startswith("FIXTURE_PILOT_"):
+                        state=line.strip().removeprefix("FIXTURE_PILOT_")
+                        if not toggles or state!=toggles.pop(0):
+                            raise AssertionError("Unexpected change to the test account")
+                        with fixture.pg.connect() as conn:
+                            changed=conn.execute("update billing.pilot_seats set enabled=%s where user_id=%s and slot=1",
+                                                 (state=="ON",fixture.owner))
+                            if changed.rowcount!=1:
+                                raise AssertionError("Missing pilot seat")
+                        client.stdin.write("COMMITTED\n")
+                        client.stdin.flush()
+                        continue
                     if line.strip()!="FIXTURE_PAYMENT_RETURN":
                         print(line,end="",flush=True)
                         continue
@@ -87,7 +100,7 @@ def run():
                     requested+=1
                     client.stdin.write("COMMITTED\n")
                     client.stdin.flush()
-                if client.wait()!=0 or requested!=2:
+                if client.wait()!=0 or requested!=2 or toggles:
                     raise AssertionError("Browser trial incomplete")
             finally:
                 if client.poll() is None:

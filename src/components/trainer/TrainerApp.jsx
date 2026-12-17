@@ -1,5 +1,6 @@
 import BillingPage from '../../billing/BillingPage';
 import { billingEnabled } from '../../billing/config';
+import { PilotScope, usePilotAccess } from '../../billing/usePilotAccess';
 import RetainedActivityReport from '../../pages/trainer/RetainedActivityReport';
 import TrainerActivity from '../../pages/trainer/TrainerActivity';
 import PersonalMissionForm from '../../pages/trainer/PersonalMissionForm';
@@ -76,11 +77,13 @@ function TrainerShell() {
 
   const {
     profile,
+    session,
     trainerProfile,
     memberships,
     signOut,
   } = useAuth();
 
+  const pilot = usePilotAccess(session, trainerProfile.id, location.pathname);
   const displayName =
     [profile?.first_name, profile?.last_name]
       .filter(Boolean)
@@ -114,6 +117,7 @@ function TrainerShell() {
   };
 
   return (
+    <PilotScope.Provider value={pilot}>
     <div className="app-shell trainer-app">
       <aside className="app-sidebar">
         <div
@@ -162,7 +166,10 @@ function TrainerShell() {
         <TrainerTabs />
         <GoogleCalendarInvitation />
         <Routes>
-          {billingEnabled && <Route path="/formateur/facturation/*" element={<BillingPage />} />}
+          {billingEnabled && <Route path="/formateur/facturation/*" element={
+            pilot === undefined ? <span role="status">Chargement…</span> :
+              pilot ? <BillingPage key={pilot} /> : <Navigate replace to="/formateur/planning" />
+          } />}
           {dossierEnabled && <Route path="/formateur/dossier" element={<Dossier key={location.pathname + location.search} />} />}
           <Route path="/formateur/bilans" element={<TrainerReports />} />
           <Route path="/formateur/bilans/:id" element={<RetainedActivityReport />} />
@@ -234,6 +241,7 @@ function TrainerShell() {
       <QuickAdd key={location.key} />
       <TrainerMenu mobile />
     </div>
+    </PilotScope.Provider>
   );
 }
 

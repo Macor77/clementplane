@@ -39,3 +39,34 @@ Adapter CGU, notice, annexe de sous-traitance, registre, procédure d'effacement
 Sources officielles consultées le 10 décembre 2026 : [mentions des factures](https://entreprendre.service-public.gouv.fr/vosdroits/F31808), [conservation](https://entreprendre.service-public.gouv.fr/vosdroits/F23208), [calendrier](https://www.impots.gouv.fr/professionnel/questions/partir-de-quand-suis-je-concerne-par-la-reforme-de-la-facturation), [TVA et opérations exonérées](https://www.impots.gouv.fr/professionnel/questions/je-nemets-pas-de-facture-ou-je-facture-sans-tva-suis-je-concerne-par-la). La DGFiP distingue la franchise en base et les opérations exonérées des articles 261 à 261 E. Un taux nul ne suffit pas pour décider du routage.
 
 Les essais de reproduction, de contrôle TOTP et de purge de copies ont été complétés dans le [dossier final de recette](VALIDATION_ET_BASCULE.md).
+
+## SUPER PDP et sortie d’une entreprise
+
+### Revue publique du 17 décembre 2026
+
+Les essais de décembre concernent deux entreprises fictives. Aucun mandat de production, engagement tarifaire ou accord de traitement n’est déduit de ces essais. Ce point actualise la ligne SUPER PDP du registre initial.
+
+| Sujet | Ce que publie le fournisseur | Ce qu’il faut obtenir pour Clementplane |
+| --- | --- | --- |
+| [Offre API pour éditeurs](https://www.superpdp.tech/tarifs/) | En marque grise, le fournisseur apparaît à l’inscription. L’éditeur règle le service et peut le refacturer. | Confirmer le contrat applicable à chaque SIREN, les délégations, leur retrait et la coexistence avec une autre plateforme de réception. |
+| [Barème public](https://www.superpdp.tech/tarifs/) | Premier palier API à 0,01 € HT par facture, puis 0,005 et 0,0025 € HT selon le volume. Une vérification d’identité ou d’entreprise coûte 2 € HT. Minimum global affiché de 10 € HT par an. | Demander un devis. Vérifier la mutualisation entre formateurs, les vérifications renouvelées, les achats, les avoirs, rejets, statuts et relevés. Le décompte journalier décrit pour les logiciels de caisse reste à qualifier pour nos prestations. |
+| [Fonctionnalités](https://www.superpdp.tech/fonctionnalites/) | Le site annonce dix ans d’archivage des factures, un hébergement en France, des webhooks et une API de portabilité. | Obtenir les garanties par type de pièce, le point de départ du délai, les formats, les preuves d’intégrité, le sort des accusés, les droits après départ, les délais de restauration et l’annexe de sous-traitance. |
+| [Conditions générales](https://www.superpdp.tech/legal/11/) | La rubrique « Réversibilité » prévoit sur demande une restitution gratuite dans un format exploitable, avec une limite de trois mois après la fin des relations commerciales. La rubrique « Changement de fournisseur » décrit séparément un préavis, une période d’assistance et des conditions tarifaires. | Faire préciser par écrit quel titulaire doit agir en cas de départ d’un seul client indirect, quel événement déclenche le délai et quels services restent facturés. Demander l’extraction avant la rupture du rattachement. |
+
+À titre de calcul sur le premier palier, 1 000 factures comptabilisées sur un mois représentent 10 € HT hors vérifications et autres flux. Ce calcul ne constitue pas un devis. Le tarif « Compte » n’entre pas dans cette simulation.
+
+### Cas à faire confirmer avec des exemples d’API
+
+1. Sur une facture de services de 300 €, un premier encaissement de 75 € est représenté par un statut 212. Au versement suivant de 45 €, obtenir le corps de la requête, le détail TVA, les dates et le résultat attendu sur chaque exemplaire. Distinguer montant du mouvement et cumul de 120 €. Inclure deux paiements de même montant le même jour.
+2. En cas d’erreur sur les 75 €, préciser la régularisation conservant les 45 €, y compris après transmission fiscale. Séparer cette correction d’un remboursement bancaire, d’un avoir et du remboursement d’un acompte. Aucun montant négatif à transmettre par déduction.
+3. Après une réponse perdue, préciser la clé de dédoublonnage, la durée de visibilité et la méthode de recherche. Pour le suivi, demander les limites de lecture et les garanties d’ordre. Pour les notifications, obtenir un exemple signé, les règles de rejeu et la rotation des clés. [Contrôles prévus](TRANSMISSION_RECETTE.md#source-des-événements-et-protection-de-la-lecture--17-décembre-2026).
+
+### Départ d’une entreprise
+
+- Avant la résiliation, identifier le représentant habilité, l’entreprise, les droits et la date de coupure. Récupérer les originaux, accusés, justificatifs et historiques de chaque source. Identifier séparément les pièces hors plateforme.
+- Constituer une copie propriétaire avec second facteur et un lot de portabilité. Protéger la copie complète, séparer la clé et le reçu, vérifier les nombres de pièces et rapprocher les statuts. Relever les opérations en attente et les mouvements intervenus depuis l’extraction.
+- Effectuer la lecture de contrôle sur un support distinct. Consigner ce qui a été remis, par qui, à qui et quand. Résoudre chaque écart avant de considérer la sortie comme terminée.
+- À la date convenue, retirer les droits et les délégations concernés. En cas de perte d’habilitation, révoquer sans délai. Aucun transfert de propriété automatique. Si le compte est déjà fermé, vérifier le mandat du demandeur par un canal indépendant avant toute remise.
+- Traiter séparément la conservation, les gels liés aux litiges et le sort des copies de sauvegarde. La fermeture ne déclenche aucune purge. L’[essai de reprise](VALIDATION_ET_BASCULE.md#contrôle-de-restitution) reste limité à la recette.
+
+La vérification publique laisse ouverts le contrat signé, l’identité et le mandat du représentant après départ, l’extraction complète chez le prestataire, le coffre indépendant, le transfert sécurisé et les validations comptables et juridiques. Aucun contact externe effectué.

@@ -23,6 +23,14 @@ def b64(value):
     return base64.urlsafe_b64encode(value).rstrip(b"=")
 
 
+def fixture_session(secret,user,aal="aal2"):
+    header = b64(b'{"alg":"HS256","typ":"JWT"}')
+    claims = b64(json.dumps({"sub":user,"role":"authenticated","aal":aal,"exp":int(time.time())+120}).encode())
+    signed = header+b"."+claims
+    signature = b64(hmac.new(secret.encode(),signed,hashlib.sha256).digest())
+    return (signed+b"."+signature).decode()
+
+
 class GatewayTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -83,18 +91,10 @@ class GatewayTest(unittest.TestCase):
         raise RuntimeError("PostgREST local indisponible")
 
     @classmethod
-    def fixture_session(cls,user,aal="aal2"):
-        header = b64(b'{"alg":"HS256","typ":"JWT"}')
-        claims = b64(json.dumps({"sub":user,"role":"authenticated","aal":aal,"exp":int(time.time())+120}).encode())
-        signed = header+b"."+claims
-        signature = b64(hmac.new(cls.secret.encode(),signed,hashlib.sha256).digest())
-        return (signed+b"."+signature).decode()
-
-    @classmethod
     def call(cls,path,user=None,payload=None,aal="aal2",profile=None,token=None):
         headers = {"Content-Type":"application/json"}
         if user:
-            headers["Authorization"] = "Bearer "+cls.fixture_session(user,aal)
+            headers["Authorization"] = "Bearer "+fixture_session(cls.secret,user,aal)
         if token:
             headers["Authorization"]="Bearer "+token
         if profile:
@@ -141,7 +141,7 @@ class GatewayTest(unittest.TestCase):
             conn.execute("insert into billing.series values (%s,'B-',0,null)",(second,))
             for entity in (self.entity,second):
                 conn.execute("insert into billing.memberships values (%s,'trainer',%s,'owner')",(entity,subject))
-        token=self.fixture_session(subject)
+        token=fixture_session(self.secret,subject)
         def export(entity):
             return self.call("rpc/export_entity",payload={"p_entity":entity},token=token)
         def visible():

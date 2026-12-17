@@ -60,3 +60,36 @@ Les sources pour la conservation et le périmètre français sont répertoriées
 2. **Avant décision.** Recueillir le dernier numéro et la date de chaque émetteur pilote, rapprocher les factures externes et prouver l’export. Faire valider les mandats, canaux et réglages par entreprise. Préparer une courte notice formateur sur le brouillon, l’émission, l’avoir et la relance manuelle.
 3. **Après décision explicite de Vincent uniquement.** Préparer une campagne séparée avec sauvegarde vérifiée, liste nominative d’émetteurs pilotes, périmètre validé et moyen d’arrêt. Un responsable active chaque capacité au moment convenu. Les identifiants de recette restent séparés.
 4. **En cas d’incident.** Fermer d’abord les nouvelles émissions et transmissions, préserver les pièces/numéros, arrêter les envois en attente et rapprocher les accusés. Maintenir l’accès contrôlé aux originaux. Restaurer dans un environnement séparé, puis comparer séries et journaux avant toute reprise. Une pièce déjà transmise se régularise par le circuit comptable approprié. Informer Vincent et les seuls émetteurs concernés selon le plan d’incident. Aucun message d’ouverture ou d’incident n’a été envoyé pendant la recette.
+
+## Contrôle de restitution
+
+### Exercice du 17 décembre 2026
+
+Le [premier essai de restitution](https://github.com/Macor77/clementplane/actions/runs/50007737971) utilise les services de test et deux entreprises fictives. L’export du propriétaire et le lot remis à un autre logiciel ont des usages différents.
+
+- L’export complet peut inclure des coordonnées bancaires, des justificatifs, des brouillons et des historiques. Le coffre de recette vérifie son inventaire avant chiffrement et après restauration. Sa clé, son reçu et la copie doivent être conservés séparément. La copie de la base complète reste nécessaire pour reconstruire le service.
+- Le lot de portabilité contient, pour les pièces émises, les instantanés JSON, les PDF reconstitués et les XML disponibles ou les enveloppes de courriel simulées. Il exclut les justificatifs privés et les journaux bruts. Il reste confidentiel. Le PDF régénéré ne prouve pas à lui seul quels octets ont été remis au destinataire.
+- Pour chaque export récent, la base fournit aussi un inventaire de contrôle de version 1. Il indique l’entreprise, les volumes, les empreintes des fichiers par pièce et les liens entre paiements et annulations. Une permutation de deux XML avec leurs empreintes ou une collection manquante bloque le transfert avant la première copie. Les anciens exports sans cet inventaire restent lisibles avec des contrôles réduits. Un inventaire modifié avec les données ne remplace pas un reçu indépendant.
+
+### Marche à suivre pour une répétition hors ligne
+
+1. Sur un poste de test, prendre uniquement l’export fictif du propriétaire obtenu avec second facteur. Utiliser un emplacement privé distinct pour chaque lot. Sur Windows, contrôler les permissions du dossier séparément.
+2. Exécuter la commande de restitution ci-dessous. Conserver les 64 caractères du reçu final sur un autre support de confiance. Après une coupure, utiliser exactement le même export et le même chemin. Un nouveau lot demande un répertoire vide.
+3. Copier tout le dossier, y compris le fichier caché `.lot.json` et le manifeste, sur le support de contrôle. Employer la seconde commande avec le reçu conservé séparément. Elle relit les fichiers sans les réécrire. Un écart, une absence ou un fichier inattendu invalide le lot.
+4. Si le contrôle échoue, isoler la copie et revenir à la source conservée. Ne jamais fabriquer un nouveau reçu à partir du répertoire suspect. Le reçu compare les empreintes, il ne certifie pas l’identité de l’opérateur.
+
+```sh
+node services/billing/portable.mjs export-recette.json UUID-entreprise répertoire-privé
+node services/billing/portable.mjs --verify UUID-entreprise répertoire-copié reçu-du-manifeste
+```
+
+| Épreuve | Preuve et portée |
+| --- | --- |
+| Deux entreprises ayant le même numéro et le même identifiant de facture | Le coffre isole les copies. Le reçu de la première ne valide pas celle de la seconde. Deux exports simultanés dans le même dossier ne peuvent y mélanger leurs fichiers. |
+| Compte fictif fermé | Les droits du titulaire disparaissent. Un autre représentant, habilité séparément dans la base de test, retrouve les originaux, la numérotation, les mouvements, le justificatif et le litige après authentification renforcée simulée. La procédure humaine d’habilitation reste à définir. |
+| Restauration de la base après panne | Restauration sur un second serveur PostgreSQL vierge. Les collections sont rapprochées, y compris l’unique export supplémentaire journalisé après restauration. L’autre entreprise reste isolée. |
+| Retrait des accès en cours de session | Le même jeton de recette sert à toutes les requêtes HTTP locales. Après passage en lecture seule, l’export est refusé. Après révocation, l’entreprise disparaît et la seconde reste accessible. Après fermeture du compte, aucun des deux exports ne reste autorisé. |
+| Interruption de la purge fictive | Une erreur volontaire avant validation annule à la fois la suppression et le reçu. Après réouverture, la reprise ne produit qu’un reçu. La copie de la seconde entreprise reste gelée et lisible. |
+| Contrôle de volume local complémentaire | 1 000 pièces synthétiques simples, soit 3 000 fichiers hors manifeste et identifiant de lot. Le retrait du dernier XML est détecté. La reprise produit le même reçu. Un PDF altéré est refusé. Cet essai ne mesure pas un transfert réseau ni un export SQL de cette taille. |
+
+L’outil traite encore un export JSON complet en mémoire. La pagination du côté serveur, les volumes avec pièces jointes réelles, un support indépendant protégé contre la réécriture, la récupération après perte de clé et le transfert chez un autre prestataire restent à éprouver. Aucun mécanisme de purge en production. Voir les [conditions et la procédure de départ](DONNEES_ET_CONTRATS.md#super-pdp-et-sortie-dune-entreprise).

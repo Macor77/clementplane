@@ -28,7 +28,7 @@ try {
   const mission={id:e.BILLING_TRIAL_MISSION,trainer_id:e.BILLING_TRIAL_TRAINER,title:'Mission fictive',formation:'Atelier mobile',client_name:'Client fictif',
     location:'Rue test',dates:[{date:'2026-12-10'}],fee:200,fee_unit:'day',status:'confirmed',created_at:'2026-12-10',updated_at:'2026-12-10'};
   const reportReads=[];
-  let simulatedHistory;
+  let simulatedHistory,historyComplete;
   const deliveryRoutes=[];
   await page.route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url());
@@ -44,7 +44,7 @@ try {
         deliveryRoutes.push(path);
         if(path==='/rpc/delivery' && response.ok()){
           const stored=await response.json();
-          return route.fulfill({response,json:{...stored,sandbox:'submitted',events:simulatedHistory}});
+          return route.fulfill({response,json:{...stored,sandbox:'submitted',history_complete:historyComplete,events:simulatedHistory}});
         }
       }
       return route.fulfill({response});
@@ -124,8 +124,10 @@ try {
     ['ppf:refused','Historique à vérifier','Dépôt du fichier fiscal de refus'],
     ['ppf:rejected','Historique à vérifier','Dépôt du fichier fiscal de rejet'],
     ['ppf:payment-received','Historique à vérifier','Dépôt du fichier fiscal d’encaissement'],
-    ['ppf:payment-received-ack','Historique à vérifier','Accusé technique du fichier fiscal d’encaissement']];
-  for(const [extra,title,label] of examples){
+    ['ppf:payment-received-ack','Historique à vérifier','Accusé technique du fichier fiscal d’encaissement'],
+    ['','Suivi incomplet',null,false],['fr:213','Pièce rejetée après le dépôt',null,false]];
+  for(const [extra,title,label,complete=true] of examples){
+    historyComplete=complete;
     simulatedHistory=(extra?[...trail,extra]:trail).map((code,index)=>({
       provider:'superpdp-sandbox',code,at:'2026-12-15T07:56:2'+index+'Z',
     }));

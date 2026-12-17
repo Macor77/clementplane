@@ -178,7 +178,8 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
       for (let i=0;i<maxPages;i++) {
         const {events,nextCursor}=await provider.readDocumentEvents({providerDocumentId,externalId,afterId});
         if (!events.length) return {afterId,hasMore:false};
-        const saved=await savePage({companyId:expectedCompanyId,externalId,providerDocumentId,afterId,events});
+        const saved=await savePage({companyId:expectedCompanyId,externalId,providerDocumentId,afterId,events,
+          hasMore:nextCursor!==null});
         if (saved!==events.at(-1).providerEventId) throw new Error('BILLING_PROVIDER_CHECKPOINT');
         afterId=saved;
         if (nextCursor===null) return {afterId,hasMore:false};

@@ -33,11 +33,12 @@ const request=async(target,options)=>{
   assert.equal(path,'invoice_events');
   assert.equal(url.searchParams.get('invoice_id'),String(providerId));
   reads++;
-  if(phase==='before')return Response.json({data:[],has_after:false});
+  if(phase==='before'||phase==='empty')return Response.json({data:[],has_after:false});
+  if(phase==='offline')throw Error('offline before first page');
   const after=Number(url.searchParams.get('starting_after_id'));
   const first=providerId*10;
   if(after===first&&!cut){ cut=true; throw Error('page unavailable'); }
-  const codes=mode==='lost'?['api:uploaded','fr:213']:['api:uploaded','fr:200','fr:201','fr:202','fr:203'];
+  const codes=mode==='lost'?['api:validated','fr:213']:['api:uploaded','fr:200','fr:201','fr:202','fr:203'];
   const last=first+codes.length-1;
   if(after===last)return Response.json({data:[],has_after:false});
   assert.ok(after===0||after===first);
@@ -48,6 +49,14 @@ const request=async(target,options)=>{
 const run=(allowDeposit=false)=>runSandboxDispatch({
   entity,document,openClient,request,getAccessToken:async()=>'fiction',allowDeposit,
 });
+async function checkHistory(expected) {
+  const db=openClient();
+  await db.connect();
+  try{
+    const result=await db.query('select complete from billing.sandbox_syncs where entity_id=$1 and document_id=$2',[entity,document]);
+    assert.deepEqual(result.rows,[{complete:expected}]);
+  }finally{await db.end();}
+}
 assert.equal((await run()).state,'not_requested');
 assert.equal(urls.length,0);
 const first=await run(true);
@@ -69,9 +78,20 @@ if(mode==='refused'){
   assert.equal(urls.filter(path=>path==='invoices').length,mode==='lost'?2:1);
   phase='events';
   await assert.rejects(run(),/page unavailable/);
+  await checkHistory(false);
+  phase='empty';
+  await assert.rejects(run(),/BILLING_SANDBOX_INCOMPLETE/);
+  await checkHistory(false);
+  phase='events';
   const resumed=await run();
   assert.equal(resumed.afterId,providerId*10+(mode==='lost'?1:4));
+  await checkHistory(true);
+  phase='offline';
+  await assert.rejects(run(),/offline before first page/);
+  await checkHistory(false);
+  phase='events';
   assert.equal((await run()).afterId,resumed.afterId);
-  assert.equal(reads,6);
+  await checkHistory(true);
+  assert.equal(reads,8);
 }
 assert.equal(posts,1);

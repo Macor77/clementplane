@@ -13,6 +13,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$
   from billing_api.report_contributions c
   join billing.documents d on (d.entity_id,d.id)=(c.entity_id,c.document_id)
   join billing.sandbox_links link on (link.entity_id,link.document_id)=(c.entity_id,c.document_id)
+  join billing.sandbox_syncs s on (s.entity_id,s.document_id)=(c.entity_id,c.document_id)
   join billing.report_jobs j on j.entity_id=c.entity_id and j.report_day=c.actual_date::date
   join billing.report_drafts r on (r.entity_id,r.report_day,r.revision)=(j.entity_id,j.report_day,j.revision)
   cross join lateral (
@@ -32,6 +33,8 @@ returns jsonb language sql stable security invoker set search_path='' as $$
     and c.kind='payment' and c.scope='domestic' and c.category='service' and not c.correction
     and d.kind='invoice' and d.status='issued' and d.snapshot->'simulation'='true'::jsonb
     and link.outcome='submitted' and j.status='prepared' and r.draft->'ready'='true'::jsonb
+    and s.checked_through=(select max(e.event_id::bigint) from billing.transmission_events e
+        where e.entity_id=c.entity_id and e.document_id=c.document_id and e.provider='superpdp-sandbox')
     and c.amount>0 and bands.checked and bands.total=c.amount and bands.data is not null
     and billing.valid_payment_split(c.breakdown,c.allocation,c.amount)
     and not exists(select from billing.actions a where a.entity_id=c.entity_id and a.document_id=c.document_id

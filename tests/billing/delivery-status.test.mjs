@@ -23,6 +23,17 @@ test('la réception du dépôt ne prouve ni validation, ni paiement',()=>{
 
 const timeline=(...codes)=>({sandbox:'submitted',events:codes.map(code=>({provider:'superpdp-sandbox',code}))});
 
+test('un historique incomplet reste visible sans masquer un refus ou un rejet déjà lu',()=>{
+  const partial=(...codes)=>deliveryStatus({...timeline(...codes),history_complete:false});
+  for(const codes of [[],['api:validated'],['fr:200','fr:201','fr:202','fr:203']]){
+    assert.equal(partial(...codes).title,'Suivi incomplet');
+    assert.match(partial(...codes).detail,/redépose/);
+  }
+  assert.equal(partial('fr:203','fr:213').title,'Pièce rejetée après le dépôt');
+  assert.equal(partial('fr:210').title,'Refus du destinataire');
+  assert.equal(deliveryStatus({...timeline('fr:203'),history_complete:true}).title,'Mise à disposition');
+});
+
 test('la mise à disposition française ne prouve ni lecture ni règlement',()=>{
   const flow=['api:uploaded','fr:200','fr:201','fr:202','fr:203'];
   const status=deliveryStatus(timeline(...flow));

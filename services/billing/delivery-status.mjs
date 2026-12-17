@@ -1,7 +1,7 @@
 import {unpairedFiscalNotice} from './providers/superpdp-events.mjs';
 
 /** Summarise only the technical progress of a simulated platform transmission. */
-export function deliveryStatus({sandbox,events=[]}){
+export function deliveryStatus({sandbox,events=[],history_complete}){
   if(!sandbox)return null;
   if(sandbox==='rejected'){
     return {tone:'attention',title:'Dépôt refusé',detail:'Vérifie la pièce avant toute correction. La facture reste enregistrée.'};
@@ -34,6 +34,9 @@ export function deliveryStatus({sandbox,events=[]}){
     return {tone:'attention',title:'Historique à vérifier',detail:notice==='payment'
       ? 'Un signal fiscal d’encaissement est arrivé sans le statut correspondant. Vérifie le règlement avant toute nouvelle déclaration.'
       : 'Un signal fiscal de refus ou de rejet est arrivé sans le statut correspondant. Actualise le suivi sans redéposer la pièce.'};
+  }
+  if(history_complete===false){
+    return {tone:'pending',title:'Suivi incomplet',detail:'Il reste des statuts à vérifier. Ne redépose pas la pièce. Le solde reste inchangé.'};
   }
   if(codes.has('fr:203') && !includesAny('fr:204','fr:205','fr:209','fr:211','fr:212')){
     return {tone:'recorded',title:'Mise à disposition',detail:'Le destinataire peut consulter la pièce. Ce statut ne confirme ni lecture ni paiement.'};

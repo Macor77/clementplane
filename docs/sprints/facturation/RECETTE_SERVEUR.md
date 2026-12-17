@@ -1,8 +1,8 @@
-# Facturation · recette serveur des 15 et 16 décembre 2026
+# Facturation · recette serveur du 15 au 17 décembre 2026
 
 **Décision de recette** — poursuivre sur données fictives. Le programme #39 reste ouvert. La démonstration v11, les comptes utilisateurs, les envois et la production restent inchangés.
 
-Le code de référence est [8a92fd1](https://github.com/Macor77/clementplane/commit/8a92fd173ddb2e6454192a4b5a648bb23f282ac6). Cette branche part de la PR #51 et reprend les six fichiers de la PR #52, avec un numéro SQL distinct. La nouvelle branche exclut son propre aperçu Vercel. Les scripts sont destinés à une base de recette neuve, hors des migrations automatiques. Ne pas appliquer ces scripts sur une base en service.
+Les modifications sont regroupées dans la [PR #55](https://github.com/Macor77/clementplane/pull/55). Cette branche part de la PR #51 et reprend les six fichiers de la PR #52, avec un numéro SQL distinct. La branche exclut son propre aperçu Vercel. Les scripts sont destinés à une base de recette neuve, hors des migrations automatiques. Ne pas appliquer ces scripts sur une base en service.
 
 ## Ce qui a été vérifié
 
@@ -83,6 +83,21 @@ Le test `test_archived_ubl_and_dispatch_authorization` valide les originaux fict
 Ces tests vérifient les validateurs en recette. Ils ne créent aucun événement de rejet chez SUPER PDP. Une erreur de validation avant dépôt, une erreur HTTP au dépôt, un rejet ultérieur de la plateforme et un refus du destinataire restent quatre situations distinctes.
 
 Le lanceur utilise le même adaptateur de dépôt que la recette PostgreSQL et un journal de fichiers local. Il ne contient aucun accès à la production. Il ne teste pas l’interface utilisateur, l’hébergement du connecteur ou le stockage en exploitation. La version, les réglages de déploiement, les droits des utilisateurs et le traitement des données réelles restent inchangés. [Modalités et limites](ACCES_SANDBOX.md#essai-démission-par-api).
+
+## Reprise après une lecture interrompue · 17 décembre 2026
+
+Une première page peut signaler une validation et la suivante un rejet. Dans la recette serveur, la lecture du journal suspend désormais l’aperçu d’encaissement avant le premier appel de consultation. Le journal conserve les événements déjà lus. Le formateur voit « Suivi incomplet » tant que le serveur n’a pas confirmé la fin de la lecture. Une alerte de refus ou de rejet déjà connue reste prioritaire.
+
+| Cas de recette | Contrôle attendu |
+| --- | --- |
+| Coupure avant la première page ou entre deux pages | Conserver le dernier événement enregistré et suspendre l’aperçu, même si une lecture précédente avait abouti. |
+| Page suivante annoncée puis réponse vide | Conserver l’attente après redémarrage. Un historique vide reste acceptable si aucune suite n’a été annoncée. |
+| Deux lectures concurrentes | Seule la plus récente peut poursuivre et terminer la lecture au bon emplacement. |
+| Reprise sur un rejet tardif | Afficher le rejet, garder le solde intact et bloquer l’aperçu, sans nouveau dépôt. |
+
+Le pilote local `runSandboxDispatch` reprend avec `allowDeposit=false` sur la même entreprise et la même pièce. Une lecture complète signifie que les pages disponibles ont été lues lors de ce passage. De nouveaux événements peuvent arriver ensuite. La table de travail `billing.sandbox_syncs` reste privée. L’interface ne reçoit que l’indicateur de complétude, sans identifiant de lecture. Aucun export portable ne réactive une lecture en cours.
+
+Ces scénarios utilisent une base jetable et des réponses simulées. Ils ne constituent pas une preuve de rejet chez le prestataire. La fonction de prévisualisation reste sans envoi.
 
 ## Validation restante avant un pilote
 

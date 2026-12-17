@@ -58,7 +58,47 @@ revoke all on function billing.sandbox_dispatch_context(uuid,uuid),
   billing.save_sandbox_receipt(uuid,uuid,bigint,uuid,text,text,bigint)
   from public,anon,authenticated,service_role,billing_writer,billing_report_worker;
 
+-- Each call shares the attempt lock with receipt and page writes. No lock is
+-- held during the provider request. A later run fences out earlier readers.
+create function billing.begin_sandbox_sync(p_entity uuid,p_document uuid,p_company bigint,p_external uuid,
+  p_provider_id bigint) returns jsonb language plpgsql security invoker set search_path='' as $$
+declare session_id uuid:=gen_random_uuid(); cursor_id bigint;
+begin
+  perform 1 from billing.sandbox_attempts a
+    join billing.sandbox_links l using(entity_id,document_id,company_id)
+    where a.entity_id=p_entity and a.document_id=p_document and a.company_id=p_company
+      and a.external_id=p_external and l.outcome='submitted' and l.provider_document_id=p_provider_id
+    for update of a;
+  if not found then raise exception 'BILLING_SANDBOX_BINDING'; end if;
+  -- Preserve the promise of another page across interruptions. An empty
+  -- restart cannot cancel that promise and accidentally unblock payment.
+  insert into billing.sandbox_syncs(entity_id,document_id,run_id)
+    values(p_entity,p_document,session_id)
+    on conflict(entity_id,document_id) do update set run_id=excluded.run_id,checked_through=null;
+  select coalesce(max(event_id::bigint),0) into cursor_id from billing.transmission_events
+    where entity_id=p_entity and document_id=p_document and provider='superpdp-sandbox';
+  return jsonb_build_object('runId',session_id,'afterId',cursor_id);
+end $$;
+
+create function billing.finish_sandbox_sync(p_entity uuid,p_document uuid,p_run uuid,p_after bigint)
+returns boolean language plpgsql security invoker set search_path='' as $$
+begin
+  perform 1 from billing.sandbox_attempts where entity_id=p_entity and document_id=p_document for update;
+  if not found then return false; end if;
+  update billing.sandbox_syncs set checked_through=p_after
+    where entity_id=p_entity and document_id=p_document and run_id=p_run and not more_expected
+      and p_after=(select coalesce(max(event_id::bigint),0) from billing.transmission_events
+        where entity_id=p_entity and document_id=p_document and provider='superpdp-sandbox');
+  return found;
+end $$;
+revoke all on function billing.begin_sandbox_sync(uuid,uuid,bigint,uuid,bigint),
+  billing.finish_sandbox_sync(uuid,uuid,uuid,bigint)
+  from public,anon,authenticated,service_role,billing_writer,billing_report_worker;
+
 -- Expose a status, never an operator credential, external reference or company ID.
+create policy read_my_sync on billing.sandbox_syncs for select to authenticated
+  using (billing.permitted(entity_id,false));
+grant select(entity_id,document_id,complete) on billing.sandbox_syncs to authenticated;
 create policy read_my_attempt on billing.sandbox_attempts for select to authenticated
   using (billing.permitted(entity_id,false));
 create policy read_my_receipt on billing.sandbox_links for select to authenticated
@@ -69,6 +109,7 @@ create or replace function billing_api.delivery(p_entity uuid,p_document uuid)
 returns jsonb language sql stable security invoker set search_path='' as $$
   select jsonb_build_object('plan',coalesce(t.plan,billing.delivery_plan(d.snapshot)),'state',t.state,'at',t.at,
     'sandbox',coalesce(l.outcome,case when a.document_id is not null then 'reconciliation_required' end),
+    'history_complete',case when l.outcome='submitted' then coalesce(s.complete,false) end,
     'xml',convert_from(t.xml_bytes,'UTF8'),'sha256',encode(t.sha256,'hex'),'events',coalesce((
       select jsonb_agg(jsonb_build_object('provider',e.provider,'code',e.code,'at',e.occurred_at)
         order by e.occurred_at,e.event_id)
@@ -77,6 +118,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$
     left join billing.dispatches t on t.entity_id=d.entity_id and t.document_id=d.id
     left join billing.sandbox_attempts a on a.entity_id=d.entity_id and a.document_id=d.id
     left join billing.sandbox_links l on l.entity_id=d.entity_id and l.document_id=d.id
+    left join billing.sandbox_syncs s on s.entity_id=d.entity_id and s.document_id=d.id
   where d.entity_id=p_entity and d.id=p_document and d.status='issued'
 $$;
 commit;

@@ -94,12 +94,25 @@ test('synchronise les statuts par pages durables et reprend après interruption 
   assert.equal(log[0].afterId,0);
   assert.equal(log[0].companyId,company.id);
   assert.equal(log[0].externalId,ref);
+  assert.equal(log[0].hasMore,true);
   fail=false;
   assert.deepEqual(await sync(37),{afterId:38,hasMore:false});
   assert.deepEqual(calls,[0,37,37]);
   assert.deepEqual(log.flatMap(p=>p.events.map(e=>e.code)),['api:uploaded','api:rejected']);
+  assert.equal(log[1].hasMore,false);
   await assert.rejects(sync(0,ref.replace('c20','a20')),/DOCUMENT_UNAVAILABLE/);
   assert.equal(calls.length,3);
+});
+
+test('une limite de pages ne vaut pas fin de lecture, même après validation',async()=>{
+  const externalId='c206debe-f011-476b-adc0-e3508b693212';
+  const f=fixture([company,{...invoice,external_id:externalId},
+    {data:[{...event,status_code:'api:validated'}],has_after:true}]);
+  const pages=[];
+  const result=await f.reader.syncDocumentEvents({providerDocumentId:81,externalId,maxPages:1,
+    savePage:async item=>{pages.push(item);return item.events.at(-1).providerEventId;}});
+  assert.deepEqual(result,{afterId:37,hasMore:true});
+  assert.equal(pages[0].hasMore,true);
 });
 
 test('refuse un événement vide et arrête la lecture si le journal ne confirme pas la page',async()=>{

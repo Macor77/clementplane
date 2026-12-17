@@ -649,6 +649,13 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(state["events"][0]["code"],"delivered")
             self.assertEqual(value(conn,"select paid from billing_api.balances where entity_id=%s and id=%s",(self.entity,doc)),0)
 
+    def confirm_fixture_history(self,conn,doc,company,ref,remote,cursor):
+        state=value(conn,"select billing.begin_sandbox_sync(%s,%s,%s,%s,%s)",
+                   (self.entity,doc,company,ref,remote))
+        self.assertEqual(state["afterId"],cursor)
+        self.assertTrue(value(conn,"select billing.finish_sandbox_sync(%s,%s,%s,%s)",
+                        (self.entity,doc,state["runId"],cursor)))
+
     def test_sandbox_payment_preview_requires_current_non_reversed_daily_report(self):
         from services.billing.report_worker import drain
         doc,reference=uuid4(),uuid4()
@@ -691,11 +698,14 @@ class BillingTest(unittest.TestCase):
             record="insert into billing.transmission_events values(%s,%s,'superpdp-sandbox',%s,%s,now())"
             with conn.transaction(force_rollback=True):
                 conn.execute(record,(self.entity,doc,'58','api:validated'))
+                self.assertIsNone(value(conn,preview,args))
+                self.confirm_fixture_history(conn,doc,company,reference,314,58)
                 equivalent=value(conn,preview,args)
                 self.assertIsNotNone(equivalent)
             for i,code in enumerate(('fr:200','fr:201','fr:202','fr:203'),58):
                 self.assertIsNone(value(conn,preview,args))
                 conn.execute(record,(self.entity,doc,str(i),code))
+                self.confirm_fixture_history(conn,doc,company,reference,314,i)
             draft=value(conn,preview,args)
             self.assertEqual(draft,equivalent)
             self.assertEqual(draft["invoice_id"],314)
@@ -713,6 +723,7 @@ class BillingTest(unittest.TestCase):
                 with self.subTest(blocking=blocking),conn.transaction(force_rollback=True):
                     conn.execute("insert into billing.transmission_events values(%s,%s,'superpdp-sandbox','62',%s,now())",
                                  (self.entity,doc,blocking))
+                    self.confirm_fixture_history(conn,doc,company,reference,314,62)
                     self.assertIsNone(value(conn,preview,args))
         with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user() as conn:
             value(conn,preview,args)
@@ -745,11 +756,18 @@ class BillingTest(unittest.TestCase):
             self.issue(conn,doc)
             receipt=value(conn,"select billing_api.prepare_delivery(%s,%s,%s)",(self.entity,doc,uuid4()))
             self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(0,300))
-        def append(conn,after,codes):
+        def append(conn,after,codes,run=None,more=False):
             page={"companyId":company,"externalId":str(reference),"providerDocumentId":315,"afterId":after,
                   "events":[{"providerEventId":after+n,"code":code,"occurredAt":"2026-12-16T10:00:00Z"}
                             for n,code in enumerate(codes,1)]}
+            if run is not None:
+                page.update(runId=run,hasMore=more)
             return value(conn,"select billing.save_sandbox_page(%s,%s,%s)",(self.entity,doc,Jsonb(page)))
+        def start(conn):
+            return value(conn,"select billing.begin_sandbox_sync(%s,%s,%s,%s,%s)",
+                         (self.entity,doc,company,reference,315))
+        def finish(conn,run,cursor):
+            return value(conn,"select billing.finish_sandbox_sync(%s,%s,%s,%s)",(self.entity,doc,run,cursor))
         with self.pg.connect() as conn:
             self.assertTrue(value(conn,"select billing.claim_sandbox_attempt(%s,%s,%s,%s,%s)",
                                   (self.entity,doc,company,receipt["sha256"],reference)))
@@ -758,6 +776,7 @@ class BillingTest(unittest.TestCase):
             flow=['api:uploaded','fr:200','fr:201','fr:203','fr:202']
             for _ in range(2):
                 self.assertEqual(append(conn,0,flow),5)
+            self.confirm_fixture_history(conn,doc,company,reference,315,5)
         with self.as_user() as conn:
             data={"amount":"75.00","date":day,"method":"transfer"}
             command=uuid4()
@@ -774,12 +793,33 @@ class BillingTest(unittest.TestCase):
                     "invoice_id":315,"status_code":"fr:212","details":[{"reported_data":[
                         {"amount":amount,"currency_code":"EUR","type_code":"MEN",
                          "value_percent":"20.0","date":day}]}]})
+            # A previous success must not unlock an incomplete or superseded read.
+            with conn.transaction(force_rollback=True):
+                old=start(conn)
+                self.assertIsNone(value(conn,preview,(self.entity,doc,first)))
+                self.assertEqual(append(conn,5,['api:validated'],old["runId"],more=True),6)
+                self.assertFalse(finish(conn,old["runId"],6))
+                resumed=start(conn)
+                self.assertEqual(resumed["afterId"],6)
+                self.assertFalse(finish(conn,resumed["runId"],6))
+                self.assertIsNone(value(conn,preview,(self.entity,doc,first)))
+                with self.assertRaisesRegex(psycopg.Error,"STALE_SYNC"),conn.transaction():
+                    append(conn,6,['fr:205'],old["runId"])
+                self.assertEqual(append(conn,6,['fr:213'],resumed["runId"]),7)
+                self.assertFalse(finish(conn,old["runId"],7))
+                self.assertFalse(finish(conn,resumed["runId"],6))
+                self.assertTrue(finish(conn,resumed["runId"],7))
+                self.assertIsNone(value(conn,preview,(self.entity,doc,first)))
+                self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(120,180))
             for signal in ('fr:210','fr:213','ppf:rejected','ppf:refused','ppf:payment-received','fr:212'):
                 with self.subTest(signal=signal),conn.transaction(force_rollback=True):
-                    self.assertEqual(append(conn,5,[signal]),6)
+                    run=start(conn)["runId"]
+                    self.assertEqual(append(conn,5,[signal],run),6)
+                    self.assertTrue(finish(conn,run,6))
                     for key in (first,second):
                         self.assertIsNone(value(conn,preview,(self.entity,doc,key)))
                     self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(120,180))
+            self.assertIsNotNone(value(conn,preview,(self.entity,doc,first)))
         with self.as_user() as conn:
             self.action(conn,doc,"reverse",{"payment_id":str(first),"reason":"Erreur de saisie"})
             self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(45,255))
@@ -887,8 +927,10 @@ class BillingTest(unittest.TestCase):
             with self.as_user() as conn:
                 info=value(conn,"select billing_api.delivery(%s,%s)",(self.entity,doc))
                 self.assertEqual(info["sandbox"],"rejected" if mode=="refused" else "submitted")
+                self.assertIs(info["history_complete"],None if mode=="refused" else True)
+                self.assertNotIn("run_id",info)
                 codes={"normal":["api:uploaded","fr:200","fr:201","fr:202","fr:203"],
-                       "lost":["api:uploaded","fr:213"],"refused":[]}
+                       "lost":["api:validated","fr:213"],"refused":[]}
                 self.assertEqual([event["code"] for event in info["events"]],codes[mode])
                 self.assertNotIn("external_id",info)
                 self.assertNotIn("company_id",info)
@@ -913,6 +955,9 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(value(conn,"select count(*) from billing.sandbox_links where entity_id=%s",(self.entity,)),0)
             self.assertIsNone(value(conn,"select billing_api.delivery(%s,%s)",(self.entity,original)))
         for sql in ("select external_id from billing.sandbox_attempts","select company_id from billing.sandbox_links",
+                    "select run_id from billing.sandbox_syncs","select checked_through from billing.sandbox_syncs",
+                    "select billing.begin_sandbox_sync(null,null,null,null,null)",
+                    "select billing.finish_sandbox_sync(null,null,null,null)",
                     "select billing.sandbox_dispatch_context(null,null)",
                     "select billing.save_sandbox_receipt(null,null,null,null,null,null,null)"):
             with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user() as conn:

@@ -20,7 +20,7 @@ export async function runSandboxDispatch({entity,document,openClient,getAccessTo
     const task=await call('select billing.sandbox_dispatch_context($1,$2) as value');
     if(!task)throw Error('BILLING_SANDBOX_BINDING');
     if(task.state==='rejected'||(task.state==='not_requested'&&!allowDeposit))return {state:task.state};
-    const {companyId,externalId,expectedHash,xml,afterId}=task;
+    const {companyId,externalId,expectedHash,xml}=task;
     const provider=createSuperPdpSandboxProvider({expectedCompanyId:companyId,getAccessToken,request});
     let providerDocumentId=task.providerDocumentId;
     if(task.state!=='submitted'){
@@ -37,10 +37,18 @@ export async function runSandboxDispatch({entity,document,openClient,getAccessTo
       if(acknowledged!==true)throw Error('BILLING_SANDBOX_RECEIPT_CONFLICT');
       if(receipt.state==='rejected')return {state:'rejected'};
     }
+    // Invalidate the last successful read before any network call for events.
+    // A restart reads the committed cursor and supersedes the older run.
+    const sync=await call('select billing.begin_sandbox_sync($1,$2,$3,$4,$5) as value',
+      companyId,externalId,providerDocumentId);
+    if(!sync?.runId||!Number.isSafeInteger(sync.afterId)||sync.afterId<0)throw Error('BILLING_SANDBOX_SYNC');
     const progress=await provider.syncDocumentEvents({
-      providerDocumentId,externalId,afterId,
-      savePage:async page=>Number(await call('select billing.save_sandbox_page($1,$2,$3) as value',page)),
+      providerDocumentId,externalId,afterId:sync.afterId,
+      savePage:async page=>Number(await call('select billing.save_sandbox_page($1,$2,$3) as value',
+        {...page,runId:sync.runId})),
     });
+    if(!progress.hasMore && await call('select billing.finish_sandbox_sync($1,$2,$3,$4) as value',
+        sync.runId,progress.afterId)!==true)throw Error('BILLING_SANDBOX_INCOMPLETE');
     return {state:'submitted',...progress};
   }finally{
     await db.end();

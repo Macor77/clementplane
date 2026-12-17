@@ -35,7 +35,7 @@ Le circuit e-mail utilise le format de l’infrastructure Brevo existante pour u
 
 Six pièces générées dans la base de recette ont été validées indépendamment avec les XSD OASIS UBL 2.1 et le Schematron européen EN 16931 version 1.3.17 : facture à deux taux avec remise, avoir, rectification, acompte, solde avec déduction et franchise. Le test vérifie l’empreinte des octets exportés. La recette finale ajoute les règles françaises FNFE-MPE flux 2 du profil EN 16931 et les adresses de routage 0225, les trois clauses de règlement et les références datées. L’épreuve utilise lxml et Saxon-HE et se déclenche avec BILLING_TEST_UBL_VALIDATORS. La recette navigateur couvre le téléchargement du XML après une simulation de transmission.
 
-Avant un pilote, vérifier le périmètre des habilitations de test et le profil français. Vérifier annuaire, adresses électroniques, syntaxes et profils acceptés, mentions nationales, statuts réglementaires, cycle des avoirs, rejets, rapprochement et déclaration d’encaissements en sandbox. Demander les conditions multi-émetteurs, mandats, KYC, tarification, DPA, délais d’incident et export de sortie. L’acceptation fournisseur du ticket #42 reste ouverte.
+Avant une ouverture, vérifier les habilitations, l’annuaire français hors test, la couverture des différents profils, les mentions, les corrections et les encaissements successifs. Le contrôle des deux adresses Peppol fictives ne valide pas l’annuaire national. Demander les conditions multi-émetteurs, mandats, KYC, tarification, DPA, délais d’incident et export de sortie. L’acceptation fournisseur du ticket #42 reste ouverte.
 
 ## Reprise après une réponse perdue
 
@@ -61,7 +61,7 @@ La version de travail réunit la composition de la PR #51 (`614f28a`) et la repr
 
 L’adaptateur `syncDocumentEvents` contrôle la société sandbox, la direction, la référence externe et la pièce à chaque page. Le traitement s’arrête si le journal ne confirme pas le dernier événement. La fonction privée `billing.save_sandbox_page` rattache la page à la tentative réservée. Elle écarte les changements de pièce, les pages incomplètes qui sautent le curseur et les doublons incohérents. La date de consultation ou un rejet ne modifient jamais le montant encaissé.
 
-Le test intégré relie le transport simulé au journal PostgreSQL. L’écran distingue mise à disposition, rejet technique, refus et historique demandant vérification. Il n’infère ni une lecture ni un encaissement de ces événements. Les historiques de remise du premier essai sont confirmés par API. Les pages multiples, rejets et corrections restent à éprouver chez SUPER PDP. Aucun point d’entrée webhook n’a été ouvert.
+Le test intégré relie le transport simulé au journal PostgreSQL. L’écran distingue mise à disposition, rejet technique, refus et historique demandant vérification. Il n’infère ni une lecture ni un encaissement de ces événements. Les historiques de remise du premier essai sont confirmés par API. Le [pilote du 17 décembre](ACCES_SANDBOX.md#résultat-du-pilote-de-paiement-et-de-rejet) confirme un encaissement partiel et un rejet après dépôt. Les pages multiples et les corrections restent à éprouver chez SUPER PDP. Aucun point d’entrée webhook n’a été ouvert.
 
 [Essais et conditions de poursuite](RECETTE_SERVEUR.md)
 

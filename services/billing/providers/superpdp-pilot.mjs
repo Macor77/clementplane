@@ -123,6 +123,22 @@ async function events(session,record){
   throw Error('SUPERPDP_INVALID_PAGE');
 }
 
+// The seller's rejected test file may have no parsed invoice. The number
+// is already in its immutable XML. Recover it only for the exact failed
+// pilot, never for a normal invoice, another seller or an incoming copy.
+export async function verifiedRejectedNumber(session,doc){
+  if(doc.direction!=='out'||doc.company_id!==session.out.id||doc.external_id!==negativeKey||
+     !validId(doc.id))return null;
+  const {negative}=pilotDocuments(session.out.id,session.in.id);
+  const trail=await events(session,{...negative,out:doc.id});
+  if(!trail.some(e=>e.code==='fr:213'))return null;
+  if(trail.some(e=>!['api:uploaded','fr:213'].includes(e.code)))
+    throw Error('SUPERPDP_REJECTION_PROOF');
+  const response=await session.out.get('invoices/'+doc.id+'?format=original');
+  if(!await matchOriginal(response,negative.proof))throw Error('SUPERPDP_REJECTION_PROOF');
+  return negative.number;
+}
+
 const rejection=codes=>codes.some(c=>['api:invalid','api:rejected','fr:213','fr:501'].includes(c));
 const paymentResult=history=>{
   const codes=history.map(e=>e.code);

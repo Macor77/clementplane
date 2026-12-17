@@ -116,14 +116,20 @@ export async function runPaymentPilot({seller,buyer,request,mode='LIRE',resumeIn
       (mode==='REPRENDRE'&&!bound)||
       (bound&&(!positive(bound.out)||!positive(bound.in)||bound.out===bound.in||['TESTER','CONTROLER'].includes(mode))))
     throw Error('SUPERPDP_CONFIGURATION');
-  const {executePilot}=await import('./superpdp-pilot.mjs');
+  const {executePilot,verifiedRejectedNumber}=await import('./superpdp-pilot.mjs');
   const sleep=wait??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
   let retries=8;
   const readNumbered=async read=>{
     for(const ms of [0,1000,2000,4000,8000]){
       if(ms){if(!retries--)break;await sleep(ms);}
       const doc=await read();
-      if(typeof doc.en_invoice?.number==='string'&&doc.en_invoice.number.trim())return doc;
+      const number=doc.en_invoice?.number;
+      if(typeof number==='string'&&number.trim())return doc;
+      if(number==null||typeof number==='string'){
+        const recovered=await verifiedRejectedNumber(session,doc);
+        // Local lookup projection only. Never edit the original or the API object.
+        if(recovered)return {...doc,en_invoice:{...doc.en_invoice,number:recovered}};
+      }
     }
     throw Error('SUPERPDP_MISSING_NUMBER');
   };

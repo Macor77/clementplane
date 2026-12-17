@@ -72,9 +72,10 @@ function fixture(flags={}){
       return new Response(xml+(!out&&flags.tamper?' ':''));
     }
     if(path!=='invoice_events')return Response.json(doc);
-    const codes=id===20?[flags.negative??'api:invalid']:out?['fr:200','fr:201','fr:203','fr:202']:['fr:202','fr:203'];
+    const codes=id===20?[...(flags.rejectTrail??[flags.negative??'api:invalid'])]:
+      out?['api:uploaded','fr:200','fr:201','fr:203','fr:202']:['fr:202','fr:203'];
     if(out&&flags.extra)codes.push(flags.extra);
-    if(out&&id===10&&payments.length&&!flags.invisible)codes.push('fr:212');
+    if((id===10||id===11)&&payments.length&&!flags.invisible)codes.push('fr:212');
     return Response.json({data:codes.map((status_code,i)=>({invoice_id:id,id:i+1,status_code,
       created_at:'2026-12-17T10:00:00Z',details:status_code==='fr:212'?payments[0]?.details:undefined})),has_after:false});
   }
@@ -264,4 +265,45 @@ test('après coupure pendant les 75 €, reprise par consultation uniquement, sa
   assert.equal(f.payments.length,1);
   assert.equal(f.submissions.length,0);
   assert.equal(f.reports.length,0);
+});
+
+// A rejected file can be listed without a display number. Keep the two
+// receipts for 75 EUR on separate sides of the same invoice.
+function completedPilot(flags={}){
+  const f=priorDeposit({omit:true,rejectTrail:['api:uploaded','fr:213'],
+    original:(xml,out)=>new Response(delivered(xml,out)),...flags});
+  f.payments.push({invoice_id:10,status_code:'fr:212',details:[{reported_data:[
+    {date:'2026-12-17',amount:'75.00',value_percent:'20.0',currency_code:'EUR',type_code:'MEN'},
+  ]}]});
+  f.records.push({id:20,company_id:7,direction:'out',external_id:documents.negative.externalId,en_invoice:null});
+  return f;
+}
+
+test('relecture du rejet 213 sans numéro affiché, après un unique 212 visible des deux côtés',async()=>{
+  for(const mode of ['LIRE','REPRENDRE','REJET']){
+    const f=completedPilot();
+    assert.equal(await f.run(mode,existing),'OK_75_REJET');
+    assert.equal(f.payments.length,1);
+    assert.equal(f.locks.size+f.reports.length+f.submissions.length,0);
+    assert.ok(f.calls.every(([,method,,path])=>method==='GET'||path==='token'));
+    assert.equal(f.records.at(-1).en_invoice,null);
+  }
+});
+
+test('la référence seule ou un autre historique ne libère jamais un dépôt sans numéro',async()=>{
+  const changed=completedPilot({original:(xml,out,id)=>new Response(delivered(
+    id===20?xml.replace('300.01','300.02'):xml,out))});
+  const wrong=completedPilot();
+  wrong.records.at(-1).external_id=documents.invoice.externalId;
+  const duplicate=completedPilot();
+  duplicate.records.push({...duplicate.records.at(-1),id:21});
+  const reverse=completedPilot();
+  Object.assign(reverse.records.at(-1),{company_id:8,direction:'in'});
+  for(const f of [changed,wrong,duplicate,reverse,...[
+    ['api:uploaded'],['fr:210'],['fr:213','fr:203'],['fr:212','fr:213'],['api:invalid'],
+  ].map(rejectTrail=>completedPilot({rejectTrail}))]){
+    await assert.rejects(f.run('REJET',existing),/MISSING_NUMBER|DUPLICATE_REFERENCE|REJECTION_PROOF/);
+    assert.equal(f.payments.length,1);
+    assert.equal(f.locks.size+f.reports.length+f.submissions.length,0);
+  }
 });

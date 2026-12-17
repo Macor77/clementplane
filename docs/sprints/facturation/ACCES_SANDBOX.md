@@ -100,7 +100,7 @@ La [description de la réponse SUPER PDP](https://www.superpdp.tech/openapi/#sup
 
 Le correctif exige l’adresse principale exacte et unique, le réseau Peppol, le statut `created`, la société attendue et l’environnement de test. L’indicateur de réponse peut être absent ou explicitement faux. La seule présence d’une adresse technique, un doublon, un indicateur invalide, une erreur de lecture ou un statut en attente bloquent les nouvelles opérations. Les deux contrôles d’identité précèdent toujours l’accès à l’annuaire.
 
-Le diagnostic `ANNUAIRE_BQ_…_TR_…` indique le résultat de chaque lecture, sans renvoyer le contenu de la réponse. Si le contrôle échoue, les modes de test s’arrêtent avant l’envoi des fichiers au validateur, avant toute réservation et avant tout dépôt. Les mêmes références et le même journal local restent utilisés. La prochaine exécution avec les accès de test sur le poste du propriétaire reste nécessaire.
+Le diagnostic `ANNUAIRE_BQ_…_TR_…` indique le résultat de chaque lecture, sans renvoyer le contenu de la réponse. Si le contrôle échoue, les modes de test s’arrêtent avant l’envoi des fichiers au validateur, avant toute réservation et avant tout dépôt. Les mêmes références et le même journal local restent utilisés. Le pilote V2 a ensuite confirmé les deux adresses sur le poste du propriétaire.
 
 ### Reprise après remise de la facture de 300 € · 17 décembre 2026
 
@@ -110,4 +110,17 @@ Les deux originaux ont été téléchargés et comparés au fichier produit par 
 
 La V3 calcule une empreinte supplémentaire uniquement à partir du modèle local de la facture témoin, pour l’achat. Elle ne modifie aucun fichier reçu. La comparaison de l’original du vendeur, de la pièce erronée et des factures du connecteur général reste inchangée. Un changement de texte, de routage, de montant, de saut de ligne dans la note ou une réponse partielle doit bloquer avant la déclaration.
 
-Le lanceur privé est lié aux deux références de la facture déjà remise. Il ne peut pas déposer à nouveau le témoin. Entrée seule permet de consulter. Le choix 75 autorise une tentative de déclaration fictive si les deux preuves concordent et si aucun encaissement ou signal contradictoire n’est présent. Le journal de la V2 reste utilisé. REJET est une confirmation distincte proposée uniquement après vérification du statut détaillé de 75 €. La déclaration et le rejet sur la plateforme restent à vérifier.
+Le lanceur privé est lié aux deux références de la facture déjà remise. Il ne peut pas déposer à nouveau le témoin. Entrée seule permet de consulter. Le choix 75 autorise une tentative de déclaration fictive si les deux preuves concordent et si aucun encaissement ou signal contradictoire n’est présent. Le journal de la V2 reste utilisé. REJET est une confirmation distincte proposée uniquement après vérification du statut détaillé de 75 €. Les résultats de cette exécution figurent ci-dessous.
+
+### Résultat du pilote de paiement et de rejet
+
+Le 17 décembre 2026, le pilote V3 exécuté sous Windows a retourné `OK_75_REJET`. Le contrôle du site de test en lecture seule et la comparaison de l’original rejeté ont confirmé les observations suivantes.
+
+| Pièce fictive | Preuve observée | Conséquence |
+| --- | --- | --- |
+| CP-PILOT-261217-1 · 300 € TTC | Un seul événement `fr:212` par exemplaire, chez Burger Queen puis Tricatel. Les deux messages concernent la même facture et indiquent 75,00 EUR, le 17 décembre, type MEN, TVA à 20 %. | Une seule déclaration partielle. Le second exemplaire ne constitue pas un second paiement. |
+| CP-PILOT-261217-2 · 300,01 € à payer pour 300 € TTC | Après téléversement, événement `fr:213`, motif `REJ_SEMAN`, règle `BR-CO-16`. La comparaison des 3 598 octets de l’original confirme le fichier prévu. Aucune copie correspondante dans les achats de Tricatel lors du contrôle. | Rejet après dépôt confirmé, distinct du contrôle préalable et d’un refus de l’acheteur. |
+
+Ne pas relancer ces deux références. Conserver le journal du poste. Aucun mouvement bancaire. Le statut de plateforme ne crée aucune écriture de paiement dans Clementplane. Le solde théorique de 225 € a été vérifié séparément en recette après saisie locale du règlement.
+
+Le site affiche la vente rejetée sans numéro. La branche de recette teste également le cas où l’API omet le numéro. Pour cette seule pièce, le lecteur peut le retrouver dans le modèle de test après contrôle de la société, du sens, de la référence externe, du rejet 213 et de l’empreinte de l’original complet. Une pièce sans preuve suffisante ne peut jamais être considérée comme absente et redéposée. Ce cas de relecture a été testé hors ligne après le résultat Windows. Il n’exige aucune nouvelle manipulation sur le poste.

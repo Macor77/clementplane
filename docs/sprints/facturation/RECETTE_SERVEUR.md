@@ -97,7 +97,7 @@ Une première page peut signaler une validation et la suivante un rejet. Dans la
 
 Le pilote local `runSandboxDispatch` reprend avec `allowDeposit=false` sur la même entreprise et la même pièce. Une lecture complète signifie que les pages disponibles ont été lues lors de ce passage. De nouveaux événements peuvent arriver ensuite. La table de travail `billing.sandbox_syncs` reste privée. L’interface ne reçoit que l’indicateur de complétude, sans identifiant de lecture. Aucun export portable ne réactive une lecture en cours.
 
-Ces scénarios utilisent une base jetable et des réponses simulées. Ils ne constituent pas une preuve de rejet chez le prestataire. La fonction de prévisualisation reste sans envoi.
+Ces scénarios utilisent une base jetable et des réponses simulées. Le rejet observé chez le prestataire relève de l’essai séparé du 17 décembre. La fonction de prévisualisation reste sans envoi.
 
 ## Vérification des copies et des rejets · 17 décembre 2026
 
@@ -129,7 +129,7 @@ Le calcul relit les règlements à chaque consultation. La comparaison porte sur
 ## Validation restante avant un pilote
 
 1. **Entreprises fictives** — contrôler à nouveau les permissions et les deux identités au début de chaque session. Garder les secrets hors du dépôt.
-2. **Parcours fournisseur** — la facture et l’avoir après interruption sont confirmés. Utiliser de nouvelles pièces fictives pour un rejet et un paiement partiel. Confirmer le protocole de correction d’un encaissement déjà déclaré avant tout essai de correction externe. Vérifier les références, les originaux, les statuts et les montants, sans renvoi automatique.
+2. **Parcours fournisseur** — la facture, l’avoir après interruption, les deux adresses, le [paiement partiel et le rejet après dépôt](ACCES_SANDBOX.md#résultat-du-pilote-de-paiement-et-de-rejet) sont confirmés dans le bac à sable. Confirmer le protocole de correction d’un encaissement déjà déclaré avant tout essai de correction externe. Vérifier les références, les originaux, les statuts et les montants, sans renvoi automatique.
 3. **Points à confirmer par écrit** — accès multi-émetteurs et révocation, signatures d’événements, délais de visibilité, restitution de l’original, régularisation des périodes, contrôles d’identité, tarification, hébergement, incident et sortie. Aucun contact fournisseur lancé.
 4. **Données** — conserver le reçu de la copie séparément de la clé de déchiffrement et du fichier. Valider le coffre indépendant, les habilitations, les délais de restauration, les mesures de purge et la mise à jour du registre et de la notice. Les essais ne valent pas validation réglementaire.
 5. **Retour arrière** — arrêter le processus local par son signal d’arrêt et conserver les résultats de recette si nécessaire. Pour abandonner cette version, revenir sur la branche de composition et recréer une base jetable. Aucune modification du site en ligne à annuler.

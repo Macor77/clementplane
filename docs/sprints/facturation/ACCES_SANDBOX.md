@@ -91,3 +91,13 @@ Une réponse HTTP 400, un rapport négatif avant dépôt, un refus par le destin
 En cas d’erreur sur le règlement, conserver les références, consulter les événements et confirmer le procédé de correction auprès du prestataire avant toute intervention externe. L’annulation dans la base de recette rétablit le solde et signale une vérification. Le lanceur ne transmet ni contrepassation ni montant négatif. Aucun mouvement bancaire.
 
 Les tests de `pilot.test.mjs` emploient un transport simulé. Le contrôle Python de la facture témoin utilise les validateurs locaux UBL, EN 16931 et français et attend BR-CO-16 pour le montant erroné. Ces essais ne valent pas une exécution sur les comptes SUPER PDP.
+
+### Contrôle des adresses de test du 17 décembre 2026
+
+Le lanceur initial a signalé `ANNUAIRE_A_VERIFIER` sous Windows. Le témoin est passé au contrôle et le montant incorrect a été détecté. Aucun dépôt de cette série et aucune déclaration de 75 € à cette étape. Les fiches de Burger Queen et de Tricatel ont ensuite été consultées en lecture seule. Chacune affiche une ligne principale et une ligne de réponse Peppol avec le statut OK.
+
+La [description de la réponse SUPER PDP](https://www.superpdp.tech/openapi/#superpdp/tag/directory_entries/GET/v1.beta/directory_entries) indique que `is_replyto` est facultatif. En simulation, son absence sur une adresse principale valide reproduit le blocage de la première version. La capture Windows ne permet pas de confirmer le contenu de la réponse reçue sur le poste.
+
+Le correctif exige l’adresse principale exacte et unique, le réseau Peppol, le statut `created`, la société attendue et l’environnement de test. L’indicateur de réponse peut être absent ou explicitement faux. La seule présence d’une adresse technique, un doublon, un indicateur invalide, une erreur de lecture ou un statut en attente bloquent les nouvelles opérations. Les deux contrôles d’identité précèdent toujours l’accès à l’annuaire.
+
+Le diagnostic `ANNUAIRE_BQ_…_TR_…` indique le résultat de chaque lecture, sans renvoyer le contenu de la réponse. Si le contrôle échoue, les modes de test s’arrêtent avant l’envoi des fichiers au validateur, avant toute réservation et avant tout dépôt. Les mêmes références et le même journal local restent utilisés. La prochaine exécution avec les accès de test sur le poste du propriétaire reste nécessaire.

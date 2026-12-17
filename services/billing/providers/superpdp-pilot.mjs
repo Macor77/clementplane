@@ -53,15 +53,35 @@ ${party('Customer',buyer,'Tricatel','000000001','FR15000000001')}
   return {invoice:build(false),negative:build(true)};
 }
 
-function directoryState(result,company){
+// SUPER PDP marks is_replyto as optional. An absent flag is acceptable
+// only on the exact, fixed Peppol address. Never choose the first entry
+// or remove a suffix to turn a technical reply address into a recipient.
+async function directoryState(side){
+  let result;
+  try{result=await side.get('directory_entries');}
+  catch(error){
+    const status=error?.status;
+    if(status===200)return 'FORMAT';
+    return Number.isInteger(status)&&status>=100&&status<=599?'HTTP'+status:'LECTURE';
+  }
   const entries=result?.data;
-  if(!Array.isArray(entries)||result.has_after===true||entries.some(e=>e?.company?.id!==company||
-     e.company.env!=='sandbox'))return 'unknown';
-  const matches=entries.filter(e=>e.identifier==='0225:'+route(company)&&e.is_replyto===false);
-  if(matches.some(e=>e.status==='error'))return 'error';
-  if(matches.some(e=>e.status==='created'))return 'ready';
-  if(matches.some(e=>e.status==='pending'))return 'pending';
-  return 'unknown';
+  if(!Array.isArray(entries))return 'FORMAT';
+  if(result.has_after===true||result.has_before===true||
+      (result.count!=null&&result.count!==entries.length))return 'PAGE';
+  if(entries.length===0)return 'VIDE';
+  if(entries.some(e=>e?.company?.id!==side.id))return 'ENTITE';
+  if(entries.some(e=>e.company.env!=='sandbox'))return 'ENV';
+  const address='0225:'+route(side.id);
+  const primary=entries.filter(e=>e.identifier===address);
+  if(!primary.length)return entries.some(e=>e.identifier===address+'_replyto')?'REPONSE':'ABSENTE';
+  if(primary.length!==1)return 'DOUBLON';
+  const entry=primary[0];
+  if(entry.directory!=='peppol')return 'RESEAU';
+  if(entry.is_replyto===true)return 'REPONSE';
+  if(Object.hasOwn(entry,'is_replyto')&&entry.is_replyto!==false)return 'CHAMP';
+  if(entry.status==='pending')return 'ATTENTE';
+  if(entry.status==='error')return 'ERREUR';
+  return entry.status==='created'?'OK':'ETAT';
 }
 
 async function validatePair(documents,request){
@@ -110,16 +130,15 @@ const paymentResult=history=>{
 export async function executePilot({session,request,mode,claimOnce,postPayment,progress,wait=delay}){
   const seller=session.out.id,buyer=session.in.id;
   const docs=pilotDocuments(seller,buyer);
-  const directories=await Promise.all([session.out,session.in].map(async side=>{
-    try{return directoryState(await side.get('directory_entries'),side.id);}catch{return 'unknown';}
-  }));
-  const ready=directories.every(state=>state==='ready');
-  progress(ready?'ANNUAIRE_OK':'ANNUAIRE_A_VERIFIER');
+  const [outgoing,incoming]=await Promise.all([session.out,session.in].map(directoryState));
+  const ready=outgoing==='OK'&&incoming==='OK';
+  const diagnostic='ANNUAIRE_BQ_'+outgoing+'_TR_'+incoming;
+  progress(ready?'ANNUAIRE_OK':diagnostic);
   if(mode!=='LIRE'){
+    if(!ready)return diagnostic;
     const validation=await validatePair(docs,request);
     if(validation!=='CONTROLE_OK')return validation;
     progress(validation);
-    if(!ready)return 'ANNUAIRE_A_VERIFIER';
     if(mode==='CONTROLER')return 'OK_CONTROLE';
   }
   const seen={};
@@ -150,6 +169,7 @@ export async function executePilot({session,request,mode,claimOnce,postPayment,p
   await snapshot();
   const {invoice,negative}=docs;
   if(!invoice.out){
+    if(!ready)return diagnostic;
     if(mode!=='TESTER'||negative.out)return 'FACTURE_ABSENTE';
     progress('DEPOT_300');
     const status=await deposit('invoice');

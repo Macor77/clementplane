@@ -37,14 +37,21 @@ async function identify(party,role,request){
       if(typeof path!=='string' || !/^(?:directory_entries|invoices\/[1-9]\d*(?:\?format=original)?|invoice_events\?invoice_id=[1-9]\d*&limit=100(?:&starting_after_id=[1-9]\d*)?)$/.test(path)){
         throw Error('SUPERPDP_READ_SCOPE');
       }
+      let status;
       try {
         const raw=path.endsWith('?format=original');
         const result=await request(origin+'/v1.beta/'+path,{
           ...options(),method:'GET',headers:{Accept:raw?'application/xml':'application/json',Authorization:'Bearer '+token},
         });
-        if(result.status!==200)throw Error();
+        status=result.status;
+        if(status!==200)throw Error();
         return raw?result:await result.json();
-      }catch{throw Error('SUPERPDP_READ');}
+      }catch{
+        const failure=Error('SUPERPDP_READ');
+        if(path==='directory_entries'&&Number.isInteger(status)&&status>=100&&status<=599)
+          failure.status=status;
+        throw failure;
+      }
     };
     return {reader:{id:company.id,get},token,name:company.formal_name};
   }catch{throw Error('SUPERPDP_'+role+'_IDENTITY');}

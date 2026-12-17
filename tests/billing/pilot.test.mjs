@@ -28,10 +28,16 @@ function fixture(flags={}){
     if(!out)assert.equal(o.headers.Authorization,'Bearer B');
     const company={id:company_id,env:flags.live&&!out?'production':'sandbox',formal_name:out?'Burger Queen':'Tricatel'};
     if(path==='me')return Response.json(company);
-    if(path==='directory_entries')return Response.json({data:[{
-      company:flags.foreign?{...company,id:9}:company,status:flags.directory??'created',
-      identifier:'0225:315143296_'+company_id,directory:'peppol',is_replyto:!!flags.reply,
-    }]});
+    if(path==='directory_entries'){
+      const main={company:flags.foreign?{...company,id:9}:company,status:flags.directory??'created',
+        identifier:'0225:315143296_'+company_id,directory:'peppol',is_replyto:!!flags.reply};
+      if(flags.omit)delete main.is_replyto;
+      const reply={...main,identifier:main.identifier+'_replyto',is_replyto:true};
+      if(flags.rows)return flags.rows({out,main,reply});
+      if(!out&&flags.denied)return new Response('private',{status:403});
+      if(!out&&flags.replyOnly)return Response.json({data:[reply]});
+      return Response.json({data:[reply,main]});
+    }
     if(o.method==='POST'){
       assert.equal(out,true);
       if(path==='invoice_events'){
@@ -108,7 +114,7 @@ test('production, annuaire tiers, mauvaise adresse et validation indécise ne d�
   for(const flags of [{live:true},{directory:'pending'},{directory:'error'},{foreign:true},{reply:true},{valid:true},{valid:false}]){
     const f=fixture(flags);
     if(flags.live)await assert.rejects(f.run('TESTER'),/BUYER_IDENTITY/);
-    else assert.match(await f.run('TESTER'),/^(ANNUAIRE_A_VERIFIER|ECART_NON_DETECTE|TEMOIN_INVALIDE)$/);
+    else assert.match(await f.run('TESTER'),/^(ANNUAIRE_BQ_[A-Z]+_TR_[A-Z]+|ECART_NON_DETECTE|TEMOIN_INVALIDE)$/);
     assert.equal(f.locks.size+f.submissions.length+f.payments.length,0);
   }
 });
@@ -136,4 +142,51 @@ test('coupure à chaque écriture et changement du montant dans le retour',async
   assert.equal(await g.run('TESTER'),'ATTENTE_75');
   assert.equal(await g.run('TESTER'),'ATTENTE_75');
   assert.equal(g.payments.length,1);
+});
+
+test('Peppol avec is_replyto absent sur la ligne principale et ligne technique en premier',async()=>{
+  const f=fixture({omit:true});
+  assert.equal(await f.run('TESTER'),'OK_75');
+  assert.equal(await f.run('REJET'),'OK_75_REJET');
+  assert.equal(await f.run('TESTER'),'OK_75_REJET');
+  assert.equal(f.payments.length,1);
+  assert.deepEqual(f.submissions,['CP-PILOT-261217-1','CP-PILOT-261217-2']);
+  const mixed=fixture({rows:({out,main,reply})=>{
+    if(out)delete main.is_replyto;
+    return Response.json({data:[main,reply]});
+  }});
+  assert.equal(await mixed.run('CONTROLER'),'OK_CONTROLE');
+  assert.equal(mixed.locks.size,0);
+});
+
+test('diagnostic par société, aucun appel de validation ou dépôt en cas de doute',async()=>{
+  for(const [code,rows] of [
+    ['REPONSE',(_m,r)=>[r]],['REPONSE',m=>[{...m,is_replyto:true}]],
+    ['CHAMP',m=>[{...m,is_replyto:null}]],['CHAMP',m=>[{...m,is_replyto:'false'}]],
+    ['ABSENTE',m=>[{...m,identifier:m.identifier+'0'}]],
+    ['RESEAU',m=>[{...m,directory:'ppf'}]],
+    ['DOUBLON',m=>[m,{...m,status:'pending'}]],['DOUBLON',m=>[m,m]],
+    ['ENTITE',m=>[m,{...m,company:{...m.company,id:9}}]],
+    ['ENV',m=>[{...m,company:{...m.company,env:'production'}}]],
+    ['ATTENTE',m=>[{...m,status:'pending'}]],['ERREUR',m=>[{...m,status:'error'}]],
+    ['ETAT',m=>[{...m,status:'secret-alpha'}]],['VIDE',()=>[]],
+  ]){
+    const f=fixture({omit:true,rows:({out,main,reply})=>Response.json({data:out?[main,reply]:rows(main,reply)})});
+    assert.equal(await f.run('TESTER'),'ANNUAIRE_BQ_OK_TR_'+code);
+    assert.equal(f.reports.length+f.locks.size+f.submissions.length+f.payments.length,0);
+    assert.ok(f.calls.every(([,method,,path])=>method==='GET'||path==='token'));
+  }
+});
+
+test('les erreurs HTTP et les pages incomplètes sont réduites à des codes sans données du client',async()=>{
+  for(const [code,read] of [
+    ['HTTP403',()=>new Response('private buyer info',{status:403})],
+    ['HTTP429',()=>new Response('private token',{status:429})],
+    ['FORMAT',()=>Response.json({data:'sensitive'})],['FORMAT',()=>new Response('not json')],
+    ['PAGE',m=>Response.json({data:[m],has_after:true})],['LECTURE',()=>{throw Error('private');}],
+  ]){
+    const f=fixture({rows:({out,main})=>out?read(main):Response.json({data:[main]})});
+    assert.equal(await f.run('CONTROLER'),'ANNUAIRE_BQ_'+code+'_TR_OK');
+    assert.equal(f.reports.length+f.locks.size+f.submissions.length+f.payments.length,0);
+  }
 });

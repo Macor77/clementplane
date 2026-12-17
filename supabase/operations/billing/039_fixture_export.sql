@@ -23,7 +23,7 @@ begin
     raise insufficient_privilege using message='BILLING_OWNER_MFA_REQUIRED';
   end if;
   insert into billing.export_log(entity_id,requested_by) values (p_entity,auth.uid());
-  select jsonb_build_object('format','clementplane-billing-fixture-v1','entity',to_jsonb(e),
+  select jsonb_build_object('format','clementplane-billing-fixture-v1','entity',to_jsonb(e),'event_index_version',1,
     'access_history',coalesce((select jsonb_agg(h order by h.at,h.id) from billing.access_history h where h.entity_id=p_entity),'[]'),
     'beneficiary_iban',billing.bank_plain(p_entity),
     'bank_history',coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'at',a.at,'actor',a.actor,'revision',a.revision) order by a.revision)
@@ -37,9 +37,15 @@ begin
     'actions',coalesce((select jsonb_agg(a order by a.at,a.id) from billing.actions a where a.entity_id=p_entity),'[]'),
     'missions',coalesce((select jsonb_agg(m order by m.id) from billing.mission_postings m where m.entity_id=p_entity),'[]'),
     'applied_deposits',coalesce((select jsonb_agg(t order by t.deposit_id) from billing.applied_deposits t where t.entity_id=p_entity),'[]'),
+    -- Include an independent per-document index in the same SQL snapshot.
+    -- It detects incomplete copies and misassigned events before archiving.
     'dispatches',coalesce((select jsonb_agg(jsonb_build_object('document',t.document_id,'id',t.id,'actor',t.actor,'at',t.at,
+      'event_codes',coalesce(history.codes,'{}'::jsonb),
       'plan',t.plan,'state',t.state,'sha256',encode(t.sha256,'hex'),'xml_base64',encode(t.xml_bytes,'base64')) order by t.document_id)
-      from billing.dispatches t where t.entity_id=p_entity),'[]'),
+      from billing.dispatches t left join (
+        select v.entity_id,v.document_id,jsonb_object_agg(v.event_id,v.code) as codes
+        from billing.transmission_events v where v.entity_id=p_entity group by v.entity_id,v.document_id
+      ) history using(entity_id,document_id) where t.entity_id=p_entity),'[]'),
     'sandbox_attempts',coalesce((select jsonb_agg(t order by t.document_id) from billing.sandbox_attempts t where t.entity_id=p_entity),'[]'),
     'transmission_events',coalesce((select jsonb_agg(t order by t.occurred_at,t.event_id) from billing.transmission_events t where t.entity_id=p_entity),'[]'),
     'report_drafts',coalesce((select jsonb_agg(r order by r.report_day,r.revision)

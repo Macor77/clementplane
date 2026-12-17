@@ -15,6 +15,61 @@ function original(record,key) {
   return bytes;
 }
 
+// Check every source before the first callback. Do not retain rendered PDFs
+// for the entire batch. The receiving adapter never gets the raw event log.
+function checkSources(bundle,expectedEntity){
+  const seen=new Set(),issued=new Map(),archives=new Map(),dispatches=new Map();
+  for(const doc of bundle.documents){
+    if(doc.entity_id!==expectedEntity || !validId(doc.id) || seen.has(doc.id) ||
+       !['draft','issued'].includes(doc.status))throw Error('Pièce hors périmètre ou en double');
+    seen.add(doc.id);
+    if(doc.status==='issued')issued.set(doc.id,doc);
+  }
+  for(const record of bundle.archives){
+    const id=record.document_id;
+    if(!issued.has(id)||archives.has(id)||record.format!=='snapshot-json-v1')throw Error('Archive incohérente');
+    archives.set(id,record);
+  }
+  for(const record of bundle.dispatches){
+    const id=record.document,channel=record.plan?.channel;
+    if(!issued.has(id)||dispatches.has(id)||!['platform','email'].includes(channel)||
+       (channel==='platform'?!record.xml_base64:record.xml_base64!=null||record.sha256!=null))
+      throw Error('Transmission incohérente');
+    dispatches.set(id,record);
+  }
+  const versioned=Object.hasOwn(bundle,'event_index_version');
+  if(versioned && (bundle.event_index_version!==1||!Array.isArray(bundle.transmission_events)))
+    throw Error('Format du journal de transmission incohérent');
+  const indexed=versioned||bundle.dispatches.some(d=>Object.hasOwn(d,'event_codes'));
+  const histories=new Map(),eventIds=new Set();
+  for(const event of bundle.transmission_events??[]){
+    const id=event.document_id,record=dispatches.get(id),key=event.event_id;
+    const provider=record?.plan.channel==='platform'?'superpdp-sandbox':'brevo-fixture';
+    if(!record || event.entity_id!==expectedEntity || event.provider!==provider ||
+       typeof key!=='string' || !key.length || key.length>160 || typeof event.code!=='string' ||
+       !event.code.trim() || event.code.length>120 || eventIds.has(provider+'/'+key))
+      throw Error('Événement incohérent ou en double');
+    eventIds.add(provider+'/'+key);
+    if(!histories.has(id))histories.set(id,new Map());
+    histories.get(id).set(key,event.code);
+  }
+  if(indexed)for(const [id,record] of dispatches){
+    if(!isDeepStrictEqual(record.event_codes,Object.fromEntries(histories.get(id)??[])))
+      throw Error('Historique de transmission incomplet ou incohérent');
+  }
+  const sources=[];
+  for(const [id,d] of issued){
+    if(!archives.has(id)||d.snapshot?.simulation!==true)throw Error('Original de simulation requis');
+    const json=original(archives.get(id),'base64'),snapshot=JSON.parse(json);
+    if(!isDeepStrictEqual(snapshot,d.snapshot))throw Error('Écart avec la pièce figée');
+    const dispatch=dispatches.get(id);
+    const xml=dispatch?.plan.channel==='platform'?original(dispatch,'xml_base64'):null;
+    const plan=dispatch?.plan.channel==='email'?structuredClone(dispatch.plan):null;
+    sources.push({id,json,snapshot,xml,plan});
+  }
+  return sources;
+}
+
 /** Rehearse a provider exit using an owner export. The new adapter receives verified bytes. */
 export async function transferFixtures(bundle,expectedEntity,accept) {
   if(!validId(expectedEntity)||bundle.entity?.id!==expectedEntity||bundle.format!=='clementplane-billing-fixture-v1')throw Error('Entreprise ou format incorrect');
@@ -23,20 +78,13 @@ export async function transferFixtures(bundle,expectedEntity,accept) {
     const item={documentId,format,sha256:hash(bytes)};
     await accept(item,bytes);entries.push(item);
   }
-  for(const d of bundle.documents){
-    if(d.entity_id!==expectedEntity||!validId(d.id))throw Error('Pièce hors périmètre');
-    if(d.status!=='issued')continue;
-    const records=bundle.archives.filter(a=>a.document_id===d.id&&a.format==='snapshot-json-v1');
-    if(records.length!==1||d.snapshot?.simulation!==true)throw Error('Original de simulation requis');
-    const json=original(records[0],'base64'),snapshot=JSON.parse(json);
-    if(!isDeepStrictEqual(snapshot,d.snapshot))throw Error('Écart avec la pièce figée');
-    await copy(d.id,'json',json);
-    const pdf=Buffer.from(await renderInvoicePdf(snapshot));await copy(d.id,'pdf',pdf);
-    const dispatch=bundle.dispatches.find(a=>a.document===d.id);
-    if(dispatch?.plan.channel==='platform')await copy(d.id,'xml',original(dispatch,'xml_base64'));
-    if(dispatch?.plan.channel==='email'){
-      const mail=prepareInvoiceMail({snapshot,plan:dispatch.plan,pdfBase64:pdf.toString('base64'),sender:{email:'recette@example.invalid'}});
-      await copy(d.id,'mail.json',Buffer.from(JSON.stringify(mail)));
+  for(const {id,json,snapshot,xml,plan} of checkSources(bundle,expectedEntity)){
+    await copy(id,'json',json);
+    const pdf=Buffer.from(await renderInvoicePdf(snapshot));await copy(id,'pdf',pdf);
+    if(xml)await copy(id,'xml',xml);
+    if(plan){
+      const mail=prepareInvoiceMail({snapshot,plan,pdfBase64:pdf.toString('base64'),sender:{email:'recette@example.invalid'}});
+      await copy(id,'mail.json',Buffer.from(JSON.stringify(mail)));
     }
   }
   return {entity:expectedEntity,documents:entries};

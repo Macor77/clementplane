@@ -4,7 +4,48 @@ import {createHash,randomUUID} from 'node:crypto';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {exportDirectory} from '../../services/billing/portable.mjs';
+import {exportDirectory,transferFixtures} from '../../services/billing/portable.mjs';
+
+test('avant de transférer une série, refuser un rejet déplacé ou un original incohérent en fin de lot',async()=>{
+  const entity=randomUUID();
+  const party={name:'Entreprise fictive',address:'Rue du test',siren:'000000001'};
+  const source={entity:{id:entity},format:'clementplane-billing-fixture-v1',event_index_version:1,documents:[],archives:[],
+    dispatches:[],transmission_events:[]};
+  const hash=b=>createHash('sha256').update(b).digest('hex');
+  for(const [n,code] of ['fr:203','fr:213'].entries()){
+    const id=randomUUID(),number='TEST-'+n;
+    const snapshot={simulation:true,number,kind:'invoice',issued_at:'2026-12-10T10:00:00Z',
+      seller:party,buyer:party,amounts:{net:10,tax:2,gross:12,lines:[],vat_breakdown:{}}};
+    const xml=Buffer.from('<Invoice>'+number+'</Invoice>'),json=Buffer.from(JSON.stringify(snapshot));
+    source.documents.push({entity_id:entity,id,status:'issued',snapshot});
+    source.archives.push({document_id:id,format:'snapshot-json-v1',base64:json.toString('base64'),sha256:hash(json)});
+    source.dispatches.push({document:id,plan:{channel:'platform'},event_codes:{[n+1]:code},
+      xml_base64:xml.toString('base64'),sha256:hash(xml)});
+    source.transmission_events.push({entity_id:entity,document_id:id,provider:'superpdp-sandbox',event_id:String(n+1),code});
+  }
+  const normal=await transferFixtures(source,entity,()=>{});
+  assert.equal(normal.documents.length,6);
+  for(const alter of [
+    b=>{b.transmission_events[1].document_id=b.documents[0].id;},
+    b=>{b.transmission_events[1].entity_id=randomUUID();},
+    b=>{b.transmission_events[1].provider='brevo-fixture';},
+    b=>{b.transmission_events[1].code='fr:203';},
+    b=>b.transmission_events.pop(),
+    b=>b.transmission_events.push(b.transmission_events[1]),
+    b=>{delete b.dispatches[1].event_codes;},
+    b=>{for(const entry of b.dispatches)delete entry.event_codes;},
+    b=>{b.event_index_version=2;},
+    b=>b.dispatches.push(b.dispatches[1]),
+    b=>b.documents.push(b.documents[0]),
+    b=>{b.dispatches[1].sha256='0'.repeat(64);},
+    b=>{b.archives[1].sha256='0'.repeat(64);},
+  ]){
+    const bundle=structuredClone(source),seen=[];
+    alter(bundle);
+    await assert.rejects(transferFixtures(bundle,entity,item=>seen.push(item)));
+    assert.deepEqual(seen,[]);
+  }
+});
 
 test('restitue le même PDF et son enveloppe e-mail avec manifeste, détecte un changement de pièce',async()=>{
   const party={name:'Atelier fictif',address:'Rue du test',siren:'000000001',email:'client@example.invalid'};

@@ -99,6 +99,16 @@ Le pilote local `runSandboxDispatch` reprend avec `allowDeposit=false` sur la m�
 
 Ces scénarios utilisent une base jetable et des réponses simulées. Ils ne constituent pas une preuve de rejet chez le prestataire. La fonction de prévisualisation reste sans envoi.
 
+## Vérification des copies et des rejets · 17 décembre 2026
+
+L’export de recette du propriétaire ajoute un index des statuts par pièce, produit dans la même lecture PostgreSQL que le journal. Le champ `event_index_version` vaut 1. Chaque transmission contient la correspondance `event_codes` entre les identifiants des événements et leurs codes. La comparaison ne dépend pas de l’ordre des lignes.
+
+- Le coffre compare les deux représentations avant l’archivage et après restauration. Il vérifie également l’émetteur, l’unicité des références et la cohérence des accusés. Un événement répété, absent, réaffecté à une autre facture ou remplacé par un statut différent interrompt le contrôle.
+- L’outil de sortie vérifie les pièces, les historiques et les empreintes des originaux de tout le lot avant la première copie. Une erreur de rendu ou une interruption de stockage peut encore laisser un répertoire partiel. Seul le manifeste final accompagné de la vérification des empreintes permet de terminer la reprise.
+- Les anciens exports entièrement dépourvus d’index restent lisibles. Ils ne permettent pas cette comparaison supplémentaire. L’index ne constitue pas une preuve indépendante en cas de modification simultanée du journal et de l’index. Conserver séparément le reçu de la copie chiffrée.
+
+Les contrôles utilisent `tests/billing/test_vault.py`, `tests/billing/portable_trial.mjs` et le scénario PostgreSQL `test_sandbox_dispatch_across_restarts` avec une facture, un avoir rejeté et un dépôt refusé.
+
 ## Validation restante avant un pilote
 
 1. **Entreprises fictives** — contrôler à nouveau les permissions et les deux identités au début de chaque session. Garder les secrets hors du dépôt.

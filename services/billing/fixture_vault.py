@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import sqlite3
+from uuid import UUID
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -41,7 +42,7 @@ def verify_export(bundle,entity):
                 raise ValueError("Pièce de simulation requise")
             issued[key]=doc["snapshot"]
     hashes={}
-    dispatched=set()
+    dispatched={}
     for section,data_key,id_key in (("archives","base64","document_id"),("evidence","base64","id"),("dispatches","xml_base64","document")):
         for record in bundle.get(section,[]):
             doc=record["document" if section=="dispatches" else "document_id"]
@@ -50,7 +51,7 @@ def verify_export(bundle,entity):
             if section=="dispatches":
                 if doc in dispatched:
                     raise ValueError("Transmission en double")
-                dispatched.add(doc)
+                dispatched[doc]=record
                 if record["plan"]["channel"]=="email" and record["sha256"] is None and record[data_key] is None:
                     continue
                 if record["plan"]["channel"]!="platform" or not record.get(data_key):
@@ -73,6 +74,18 @@ def verify_export(bundle,entity):
     attempts={a["document_id"]:a for a in bundle.get("sandbox_attempts",[])}
     if len(attempts)!=len(bundle.get("sandbox_attempts",[])):
         raise ValueError("Tentative de dépôt en double")
+    references=set()
+    company=None
+    for doc,attempt in attempts.items():
+        number=attempt.get("company_id")
+        if (dispatched[doc]["plan"]["channel"]!="platform" or type(number) is not int or number<=0
+                or (company is not None and number!=company)):
+            raise ValueError("Société de dépôt incohérente")
+        company=number
+        ref=UUID(str(attempt.get("external_id")))
+        if ref in references:
+            raise ValueError("Référence de dépôt en double")
+        references.add(ref)
     linked=set()
     remote=set()
     refused=set()
@@ -80,7 +93,7 @@ def verify_export(bundle,entity):
         doc=entry["document_id"]
         key=(entry["company_id"],entry["provider_document_id"])
         outcome=entry.get("outcome","submitted")
-        if doc in linked or doc not in attempts or attempts[doc]["company_id"]!=key[0]:
+        if doc in linked or doc not in attempts or type(key[0]) is not int or attempts[doc]["company_id"]!=key[0]:
             raise ValueError("Rattachement du dépôt incohérent")
         linked.add(doc)
         if outcome=="rejected" and key[1] is None:
@@ -89,10 +102,33 @@ def verify_export(bundle,entity):
             remote.add(key)
         else:
             raise ValueError("Accusé de dépôt incohérent")
+    # Event IDs are unique per provider and entity, independent of list order.
+    events={doc:{} for doc in dispatched}
+    seen_events=set()
     for event in bundle.get("transmission_events",[]):
-        if event["provider"]=="superpdp-sandbox" and (event["document_id"] in refused or
-                ("sandbox_links" in bundle and event["document_id"] not in linked)):
+        doc=event["document_id"]
+        provider=event.get("provider")
+        expected="superpdp-sandbox" if dispatched[doc]["plan"]["channel"]=="platform" else "brevo-fixture"
+        if provider!=expected:
+            raise ValueError("Circuit de transmission incohérent")
+        if provider=="superpdp-sandbox" and (doc in refused or doc not in attempts or
+                ("sandbox_links" in bundle and doc not in linked)):
             raise ValueError("Événement sans dépôt confirmé")
+        identifier,code=event.get("event_id"),event.get("code")
+        if (not isinstance(identifier,str) or not 1<=len(identifier)<=160 or
+                not isinstance(code,str) or not 1<=len(code)<=120 or not code.strip() or
+                (provider,identifier) in seen_events):
+            raise ValueError("Événement invalide ou en double")
+        seen_events.add((provider,identifier))
+        events[doc][identifier]=code
+    # Older v1 exports contain no event index. Never accept a partially
+    # indexed export or infer that an event was delivered from an index.
+    if "event_index_version" in bundle and (type(bundle["event_index_version"]) is not int or
+            bundle["event_index_version"]!=1 or not isinstance(bundle.get("transmission_events"),list)):
+        raise ValueError("Format du journal de transmission incohérent")
+    if "event_index_version" in bundle or any("event_codes" in record for record in dispatched.values()):
+        if any(record.get("event_codes")!=events[doc] for doc,record in dispatched.items()):
+            raise ValueError("Historique de transmission incomplet ou incohérent")
     revisions={}
     for row in bundle.get("report_drafts",[]):
         key=(row["report_day"],row["revision"])

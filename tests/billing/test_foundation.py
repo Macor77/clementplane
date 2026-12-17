@@ -954,6 +954,20 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(len(bundle["sandbox_links"]),3)
             self.assertEqual(len(bundle["transmission_events"]),7)
             self.assertEqual(len(verify_export(bundle,self.entity)),6)
+            self.assertEqual(bundle["event_index_version"],1)
+            self.assertEqual(sorted(len(t["event_codes"]) for t in bundle["dispatches"]),[0,2,5])
+            self.assertNotIn("sandbox_syncs",bundle)
+            for change in ("move","remove","duplicate","replace"):
+                with self.subTest(change=change):
+                    bad=deepcopy(bundle)
+                    logs=bad["transmission_events"]
+                    rejection=next(e for e in logs if e["code"]=="fr:213")
+                    if change=="move": rejection["document_id"]=str(original)
+                    if change=="remove": logs.remove(rejection)
+                    if change=="duplicate": logs.append(deepcopy(rejection))
+                    if change=="replace": rejection["code"]="fr:203"
+                    with self.assertRaises(ValueError):
+                        verify_export(bad,self.entity)
             bad=deepcopy(bundle)
             bad["sandbox_links"][0]["company_id"]+=1
             with self.assertRaises(ValueError):

@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -117,7 +118,8 @@ try {
   await expect(page.getByText('Suivi actualisé.')).toBeVisible();
   await expect(page.getByRole('button',{name:'Simuler la transmission'})).toHaveCount(0);
   const xmlDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Télécharger le XML UBL'}).click();
-  assert.match(await readFile(await (await xmlDownload).path(),'utf8'),/<cbc:ID>TEST-1<\/cbc:ID>/);
+  const xmlBytes=await readFile(await (await xmlDownload).path());
+  assert.match(xmlBytes.toString(),/<cbc:ID>TEST-1<\/cbc:ID>/);
   // Keep the real fixture response and inject only the sandbox provider's timeline.
   const trail=['api:uploaded','fr:200','fr:201','fr:203','fr:202'];
   const examples=[['','Mise à disposition'],['fr:213','Pièce rejetée après le dépôt'],
@@ -225,9 +227,34 @@ try {
   await expect(page.getByRole('button',{name:'Télécharger preuve-test.pdf'})).toBeVisible();
   await page.getByRole('button',{name:'Voir la facture et le PDF'}).click();
   await expect(page.locator('.bill-paper')).toContainText('TEST-1');
+  // No route replacement. A separate local operator records a return while
+  // the trainer's invoice is open. The browser has only the owner's session.
+  assert.equal(simulatedHistory,undefined);
+  await expect(deliveryReads).toBeVisible();
+  const reply=once(process.stdin,'data',{signal:AbortSignal.timeout(15000)});
+  console.log('FIXTURE_PAYMENT_RETURN');
+  assert.equal(String((await reply)[0]).trim(),'COMMITTED');
+  process.stdin.pause();
+  for(let read=0;read<2;read++){
+    const response=page.waitForResponse(r=>r.url().endsWith('/rpc/delivery'));
+    await deliveryReads.click();
+    const status=await (await response).json();
+    assert.equal(status.payment_check,'matched');
+    assert.equal(status.history_complete,true);
+    assert.doesNotMatch(JSON.stringify(status),/payment_digest|paymentDigest|reported_data|provider_document_id|company_id|run_id/);
+    await expect(page.locator('.bill-receipt strong')).toHaveText('Encaissements concordants');
+    await expect(page.locator('.bill-events li')).toHaveCount(6);
+    await expect(page.getByRole('button',{name:'Simuler la transmission'})).toHaveCount(0);
+  }
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await page.locator('.bill-delivery').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'suivi '+width);
+  }
+  await page.setViewportSize({width:390,height:844});
   await page.goto(base+'/formateur/facturation/paiements');
   await expect(follow).toBeVisible();
   await expect(page).toHaveURL(base+'/formateur/facturation');
+  await expect(page.locator('.inv-table .inv-due')).toContainText('225,00');
   await page.goto(base+'/formateur/missions/'+e.BILLING_TRIAL_ASSIGNMENT);
   await page.getByRole('link',{name:'Facturer la prestation'}).click();
   await expect(page.getByLabel('Désignation',{exact:true})).toHaveValue('Atelier OF fictif');
@@ -239,6 +266,11 @@ try {
   const archived=new Map();
   await transferFixtures(bundle,bundle.entity.id,(entry,bytes)=>archived.set(entry.format,bytes));
   assert.ok(pdfBytes.equals(archived.get('pdf')));assert.match(archived.get('xml').toString(),/<cbc:ID>TEST-1/);
+  assert.ok(xmlBytes.equals(archived.get('xml')));
+  assert.equal(bundle.actions.filter(a=>a.kind==='payment').length,1);
+  assert.equal(bundle.transmission_events.length,6);
+  assert.doesNotMatch(JSON.stringify(bundle),/payment_digest|paymentDigest|reported_data/);
+  console.log('PASS suivi PostgreSQL → PostgREST → Chromium · deux relectures, six événements, un paiement de 75 €, solde 225 €, XML et PDF identiques.');
   assert.equal(bundle.dispatches.length,1);assert.equal(bundle.actions.filter(a=>a.kind==='reminder').length,1);
   await page.setViewportSize({width:1440,height:950});
   await page.goto(base+'/formateur/facturation');

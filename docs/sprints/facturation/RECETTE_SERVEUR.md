@@ -135,3 +135,11 @@ Le calcul relit les règlements à chaque consultation. La comparaison porte sur
 5. **Retour arrière** — arrêter le processus local par son signal d’arrêt et conserver les résultats de recette si nécessaire. Pour abandonner cette version, revenir sur la branche de composition et recréer une base jetable. Aucune modification du site en ligne à annuler.
 
 Le module formateur garde sa simulation manuelle. Aucune campagne, relance réelle, modification DNS ou notification de compte ou de mission. La délivrabilité générale reste distincte du présent lot.
+
+## Lecture périodique des retours et contrôle à l’écran · 17 décembre 2026
+
+Sur la base de recette jetable, `refreshSandboxBatch` sélectionne une seule entreprise et une seule identité de test. Il parcourt uniquement les tentatives déjà réservées, hors dépôts refusés. La lecture peut retrouver un accusé perdu par référence et empreinte. Seules les requêtes GET de consultation sont permises au transport. Le serveur vérifie l’identité avant de lire les événements. Aucun accès à la plateforme n’est confié au navigateur.
+
+`watchSandbox` s’utilise côté serveur avec un signal d’arrêt et les dépendances de test. Chaque cycle traite dix pièces par défaut, au maximum cinquante. Le suivant reprend après la dernière pièce du lot, puis revient au début après le dernier lot. Une panne sur une pièce laisse le reste du lot avancer. La tentative est relue au prochain passage. Aucun démarrage au chargement du module, aucune tâche planifiée installée.
+
+La recette Chromium contrôle aussi la fiche après la saisie de 75 € sur 300 €. Le processus de test dépose six événements fictifs dans PostgreSQL. Deux actualisations par la véritable passerelle du formateur doivent afficher la concordance et laisser un seul paiement, un solde de 225 € et les originaux inchangés. Le résultat de ce contrôle est indépendant des historiques simulés directement à l’écran.

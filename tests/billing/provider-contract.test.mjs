@@ -164,3 +164,54 @@ test('refuse un événement vide et arrête la lecture si le journal ne confirme
   }),/CHECKPOINT/);
   assert.equal(source.calls.length,3);
 });
+
+test('suivi périodique cloisonné, borné et sans dépôt, même après erreur',async()=>{
+  const {watchSandbox,refreshSandboxBatch}=await import('../../services/billing/sandbox-dispatch.mjs');
+  const entity='33333333-3333-4333-8333-333333333330',id=n=>entity.slice(0,-1)+n;
+  const rows=[1,2,3].map(n=>({document_id:id(n)}));
+  const scans=[],reads=[];
+  let opened=0,closed=0,tokens=0;
+  const openClient=()=>({
+    host:'127.0.0.1',user:'fixture_owner',database:'postgres',
+    connect:async()=>{opened++;},end:async()=>{closed++;},
+    query:async(sql,params)=>{
+      if(sql.includes('from billing.sandbox_attempts')){
+        scans.push(params);
+        return {rows:params[2]?rows.slice(2):rows};
+      }
+      assert.equal(params[0],entity);
+      const n=Number(params[1].slice(-1));
+      const value=sql.includes('sandbox_dispatch_context')?
+        {companyId:n===3?8:6,externalId:id(n),state:'submitted',providerDocumentId:n}:
+        sql.includes('begin_sandbox_sync')?{runId:id(n),afterId:0}:true;
+      return {rows:[{value}]};
+    },
+  });
+  const options={entity,companyId:6,openClient,limit:2,allowDeposit:true,
+    getAccessToken:async()=>{tokens++;return 'fiction';},
+    request:async(target,options)=>{
+      const url=new URL(target);
+      reads.push([url.pathname,options.method]);
+      if(url.pathname.endsWith('/1'))throw Error('private');
+      if(url.pathname.endsWith('/me'))return Response.json(company);
+      if(url.pathname.endsWith('/2'))return Response.json({...invoice,id:2,external_id:id(2)});
+      return Response.json({data:[],has_after:false});
+    }};
+  const result=await refreshSandboxBatch(options);
+  assert.deepEqual(result,{complete:1,pending:0,failed:1,next:id(2)});
+  assert.deepEqual(await refreshSandboxBatch({...options,cursor:result.next}),{complete:0,pending:0,failed:1,next:null});
+  assert.deepEqual(scans,[[entity,6,null,3],[entity,6,id(2),3]]);
+  assert.equal(tokens,2);
+  assert.equal(closed,opened);
+  assert.ok(reads.every(([,method])=>method==='GET'));
+  for(const change of [{companyId:0},{limit:51},{cursor:'oops'},{entity:''},
+    {openClient:()=>({...openClient(),host:'example.invalid'})}])
+    await assert.rejects(refreshSandboxBatch({...options,...change}),/BILLING_/);
+  const control=new AbortController();
+  const watcher=watchSandbox({...options,signal:control.signal});
+  assert.deepEqual((await watcher.next()).value,result);
+  const waiting=watcher.next();
+  control.abort();
+  assert.ok((await waiting).done);
+  assert.equal(scans.length,3);
+});

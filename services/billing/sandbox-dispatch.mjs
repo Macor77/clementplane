@@ -1,14 +1,21 @@
 /** Server-only fixture driver. The caller injects a fresh local PostgreSQL client
- * and a test transport. No credentials, default transport, timer or browser entry point.
+ * and a test transport. No credentials, default transport, automatic startup or browser entry point.
  */
+import {setTimeout as delay} from 'node:timers/promises';
 import {createSuperPdpSandboxProvider} from './providers/superpdp-sandbox.mjs';
 
-export async function runSandboxDispatch({entity,document,openClient,getAccessToken,request,allowDeposit=false}){
-  if(typeof openClient!=='function'||typeof allowDeposit!=='boolean')throw Error('BILLING_SANDBOX_CONFIGURATION');
+function localClient(openClient){
+  if(typeof openClient!=='function')throw Error('BILLING_SANDBOX_CONFIGURATION');
   const db=openClient();
   if(db.host!=='127.0.0.1'||db.user!=='fixture_owner'||db.database!=='postgres'){
     throw Error('BILLING_LOCAL_FIXTURE_REQUIRED');
   }
+  return db;
+}
+
+export async function runSandboxDispatch({entity,document,openClient,getAccessToken,request,allowDeposit=false,expectedCompanyId}){
+  if(typeof allowDeposit!=='boolean')throw Error('BILLING_SANDBOX_CONFIGURATION');
+  const db=localClient(openClient);
   await db.connect();
   try{
     // One fresh connection, no surrounding transaction. Each write is committed
@@ -18,7 +25,7 @@ export async function runSandboxDispatch({entity,document,openClient,getAccessTo
       return result.rows[0].value;
     };
     const task=await call('select billing.sandbox_dispatch_context($1,$2) as value');
-    if(!task)throw Error('BILLING_SANDBOX_BINDING');
+    if(!task||(expectedCompanyId!==undefined&&expectedCompanyId!==task.companyId))throw Error('BILLING_SANDBOX_BINDING');
     if(task.state==='rejected'||(task.state==='not_requested'&&!allowDeposit))return {state:task.state};
     const {companyId,externalId,expectedHash,xml}=task;
     const provider=createSuperPdpSandboxProvider({expectedCompanyId:companyId,getAccessToken,request});
@@ -52,5 +59,66 @@ export async function runSandboxDispatch({entity,document,openClient,getAccessTo
     return {state:'submitted',...progress};
   }finally{
     await db.end();
+  }
+}
+
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+// A refresh can only reconcile an existing attempt or read its history. No
+// pending draft or unreserved dispatch is ever selected, even after a restart.
+export async function refreshSandboxBatch({entity,companyId,openClient,request,getAccessToken,
+  cursor=null,limit=10,signal}){
+  if(!uuid.test(entity)||!Number.isSafeInteger(companyId)||companyId<1||
+     (cursor!==null&&!uuid.test(cursor))||!Number.isInteger(limit)||limit<1||limit>50||
+     typeof request!=='function'||typeof getAccessToken!=='function')throw Error('BILLING_SANDBOX_CONFIGURATION');
+  signal?.throwIfAborted();
+  const db=localClient(openClient);
+  await db.connect();
+  let rows;
+  try{
+    ({rows}=await db.query(`select a.document_id from billing.sandbox_attempts a
+      join billing.sandbox_companies c using(entity_id,company_id)
+      left join billing.sandbox_links l using(entity_id,document_id,company_id)
+      where a.entity_id=$1 and a.company_id=$2 and l.outcome is distinct from 'rejected'
+        and ($3::uuid is null or a.document_id>$3::uuid)
+      order by a.document_id limit $4`,[entity,companyId,cursor,limit+1]));
+  }finally{await db.end();}
+  const read=(target,options)=>{
+    signal?.throwIfAborted();
+    const url=new URL(target);
+    if(url.origin!=='https://api.superpdp.tech'||url.username||url.password||
+       !/^\/v1\.beta\/(companies\/me|invoices(?:\/[1-9]\d*)?|invoice_events)$/.test(url.pathname)||
+       options.method!=='GET'||options.body!==undefined||options.redirect!=='error')throw Error('BILLING_READ_SCOPE');
+    return request(target,options);
+  };
+  const result={complete:0,pending:0,failed:0,next:rows.length>limit?rows[limit-1].document_id:null};
+  for(const {document_id:document} of rows.slice(0,limit)){
+    signal?.throwIfAborted();
+    try{
+      const item=await runSandboxDispatch({entity,document,openClient,expectedCompanyId:companyId,
+        getAccessToken:()=>getAccessToken({entity,companyId}),request:read,allowDeposit:false});
+      if(item.state==='submitted'&&!item.hasMore)result.complete++;
+      else result.pending++;
+    }catch{
+      // A failure is retried on the next sweep. Do not copy raw HTTP errors
+      // or let the first unavailable document starve the rest of the batch.
+      result.failed++;
+    }
+  }
+  return result;
+}
+
+// Explicit server-side subscription. One bounded batch per tick, never two
+// concurrent sweeps. Breaking the iterator or aborting stops the subscription.
+export async function* watchSandbox({signal,intervalMs=60000,...options}){
+  if(!(signal instanceof AbortSignal)||!Number.isSafeInteger(intervalMs)||intervalMs<1000||intervalMs>3600000)
+    throw Error('BILLING_SANDBOX_CONFIGURATION');
+  let cursor=null;
+  while(!signal.aborted){
+    const summary=await refreshSandboxBatch({...options,cursor,signal});
+    cursor=summary.next;
+    yield summary;
+    if(signal.aborted)return;
+    try{await delay(intervalMs,undefined,{signal});}catch(error){if(!signal.aborted)throw error;}
   }
 }

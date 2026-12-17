@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
-import {runSandboxDispatch} from '../../services/billing/sandbox-dispatch.mjs';
+import {runSandboxDispatch,refreshSandboxBatch,watchSandbox} from '../../services/billing/sandbox-dispatch.mjs';
 const {Client}=createRequire(import.meta.url)('pg');
 const {entity,document,companyId,mode,paymentDay}=JSON.parse(readFileSync(0,'utf8'));
 assert.equal(process.env.PGHOST,'127.0.0.1');
@@ -61,6 +61,13 @@ async function checkHistory(expected) {
     assert.deepEqual(result.rows,[{complete:expected}]);
   }finally{await db.end();}
 }
+const refresh={entity,companyId,openClient,request,getAccessToken:async scope=>{
+  assert.deepEqual(scope,{entity,companyId});
+  return 'fiction';
+}};
+const empty={complete:0,pending:0,failed:0,next:null};
+assert.deepEqual(await refreshSandboxBatch({...refresh,companyId:companyId+1}),empty);
+if(mode==='normal'||mode==='payment')assert.deepEqual(await refreshSandboxBatch(refresh),empty);
 assert.equal((await run()).state,'not_requested');
 assert.equal(urls.length,0);
 const first=await run(true);
@@ -91,10 +98,18 @@ if(mode==='refused'){
   assert.equal(resumed.afterId,providerId*10+(mode==='lost'?1:mode==='payment'?5:4));
   await checkHistory(true);
   phase='offline';
-  await assert.rejects(run(),/offline before first page/);
+  if(mode==='lost')await assert.rejects(run(),/offline before first page/);
+  else assert.deepEqual(await refreshSandboxBatch(refresh),{...empty,failed:1});
   await checkHistory(false);
   phase='events';
-  assert.equal((await run()).afterId,resumed.afterId);
+  if(mode==='lost')assert.equal((await run()).afterId,resumed.afterId);
+  else{
+    const stop=new AbortController();
+    const subscription=watchSandbox({...refresh,signal:stop.signal});
+    assert.deepEqual((await subscription.next()).value,{...empty,complete:1});
+    stop.abort();
+    assert.equal((await subscription.next()).done,true);
+  }
   await checkHistory(true);
   assert.equal(reads,8);
 }

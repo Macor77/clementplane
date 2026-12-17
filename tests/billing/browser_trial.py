@@ -64,7 +64,7 @@ def run():
                          (mission,fixture.owner,trainer))
         def encode(data):
             return base64.urlsafe_b64encode(data).rstrip(b"=")
-        claims={"role":"authenticated","sub":fixture.owner,"aal":"aal2","exp":int(time.time())+600}
+        claims={"role":"authenticated","sub":fixture.owner,"aal":"aal2","session_id":str(uuid4()),"exp":int(time.time())+600}
         head=encode(b'{"alg":"HS256","typ":"JWT"}')+b"."+encode(json.dumps(claims).encode())
         token=(head+b"."+encode(hmac.new(fixture.secret.encode(),head,hashlib.sha256).digest())).decode()
         directory=fixture.pg.base/"site"

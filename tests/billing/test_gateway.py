@@ -1,5 +1,6 @@
 """Public HTTP contract on real PostgREST; keys, identities, invoices and URLs are local."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import hmac
 import json
@@ -25,7 +26,7 @@ def b64(value):
 
 def fixture_session(secret,user,aal="aal2"):
     header = b64(b'{"alg":"HS256","typ":"JWT"}')
-    claims = b64(json.dumps({"sub":user,"role":"authenticated","aal":aal,"exp":int(time.time())+120}).encode())
+    claims = b64(json.dumps({"sub":user,"role":"authenticated","aal":aal,"session_id":str(uuid4()),"exp":int(time.time())+120}).encode())
     signed = header+b"."+claims
     signature = b64(hmac.new(secret.encode(),signed,hashlib.sha256).digest())
     return (signed+b"."+signature).decode()
@@ -199,6 +200,87 @@ class GatewayTest(unittest.TestCase):
         finally:
             with self.pg.connect() as conn:
                 conn.execute("delete from billing.memberships where user_id=%s",(self.other,))
+                set_pilot(conn,self.owner)
+
+    def test_fixture_delegation_is_personal_and_separate_from_pilot(self):
+        primary=fixture_session(self.secret,self.owner)
+        alternate=fixture_session(self.secret,self.owner)
+        colleague=fixture_session(self.secret,self.other)
+        second=str(uuid4())
+        def link(action='status',version=None,token=primary,entity=self.entity,status=200):
+            code,data=self.call('rpc/fixture_connection',token=token,
+                                payload={'p_entity':entity,'p_action':action,'p_version':version})
+            self.assertEqual(code,status)
+            if code==200:
+                self.assertEqual(set(data),{'phase','version','entity','siren','simulation','transmission'})
+                self.assertTrue(data['simulation'])
+                self.assertFalse(data['transmission'])
+                self.assertEqual(data['entity'],entity)
+            return data
+        with self.pg.connect() as conn:
+            conn.execute("insert into billing.entities values (%s,'trainer','000000089','Atelier secondaire','Rue test','30 jours')",(second,))
+            conn.execute("insert into billing.memberships values (%s,'trainer',%s,'owner')",(second,self.owner))
+            conn.execute("insert into billing.memberships values (%s,'trainer',%s,'owner')",(self.entity,self.other))
+        try:
+            link(token=colleague,status=403)
+            link('start',token=fixture_session(self.secret,self.owner,'aal1'),status=403)
+            with self.pg.connect() as conn:
+                conn.execute("insert into billing.pilot_seats values (3,%s,true)",(self.other,))
+            self.assertEqual(link()['phase'],'unlinked')
+            v=link('start')['version']
+            self.assertEqual(link(token=alternate)['phase'],'expired')
+            link('accept',v,alternate,status=400)
+            link('accept',v,colleague,status=400)
+            link('accept',v,entity=second,status=400)
+            self.assertEqual(link(token=colleague)['phase'],'unlinked')
+            self.assertEqual(link(entity=second)['phase'],'unlinked')
+            self.assertEqual(link('cancel',v)['phase'],'cancelled')
+            link('accept',v,status=400)
+            v=link('start',link()['version'])['version']
+            self.assertEqual(link('other_company',v)['phase'],'mismatch')
+            v=link('start',link()['version'])['version']
+            with self.pg.connect() as conn:
+                conn.execute("update billing.fixture_delegations set changed_at=now()-interval '6 minutes' where entity_id=%s",(self.entity,))
+            self.assertEqual(link()['phase'],'expired')
+            link('accept',v,status=400)
+            v=link('start',v)['version']
+            def finish(_):
+                return self.call('rpc/fixture_connection',token=primary,
+                    payload={'p_entity':self.entity,'p_action':'accept','p_version':v})[0]
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                self.assertEqual(sorted(pool.map(finish,range(2))),[200,400])
+            self.assertEqual(link()['phase'],'linked')
+            self.assertEqual(link(token=colleague)['phase'],'unlinked')
+            b=link('start',entity=second)
+            self.assertEqual(link('accept',b['version'],entity=second)['phase'],'linked')
+            self.assertEqual(link('disconnect',link()['version'])['phase'],'revoked')
+            self.assertEqual(link(entity=second)['phase'],'linked')
+            v=link('start',link()['version'])['version']
+            with self.pg.connect() as conn:
+                conn.execute("update billing.pilot_seats set enabled=false where slot=1")
+            link(status=403)
+            with self.pg.connect() as conn:
+                conn.execute("update billing.pilot_seats set enabled=true where slot=1")
+            link('accept',v,status=400)
+            self.assertEqual(link(entity=second)['phase'],'unlinked')
+            v=link('start')['version']
+            with self.pg.connect() as conn:
+                conn.execute("update billing.pilot_control set enabled=false")
+                conn.execute("update billing.pilot_control set enabled=true")
+            link('accept',v,status=400)
+            self.assertEqual(link()['phase'],'unlinked')
+            v=link('start')['version']
+            with self.pg.connect() as conn:
+                conn.execute("update billing.memberships set permission='editor' where entity_id=%s and user_id=%s",(self.entity,self.owner))
+            link('accept',v,status=403)
+            with self.pg.connect() as conn:
+                conn.execute("update billing.memberships set permission='owner' where entity_id=%s and user_id=%s",(self.entity,self.owner))
+            self.assertEqual(link()['phase'],'unlinked')
+            self.assertEqual(self.call('fixture_delegations',token=primary)[0],404)
+        finally:
+            with self.pg.connect() as conn:
+                conn.execute("update billing.memberships set permission='owner' where entity_id=%s and user_id=%s",(self.entity,self.owner))
+                conn.execute("delete from billing.memberships where user_id=%s or entity_id=%s",(self.other,second))
                 set_pilot(conn,self.owner)
 
     def test_api_surface(self):

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { chromium, expect } from '@playwright/test';
 import { transferFixtures } from '../../services/billing/portable.mjs';
+import { testDemo } from './pilot_demo.mjs';
 import { PDFDocument } from 'pdf-lib';
 
 async function capture(page,file){
@@ -557,6 +558,7 @@ try {
   await expect(page).toHaveURL(base+'/formateur/planning');
   await hiddenBilling();
   console.log('PASS pilote privé · retrait en session, réactivation, déconnexion réseau, retour arrière simulé sans facture résiduelle.');
+  await testDemo(browser);
 }catch(error){
   // A missing root or a closed tab must never mask the original assertion.
   if(debugPage&&!debugPage.isClosed()){

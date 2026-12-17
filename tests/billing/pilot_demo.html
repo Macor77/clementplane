@@ -1,0 +1,222 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Clementplane · Essai privé de facturation</title>
+<style>
+:root{--ink:#172e47;--muted:#566d84;--edge:#dce5ed;--blue:#135bb5;--teal:#086760;--bg:#f4f7fb;font:15px/1.49 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}body,h1,h2,h3,p{margin:0}button,input,select{font:inherit;color:inherit;max-width:100%}button,select{cursor:pointer}button,select,input{border-radius:9px;padding:10px 15px;border:1px solid #cdd9e5;background:white;min-height:43px}button{font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .15s}button:hover{background:#edf4fc}button:disabled{opacity:.5;pointer-events:none}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #47a4ef;outline-offset:3px}
+svg{width:20px;height:20px;vertical-align:middle;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#shell{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100vh}
+aside{background:#102640;color:white;padding:25px 16px 27px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:24px}
+aside img{width:172px;margin-left:7px}.eyebrow{font-size:.72rem;text-transform:uppercase;letter-spacing:1.5px;font-weight:700;color:var(--muted)}
+aside .eyebrow{margin:8px 12px;color:#a6bfd8}nav{display:grid;gap:7px}
+nav button{width:100%;display:flex;justify-content:flex-start;background:none;color:#d9e8f8;border:none;gap:13px;font-size:.96rem;font-weight:500;min-height:48px}nav button.active,nav button:hover{background:#234e7d;color:white}nav button.active svg{color:#86c7ff}
+.who{margin-top:auto;border-top:1px solid #34506f;padding:22px 4px 0;display:flex;align-items:center;gap:10px;font-size:.89rem}
+.who small{color:#aec6dc}.avatar,.symbol{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:12px;background:#dcedff;color:#185598;font-weight:700}
+.avatar{border-radius:50%;background:#c9e6ff;color:#0c3657}
+header,.row,.actions,.headline,.subnav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row,.headline{justify-content:space-between}
+header{background:white;border-bottom:1px solid var(--edge);padding:14px clamp(18px,4vw,64px)}
+header select{font-size:.88rem;font-weight:600}header .link{color:var(--muted)}header .actions{gap:7px}
+main{width:min(100%,1170px);margin:auto;padding:30px clamp(18px,4vw,64px) 46px;outline:none}
+h1{font-size:clamp(1.7rem,2.7vw,2.13rem);letter-spacing:-.9px;line-height:1.2}
+h2{font-size:1.15rem;letter-spacing:-.2px}h3{font-size:1rem}
+p{color:var(--muted);font-size:.92rem;margin:5px 0}small{display:block;color:var(--muted);font-size:.83rem}strong{font-weight:650}
+.headline{margin:0 0 18px}.primary{background:var(--blue);color:white;border-color:transparent}.primary:hover{background:#104791}.link{background:none;border:0;color:var(--blue);padding:6px 8px;min-height:38px;font-size:.9rem}.link:hover{background:#e5f1ff}
+.tag{border-radius:30px;background:#e6eefb;color:#2359a4;font-weight:650;font-size:.8rem;display:inline-flex;align-items:center;gap:6px;padding:5px 11px}
+.tag.green,.symbol.green{background:#ddf4eb;color:#09644e}.tag.amber,.symbol.amber{background:#fff1d8;color:#8b4e08}.tag svg{width:15px;height:15px}
+.subnav{border-bottom:1px solid var(--edge);margin:0 0 22px;gap:23px}
+.subnav button{border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--muted);padding:10px 1px 12px;background:none}
+.subnav button.active,.subnav button:hover{color:var(--blue);border-color:var(--blue)}
+.panel,.summary,.callout{border:1px solid var(--edge);border-radius:15px;background:white;margin:17px 0;padding:22px;box-shadow:0 2px 3px #162c4903}
+.callout{background:#eaf3ff;border-color:#cddff8;display:flex;gap:18px;align-items:center}
+.callout .symbol{background:#fff;color:var(--blue);width:46px;height:46px}.callout p{color:#39597a;margin-bottom:0}
+.callout.good{background:#e6f6f0;border-color:#c8e8da}.good .symbol{color:var(--teal)}
+.grow{flex:1;min-width:0}.summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:21px 0}
+.metric{padding:0 23px}.metric+.metric{border-left:1px solid var(--edge)}.metric small{margin-bottom:5px;font-size:.89rem}
+.metric strong{display:block;font-size:clamp(1.38rem,2.1vw,1.8rem);letter-spacing:-.65px}.metric .teal{color:var(--teal)}
+.list{padding:0;overflow:hidden}.list>h2,.list>.row{padding:19px 22px}
+.line{display:grid;grid-template-columns:1fr 1.65fr 1.15fr 1fr 20px;align-items:center;gap:12px;padding:17px 22px;border:0;border-top:1px solid #e8eef5;text-align:left;width:100%;border-radius:0;font-size:.91rem;justify-items:start;font-weight:500}
+.line strong{color:var(--blue)}.line b{font-weight:650;justify-self:end}.line svg{width:16px;color:#637c95}
+.labels{background:#f7f9fc;color:var(--muted);font-size:.8rem;padding:10px 22px}
+.notice{border-radius:10px;background:#def4eb;padding:11px 15px;margin-bottom:17px;color:#0b644d;font-weight:600}
+.split{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;align-items:start}.split .panel{margin:0 0 16px}
+.item{display:flex;align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid var(--edge);overflow-wrap:anywhere;flex-wrap:wrap}
+.item:last-child{border:0;padding-bottom:0}.item p{margin:2px 0}.item .grow{min-width:130px}
+.stack{display:grid;gap:14px;margin-top:18px}.stack label{display:grid;gap:6px;font-weight:600;font-size:.89rem}
+.stack input,.stack select{min-width:0;width:100%;font-weight:400}.stack .actions{margin-top:5px}
+.factor{font-size:1.6rem;letter-spacing:-.6px}.money{color:var(--teal)}.amountbox{padding:14px;border-radius:10px;background:#eff5fc;color:#204e80}
+div,span,strong,p,h2{overflow-wrap:anywhere}
+dialog{max-width:min(515px,94vw);max-height:93vh;padding:26px;border:0;border-radius:18px;box-shadow:0 24px 70px #11243f33;color:var(--ink)}
+dialog h2{font-size:1.37rem;margin:13px 0 8px}dialog::backdrop{background:#0b203e80}dialog .actions{margin-top:21px}
+dialog .stack button{width:100%}.danger{color:#aa3329;border-color:#e4b7b2}
+footer{padding:9px 0 0;color:var(--muted);font-size:.82rem;display:flex;align-items:center;gap:8px}
+#drawer{min-width:0}#mobilelogo{display:none}.slim{padding:12px 0}
+@media(max-width:970px){#shell{grid-template-columns:185px minmax(0,1fr)}aside img{width:140px}aside{padding:20px 11px}.line{padding:15px;gap:7px}.callout{flex-wrap:wrap}.callout .grow{min-width:210px}.split{grid-template-columns:1fr}.metric{padding:0 14px}main{padding:22px}.line .tag{font-size:.73rem}}
+@media(max-width:790px){#shell{display:block}aside{position:static;height:auto;display:block;padding:9px 18px}aside img{width:128px;margin:0}aside .eyebrow,.who{display:none}nav{z-index:5;position:fixed;inset:auto 0 0;display:flex;justify-content:space-around;gap:0;padding:5px 4px calc(5px + env(safe-area-inset-bottom));background:white;border-top:1px solid var(--edge)}nav button{flex-direction:column;justify-content:center;gap:4px;padding:6px 2px;font-size:.76rem;color:var(--muted)}nav button.active,nav button:hover{background:#eef6ff;color:var(--blue)}nav button.active svg{color:var(--blue)}header{gap:7px;padding:10px 15px}header .actions{width:100%;justify-content:space-between}header .tag{position:absolute;top:14px;right:13px}header select{min-width:0;max-width:calc(100% - 44px);font-size:.84rem;padding:9px 5px}header .link span{display:none}main{padding:20px 15px 100px}.headline{margin-bottom:10px;gap:12px}.headline p{font-size:.87rem}.summary{padding:14px 0;margin:13px 0}.metric small{font-size:.77rem}.metric strong{font-size:clamp(.85rem,3.8vw,1.2rem);letter-spacing:-.35px}.metric{padding:0 10px}.panel,.callout{padding:16px;margin:14px 0}.callout{gap:10px}.callout .grow{min-width:155px}.callout .symbol{width:36px;height:36px}.callout button{width:100%}.subnav{margin:0 0 15px;gap:17px;font-size:.91rem}.list{padding:0}.list>h2,.list>.row{padding:16px}.line{grid-template-columns:minmax(0,1fr) auto;gap:7px 10px;padding:14px 16px}.labels,.line>svg{display:none}.line .client{grid-row:2;grid-column:1}.line b{grid-column:2;grid-row:2}.line .tag{justify-self:end}.line small{display:none}.item{gap:10px}.item .grow{min-width:118px}.item>button{min-height:40px}.actions{gap:9px}.stack input{font-size:16px}.split{gap:0}dialog{padding:20px}}
+@media(max-width:370px){.metric{padding:0 6px}.metric small{font-size:.7rem}.metric strong{font-size:.89rem}header .tag{font-size:.7rem}.summary{gap:1px}.line{padding:12px}.tag{padding:4px 7px}.item .symbol{display:none}}
+</style></head>
+<body><div id="shell"><aside><img alt="Clementplane" src="LOGOHERE"><div class="eyebrow">Espace formateur</div><nav id="nav" aria-label="Navigation"></nav><div class="who" id="who"></div></aside>
+<div id="drawer"><header><span id="flag" class="tag amber"></span><div class="actions"><select id="profile" aria-label="Profil de démonstration"><option value="0">Camille Martin · Pilote</option><option value="1">Lou Robin · Pilote</option><option value="2">Alex Petit · Hors pilote</option></select><button class="link" id="reset" data-act="reset" aria-label="Réinitialiser la démo"></button></div></header>
+<main id="main" tabindex="-1"></main></div></div><dialog id="modal" aria-labelledby="modal-title"></dialog>
+<script>
+'use strict';
+const shapes={agenda:'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 17h2',tasks:'M6 4h12v17H6z M9 2h6v4H9z M9 13l2 2 4-5',file:'M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h4',more:'M9 5l7 7-7 7',plus:'M12 5v14 M5 12h14',reset:'M4 4v6h6 M4 10a8.2 8.2 0 1 1 .8 6',link:'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2 M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 1 0 7 7l2-2',check:'M4 12l5 5L20 6',lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',settings:'M4 7h6 M14 7h6 M4 17h9 M17 17h3 M10 5h4v4h-4z M13 15h4v4h-4z',back:'M20 12H4 M10 6l-6 6 6 6',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M12 7v5l3 2',test:'M9 3h6 M10 3v6L4 19q-1 2 1 2h14q2 0 1-2L14 9V3 M8 14h8'};
+const ico=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+shapes[k]+'"/></svg>';
+const amount=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'}).format(n/100);
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const get=id=>document.getElementById(id);
+const btn=(a,t,c='',k='')=>`<button type="button" class="${c}" data-act="${a}">${k?ico(k):''}${t}</button>`;
+const tag=(t,c='')=>`<span class="tag ${c}">${t}</span>`;
+const mark=(k,c='')=>`<span class="symbol ${c}">${ico(k)}</span>`;
+get('flag').innerHTML=ico('test')+' Démo hors ligne';get('reset').innerHTML=ico('reset')+'<span>Réinitialiser</span>';
+const people=[['Camille Martin','Atelier Horizon','000 000 017'],['Lou Robin','Cap Formation','000 000 025'],['Alex Petit','Atelier Horizon','000 000 017']];
+const jobs=[['Formation SST','Académie des Pins','17 déc. 2026',25000],['Manipulation des extincteurs','Institut des Lilas','10 déc. 2026',35000],['Évacuation des locaux','Campus du Parc','8 déc. 2026',50000],['Initiation au défibrillateur','École des Métiers','4 déc. 2026',18000]];
+function invoice(i,num,ht=jobs[i][3]){return {job:i,num,ht,gross:Math.round(ht*1.2),payments:[],credit:false,delivery:'À transmettre',log:['Facture fictive créée']}}
+function boot(){
+ const a=invoice(1,'DEMO-002'),b=invoice(2,'DEMO-001');
+ a.payments.push({value:12000,method:'Virement',cancelled:false});b.payments.push({value:60000,method:'Virement',cancelled:false});
+ a.log.push('Virement fictif de 120,00 €');b.log.push('Virement fictif de 600,00 €');b.delivery='Remise simulée';
+ return [{docs:[a,b],link:false},{docs:[invoice(3,'DEMO-001')],link:false},{docs:[],link:false}];
+}
+let sims=boot(),user=0,page='billing',current=0,picked=0,flash='';
+const sim=()=>sims[user], pilot=()=>user<2, doc=()=>sim().docs[current], linked=()=>sim().link;
+const paid=d=>d.payments.reduce((n,x)=>n+(x.cancelled?0:x.value),0), due=d=>d.credit?0:d.gross-paid(d);
+const status=d=>d.credit?tag('Avoir intégral'):due(d)===0?tag('Soldée','green'):paid(d)>0?tag('Paiement partiel','amber'):tag('À régler');
+const unbilled=()=>jobs.map((j,i)=>i).filter(i=>!sim().docs.some(d=>d.job===i));
+const title=(t,p,action='')=>`<div class="headline"><div><h1>${t}</h1><p>${p}</p></div>${action}</div>`;
+const item=(icon,t,sub,action,c='')=>`<div class="item">${mark(icon,c)}<div class="grow"><strong>${t}</strong><small>${sub}</small></div>${action}</div>`;
+const tabs=()=>`<div class="subnav">${btn('billing','Factures',page==='billing'?'active':'')}${btn('connect','Transmission',page==='connect'?'active':'')}</div>`;
+const summary=(total,cash)=>`<div class="summary">${[['Facturé TTC',total],['Encaissé',cash],['Reste dû',total-cash]].map(([k,v],i)=>`<div class="metric"><small>${k}</small><strong class="${i===1?'teal':''}">${amount(v)}</strong></div>`).join('')}</div>`;
+
+
+function billing(){
+ const docs=sim().docs,notBilled=unbilled(),total=docs.reduce((v,d)=>v+(d.credit?0:d.gross),0);
+ return title('Facturation',people[user][1]+' · Décembre 2026',notBilled.length?btn('new','Nouvelle facture','primary','plus'):'')+tabs()+
+ `<div class="callout ${linked()?'good':''}">${mark(linked()?'check':'link')}<div class="grow"><h2>${linked()?'Entreprise reliée en simulation':'Relier mon entreprise à SUPER PDP'}</h2><p>${linked()?'Tu peux simuler la remise d’une facture.':'Essaie le parcours d’autorisation sans clé API ni envoi réel.'}</p></div>${btn('connect',linked()?'Gérer le lien':'Essayer le rattachement',linked()?'':'primary')}</div>`+
+ summary(total,docs.reduce((v,d)=>v+paid(d),0))+
+ `<section class="panel list"><div class="row"><h2>Mes factures</h2>${tag(docs.length+' pièce'+(docs.length>1?'s':''))}</div><div class="line labels"><span>Numéro</span><span>Client</span><span>Règlement</span><b>Reste dû</b></div>${docs.map((d,i)=>`<button class="line" data-act="detail:${i}"><strong>${d.num}</strong><span class="client">${jobs[d.job][1]}<small>${jobs[d.job][2]}</small></span>${status(d)}<b>${amount(due(d))}</b>${ico('more')}</button>`).join('')}</section>`+
+ (notBilled.length?`<section class="panel"><div class="row"><h2>Missions à facturer</h2>${btn('missions','Tout voir','link')}</div>${jobRow(notBilled[0])}</section>`:'');
+}
+function jobRow(i){
+ const [name,client,date,ht]=jobs[i],existing=sim().docs.findIndex(d=>d.job===i);
+ return item('tasks',name,client+' · '+date+' · '+amount(ht)+' HT',!pilot()?tag('Réalisée','green'):existing<0?btn('issue:'+i,'Facturer','link'):btn('detail:'+existing,'Voir la facture','link'));
+}
+function calendar(){
+ const agenda=page==='agenda';
+ return title(agenda?'Agenda':'Mes missions',people[user][1]+' · Décembre 2026')+
+ `<section class="panel"><h2>${agenda?'Mes interventions':'Missions réalisées'}</h2>${jobs.map((j,i)=>jobRow(i)).join('')}</section>`;
+}
+function connect(){
+ const [name,company,siren]=people[user];
+ return title('Facturation',company+' · Paramètres de facturation')+tabs()+
+ `<div class="split"><section class="panel"><div class="row">${mark('link')}${linked()?tag('Reliée en simulation','green'):tag('Non reliée','amber')}</div>
+ <h2 style="margin-top:20px">Rattachement à SUPER PDP</h2><p>Tu autorises l’émission pour une seule entreprise. La réception reste inchangée.</p>
+ ${item('file',company,'SIREN fictif '+siren,'')}${item('lock',name,'Propriétaire du compte fictif','')}
+ <div class="stack">${linked()?btn('remove','Retirer le lien fictif','danger'):btn('begin','Simuler le rattachement','primary','link')}${btn('billing','Retour aux factures','link')}</div></section>
+ <div><section class="panel"><h2>Comment ça marche ?</h2>
+ ${item('check','1. Vérifie ton entreprise','Le nom et le SIREN doivent correspondre à la facture.','','green')}
+ ${item(linked()?'check':'link','2. Donne ton accord','Dans le futur parcours, cette étape se fera chez SUPER PDP. Ici, tout reste sur ton appareil.','',linked()?'green':'')}
+ ${item('file','3. Essaie une transmission','Ouvre une facture pour simuler sa remise ou son rejet.','')}</section>
+ <p>Cette simulation n’inscrit aucune entreprise dans l’annuaire et ne crée aucun abonnement.</p></div></div>`;
+}
+function detail(){
+ const d=doc(),[mission,client,date]=jobs[d.job];
+ const received=paid(d),rest=due(d);
+ return btn('billing','Mes factures','link','back')+
+ title(d.num,client+' · '+date,status(d))+summary(d.credit?0:d.gross,received)+
+ `<div class="split"><div><section class="panel"><div class="row"><h2>Prestation</h2>${tag('Fictive')}</div>
+ ${item('tasks',mission,client,amount(d.ht)+' HT')}
+ <div class="row slim"><span>TVA à 20 %</span><strong>${amount(d.gross-d.ht)}</strong></div>
+ <div class="row"><strong>Total TTC</strong><strong>${amount(d.gross)}</strong></div>
+ ${d.credit?'<div class="row slim"><span>Avoir intégral</span><strong>− '+amount(d.gross)+'</strong></div>':''}
+ <div class="stack">${!d.credit&&!received?btn('credit','Simuler un avoir intégral'):''}</div></section>
+ <section class="panel"><h2>Transmission</h2><p>${d.delivery}</p>${d.credit?'<p>La facture est compensée par l’avoir.</p>':!linked()?btn('connect','Relier mon entreprise','link','link'):d.delivery==='Remise simulée'?'<p>La remise ne vaut ni lecture ni paiement.</p>':d.delivery.startsWith('Rejet')?'<p>Vérifie le montant de la pièce avant de préparer une correction. Aucun renvoi automatique.</p>':'<div class="stack">'+btn('deliver','Simuler la remise','primary')+btn('reject','Tester un rejet de 0,01 €')+'</div>'}</section></div><div>
+ <section class="panel"><h2>Encaissements</h2>
+ ${d.payments.length?d.payments.map((m,i)=>item(m.cancelled?'reset':'check',amount(m.value)+' · '+m.method,'Règlement n° '+(i+1)+(m.cancelled?' · Annulé':''),m.cancelled?'':btn('undo:'+i,'Annuler','link'),m.cancelled?'':'green')).join(''):'<p>Aucun règlement enregistré.</p>'}
+ ${rest?'<div class="stack">'+btn('pay','Enregistrer un paiement','primary','plus')+'</div>':''}</section>
+ <section class="panel"><h2>Historique</h2>${d.log.slice().reverse().map(v=>item('clock',esc(v),'','')).join('')}</section></div></div>`;
+}
+function render(){
+ if(!pilot()&&!['agenda','missions'].includes(page))page='agenda';
+ get('nav').innerHTML=[['agenda','Agenda','agenda'],['missions','Missions','tasks'],...(pilot()?[['billing','Facturation','file']]:[]),['profile','Mon profil','settings']].map(([key,t,icon])=>btn(key,t,(page===key||(key==='billing'&&['connect','detail'].includes(page)))?'active':'',icon)).join('');
+ const [name,company]=people[user];
+ get('who').innerHTML=`<span class="avatar">${name.split(' ').map(t=>t[0]).join('')}</span><div>${name}<small>${company}</small></div>`;
+ const main=get('main');
+ main.innerHTML=(flash?`<div role="status" class="notice">${esc(flash)}</div>`:'')+
+ (page==='billing'?billing():page==='connect'?connect():page==='detail'?detail():calendar())+
+ `<footer>${ico('lock')}<span>Données fictives · Aucun envoi réel · Les essais s’effacent à la fermeture ou à l’actualisation.</span></footer>`;
+ flash='';main.focus({preventScroll:true});window.scrollTo(0,0);
+}
+function move(next,msg=''){page=next;flash=msg;render()}
+function modal(t,inside,buttons='',badge='Simulation locale'){
+ const box=get('modal');
+ if(box.open)box.close();
+ box.innerHTML=tag(badge,'amber')+'<h2 id="modal-title">'+t+'</h2>'+inside+'<div class="actions">'+buttons+btn('close','Fermer','link')+'</div>';
+ box.showModal();
+}
+const cents=txt=>{const m=/^([0-9]{1,6})(?:[,.]([0-9]{1,2}))?$/.exec(txt.trim());return m?Number(m[1])*100+Number((m[2]||'').padEnd(2,'0')):0};
+function setMoney(max,update){
+ const input=get('money'),check=()=>{const v=cents(input.value);const ok=v>0&&v<=max;get('apply').disabled=!ok;get('projection').textContent=ok?update(v):'Indique un montant positif, au centime près, dans la limite de '+amount(max)+'.'};
+ input.addEventListener('input',check);check();
+}
+function issue(i){
+ picked=i;const [mission,client,date,ht]=jobs[i];
+ modal('Nouvelle facture',`<p>${people[user][1]} · ${client}</p><div class="stack">
+ <label>Mission réalisée<select id="choosejob">${unbilled().map(k=>`<option value="${k}" ${k===i?'selected':''}>${jobs[k][0]}</option>`).join('')}</select></label>
+ <small>${date} · ${mission}</small><label>Montant HT en euros<input id="money" inputmode="decimal" value="${ht/100}"></label>
+ <div class="amountbox" id="projection" role="status"></div><small>La simulation ne modifie pas le tarif convenu pour la mission.</small></div>`,
+ '<button class="primary" data-act="confirmIssue" id="apply">Émettre en simulation</button>');
+ get('choosejob').onchange=e=>issue(Number(e.target.value));
+ setMoney(9999999,v=>'TVA à 20 % · '+amount(Math.round(v*.2))+'   /   Total TTC · '+amount(Math.round(v*1.2)));
+}
+function pay(){
+ const d=doc(),m=due(d);if(!m)return;
+ modal('Enregistrer un paiement',`<p>${d.num} · Reste à payer ${amount(m)}</p><div class="stack">
+ <label>Montant reçu en euros<input id="money" value="${Math.min(m,paid(d)?4500:7500)/100}" inputmode="decimal"></label>
+ <label>Mode de règlement<select id="method"><option>Virement</option><option>Chèque</option><option>Carte</option><option>Espèces</option></select></label>
+ <div class="amountbox" role="status" id="projection"></div><small>Aucun mouvement bancaire. Aucune déclaration transmise.</small></div>`,
+ '<button id="apply" data-act="confirmPay" class="primary">Enregistrer</button>');
+ setMoney(m,v=>'Après enregistrement · Encaissé '+amount(paid(d)+v)+' · Reste à payer '+amount(m-v));
+}
+function pop(){get('modal').close()}
+function run(action){
+ const [key,id]=action.split(':'),i=Number(id),d=doc();
+ if(key==='close')return pop();
+ if(key==='reset')return modal('Recommencer la démonstration ?','<p>Les essais des trois profils seront effacés sur cette page.</p>',btn('restart','Tout réinitialiser','primary'));
+ if(key==='restart'){pop();sims=boot();user=0;current=0;get('profile').value='0';return move('billing','Démonstration réinitialisée.')}
+ if(key==='profile')return modal('Mon profil',item('tasks',people[user][0],people[user][1],'')+'<p>Choisis un autre profil dans le menu en haut de la page pour comparer les accès.</p>','',pilot()?'Pilote':'Hors pilote');
+ if(['agenda','missions'].includes(key))return move(key);
+ if(!pilot())return;
+ if(['billing','connect'].includes(key))return move(key);
+ if(key==='detail'){current=i;return move('detail')}
+ if(key==='new'||key==='issue')return issue(key==='new'?unbilled()[0]:i);
+ if(key==='confirmIssue'){
+  const ht=cents(get('money').value);
+  if(!ht||ht>9999999||!unbilled().includes(picked))return;
+  const n=invoice(picked,'DEMO-'+String(sim().docs.length+1).padStart(3,'0'),ht);
+  pop();sim().docs.unshift(n);current=0;return move('detail','Facture fictive créée. Aucun envoi effectué.');
+ }
+ if(key==='begin')return modal('Autoriser cette entreprise ?',`<p>Choisis l’entreprise qui correspond à ton profil. Cet écran simule le retour de SUPER PDP.</p>
+ <div class="stack">${item('file',people[user][1],'SIREN fictif '+people[user][2],'')}
+ ${btn('allow','Simuler mon accord','primary','check')}${btn('wrong','Tester un autre SIREN')}${btn('no','Annuler la demande','link')}</div>`);
+ if(key==='allow'||key==='wrong'||key==='no'){pop();sim().link=key==='allow';return move('connect',key==='allow'?'Accord fictif enregistré pour '+people[user][1]+'.':key==='wrong'?'SIREN différent. Le rattachement a été bloqué.':'Demande annulée. Aucune entreprise reliée.')}
+ if(key==='remove')return modal('Retirer le lien fictif ?','<p>Tes factures et tes encaissements restent disponibles. Les simulations de remise seront suspendues pour cette entreprise.</p>',btn('unlink','Confirmer le retrait','danger'));
+ if(key==='unlink'){pop();sim().link=false;return move('connect','Lien fictif retiré. Tes factures sont conservées.')}
+ if(key==='pay')return pay();
+ if(key==='confirmPay'){
+  const v=cents(get('money').value);if(!v||v>due(d))return;
+  const method=get('method').value;pop();d.payments.push({value:v,method,cancelled:false});d.log.push(method+' simulé de '+amount(v));return move('detail','Paiement fictif enregistré.');
+ }
+ if(key==='undo'&&!d.payments[i].cancelled)return modal('Annuler le règlement n° '+(i+1)+' ?',`<p>Montant du règlement · ${amount(d.payments[i].value)}</p><div class="stack"><label>Motif<select id="why"><option>Erreur de saisie</option><option>Doublon</option><option>Mauvaise facture</option></select></label><div class="amountbox">Reste à payer après annulation · ${amount(due(d)+d.payments[i].value)}</div><p>L’annulation est locale. Elle ne rembourse pas le client.</p></div>`,btn('confirmUndo:'+i,'Confirmer l’annulation','danger'));
+ if(key==='confirmUndo'&&!d.payments[i].cancelled){const reason=get('why').value;pop();d.payments[i].cancelled=true;d.log.push('Annulation du règlement n° '+(i+1)+' · '+reason);return move('detail','Solde recalculé. Aucun remboursement effectué.')}
+ if(key==='credit'&&!paid(d))return modal('Émettre un avoir intégral ?','<p>La pièce d’origine restera consultable. Le solde de '+amount(d.gross)+' sera ramené à zéro.</p>',btn('confirmCredit','Confirmer l’avoir fictif','primary'));
+ if(key==='confirmCredit'&&!paid(d)&&!d.credit){pop();d.credit=true;d.log.push('Avoir intégral lié à '+d.num);return move('detail','Avoir intégral fictif enregistré.')}
+ if(['deliver','reject'].includes(key)&&linked()&&!d.credit&&d.delivery==='À transmettre'){
+  d.delivery=key==='deliver'?'Remise simulée':'Rejet simulé · '+amount(d.gross+1)+' à payer pour '+amount(d.gross)+' TTC';
+  d.log.push(d.delivery);return move('detail','Le statut de transmission ne modifie pas le solde.');
+ }
+}
+document.addEventListener('click',event=>{const el=event.target.closest('button[data-act]');if(el&&!el.disabled)run(el.dataset.act)});
+get('profile').onchange=e=>{user=Number(e.target.value);current=0;move(pilot()?'billing':'agenda')};
+render();
+</script></body></html>

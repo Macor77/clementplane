@@ -3,6 +3,7 @@ import base64
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import date, timedelta
+from decimal import Decimal
 import hashlib
 import json
 from threading import Barrier
@@ -1118,6 +1119,14 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(len(bundle["transmission_events"]),7)
             self.assertEqual(len(verify_export(bundle,self.entity)),6)
             self.assertEqual(bundle["event_index_version"],1)
+            self.assertEqual(bundle["recovery_index_version"],1)
+            moved=deepcopy(bundle)
+            left,right=moved["dispatches"][:2]
+            self.assertNotEqual(left["sha256"],right["sha256"])
+            for key in ("sha256","xml_base64"):
+                left[key],right[key]=right[key],left[key]
+            with self.assertRaisesRegex(ValueError,"Inventaire"):
+                verify_export(moved,self.entity)
             self.assertEqual(sorted(len(t["event_codes"]) for t in bundle["dispatches"]),[0,2,5])
             self.assertNotIn("sandbox_syncs",bundle)
             for change in ("move","remove","duplicate","replace"):
@@ -1432,6 +1441,85 @@ class BillingTest(unittest.TestCase):
         with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(self.reader) as conn:
             value(conn,"select billing_api.set_fixture_bank(%s,%s,2,%s)",(self.entity,uuid4(),iban))
 
+    def test_portable_after_account_closure_and_representative_change(self):
+        import os
+        from services.billing.fixture_vault import FixtureVault,verify_export
+        doc,proof,representative=uuid4(),uuid4(),uuid4()
+        raw=base64.b64encode(b"%PDF-1.7 preuve de recette").decode()
+        request="select billing_api.export_entity(%s)"
+        ids=(self.entity,)
+        with self.as_user() as conn:
+            self.save(conn,doc)
+            self.issue(conn,doc)
+            first=self.action(conn,doc,"payment",{"amount":"14.10","method":"transfer","date":str(date.today())})
+            self.action(conn,doc,"payment",{"amount":"5.25","method":"card","date":str(date.today())})
+            self.action(conn,doc,"reverse",{"payment_id":str(first),"reason":"Correction de recette"})
+            self.action(conn,doc,"open_case",{"type":"dispute"})
+            value(conn,"select billing_api.store_evidence(%s,%s,%s,'preuve.pdf','application/pdf',%s)",
+                  (self.entity,doc,proof,raw))
+            before=value(conn,request,ids)
+        key=os.urandom(32)
+        path=self.pg.base/"closure.sqlite"
+        vault=FixtureVault(path,key)
+        self.addCleanup(vault.close)
+        receipt=vault.archive_export(self.entity,"cloture",date.today(),before)
+        self.assertEqual(len(before["recovery_index"]["payments"]),3)
+        for fault in ("evidence","payment","reversal","number","series","index","collection"):
+            with self.subTest(fault=fault):
+                bad=deepcopy(before)
+                if fault=="payment": bad["actions"][0]["data"]["amount"]=12
+                if fault=="reversal":
+                    next(a for a in bad["actions"] if a["kind"]=="reverse")["data"]["payment_id"]=str(uuid4())
+                if fault=="evidence": bad["evidence"].clear()
+                if fault=="number": bad["documents"][0]["number"]="Autre numéro"
+                if fault=="series": bad["series"]["entity_id"]=str(self.other_entity)
+                if fault=="index": del bad["recovery_index"]
+                if fault=="collection": del bad["bank_history"]
+                with self.assertRaises(ValueError):
+                    vault.archive_export(self.entity,fault,date.today(),bad)
+                with self.assertRaises(KeyError):
+                    vault.restore(str(self.entity),fault)
+        # A second business legitimately reuses the same local document ID.
+        with self.as_user(self.other) as conn:
+            self.save(conn,doc,client=self.other_client,entity=self.other_entity)
+            value(conn,"select billing.issue_simulation(%s,%s,%s,1)",(self.other_entity,doc,uuid4()))
+            unrelated=value(conn,request,(self.other_entity,))
+            self.assertEqual(unrelated["documents"][0]["number"],before["documents"][0]["number"])
+            self.assertEqual(unrelated["evidence"],[])
+            self.assertEqual(unrelated["actions"],[])
+        vault.archive_export(self.other_entity,"cloture",date.today(),unrelated)
+        with self.pg.connect() as conn:
+            conn.execute("delete from auth.users where id=%s",(self.owner,))
+            conn.execute("insert into auth.users values (%s)",(representative,))
+            conn.execute("insert into public.trainers values (%s,%s)",(uuid4(),representative))
+        for who in (self.owner,self.other,self.of,self.admin,representative):
+            with self.as_user(who) as conn:
+                self.assertIsNone(value(conn,"select billing_api.fetch_evidence(%s,%s)",(self.entity,proof)))
+                self.assertIsNone(value(conn,"select billing_api.document(%s,%s)",(self.entity,doc)))
+        for who in (self.owner,self.other,self.reader,self.editor,self.of,self.admin,representative):
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(who) as conn:
+                value(conn,request,ids)
+        reopened=FixtureVault(path,key)
+        self.addCleanup(reopened.close)
+        self.assertEqual(reopened.restore_export(self.entity,"cloture",receipt),before)
+        with self.assertRaisesRegex(ValueError,"Empreinte"):
+            reopened.restore_export(self.other_entity,"cloture",receipt)
+        # Fixture provisioning only. Closing an account does not grant anyone ownership.
+        with self.pg.connect() as conn:
+            conn.execute("insert into billing.memberships values (%s,'trainer',%s,'owner')",(self.entity,representative))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(representative,aal="aal1") as conn:
+            value(conn,request,ids)
+        with self.as_user(representative) as conn:
+            recovered=value(conn,request,ids)
+            self.assertEqual(verify_export(recovered,self.entity),verify_export(before,self.entity))
+            for name in ("documents","series","actions","events","evidence","archives"):
+                self.assertEqual(recovered[name],before[name],name)
+            self.assertEqual(value(conn,"select billing_api.fetch_evidence(%s,%s)",(self.entity,proof)),raw)
+            self.assertEqual(conn.execute("select paid,remaining,suspended from billing_api.balances where entity_id=%s and id=%s",
+                             (self.entity,doc)).fetchone(),(Decimal("5.25"),Decimal("28.85"),True))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(representative) as conn:
+            value(conn,request,(self.other_entity,))
+
     def test_portable_export_over_one_page(self):
         from services.billing.fixture_vault import verify_export
         with self.as_user() as conn:
@@ -1499,7 +1587,12 @@ class BillingTest(unittest.TestCase):
         target.tool("pg_restore","--exit-on-error","--single-transaction","-d","postgres",archive)
         with target.connect(role="authenticated",user=self.owner) as conn:
             recovered=value(conn,"select billing_api.export_entity(%s)",(self.entity,))
-            for collection in set(bundle)-{"exports"}:
+            self.assertEqual(len(recovered["exports"]),len(bundle["exports"])+1)
+            self.assertEqual(recovered["recovery_index"]["counts"]["exports"],len(recovered["exports"]))
+            expected=deepcopy(bundle["recovery_index"])
+            expected["counts"]["exports"]+=1
+            self.assertEqual(recovered["recovery_index"],expected)
+            for collection in set(bundle)-{"exports","recovery_index"}:
                 self.assertEqual(recovered[collection],bundle[collection],collection)
         with target.connect(role="authenticated",user=self.other) as conn:
             self.assertEqual(value(conn,"select count(*) from billing.documents where entity_id=%s",(self.entity,)),0)

@@ -1,10 +1,80 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
-import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,readFile,readdir,rm,symlink,unlink,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {exportDirectory,transferFixtures} from '../../services/billing/portable.mjs';
+import {exportDirectory,transferFixtures,verifyDirectory} from '../../services/billing/portable.mjs';
+
+function portableSource(){
+  const entity=randomUUID(),id=randomUUID(),party={name:'Entreprise fictive',siren:'000000001',address:'Rue test'};
+  const snapshot={simulation:true,number:'T1',kind:'invoice',issued_at:'2026-12-10T10:00:00Z',seller:party,buyer:party,
+    amounts:{net:10,tax:2,gross:12,lines:[],vat_breakdown:{}}};
+  const bytes=Buffer.from(JSON.stringify(snapshot));
+  return {entity:{id:entity},format:'clementplane-billing-fixture-v1',documents:[{entity_id:entity,id,status:'issued',snapshot}],
+    archives:[{document_id:id,format:'snapshot-json-v1',base64:bytes.toString('base64'),
+      sha256:createHash('sha256').update(bytes).digest('hex')}],dispatches:[]};
+}
+
+test('dossier privé réservé à un seul export, vérification sans écriture et reprise après interruption',async()=>{
+  const first=portableSource(),other=portableSource(),entity=first.entity.id;
+  const dir=await mkdtemp(join(tmpdir(),'billing-resume-'));
+  const files=async()=>Promise.all((await readdir(dir)).sort().map(async name=>[name,await readFile(join(dir,name))]));
+  try{
+    const result=await exportDirectory(first,entity,dir);
+    const check=()=>verifyDirectory(dir,entity,result.receipt);
+    const before=await files();
+    assert.deepEqual((await check()).documents,result.documents);
+    await assert.rejects(verifyDirectory(dir,entity,'0'.repeat(64)),/Reçu/);
+    await assert.rejects(verifyDirectory(dir,other.entity.id,result.receipt),/entreprise/);
+    await assert.rejects(exportDirectory(other,other.entity.id,dir),/version différente/);
+    await assert.rejects(exportDirectory({...first,events:[]},entity,dir),/version différente/);
+    assert.deepEqual(await files(),before);
+    const pdf=join(dir,first.documents[0].id+'.pdf');
+    await unlink(pdf);
+    await assert.rejects(check(),{code:'ENOENT'});
+    await unlink(join(dir,'manifest.json'));
+    await assert.rejects(check(),{code:'ENOENT'});
+    await assert.rejects(exportDirectory(other,other.entity.id,dir),/version différente/);
+    assert.deepEqual(await exportDirectory(first,entity,dir),result);
+    assert.deepEqual(await files(),before);
+    await writeFile(join(dir,'intrus.txt'),'fictif');
+    await assert.rejects(check(),/inattendu/);
+    await unlink(join(dir,'intrus.txt'));
+    await writeFile(pdf,'incomplet');
+    await assert.rejects(check(),/empreinte/);
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('un dossier déjà rempli ou un lien ne reçoit aucune copie',async()=>{
+  const first=portableSource(),entity=first.entity.id;
+  const dir=await mkdtemp(join(tmpdir(),'billing-private-'));
+  try{
+    const destination=join(dir,'existant');
+    await writeFile(destination,'ne pas écraser');
+    await assert.rejects(exportDirectory(first,entity,dir),/dossier privé vide/);
+    assert.deepEqual(await readdir(dir),['existant']);
+    if(process.platform!=='win32'){
+      await symlink(destination,join(dir,'.lot.json'));
+      await assert.rejects(exportDirectory(first,entity,dir),/lié/);
+      assert.equal(await readFile(destination,'utf8'),'ne pas écraser');
+    }
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('deux entreprises en concurrence ne peuvent pas mélanger leurs fichiers',async()=>{
+  const pair=[portableSource(),portableSource()];
+  const dir=await mkdtemp(join(tmpdir(),'billing-two-'));
+  try{
+    const results=await Promise.allSettled(pair.map(b=>exportDirectory(b,b.entity.id,dir)));
+    assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+    const i=results.findIndex(r=>r.status==='fulfilled');
+    const manifest=await verifyDirectory(dir,pair[i].entity.id,results[i].value.receipt);
+    assert.equal(manifest.documents.length,2);
+    assert.ok(manifest.documents.every(item=>item.documentId===pair[i].documents[0].id));
+    assert.equal((await readdir(dir)).length,4);
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
 
 test('avant de transférer une série, refuser un rejet déplacé ou un original incohérent en fin de lot',async()=>{
   const entity=randomUUID();

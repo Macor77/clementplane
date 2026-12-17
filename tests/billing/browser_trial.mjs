@@ -401,6 +401,27 @@ try {
   assert.equal(finalBundle.actions.filter(a=>a.kind==='reminder').length,1);
   assert.equal(finalBundle.transmission_events.length,7);
   assert.equal(finalBundle.sandbox_attempts.length,1);
+  assert.equal(finalBundle.recovery_index_version,1);
+  assert.equal(finalBundle.recovery_index.counts.evidence,1);
+  assert.equal(Object.keys(finalBundle.recovery_index.payments).length,4);
+  for(const damage of [
+    b=>{const [a,d]=b.dispatches;for(const k of ['xml_base64','sha256'])[a[k],d[k]]=[d[k],a[k]];},
+    b=>{b.evidence[0].document_id=byKind('credit').id;},
+    b=>{b.evidence[0].base64='ZmF1eA==';},
+    b=>{b.actions.find(a=>a.kind==='payment').data.amount=1;},
+    b=>{b.actions.find(a=>a.kind==='reverse').data.payment_id='inconnu';},
+    b=>{b.documents.find(d=>d.kind==='credit').original_id=byKind('credit').id;},
+    b=>{b.series.entity_id='autre';},
+    b=>{delete b.recovery_index;},
+    b=>{delete b.report_status;},
+  ]){
+    const altered=structuredClone(finalBundle);
+    damage(altered);
+    let copies=0;
+    await assert.rejects(transferFixtures(altered,altered.entity.id,()=>{copies++;}));
+    assert.equal(copies,0);
+  }
+  console.log('PASS inventaire · neuf copies incohérentes refusées avant le premier fichier.');
   const copies=[];
   await transferFixtures(finalBundle,finalBundle.entity.id,(entry,bytes)=>{
     if(entry.format==='xml')copies.push(bytes.toString());

@@ -1,5 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {link,mkdir,readFile,unlink,writeFile} from 'node:fs/promises';
+import {link,lstat,mkdir,readFile,readdir,unlink,writeFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
@@ -10,14 +10,57 @@ const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const validId=id=>typeof id==='string'&&/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id);
 
 function original(record,key) {
-  const bytes=Buffer.from(record[key],'base64');
-  if(hash(bytes)!==record.sha256)throw Error('Empreinte de l’original incorrecte');
+  if(typeof record[key]!=='string')throw Error('Original manquant');
+  const encoded=record[key].replace(/[\r\n\t ]/g,'');
+  const bytes=Buffer.from(encoded,'base64');
+  if(!bytes.length||bytes.toString('base64')!==encoded||hash(bytes)!==record.sha256)
+    throw Error('Empreinte de l’original incorrecte');
   return bytes;
+}
+
+function checkInventory(bundle,entity,issued){
+  if(!Object.hasOwn(bundle,'recovery_index_version')&&!Object.hasOwn(bundle,'recovery_index'))return;
+  const scoped=['documents','events','actions','report_drafts','sandbox_attempts','sandbox_links',
+    'access_history','customers','missions','applied_deposits','exports','transmission_events'];
+  const sections=[...scoped,'archives','dispatches','evidence','bank_history','report_status'];
+  if(bundle.recovery_index_version!==1||bundle.event_index_version!==1||bundle.series?.entity_id!==entity||
+      sections.some(k=>!Array.isArray(bundle[k]))||scoped.some(k=>bundle[k].some(row=>row.entity_id!==entity)))
+    throw Error('Export incomplet ou entreprise incorrecte');
+  for(const doc of issued.values()){
+    const s=doc.snapshot;
+    if(s?.number!==doc.number||s?.kind!==doc.kind||s?.seller?.siren!==bundle.entity.siren||
+        (doc.original_id&&(!issued.has(doc.original_id)||issued.get(doc.original_id).snapshot.number!==s.original_number)))
+      throw Error('Identité de la pièce ou de son original incohérente');
+  }
+  const payments=new Map(),evidence=new Map(),reversed=new Set();
+  for(const a of bundle.actions){
+    if(!['payment','reverse'].includes(a.kind))continue;
+    if(!issued.has(a.document_id)||payments.has(a.id))throw Error('Règlement sans pièce ou en double');
+    payments.set(a.id,[a.document_id,a.kind,a.data.amount,a.data.payment_id??null,a.data.date??null]);
+  }
+  for(const [doc,kind,amount,id] of payments.values()){
+    if(kind!=='reverse')continue;
+    if(reversed.has(id)||!isDeepStrictEqual(payments.get(id)?.slice(0,3),[doc,'payment',amount]))
+      throw Error('Annulation sans règlement concordant');
+    reversed.add(id);
+  }
+  for(const e of bundle.evidence){
+    if(!issued.has(e.document_id)||evidence.has(e.id))throw Error('Justificatif sans pièce ou en double');
+    original(e,'base64');
+    evidence.set(e.id,[e.document_id,e.sha256]);
+  }
+  const expected={entity_id:entity,
+    counts:Object.fromEntries(Object.entries(bundle).filter(([,v])=>Array.isArray(v)).map(([k,v])=>[k,v.length])),
+    archives:Object.fromEntries(bundle.archives.map(a=>[a.document_id,a.sha256])),
+    dispatches:Object.fromEntries(bundle.dispatches.map(d=>[d.document,[d.plan.channel,d.sha256]])),
+    evidence:Object.fromEntries(evidence),payments:Object.fromEntries(payments)};
+  if(!isDeepStrictEqual(expected,bundle.recovery_index))throw Error('Inventaire de la copie incohérent');
 }
 
 // Check every source before the first callback. Do not retain rendered PDFs
 // for the entire batch. The receiving adapter never gets the raw event log.
 function checkSources(bundle,expectedEntity){
+  if(!validId(expectedEntity)||bundle.entity?.id!==expectedEntity||bundle.format!=='clementplane-billing-fixture-v1')throw Error('Entreprise ou format incorrect');
   const seen=new Set(),issued=new Map(),archives=new Map(),dispatches=new Map();
   for(const doc of bundle.documents){
     if(doc.entity_id!==expectedEntity || !validId(doc.id) || seen.has(doc.id) ||
@@ -57,6 +100,7 @@ function checkSources(bundle,expectedEntity){
     if(!isDeepStrictEqual(record.event_codes,Object.fromEntries(histories.get(id)??[])))
       throw Error('Historique de transmission incomplet ou incohérent');
   }
+  checkInventory(bundle,expectedEntity,issued);
   const sources=[];
   for(const [id,d] of issued){
     if(!archives.has(id)||d.snapshot?.simulation!==true)throw Error('Original de simulation requis');
@@ -72,13 +116,16 @@ function checkSources(bundle,expectedEntity){
 
 /** Rehearse a provider exit using an owner export. The new adapter receives verified bytes. */
 export async function transferFixtures(bundle,expectedEntity,accept) {
-  if(!validId(expectedEntity)||bundle.entity?.id!==expectedEntity||bundle.format!=='clementplane-billing-fixture-v1')throw Error('Entreprise ou format incorrect');
+  return transferSources(checkSources(bundle,expectedEntity),expectedEntity,accept);
+}
+
+async function transferSources(sources,expectedEntity,accept){
   const entries=[];
   async function copy(documentId,format,bytes) {
     const item={documentId,format,sha256:hash(bytes)};
     await accept(item,bytes);entries.push(item);
   }
-  for(const {id,json,snapshot,xml,plan} of checkSources(bundle,expectedEntity)){
+  for(const {id,json,snapshot,xml,plan} of sources){
     await copy(id,'json',json);
     const pdf=Buffer.from(await renderInvoicePdf(snapshot));await copy(id,'pdf',pdf);
     if(xml)await copy(id,'xml',xml);
@@ -90,6 +137,25 @@ export async function transferFixtures(bundle,expectedEntity,accept) {
   return {entity:expectedEntity,documents:entries};
 }
 
+const bindingFile='.lot.json';
+const manifestFile='manifest.json';
+const serialize=value=>Buffer.from(JSON.stringify(value,null,2));
+
+async function privateContents(dir){
+  const stat=await lstat(dir);
+  if(!stat.isDirectory()||(process.platform!=='win32'&&(stat.mode&0o077)!==0))
+    throw Error('Répertoire privé requis');
+  return readdir(dir);
+}
+
+async function storedFile(dir,name){
+  const filename=join(dir,name);
+  const stat=await lstat(filename);
+  if(!stat.isFile()||stat.nlink!==1||(process.platform!=='win32'&&(stat.mode&0o077)!==0))
+    throw Error('Fichier non privé ou lié');
+  return readFile(filename);
+}
+
 async function store(dir,name,bytes) {
   const target=join(dir,name),tmp=join(dir,'.'+randomUUID());
   try {
@@ -97,20 +163,66 @@ async function store(dir,name,bytes) {
     try {await link(tmp,target);}
     catch(error) {
       if(error.code!=='EEXIST')throw error;
-      if(!(await readFile(target)).equals(bytes))throw Error('Une version différente existe déjà');
+      if(!(await storedFile(dir,name)).equals(bytes))throw Error('Une version différente existe déjà');
     }
   }finally{await unlink(tmp).catch(error=>{if(error.code!=='ENOENT')throw error;});}
 }
 
+// A receipt is kept outside the directory. Verification is read-only and
+// checks the final bytes, not just the list the sender intended to copy.
+export async function verifyDirectory(dir,entity,receipt){
+  const contents=await privateContents(dir);
+  const bytes=await storedFile(dir,manifestFile);
+  if(!validId(entity)||hash(bytes)!==receipt)throw Error('Reçu différent du manifeste');
+  const manifest=JSON.parse(bytes);
+  const binding=await storedFile(dir,bindingFile);
+  if(manifest.entity!==entity||!binding.equals(serialize({entity,source:manifest.source}))||
+      !/^[a-f0-9]{64}$/.test(manifest.source))throw Error('Lot ou entreprise incorrecte');
+  const expected=new Set([bindingFile,manifestFile]);
+  for(const entry of manifest.documents){
+    if(!validId(entry.documentId)||!['json','pdf','xml','mail.json'].includes(entry.format))
+      throw Error('Entrée du manifeste incorrecte');
+    const name=entry.documentId+'.'+entry.format;
+    if(expected.has(name)||hash(await storedFile(dir,name))!==entry.sha256)
+      throw Error('Pièce en double ou empreinte incorrecte');
+    expected.add(name);
+  }
+  if(contents.length!==expected.size||contents.some(name=>!expected.has(name)))throw Error('Contenu du lot inattendu');
+  return manifest;
+}
+
 export async function exportDirectory(bundle,entity,dir) {
+  const sources=checkSources(bundle,entity);
+  const source=hash(JSON.stringify(bundle));
   await mkdir(dir,{recursive:true,mode:0o700});
-  const result=await transferFixtures(bundle,entity,(item,bytes)=>store(dir,item.documentId+'.'+item.format,bytes));
-  await store(dir,'manifest.json',Buffer.from(JSON.stringify(result,null,2)));
-  return result;
+  const files=await privateContents(dir);
+  if(files.length&&!files.includes(bindingFile))throw Error('Choisis un dossier privé vide pour ce lot');
+  // Claim the directory before writing even one document. An interrupted
+  // copy can resume only with the very same owner export.
+  await store(dir,bindingFile,serialize({entity,source}));
+  const names=new Set([bindingFile,manifestFile]);
+  for(const {id,xml,plan} of sources){
+    names.add(id+'.json');names.add(id+'.pdf');
+    if(xml)names.add(id+'.xml');
+    if(plan)names.add(id+'.mail.json');
+  }
+  if(files.some(name=>!names.has(name)))throw Error('Contenu du lot inattendu');
+  const result=await transferSources(sources,entity,(item,bytes)=>store(dir,item.documentId+'.'+item.format,bytes));
+  const bytes=serialize({...result,source});
+  await store(dir,manifestFile,bytes);
+  const receipt=hash(bytes);
+  const checked=await verifyDirectory(dir,entity,receipt);
+  return {...checked,receipt};
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url) {
-  const [file,entity,dir]=process.argv.slice(2);
-  if(!file||!entity||!dir)throw Error('Usage : node services/billing/portable.mjs export.json UUID-entreprise répertoire-privé');
-  await exportDirectory(JSON.parse(await readFile(file,'utf8')),entity,dir);
+  const [file,entity,dir,receipt]=process.argv.slice(2);
+  if(!file||!entity||!dir)throw Error('Arguments attendus · export.json UUID-entreprise répertoire-privé');
+  if(file==='--verify'){
+    const verified=await verifyDirectory(dir,entity,receipt);
+    console.log(verified.documents.length+' fichiers vérifiés');
+  }else{
+    const result=await exportDirectory(JSON.parse(await readFile(file,'utf8')),entity,dir);
+    console.log('Reçu du manifeste à conserver séparément · '+result.receipt);
+  }
 }

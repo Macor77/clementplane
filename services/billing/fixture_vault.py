@@ -21,6 +21,57 @@ def accounting_expiry(close):
     return date(year,close.month,min(close.day,calendar.monthrange(year,close.month)[1]))
 
 
+def verify_inventory(bundle,entity,issued):
+    """Cross-check a new export before sealing it. Earlier v1 copies had no inventory."""
+    if "recovery_index_version" not in bundle and "recovery_index" not in bundle:
+        return
+    version=bundle.get("recovery_index_version")
+    if type(version) is not int or version!=1 or bundle.get("event_index_version")!=1:
+        raise ValueError("Format de l’inventaire invalide")
+    if not isinstance(bundle.get("series"),dict) or bundle["series"].get("entity_id")!=str(entity):
+        raise ValueError("Série hors périmètre")
+    required=("documents","archives","dispatches","transmission_events","events","evidence","actions",
+              "report_status","report_drafts","sandbox_attempts","sandbox_links","bank_history","access_history",
+              "customers","missions","applied_deposits","exports")
+    if any(not isinstance(bundle.get(k),list) for k in required):
+        raise ValueError("Collection absente dans la copie")
+    for doc in bundle["documents"]:
+        if doc["status"]!="issued":
+            continue
+        snapshot=issued[doc["id"]]
+        if (snapshot.get("number")!=doc.get("number") or snapshot.get("kind")!=doc.get("kind")
+                or snapshot.get("seller",{}).get("siren")!=bundle["entity"].get("siren")):
+            raise ValueError("Identité de la pièce incohérente")
+        original=doc.get("original_id")
+        if original and (original not in issued or issued[original]["number"]!=snapshot.get("original_number")):
+            raise ValueError("Pièce d’origine incohérente")
+    payments={}
+    for action in bundle["actions"]:
+        if action["kind"] not in ("payment","reverse"):
+            continue
+        data=action["data"]
+        if action["document_id"] not in issued or action["id"] in payments:
+            raise ValueError("Règlement sans pièce ou en double")
+        payments[action["id"]]=[action["document_id"],action["kind"],data["amount"],
+                                data.get("payment_id"),data.get("date")]
+    reversed_ids=set()
+    for doc,kind,amount,original,_ in payments.values():
+        if kind=="reverse":
+            if original in reversed_ids or payments.get(original,[])[:3]!=[doc,"payment",amount]:
+                raise ValueError("Annulation sans règlement concordant")
+            reversed_ids.add(original)
+    expected={
+        "entity_id":str(entity),
+        "counts":{k:len(v) for k,v in bundle.items() if isinstance(v,list)},
+        "archives":{a["document_id"]:a["sha256"] for a in bundle["archives"]},
+        "dispatches":{d["document"]:[d["plan"]["channel"],d["sha256"]] for d in bundle["dispatches"]},
+        "evidence":{e["id"]:[e["document_id"],e["sha256"]] for e in bundle["evidence"]},
+        "payments":payments,
+    }
+    if canonical(expected)!=canonical(bundle.get("recovery_index")):
+        raise ValueError("Inventaire de la copie incohérent")
+
+
 def verify_export(bundle,entity):
     """Validate the structure against the issuer and the actual frozen source bytes."""
     if bundle.get("format")!="clementplane-billing-fixture-v1" or str(bundle["entity"]["id"])!=str(entity):
@@ -138,6 +189,7 @@ def verify_export(bundle,entity):
     for job in bundle.get("report_status",[]):
         if job["status"] in ("prepared","review") and revisions.get((job["day"],job["revision"]))!=job["status"]:
             raise ValueError("Relevé attendu absent ou incompatible")
+    verify_inventory(bundle,entity,issued)
     return hashes
 
 

@@ -17,7 +17,7 @@ create or replace function billing.export_entity(p_entity uuid) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare bundle jsonb;
 begin
-  if not exists (select from billing.memberships where entity_id=p_entity
+  if not billing.permitted(p_entity,false) or not exists (select from billing.memberships where entity_id=p_entity
       and user_id=auth.uid() and permission='owner')
     or coalesce(auth.jwt()->>'aal','') <> 'aal2' then
     raise insufficient_privilege using message='BILLING_OWNER_MFA_REQUIRED';
@@ -60,6 +60,23 @@ begin
       'sha256',encode(a.sha256,'hex'),'base64',encode(a.content,'base64')) order by a.document_id,a.format)
       from billing.archives a where a.entity_id=p_entity),'[]'))
     into strict bundle from billing.entities e where e.id=p_entity;
-  return bundle;
+  -- Bind each original to its document independently of the array order.
+  -- Derive this inventory from the same snapshot. The receipt for the
+  -- encrypted copy is still required to authenticate the entire export.
+  return bundle || jsonb_build_object('recovery_index_version',1,'recovery_index',jsonb_build_object(
+    'entity_id',p_entity,
+    'counts',(select jsonb_object_agg(k,jsonb_array_length(items))
+        from jsonb_each(bundle) as sections(k,items) where jsonb_typeof(items)='array'),
+    'archives',coalesce((select jsonb_object_agg(a->>'document_id',a->'sha256')
+        from jsonb_array_elements(bundle->'archives') a),'{}'::jsonb),
+    'dispatches',coalesce((select jsonb_object_agg(d->>'document',
+        jsonb_build_array(d->'plan'->'channel',d->'sha256'))
+        from jsonb_array_elements(bundle->'dispatches') d),'{}'::jsonb),
+    'evidence',coalesce((select jsonb_object_agg(e->>'id',jsonb_build_array(e->'document_id',e->'sha256'))
+        from jsonb_array_elements(bundle->'evidence') e),'{}'::jsonb),
+    'payments',coalesce((select jsonb_object_agg(a->>'id',
+        jsonb_build_array(a->'document_id',a->'kind',a->'data'->'amount',a->'data'->'payment_id',a->'data'->'date'))
+        from jsonb_array_elements(bundle->'actions') a where a->>'kind' in ('payment','reverse')),'{}'::jsonb)
+  ));
 end $$;
 commit;

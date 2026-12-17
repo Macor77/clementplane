@@ -111,8 +111,8 @@ grant select(entity_id,document_id,outcome) on billing.sandbox_links to authenti
 -- technical receipt nor a match creates or updates billing.actions.
 grant select(entity_id,document_id,kind,scope,category,correction,amount,actual_date,breakdown,allocation)
   on billing_api.report_contributions to billing_writer;
-create function billing.sandbox_payment_status(p_entity uuid,p_document uuid)
-returns text language sql stable security invoker set search_path='' as $$
+create function billing.sandbox_payment_review(p_entity uuid,p_document uuid)
+returns jsonb language sql stable security invoker set search_path='' as $$
   with history as (
     select e.code,e.payment_digest from billing.transmission_events e
     where e.entity_id=p_entity and e.document_id=p_document and e.provider='superpdp-sandbox'
@@ -123,7 +123,7 @@ returns text language sql stable security invoker set search_path='' as $$
   ), local_entries as (
     -- One key per payment, not one sum per day. Rates are in hundredths of
     -- a percentage point and amounts in cents. Reject any loss of precision.
-    select case when c.scope='domestic' and c.category='service' and not c.correction
+    select c.amount,case when c.scope='domestic' and c.category='service'
                  and c.amount>0 and bands.checked and bands.total=c.amount
                  and bands.n between 1 and 32 and bands.n=bands.unique_rates
       then encode(sha256(convert_to('fr:212|EUR|MEN|'||c.actual_date||'|'||bands.parts,'UTF8')),'hex')
@@ -143,30 +143,60 @@ returns text language sql stable security invoker set search_path='' as $$
         from jsonb_each_text(c.allocation) split
       ) x
     ) bands
-    where c.entity_id=p_entity and c.document_id=p_document and c.kind='payment'
+    where c.entity_id=p_entity and c.document_id=p_document and c.kind='payment' and not c.correction
   ), recorded as (
     select count(*) n,count(digest) detailed,count(distinct digest) distinct_keys,
            array_agg(digest order by digest) keys from local_entries
-  )
-  select case
+  ), reversed as (
+    select count(*) n,sum((a.data->>'amount')::numeric) total
+    from billing.actions a
+    where a.entity_id=p_entity and a.document_id=p_document and a.kind='reverse'
+  ), comparison as (
+    select r.n received_count,l.n local_count,r.keys remote_keys,l.keys local_keys,
+      rev.n reversed_count,rev.total reversed_total,
+      exists(select from history having bool_or(code='api:validated')
+        or count(distinct code) filter(where code in ('fr:200','fr:201','fr:202','fr:203'))=4) validated,
+      case
     when r.n=0 then null
     when exists(select from history where code in ('api:rejected','api:invalid','fr:206','fr:207','fr:208',
          'fr:210','fr:213','fr:501','ppf:refused','ppf:rejected') or code like 'ppf:%-rejected')
       then 'unavailable'
-    when exists(select from billing.actions a where a.entity_id=p_entity and a.document_id=p_document and a.kind='reverse')
+    when rev.n>0
       or exists(select from billing.documents a where a.entity_id=p_entity and a.original_id=p_document and a.status='issued')
       then 'correction'
     when r.n<>r.detailed or l.n<>l.detailed then 'unavailable'
     when l.n=0 then 'missing'
     when r.n<>r.distinct_keys or l.n<>l.distinct_keys then 'ambiguous'
     when r.keys<>l.keys then 'mismatch'
-    when exists(select from history having bool_or(code='api:validated')
-      or count(distinct code) filter(where code in ('fr:200','fr:201','fr:202','fr:203'))=4) then 'matched'
-    else 'unavailable' end
-  from received r cross join recorded l
-  join billing.sandbox_syncs s on s.entity_id=p_entity and s.document_id=p_document and s.complete
-  join billing.documents d on d.entity_id=s.entity_id and d.id=s.document_id
-  where d.kind='invoice' and d.status='issued' and d.snapshot->'simulation'='true'::jsonb
+    else 'matched' end as result
+    from received r cross join recorded l cross join reversed rev
+    join billing.sandbox_syncs s on s.entity_id=p_entity and s.document_id=p_document and s.complete
+    join billing.documents d on d.entity_id=s.entity_id and d.id=s.document_id
+    where d.kind='invoice' and d.status='issued' and d.snapshot->'simulation'='true'::jsonb
+  )
+  -- Keep the previous check code. A partial explanation is trustworthy only
+  -- when all the keys from one side are unique and present on the other.
+  select case when result is not null then jsonb_build_object(
+    'check',case when result='matched' and not validated then 'unavailable' else result end,
+    'summary',case
+      when result='correction' and reversed_count>0 then
+        jsonb_build_object('reversed',reversed_count,'reversed_amount',reversed_total)
+      when result='matched' and validated then
+        jsonb_build_object('matched',received_count)
+      when result='mismatch' and validated and received_count<local_count and remote_keys <@ local_keys then
+        jsonb_build_object('matched',received_count,'pending',local_count-received_count,
+          'pending_amount',(select sum(amount) from local_entries where not (digest=any(remote_keys))))
+      when result='mismatch' and validated and received_count>local_count and local_keys <@ remote_keys then
+        jsonb_build_object('matched',local_count,'unlinked',received_count-local_count)
+    end)
+  end from comparison
+$$;
+revoke all on function billing.sandbox_payment_review(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function billing.sandbox_payment_review(uuid,uuid) to authenticated,billing_writer;
+
+create function billing.sandbox_payment_status(p_entity uuid,p_document uuid)
+returns text language sql stable security invoker set search_path='' as $$
+  select billing.sandbox_payment_review(p_entity,p_document)->>'check'
 $$;
 revoke all on function billing.sandbox_payment_status(uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function billing.sandbox_payment_status(uuid,uuid) to authenticated,billing_writer;
@@ -176,8 +206,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$
   select jsonb_build_object('plan',coalesce(t.plan,billing.delivery_plan(d.snapshot)),'state',t.state,'at',t.at,
     'sandbox',coalesce(l.outcome,case when a.document_id is not null then 'reconciliation_required' end),
     'history_complete',case when l.outcome='submitted' then coalesce(s.complete,false) end,
-    'payment_check',case when l.outcome='submitted' and s.complete
-      then billing.sandbox_payment_status(d.entity_id,d.id) end,
+    'payment_check',review.result->>'check','payment_summary',review.result->'summary',
     'xml',convert_from(t.xml_bytes,'UTF8'),'sha256',encode(t.sha256,'hex'),'events',coalesce((
       select jsonb_agg(jsonb_build_object('provider',e.provider,'code',e.code,'at',e.occurred_at)
         order by e.occurred_at,e.event_id)
@@ -187,6 +216,11 @@ returns jsonb language sql stable security invoker set search_path='' as $$
     left join billing.sandbox_attempts a on a.entity_id=d.entity_id and a.document_id=d.id
     left join billing.sandbox_links l on l.entity_id=d.entity_id and l.document_id=d.id
     left join billing.sandbox_syncs s on s.entity_id=d.entity_id and s.document_id=d.id
+    left join lateral (
+      select case when l.outcome='submitted' and s.complete
+        then billing.sandbox_payment_review(d.entity_id,d.id) end as result
+      offset 0
+    ) review on true
   where d.entity_id=p_entity and d.id=p_document and d.status='issued'
 $$;
 commit;

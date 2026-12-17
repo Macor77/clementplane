@@ -754,6 +754,48 @@ class BillingTest(unittest.TestCase):
         with self.pg.connect() as conn:
             self.assertIsNone(value(conn,preview,args))
 
+    def test_payment_balance_concurrent_forms_and_replay(self):
+        doc=uuid4()
+        content=deepcopy(self.content)
+        content["lines"][0].update(quantity="1",unit_price="250.00",discount_pct="0")
+        with self.as_user() as conn:
+            self.save(conn,doc,content=content)
+            self.issue(conn,doc)
+        entry={"amount":"75.00","date":str(date.today()),"method":"transfer","expected_remaining":300}
+        balance="select paid,remaining from billing_api.balances where entity_id=%s and id=%s"
+        gate=Barrier(2)
+        def submit(command):
+            with self.as_user() as conn:
+                gate.wait(timeout=10)
+                try:
+                    with conn.transaction():
+                        return self.action(conn,doc,"payment",entry,command)
+                except psycopg.Error as error:
+                    self.assertIn("BALANCE_CHANGED",str(error))
+                    return None
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes=list(pool.map(submit,[uuid4(),uuid4()]))
+        self.assertEqual(outcomes.count(None),1)
+        first=next(key for key in outcomes if key)
+        with self.as_user() as conn:
+            self.assertEqual(self.action(conn,doc,"payment",entry,first),first)
+            self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(75,225))
+            other=self.action(conn,doc,"payment",{**entry,"expected_remaining":225,"amount":"45.00"})
+            undo={"payment_id":str(first),"reason":"Correction de recette","expected_remaining":225}
+            with self.assertRaisesRegex(psycopg.Error,"BALANCE_CHANGED"),conn.transaction():
+                self.action(conn,doc,"reverse",undo)
+            undo.update(expected_remaining=180)
+            reversed_id=self.action(conn,doc,"reverse",undo)
+            self.assertEqual(self.action(conn,doc,"reverse",undo,reversed_id),reversed_id)
+            with self.assertRaisesRegex(psycopg.Error,"PAYMENT_REVERSED"),conn.transaction():
+                self.action(conn,doc,"reverse",{**undo,"expected_remaining":255})
+            self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(45,255))
+            self.assertNotEqual(first,other)
+            self.assertEqual(value(conn,"select count(*) from billing.actions where entity_id=%s and document_id=%s",
+                                   (self.entity,doc)),3)
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(self.reader) as conn:
+            self.action(conn,doc,"reverse",{**undo,"payment_id":str(other),"expected_remaining":255})
+
     def test_sandbox_two_partial_receipts_replay_and_reverse_only_one(self):
         """Only local entries affect the balance. No event leaves this fixture."""
         from services.billing.report_worker import drain
@@ -845,7 +887,14 @@ class BillingTest(unittest.TestCase):
             a,b=payment_digest(day,"2000:7500"),payment_digest(day,"2000:4500")
             check="select billing.sandbox_payment_status(%s,%s)"
             other_date=payment_digest(str(date.today()-timedelta(days=1)),"2000:7500")
+            summaries={
+                (a,b):{"matched":2},(b,a):{"matched":2},
+                (a,):{"matched":1,"pending":1,"pending_amount":45},
+                (b,):{"matched":1,"pending":1,"pending_amount":75},
+                (a,b,other_date):{"matched":2,"unlinked":1},
+            }
             for keys,expected in [([a,b],"matched"),([b,a],"matched"),([a,a],"ambiguous"),
+                                  ([b],"mismatch"),([a,b,other_date],"mismatch"),
                                   ([a],"mismatch"),([a,None],"unavailable"),([other_date,b],"mismatch"),
                                   ([payment_digest(day,"2000:12000")],"mismatch"),
                                   ([payment_digest(day,"2000:30000")],"mismatch")]:
@@ -858,6 +907,10 @@ class BillingTest(unittest.TestCase):
                         append(conn,5,["fr:212"],run,digests=["0"*64])
                     self.assertTrue(finish(conn,run,cursor))
                     self.assertEqual(value(conn,check,(self.entity,doc)),expected)
+                    result=value(conn,"select billing_api.delivery(%s,%s)",(self.entity,doc))
+                    self.assertEqual(result["payment_summary"],summaries.get(tuple(keys)))
+                    self.assertNotIn(a,json.dumps(result))
+                    self.assertNotIn(b,json.dumps(result))
                     self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(120,180))
                     self.assertIsNone(value(conn,preview,(self.entity,doc,first)))
             for code,digest in [("fr:212","texte privé"),("fr:211",a),("fr:212",123)]:
@@ -920,6 +973,7 @@ class BillingTest(unittest.TestCase):
                 self.assertEqual(value(conn,delivery,ids)["payment_check"],"mismatch")
             self.action(conn,doc,"reverse",{"payment_id":str(first),"reason":"Correction de recette"})
             self.assertEqual(value(conn,delivery,ids)["payment_check"],"correction")
+            self.assertEqual(value(conn,delivery,ids)["payment_summary"],{"reversed":1,"reversed_amount":75})
             self.assertEqual(conn.execute(balance,ids).fetchone(),(0,300))
             archive=value(conn,"select billing.export_entity(%s)",(self.entity,))
             self.assertEqual(len(archive["transmission_events"]),6)
@@ -932,6 +986,7 @@ class BillingTest(unittest.TestCase):
         with self.as_user(self.other) as conn:
             self.assertIsNone(value(conn,delivery,ids))
             self.assertIsNone(value(conn,"select billing.sandbox_payment_status(%s,%s)",ids))
+            self.assertIsNone(value(conn,"select billing.sandbox_payment_review(%s,%s)",ids))
 
     def test_sandbox_routing_keeps_the_two_legal_identifiers(self):
         from xml.etree import ElementTree as ET

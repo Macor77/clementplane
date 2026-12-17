@@ -14,7 +14,7 @@ from cluster import ROOT
 from test_gateway import GatewayTest
 
 
-def provider_return(fixture):
+def provider_return(fixture,second):
     """Fixed operator operation on the disposable database. No parameters from the page."""
     with fixture.pg.connect() as conn:
         entity=fixture.entity
@@ -22,23 +22,29 @@ def provider_return(fixture):
             select document_id,id,encode(sha256,'hex') from billing.dispatches
             where entity_id=%s and plan->>'channel'='platform' and state='simulated'""",(entity,)).fetchall()
         pair=(entity,document)
+        amount=45 if second else 75
         [(day,)]=conn.execute("""select data->>'date' from billing.actions
-            where entity_id=%s and document_id=%s and kind='payment'""",pair).fetchall()
-        conn.execute("insert into billing.sandbox_companies values(%s,7)",(entity,))
+            where entity_id=%s and document_id=%s and kind='payment'
+            and (data->>'amount')::numeric=%s""",(*pair,amount)).fetchall()
+        if not second:
+            conn.execute("insert into billing.sandbox_companies values(%s,7)",(entity,))
         def single(sql,params):
             return conn.execute("select billing."+sql,params).fetchone()[0]
-        if not single("claim_sandbox_attempt(%s,%s,7,%s,%s)",(*pair,digest,reference)):
+        if not second and not single("claim_sandbox_attempt(%s,%s,7,%s,%s)",(*pair,digest,reference)):
             raise AssertionError("Unexpected second attempt")
-        if not single("save_sandbox_receipt(%s,%s,7,%s,%s,'submitted',315)",(*pair,reference,digest)):
+        if not second and not single("save_sandbox_receipt(%s,%s,7,%s,%s,'submitted',315)",(*pair,reference,digest)):
             raise AssertionError("Missing receipt")
         sync=single("begin_sandbox_sync(%s,%s,7,%s,315)",(*pair,reference))
-        codes=["api:uploaded","fr:200","fr:201","fr:203","fr:202","fr:212"]
-        events=[{"providerEventId":100+i,"code":code,"occurredAt":f"{day}T08:13:0{i}Z"}
+        if sync["afterId"]!=(105 if second else 0):
+            raise AssertionError("Unexpected history position")
+        codes=["fr:212"] if second else ["api:uploaded","fr:200","fr:201","fr:203","fr:202","fr:212"]
+        first=106 if second else 100
+        events=[{"providerEventId":first+i,"code":code,"occurredAt":f"{day}T08:13:0{first+i-100}Z"}
                 for i,code in enumerate(codes)]
-        events[-1]["paymentDigest"]=hashlib.sha256(f"fr:212|EUR|MEN|{day}|2000:7500".encode()).hexdigest()
+        events[-1]["paymentDigest"]=hashlib.sha256(f"fr:212|EUR|MEN|{day}|2000:{amount*100}".encode()).hexdigest()
         page={**sync,"companyId":7,"externalId":str(reference),"providerDocumentId":315,"events":events,"hasMore":False}
         cursor=single("save_sandbox_page(%s,%s,%s)",(*pair,Jsonb(page)))
-        if cursor!=105 or not single("finish_sandbox_sync(%s,%s,%s,%s)",(*pair,sync["runId"],cursor)):
+        if cursor!=(106 if second else 105) or not single("finish_sandbox_sync(%s,%s,%s,%s)",(*pair,sync["runId"],cursor)):
             raise AssertionError("Incomplete history")
 
 
@@ -70,18 +76,18 @@ def run():
         with subprocess.Popen(["node","tests/billing/browser_trial.mjs"],cwd=ROOT,env=env,
                               stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as client:
             try:
-                requested=False
+                requested=0
                 for line in client.stdout:
                     if line.strip()!="FIXTURE_PAYMENT_RETURN":
                         print(line,end="",flush=True)
                         continue
-                    if requested:
-                        raise AssertionError("Second provider signal")
-                    requested=True
-                    provider_return(fixture)
+                    if requested>=2:
+                        raise AssertionError("Unexpected additional signal")
+                    provider_return(fixture,second=requested==1)
+                    requested+=1
                     client.stdin.write("COMMITTED\n")
                     client.stdin.flush()
-                if client.wait()!=0 or not requested:
+                if client.wait()!=0 or requested!=2:
                     raise AssertionError("Browser trial incomplete")
             finally:
                 if client.poll() is None:

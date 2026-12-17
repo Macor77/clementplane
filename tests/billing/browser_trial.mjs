@@ -181,6 +181,7 @@ try {
   await follow.click();
   await page.getByRole('button',{name:'Enregistrer un paiement'}).click();
   await page.getByLabel('Montant (€)').fill('75');
+  await expect(page.locator('.bill-payment-preview')).toContainText('Reste à payer 225,00');
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
   await expect(page.getByText(/Solde 225/)).toBeVisible();
   await page.getByRole('button',{name:/Retour aux factures/}).click();
@@ -231,10 +232,14 @@ try {
   // the trainer's invoice is open. The browser has only the owner's session.
   assert.equal(simulatedHistory,undefined);
   await expect(deliveryReads).toBeVisible();
-  const reply=once(process.stdin,'data',{signal:AbortSignal.timeout(15000)});
-  console.log('FIXTURE_PAYMENT_RETURN');
-  assert.equal(String((await reply)[0]).trim(),'COMMITTED');
-  process.stdin.pause();
+  async function recordReturn(){
+    const reply=once(process.stdin,'data',{signal:AbortSignal.timeout(15000)});
+    process.stdin.resume();
+    console.log('FIXTURE_PAYMENT_RETURN');
+    assert.equal(String((await reply)[0]).trim(),'COMMITTED');
+    process.stdin.pause();
+  }
+  await recordReturn();
   // Simulate a return online in a visible tab. No click and no provider access.
   const background=page.waitForResponse(r=>r.url().endsWith('/rpc/delivery'));
   await page.evaluate(()=>window.dispatchEvent(new Event('online')));
@@ -293,18 +298,70 @@ try {
   await expect(page.getByRole('navigation',{name:'Navigation espace formateur',exact:true}).getByRole('link',{name:'Facturation'})).toBeVisible();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desktop overflow');
   console.log('PASS mobile 390px → mission, brouillon, aperçu, émission, PDF lisible, XML UBL, encaissement partiel, relance personnalisée, sauvegarde, justificatif, mission OF et export. Desktop 1440px.');
-  // Correcting a local entry must never send an event or erase the history.
+  // The second payment has no corresponding remote signal at first.
   await follow.click();
-  await page.getByRole('button',{name:'Annuler un encaissement'}).click();
-  await page.getByLabel('Encaissement à annuler').selectOption({index:1});
-  await page.getByLabel('Motif de correction').fill('Erreur de saisie fictive');
+  await page.setViewportSize({width:390,height:844});
+  await page.getByRole('button',{name:'Enregistrer un paiement'}).click();
+  const amount=page.getByLabel('Montant (€)');
+  await amount.fill('226');
+  await expect(page.getByRole('button',{name:'Enregistrer',exact:true})).toBeDisabled();
+  await amount.fill('45');
+  await page.getByLabel('Référence facultative').fill('VIR-SECOND');
+  await expect(page.locator('.bill-payment-preview')).toContainText('Encaissé 120,00');
+  await expect(page.locator('.bill-payment-preview')).toContainText('Reste à payer 180,00');
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
-  await expect(page.getByText(/Solde 300/)).toBeVisible();
-  await expect(page.getByRole('button',{name:'Annuler un encaissement'})).toHaveCount(0);
-  await page.getByRole('button',{name:'Voir la facture et le PDF'}).click();
+  await expect(page.getByText(/Solde 180/)).toBeVisible();
+  const viewInvoice=page.getByRole('button',{name:'Voir la facture et le PDF'});
+  const viewHistory=page.getByRole('button',{name:'Suivi des paiements et relances'});
+  await viewInvoice.click();
+  await expect(page.locator('.bill-receipt strong')).toHaveText('Rapprochement partiel');
+  await expect(page.locator('.bill-receipt p')).toContainText('45,00');
+  await recordReturn();
+  await deliveryReads.click();
+  await expect(page.locator('.bill-receipt strong')).toHaveText('Encaissements concordants');
+  await expect(page.locator('.bill-receipt p')).toContainText('2 règlements');
+  await expect(page.locator('.bill-events li')).toHaveCount(7);
+  await viewHistory.click();
+  await expect(page.getByText(/Solde 180/)).toBeVisible();
+  const undo=page.getByRole('button',{name:'Annuler un encaissement'});
+  const selectPayment=page.getByLabel('Encaissement à annuler');
+  const confirmUndo=page.getByRole('button',{name:'Confirmer l’annulation',exact:true});
+  await undo.click();
+  await expect(confirmUndo).toBeDisabled();
+  await expect(selectPayment.locator('option')).toHaveCount(3);
+  await expect(selectPayment.locator('option').nth(2)).toContainText('VIR-SECOND');
+  await selectPayment.selectOption({index:2});
+  await expect(page.locator('.bill-payment-preview')).toContainText('Reste à payer 225,00');
+  await selectPayment.selectOption({index:1});
+  await expect(page.locator('.bill-payment-preview')).toContainText('Reste à payer 255,00');
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'annulation '+width);
+  }
+  await page.getByLabel('Motif de correction').fill('Erreur sur le premier versement');
+  await confirmUndo.click();
+  await expect(page.getByText(/Solde 255/)).toBeVisible();
+  await expect(page.locator('.inv-history')).toContainText('Règlement n° 1 · Annulé');
+  await expect(page.locator('.inv-history')).toContainText('Annulation du règlement n° 1');
+  await expect(page.locator('.inv-history')).toContainText('Règlement n° 2 · Enregistré');
+  await viewInvoice.click();
   await expect(page.locator('.bill-receipt strong')).toHaveText('Encaissement à vérifier');
-  await expect(page.locator('.bill-receipt p')).toContainText('annulation');
-  await expect(page.locator('.bill-events li')).toHaveCount(6);
+  await expect(page.locator('.bill-receipt p')).toContainText('75,00');
+  await expect(page.locator('.bill-receipt p')).toContainText('Aucune correction externe envoyée');
+  await expect(page.locator('.bill-events li')).toHaveCount(7);
+  console.log('PASS versements · 75 € puis 45 €, retour partiel puis concordance, annulation ciblée, solde 255 €, quatre largeurs.');
+  await viewHistory.click();
+  await undo.click();
+  await expect(selectPayment.locator('option')).toHaveCount(2);
+  await selectPayment.selectOption({index:1});
+  await expect(page.locator('.bill-payment-preview')).toContainText('Reste à payer 300,00');
+  await page.getByLabel('Motif de correction').fill('Deuxième correction fictive');
+  await confirmUndo.click();
+  await expect(page.getByText(/Solde 300/)).toBeVisible();
+  await expect(undo).toHaveCount(0);
+  await viewInvoice.click();
+  await expect(page.locator('.bill-receipt p')).toContainText('2 annulations locales pour 120,00');
+  await expect(page.locator('.bill-events li')).toHaveCount(7);
   await page.getByRole('button',{name:/Retour aux factures/}).click();
   await page.getByRole('button',{name:'Nouvelle facture'}).click();
   await page.getByLabel('Client',{exact:true}).selectOption({label:'Client fictif'});
@@ -335,16 +392,21 @@ try {
   const finalBundle=JSON.parse(await readFile(await (await corrected).path(),'utf8'));
   const byKind=kind=>finalBundle.documents.find(d=>d.kind===kind&&d.status==='issued');
   assert.equal(byKind('credit').original_id,byKind('invoice').id);
-  assert.equal(finalBundle.actions.filter(a=>a.kind==='reverse').length,1);
+  const reversals=finalBundle.actions.filter(a=>a.kind==='reverse');
+  const payments=finalBundle.actions.filter(a=>a.kind==='payment');
+  assert.equal(payments.length,2);
+  assert.equal(reversals.length,2);
+  assert.deepEqual(reversals.map(a=>a.data.payment_id).sort(),payments.map(a=>a.id).sort());
+  assert.ok(finalBundle.actions.every(a=>!Object.hasOwn(a.data,'expected_remaining')));
   assert.equal(finalBundle.actions.filter(a=>a.kind==='reminder').length,1);
-  assert.equal(finalBundle.transmission_events.length,6);
+  assert.equal(finalBundle.transmission_events.length,7);
   assert.equal(finalBundle.sandbox_attempts.length,1);
   const copies=[];
   await transferFixtures(finalBundle,finalBundle.entity.id,(entry,bytes)=>{
     if(entry.format==='xml')copies.push(bytes.toString());
   });
   assert.deepEqual(copies.sort(),[creditXml,xmlBytes.toString()].sort());
-  console.log('PASS correction · annulation 75 €, retour à 300 €, avoir intégral relié, solde nul, relances bloquées, deux originaux exportés.');
+  console.log('PASS correction · annulations de 75 € puis 45 €, retour à 300 €, avoir intégral relié, solde nul, relances bloquées, deux originaux exportés.');
 }catch(error){
   // A missing root or a closed tab must never mask the original assertion.
   if(debugPage&&!debugPage.isClosed()){

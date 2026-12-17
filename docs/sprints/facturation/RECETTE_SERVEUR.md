@@ -143,3 +143,22 @@ Sur la base de recette jetable, `refreshSandboxBatch` sélectionne une seule ent
 `watchSandbox` s’utilise côté serveur avec un signal d’arrêt et les dépendances de test. Chaque cycle traite dix pièces par défaut, au maximum cinquante. Le suivant reprend après la dernière pièce du lot, puis revient au début après le dernier lot. Une panne sur une pièce laisse le reste du lot avancer. La tentative est relue au prochain passage. Aucun démarrage au chargement du module, aucune tâche planifiée installée.
 
 La recette Chromium contrôle aussi la fiche après la saisie de 75 € sur 300 €. Le processus de test dépose six événements fictifs dans PostgreSQL. Deux actualisations par la véritable passerelle du formateur doivent afficher la concordance et laisser un seul paiement, un solde de 225 € et les originaux inchangés. Le résultat de ce contrôle est indépendant des historiques simulés directement à l’écran.
+
+## Versements successifs et annulation ciblée · 17 décembre 2026
+
+Le formulaire annonce le montant encaissé et le solde prévus avant validation. Chaque règlement a un numéro dans l’historique de la facture. Pour une annulation, le formateur retrouve la date, le moyen de paiement, le montant et la référence éventuelle. Un encaissement déjà annulé reste visible et ne figure plus dans le sélecteur. L’opération laisse la déclaration externe intacte.
+
+Le formulaire joint le solde consulté à chaque paiement et annulation. Sous verrou sur la facture, le serveur compare ce solde au solde courant. Si deux formulaires ouverts sur 300 € soumettent chacun 75 €, une seule écriture doit aboutir. Pour saisir un deuxième paiement, rouvrir le formulaire sur le solde actualisé. En cas de perte de réponse, la reprise de la même commande retrouve le premier résultat. Cette protection de concurrence concerne les formulaires qui fournissent le solde attendu.
+
+| Étape simulée | Résultat attendu dans la fiche |
+| --- | --- |
+| 75 € saisis et un retour de 75 € | Concordance, reste 225 € |
+| Ajout de 45 € avant le retour correspondant | 120 € enregistrés, reste 180 €, 45 € sans retour correspondant |
+| Deux retours distincts de 75 € et 45 € | Deux correspondances et solde toujours à 180 € |
+| Annulation des 75 € | Les 45 € restent enregistrés, reste 255 €, contrôle externe demandé |
+| Annulation des 45 € | Les deux annulations restent visibles et le solde revient à 300 € |
+| Avoir intégral | Solde nul, aucune relance possible, export des deux originaux |
+
+Le rapprochement partiel exige des montants, dates et taux complets et une correspondance unique pour tous les éléments d’un côté. Aucun montant déduit d’un retour incomplet, contradictoire ou dupliqué n’est proposé. Les signaux supplémentaires sont à vérifier. Les empreintes restent hors du navigateur.
+
+L’[opération de déclaration](https://www.superpdp.tech/openapi/#superpdp/tag/invoice_events/POST/v1.beta/invoice_events) décrit le montant négatif pour un remboursement d’acompte. Le cas testé ici concerne une erreur de saisie sur une facture de services. Aucune déclaration négative, seconde déclaration externe, relance ni correction fournisseur n’est lancée par ces essais. La procédure de régularisation et les règles de cumul restent à confirmer avec SUPER PDP.

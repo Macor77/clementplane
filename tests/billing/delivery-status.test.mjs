@@ -88,3 +88,23 @@ test('la concordance n’est affichée que sur un historique complet et sans ale
   assert.notEqual(deliveryStatus({...timeline('fr:212'),payment_check:'matched'}).tone,'recorded');
   assert.equal(deliveryStatus({...timeline('fr:203'),payment_check:'matched'}).title,'Mise à disposition');
 });
+
+test('un écart partiel distingue les règlements sans retour, les retours sans saisie et une annulation',()=>{
+  const result=(payment_check,payment_summary,extra={})=>deliveryStatus({...timeline('fr:203','fr:212'),
+    payment_check,payment_summary,history_complete:true,...extra});
+  const pending={matched:1,pending:1,pending_amount:45};
+  const item=result('mismatch',pending);
+  assert.equal(item.title,'Rapprochement partiel');
+  assert.match(item.detail,/45,00/);
+  assert.match(result('mismatch',{matched:2,unlinked:1}).detail,/sans règlement local/);
+  assert.match(result('matched',{matched:2}).detail,/2 règlements/);
+  const correction=result('correction',{reversed:1,reversed_amount:75});
+  assert.match(correction.detail,/75,00/);
+  assert.match(correction.detail,/plateforme/);
+  for(const partial of [{history_complete:false},{history_complete:undefined},timeline('fr:212','fr:213')]){
+    assert.doesNotMatch(result('mismatch',pending,partial).detail,/45,00/);
+  }
+  for(const pending_amount of [-10,null,'75','NaN',Infinity]){
+    assert.equal(result('mismatch',{...pending,pending_amount}).title,'Écart d’encaissement');
+  }
+});

@@ -141,8 +141,13 @@ export async function testDemo(browser){
     }
     await go('billing');await go('new');await page.selectOption('#client',{label:'Institut des Deux Services'});
     assert.equal(await page.inputValue('#service'),'');
-    assert.ok(await page.locator('#service option[value="Service formation"]').isDisabled());
-    await page.selectOption('#service','Service comptable');await body('000000010_COMPTA');
+    // isDisabled() follows the enclosing label back to the enabled select.
+    // Inspect its individual options and verify the keyboard skips the last.
+    assert.deepEqual(await page.locator('#service').evaluate(select=>
+      Array.from(select.options,option=>[option.value,option.matches(':disabled')])),
+      [['',false],['Service comptable',false],['Service formation',true]]);
+    await page.locator('#service').press('End');
+    assert.equal(await page.inputValue('#service'),'Service comptable');await body('000000010_COMPTA');
     await go('confirmIssue');await body('Institut des Deux Services · Service comptable');
     await go('billing');await go('detail:1');await body('Transmission bloquée');
     await go('restoreRoute');await body('000000010_FORMATION');await go('deliver');await body('Remise simulée');

@@ -52,10 +52,3 @@ jobs:
         run: |
           node --test tests/billing/portable_trial.mjs
           BILLING_TEST_POSTGREST="$RUNNER_TEMP/postgrest" /usr/bin/python3 tests/billing/browser_trial.py
-      - name: Essai ponctuel en lecture seule sur le SIREN public de SUPER PDP
-        if: >-
-          github.event.action == 'synchronize' && github.event.pull_request.number == 55 &&
-          github.event.before == '28e69c275d0a0d3ae48c55fbf75fbf9c3953ac5a' && github.run_attempt == 1
-        env:
-          BILLING_TEST_PUBLIC_DIRECTORY: '1'
-        run: BILLING_TEST_POSTGREST="$RUNNER_TEMP/postgrest" /usr/bin/python3 tests/billing/browser_trial.py

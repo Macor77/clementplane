@@ -119,7 +119,7 @@ La base jetable charge 032_test_directory.sql avant 033_issue_review.sql. Recré
 | --- | --- | --- |
 | Contrat du lecteur | Tests Node avec réponses injectées, accès retiré en cours de lecture, mauvaise entreprise, panne et contenu incomplet | Valider encore les droits, la disponibilité, les formats et les limites du service distant. |
 | Revue et émission | Deux prestations du même client affectées à deux services, adresses XML distinctes, activité et SIREN revérifiés après sauvegarde | Base PostgreSQL de recette uniquement. |
-| Formateur | Saisie manuelle préservée, relecture après coupure, sélection, correction, reprise du brouillon et changement de client | Chromium sur données fictives. Téléphone physique et annuaire externe encore à valider. |
+| Formateur | Saisie manuelle préservée, relecture après coupure, sélection, correction, reprise du brouillon et changement de client | Chromium sur données fictives. Essai en ligne limité à la fiche témoin de SUPER PDP. Téléphone physique et autres destinataires à valider. |
 
 ### Changement de destinataire en cours de saisie · 18 décembre 2026
 
@@ -146,6 +146,8 @@ Ces changements concernent la base jetable et des réponses injectées. Aucun dr
 **Parcours intégré.** La fiche et la facture n’interrogent le serveur local que sur demande. Le serveur de prévisualisation écoute sur 127.0.0.1:4279. Il accepte uniquement la session locale, les identifiants de l’émetteur et du client d’exemple, et la révision de la fiche. Il vérifie auprès de PostgREST les habilitations, la session et la fiche avant et après lecture. La plateforme ne reçoit que son propre SIREN public. La réponse envoyée à l’écran exclut le contenu brut de l’annuaire. Cette route est absente du déploiement.
 
 **Reproduction.** Le parcours Chromium standard utilise PostgreSQL jetable, PostgREST et la réponse enregistrée. Il couvre la sélection, la réouverture du brouillon, une coupure simulée et la reprise. Dans un environnement de recette déjà équipé pour exécuter `tests/billing/browser_trial.py`, l’option `BILLING_TEST_PUBLIC_DIRECTORY=1` remplace la réponse enregistrée par trois lectures en ligne de l’exemple public, sur la fiche, la facture puis le brouillon rouvert. Une panne fait échouer le contrôle sans bascule vers la réponse enregistrée. TEST-4 conserve son acheteur fictif 000000010.
+
+**Essai en ligne du 18 décembre 2026.** Après les [contrôles hors ligne](https://github.com/Macor77/clementplane/actions/runs/50348546142), le [parcours Chromium connecté](https://github.com/Macor77/clementplane/actions/runs/50349142457/job/155321495665) a réussi sur la même version du module. Les trois consultations demandées depuis la fiche, la facture puis le brouillon rouvert ont obtenu une réponse en ligne. L’écran ne présélectionne aucune adresse à la création. Il reconnaît après relecture celle qui a été choisie et enregistrée. La coupure a été simulée séparément avec la réponse enregistrée. L’essai connecté était limité au SIREN publié par SUPER PDP et à cette exécution de la PR 55. La configuration habituelle reste hors ligne pour la recherche d’adresse. Aucune émission, clé prestataire ou donnée de client réel.
 
 **Restriction de l’exemple.** Le script 033 autorise la mémorisation du choix sur le brouillon et refuse la vérification avant émission ainsi que l’émission directe pour l’exemple public, y compris si son adresse a été conservée après modification du SIREN. Aucun numéro ne doit être consommé.
 

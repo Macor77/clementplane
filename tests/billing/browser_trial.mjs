@@ -7,6 +7,7 @@ import { chromium, expect } from '@playwright/test';
 import { transferFixtures } from '../../services/billing/portable.mjs';
 import { testDemo } from './pilot_demo.mjs';
 import { PDFDocument } from 'pdf-lib';
+import { directoryTrial } from './directory_trial.mjs';
 
 async function capture(page,file){
   const folder=process.env.BILLING_TRIAL_SCREENSHOTS;
@@ -36,6 +37,7 @@ try {
   let loseFixtureReply=false,acceptedFixtures=0;
   let loseHandoffReply='';
   const handoffWrites=[];
+  let reservedXml,blockedExternal=0;
   let directoryUnavailable=false;
   const directoryReads=[];
   let gateMode='normal';
@@ -45,7 +47,7 @@ try {
     const req=route.request(),u=new URL(req.url());
     if(u.origin===base&&/\/BillingPage-[^/]+\.js$/.test(u.pathname))billingPages.push(u.pathname);
     if(u.origin===base||u.protocol==='blob:')return route.continue();
-    if(u.origin!==api)return route.abort();
+    if(u.origin!==api){blockedExternal++;return route.abort();}
     const headers=req.headers();
     if(headers['accept-profile']==='billing_api'||headers['content-profile']==='billing_api'){
       const path=u.pathname.replace(/^\/rest\/v1/,'');
@@ -66,6 +68,7 @@ try {
         if(p_action!=='status')handoffWrites.push(p_action);
         if(p_action===loseHandoffReply&&response.ok()){
           loseHandoffReply='';
+          if(p_action==='reserve')reservedXml=(await response.json()).xml;
           return route.fulfill({status:503,json:{message:'Retour fictif perdu après enregistrement'}});
         }
       }
@@ -853,6 +856,59 @@ try {
   assert.ok(directoryReads.every(s=>/^00000[0-9]{4}$/.test(s)));
   assert.equal(financialReads.filter(p=>p==='/rpc/prepare_delivery').length,autoCount);
   console.log('PASS annuaire fictif · reprise, adresse unique, service inactif écarté, choix par facture, brouillon repris et émission sans dépôt.');
+  await expect(page.locator('.bill-delivery')).toContainText('Adresse sur la facture · 000000010_FORMATION');
+  const serviceDocument=new URL(page.url()).searchParams.get('piece');
+  const verifyEndpoint=await directoryTrial({gateway,token:e.BILLING_TRIAL_TOKEN,
+    entity:e.BILLING_TRIAL_ENTITY,customer:e.BILLING_TRIAL_EXAMPLE,document:serviceDocument,
+    live:e.BILLING_TEST_PUBLIC_DIRECTORY==='1'});
+  assert.equal(await verifyEndpoint(),true);
+  await operator('FIXTURE_DIRECTORY_OFF');
+  assert.equal(await verifyEndpoint(),false);
+  await manualSection.getByRole('button',{name:'Gérer ce dépôt moi-même'}).click();
+  await manualSection.getByRole('button',{name:'Préparer le XML pour ma plateforme'}).click();
+  await expect(page.locator('.bill-delivery')).toContainText('Transmission bloquée');
+  await expect(uncertain).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Télécharger le XML UBL de test'})).toHaveCount(0);
+  await reread.click();
+  await expect(manualSection).toContainText('À transmettre');
+  await operator('FIXTURE_DIRECTORY_ON');
+  assert.equal(await verifyEndpoint(),true);
+  console.log('PASS service désactivé · dépôt bloqué, pas de remplacement par COMPTA, état relu et adresse rétablie.');
+  // Follow the selected service through the committed reservation and the
+  // downloaded file. A lost response must lead to a read, not another write.
+  await expect(manualSection).toContainText('À transmettre');
+  const beforeReservation=financialReads.length,externalBefore=blockedExternal;
+  await manualSection.getByRole('button',{name:'Gérer ce dépôt moi-même'}).click();
+  loseHandoffReply='reserve';
+  await manualSection.getByRole('button',{name:'Préparer le XML pour ma plateforme'}).click();
+  await expect(uncertain).toBeVisible();
+  await expect(manualSection).toHaveCount(0);
+  assert.equal(loseHandoffReply,'');
+  await reread.click();
+  await expect(manualSection).toContainText('Cette pièce est réservée au dépôt manuel');
+  const serviceDownload=page.waitForEvent('download');
+  await manualSection.getByRole('button',{name:'Télécharger le XML UBL de test'}).click();
+  const serviceXml=await readFile(await (await serviceDownload).path(),'utf8');
+  assert.equal(serviceXml,reservedXml);
+  assert.doesNotMatch(serviceXml,/000000010_COMPTA/i);
+  const buyerRoute=await page.evaluate(source=>{
+    const root=new DOMParser().parseFromString(source,'application/xml').documentElement;
+    const components='urn:oasis:names:specification:ubl:schema:xsd:Common';
+    const children=(node,kind,tag)=>[...node.children].filter(el=>
+      el.namespaceURI===components+kind+'Components-2'&&el.localName===tag);
+    const buyers=children(root,'Aggregate','AccountingCustomerParty');
+    const endpoints=buyers.flatMap(b=>children(b,'Aggregate','Party'))
+      .flatMap(p=>children(p,'Basic','EndpointID'));
+    return {numbers:children(root,'Basic','ID').map(id=>id.textContent),buyers:buyers.length,
+      endpoints:endpoints.map(el=>[el.getAttribute('schemeID'),el.textContent])};
+  },serviceXml);
+  assert.deepEqual(buyerRoute,{numbers:['TEST-4'],buyers:1,endpoints:[['0225','000000010_FORMATION']]});
+  assert.deepEqual(handoffWrites,['reserve','confirm','reserve','reserve']);
+  const reservationCalls=financialReads.slice(beforeReservation);
+  assert.equal(reservationCalls.filter(path=>path==='/rpc/fixture_handoff').length,2);
+  assert.ok(!reservationCalls.some(path=>['/rpc/prepare_delivery','/rpc/prepare_recipients'].includes(path)));
+  assert.equal(blockedExternal,externalBefore);
+  console.log('PASS TEST-4 · XML UBL identique après coupure, destinataire Formation, une réservation et une relecture sans envoi.');
   await billingLink.click();
   await expect(page.locator('.billing')).toContainText('TEST-1');
   await page.context().setOffline(true);

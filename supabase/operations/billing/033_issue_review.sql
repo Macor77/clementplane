@@ -156,7 +156,7 @@ create or replace function billing.issue_simulation(p_entity uuid,p_document uui
 language plpgsql security definer set search_path='' as $$
 declare
   d billing.documents%rowtype; seller billing.entities%rowtype; buyer billing.customers%rowtype;
-  missing jsonb;
+  missing jsonb; endpoint text; from_directory boolean;
   counter billing.series%rowtype; stamp timestamptz; issued_on date; due_on date; start_on date; total jsonb;
   reference text; original_number text; original_date date; frozen jsonb; response jsonb;
   digest bytea := sha256(convert_to(jsonb_build_array('issue',p_document,p_revision)::text,'UTF8'));
@@ -208,11 +208,17 @@ begin
       or d.content->'ship_to'->>'country' !~ '^[A-Z]{2}$'
       or exists(select from jsonb_each_text(d.content->'ship_to') where btrim(value)='')) then
     raise exception 'BILLING_PRINT_ADDRESS'; end if;
+  -- Keep the source of a single inherited address too. If the last entry
+  -- disappears, the issued document must not fall back to a manual address.
+  select a.address,exists(select from billing.fixture_recipient_entries r
+    where r.entity_id=p_entity and r.siren=buyer.siren and r.address=a.address and r.active)
+    into endpoint,from_directory
+    from billing.fixture_recipient_address(seller,buyer,d.content) as a(address);
   frozen := jsonb_build_object('version',2,'print_layout',2,'simulation',true,'kind',d.kind,'number',reference,
     'issued_on',issued_on,'issued_at',stamp,'original_number',original_number,'original_date',original_date,
     'seller',jsonb_build_object('name',seller.legal_name,'print_identity',seller.print_identity,'siren',seller.siren,'address',seller.address,'vat_number',seller.vat_number,'routing_address',seller.routing_address),
     'ship_to',case when total->>'category' in ('goods','mixed') then d.content->'ship_to' end,
-    'buyer',jsonb_build_object('office',nullif(btrim(d.content->>'buyer_office'),''),'name',coalesce(nullif(btrim(d.content->>'buyer_name'),''),buyer.legal_name),'address',coalesce(nullif(btrim(d.content->>'buyer_address'),''),buyer.address),'email',coalesce(nullif(btrim(d.content->>'billing_email'),''),buyer.billing_email),'siren',buyer.siren,'vat_number',buyer.vat_number,'country',buyer.country,'category',buyer.category,'routing_address',billing.fixture_recipient_address(seller,buyer,d.content)),
+    'buyer',jsonb_build_object('office',nullif(btrim(d.content->>'buyer_office'),''),'name',coalesce(nullif(btrim(d.content->>'buyer_name'),''),buyer.legal_name),'address',coalesce(nullif(btrim(d.content->>'buyer_address'),''),buyer.address),'email',coalesce(nullif(btrim(d.content->>'billing_email'),''),buyer.billing_email),'siren',buyer.siren,'vat_number',buyer.vat_number,'country',buyer.country,'category',buyer.category,'routing_address',endpoint),
     'recovery_notice',case when buyer.category='individual' then null else coalesce(nullif(btrim(d.content->>'recovery_notice'),''),buyer.recovery_notice,seller.recovery_notice) end,
     'penalty_notice',coalesce(nullif(btrim(d.content->>'penalty_notice'),''),buyer.penalty_notice,seller.penalty_notice),
     'discount_notice',coalesce(nullif(btrim(d.content->>'discount_notice'),''),buyer.discount_notice,seller.discount_notice),
@@ -229,6 +235,8 @@ begin
     'due_date',due_on,'amounts',total,'notices',seller.notices,'missions',coalesce(d.content->'missions','[]'));
   if billing.fixture_route_match(seller,buyer) then
     frozen:=frozen||jsonb_build_object('sandbox_route_verified',true);
+  elsif buyer.category='business' and buyer.country='FR' and from_directory then
+    frozen:=frozen||jsonb_build_object('recipient_directory_verified',true);
   end if;
   missing:=billing.mention_gaps(seller,buyer,d.content,(total->>'net')::numeric,issued_on);
   if jsonb_array_length(missing)>0 then raise exception 'BILLING_MISSING_MENTIONS' using detail=missing::text; end if;

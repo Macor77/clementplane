@@ -3,6 +3,7 @@ import { readAllRows } from '../services/readAllRows';
 import { billingEnabled } from './config';
 
 const errors = {
+  BILLING_RECIPIENT_INACTIVE:'Transmission bloquée. L’adresse de cette facture n’est plus active dans l’annuaire de test. Vérifie le service avec ton client. La facture reste inchangée.',
   BILLING_CHANNEL_TAKEN:'Un autre dépôt a déjà été préparé ou enregistré. Recharge la facture et vérifie son suivi.',
   BILLING_HANDOFF_DETAILS:'Vérifie la référence et la date du dépôt, comprise entre la date de la facture et aujourd’hui.',
   BILLING_CONNECTION_CHANGED:'La demande a changé ou a expiré. Relis le statut avant de poursuivre.',

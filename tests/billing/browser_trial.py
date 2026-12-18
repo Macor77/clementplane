@@ -52,7 +52,7 @@ def run():
     try:
         GatewayTest.setUpClass()
         fixture=GatewayTest
-        mission,assignment,org=[str(uuid4()) for _ in range(3)]
+        mission,assignment,org,example=[str(uuid4()) for _ in range(4)]
         with fixture.pg.connect() as conn:
             conn.execute("update billing.entities set routing_address=siren,recovery_notice='Indemnité de test',penalty_notice='Pénalités de test',discount_notice='Sans escompte',french_services=true,reform_group='large_eti',tax_basis='cash' where id=%s",(fixture.entity,))
             conn.execute("update billing.customers set fiscal_verified=true,siren='000000001',routing_address='000000001' where entity_id=%s",(fixture.entity,))
@@ -62,6 +62,10 @@ def run():
                 ('000000010','000000010_FORMATION',true),('000000010','000000010_COMPTA',true),
                 ('000000010','000000010_OLD',false),('000000011','000000011',false))
                 as sample(siren,address,active)""",(fixture.entity,))
+            # Public directory example only. Never used as an invoice customer.
+            conn.execute("""insert into billing.customers (entity_id,id,legal_name,address,siren)
+                       values (%s,%s,'Témoin annuaire public','Fiche sans facturation','853322915')""",
+                         (fixture.entity,example))
             trainer=str(conn.execute("select id from trainers where user_id=%s",(fixture.owner,)).fetchone()[0])
             conn.execute("insert into organizations values(%s,'Client fictif')",(org,))
             conn.execute("insert into missions values(%s,%s,'Atelier OF fictif','Mission OF',180)",(assignment,org))
@@ -77,14 +81,29 @@ def run():
         env=dict(os.environ,VITE_BILLING_FIXTURE="true",VITE_SUPABASE_URL="http://127.0.0.1:55321",
                  VITE_SUPABASE_ANON_KEY="billing-fixture",VITE_DOSSIER_ENABLED="false")
         subprocess.run(["npm","run","build","--","--outDir",str(directory)],env=env,cwd=ROOT,check=True)
-        env.update(BILLING_TRIAL_GATEWAY=fixture.base,BILLING_TRIAL_OWNER=fixture.owner,BILLING_TRIAL_TOKEN=token,
+        env.update(BILLING_TRIAL_ENTITY=fixture.entity,BILLING_TRIAL_EXAMPLE=example,
+                   BILLING_TRIAL_GATEWAY=fixture.base,BILLING_TRIAL_OWNER=fixture.owner,BILLING_TRIAL_TOKEN=token,
                    BILLING_TRIAL_TRAINER=trainer,BILLING_TRIAL_MISSION=mission,BILLING_TRIAL_ASSIGNMENT=assignment,BILLING_TRIAL_SITE=str(directory))
         with subprocess.Popen(["node","tests/billing/browser_trial.mjs"],cwd=ROOT,env=env,
                               stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as client:
             try:
                 requested=0
                 toggles=["OFF","ON","OFF","ON"]
+                directory_switches=["OFF","ON"]
                 for line in client.stdout:
+                    if line.startswith("FIXTURE_DIRECTORY_"):
+                        state=line.strip().removeprefix("FIXTURE_DIRECTORY_")
+                        if not directory_switches or state!=directory_switches.pop(0):
+                            raise AssertionError("Unexpected change to the fixture recipient")
+                        with fixture.pg.connect() as conn:
+                            changed=conn.execute("""update billing.fixture_recipient_entries set active=%s
+                                where entity_id=%s and siren='000000010' and address='000000010_FORMATION'""",
+                                (state=="ON",fixture.entity))
+                            if changed.rowcount!=1:
+                                raise AssertionError("Missing address")
+                        client.stdin.write("COMMITTED\n")
+                        client.stdin.flush()
+                        continue
                     if line.startswith("FIXTURE_PILOT_"):
                         state=line.strip().removeprefix("FIXTURE_PILOT_")
                         if not toggles or state!=toggles.pop(0):
@@ -106,7 +125,7 @@ def run():
                     requested+=1
                     client.stdin.write("COMMITTED\n")
                     client.stdin.flush()
-                if client.wait()!=0 or requested!=2 or toggles:
+                if client.wait()!=0 or requested!=2 or toggles or directory_switches:
                     raise AssertionError("Browser trial incomplete")
             finally:
                 if client.poll() is None:

@@ -29,7 +29,7 @@ export default function Delivery(props) {
   return <DocumentDelivery key={props.entity+'/'+props.documentId} {...props}/>;
 }
 
-function DocumentDelivery({entity,documentId,command,write,client,invoiceEmail,check}) {
+function DocumentDelivery({entity,documentId,command,write,client,invoiceEmail,invoiceEndpoint,check}) {
   const [delivery,setDelivery]=useState(null),[error,setError]=useState(''),op=useOperation();
   const [stale,setStale]=useState(false),generation=useRef(0);
   const [chosen,setChosen]=useState(''),[cc,setCc]=useState([]);
@@ -96,7 +96,10 @@ function DocumentDelivery({entity,documentId,command,write,client,invoiceEmail,c
     const a=document.createElement('a');a.href=url;a.download='Simulation-'+documentId+'.xml';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
   }
   return <section className="bill-card bill-delivery"><h3>Transmission</h3>
-    <p><strong>{labels[plan.channel]}</strong></p>{plan.channel==='platform'&&<p>Cette simulation permet de suivre le dépôt et les contrôles de la plateforme.</p>}<p>{reasons[plan.reason]}</p>
+    <p><strong>{labels[plan.channel]}</strong></p>{plan.channel==='platform'&&<>
+      {invoiceEndpoint&&<p className="bill-recipient-summary"><span>Adresse sur la facture · <strong>{invoiceEndpoint}</strong></span></p>}
+      <p>Cette simulation permet de suivre le dépôt et les contrôles de la plateforme.</p>
+    </>}<p>{reasons[plan.reason]}</p>
     {check&&plan.channel!=='review'&&<p role="status">{checks[check]}</p>}
     {plan.channel==='email'&&(state==='simulated'?<div><p>Destinataire · {plan.mail_to||invoiceEmail}</p>
       {plan.mail_cc?.length>0&&<p>En copie · {plan.mail_cc.join(', ')}</p>}</div>:write&&<fieldset className="bill-line"><legend>Destinataires de l’e-mail</legend>

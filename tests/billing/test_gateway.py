@@ -112,6 +112,32 @@ class GatewayTest(unittest.TestCase):
             with exc:
                 return exc.code,json.loads(exc.read())
 
+    def test_recipient_scope_is_bound_to_customer_session_and_issuer(self):
+        target=str(uuid4())
+        query={"p_entity":self.entity,"p_customer":target,"p_document":None}
+        path="rpc/recipient_scope"
+        with self.pg.connect() as conn:
+            conn.execute("""insert into billing.customers (entity_id,id,legal_name,address,siren)
+                       values (%s,%s,'Témoin','Coordonnées confidentielles','000000010')""",(self.entity,target))
+        try:
+            token=fixture_session(self.secret,self.owner)
+            status,result=self.call(path,payload=query,token=token)
+            self.assertEqual(status,200)
+            self.assertEqual(set(result),{"entity","actor","session","customer","revision","siren"})
+            self.assertEqual((result["entity"],result["actor"],result["customer"],result["siren"]),
+                             (self.entity,self.owner,target,"000000010"))
+            self.assertEqual(self.call(path,payload=query,token=token)[1],result)
+            self.assertNotEqual(self.call(path,self.owner,query)[1]["session"],result["session"])
+            for change in ({"p_entity":str(uuid4())},{"p_customer":None},{"p_document":str(uuid4())}):
+                self.assertEqual(self.call(path,self.owner,{**query,**change})[0],403)
+            self.assertEqual(self.call(path,self.other,query)[0],403)
+            with self.pg.connect() as conn:
+                conn.execute("update billing.customers set country='BE' where id=%s",(target,))
+            self.assertEqual(self.call(path,payload=query,token=token)[0],403)
+        finally:
+            with self.pg.connect() as conn:
+                conn.execute("delete from billing.customers where entity_id=%s and id=%s",(self.entity,target))
+
     def test_owner_draft_issue_export_and_isolation_over_http(self):
         doc = str(uuid4())
         draft = {"p_entity":self.entity,"p_document":doc,"p_customer":self.customer,"p_kind":"invoice",

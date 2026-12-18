@@ -35,8 +35,12 @@ export default function ManualHandoff({entity,documentId,write,busy,children}){
           throw Error('État inattendu');
         }
         setInfo(result);setChoice(false);
-      }catch{
+      }catch(error){
         setInfo(null);setChoice(false);
+        if(error.billingCode==='BILLING_RECIPIENT_INACTIVE'){
+          setError(error.message);
+          return;
+        }
         setError('Réponse non confirmée. Relis le dépôt avant de poursuivre. Ne redépose pas la facture.');
       }
     });

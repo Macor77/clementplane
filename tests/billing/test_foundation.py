@@ -668,6 +668,136 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(value(conn,"select snapshot#>>'{buyer,routing_address}' from billing.documents where id=%s",(doc,)),addresses[1])
             self.assertEqual(value(conn,"select count(*) from billing.dispatches where entity_id=%s",(self.entity,)),0)
 
+    def routing_fixture(self,registered=True):
+        siren="000009821"
+        target=siren+"_FORMATION"
+        with self.pg.connect() as conn:
+            conn.execute("""update billing.entities set french_services=true,reform_group='large_eti',
+                         tax_basis='cash',routing_address=siren where id=%s""",(self.entity,))
+            conn.execute("""update billing.customers set fiscal_verified=true,siren=%s,routing_address=%s
+                         where entity_id=%s and id=%s""",(siren,target,self.entity,self.client))
+            if registered:
+                conn.execute("insert into billing.fixture_recipient_entries values(%s,%s,%s,true)",
+                             (self.entity,siren,target))
+        return siren,target
+
+    def test_dispatch_checks_the_frozen_service_and_never_redirects(self):
+        from xml.etree import ElementTree as ET
+        siren,target=self.routing_fixture()
+        other=siren+"_COMPTA"
+        add="insert into billing.fixture_recipient_entries values(%s,%s,%s,true)"
+        with self.pg.connect() as conn:
+            conn.execute(add,(self.entity,siren,other))
+            conn.execute(add,(self.other_entity,siren,target))
+        doc=uuid4()
+        args=(self.entity,doc)
+        manual="select billing_api.fixture_handoff(%s,%s,%s,null,null)"
+        auto="select billing_api.prepare_delivery(%s,%s,%s)"
+        snapshot="select snapshot from billing.documents where entity_id=%s and id=%s"
+        choice={"customer_id":str(self.client),"siren":siren,"address":target}
+        with self.as_user() as conn:
+            self.save(conn,doc,content={**self.content,"recipient_route":choice})
+            self.issue(conn,doc)
+        activate="update billing.fixture_recipient_entries set active=%s where entity_id=%s and address=%s"
+        with self.pg.connect() as conn:
+            before=value(conn,snapshot,args)
+            self.assertIs(before["recipient_directory_verified"],True)
+            conn.execute(activate,(False,self.entity,target))
+            conn.execute("update billing.customers set routing_address=%s,revision=revision+1 where id=%s",
+                         (other,self.client))
+        for sql,params in [(manual,(*args,"reserve")),(auto,(*args,uuid4()))]:
+            with self.assertRaisesRegex(psycopg.Error,"BILLING_RECIPIENT_INACTIVE"),self.as_user() as conn:
+                value(conn,sql,params)
+        with self.pg.connect() as conn:
+            self.assertEqual(value(conn,snapshot,args),before)
+            self.assertEqual(value(conn,"select count(*) from billing.fixture_channels where entity_id=%s",(self.entity,)),0)
+            self.assertEqual(value(conn,"select count(*) from billing.dispatches where entity_id=%s",(self.entity,)),0)
+            self.assertEqual(value(conn,"select last_value from billing.series where entity_id=%s",(self.entity,)),10000)
+            conn.execute(activate,(True,self.entity,target))
+        with self.as_user() as conn:
+            reserved=value(conn,manual,(*args,"reserve"))
+            endpoint=ET.fromstring(reserved["xml"]).find("{*}AccountingCustomerParty/{*}Party/{*}EndpointID")
+            self.assertEqual((endpoint.get("schemeID"),endpoint.text),("0225",target))
+            self.assertNotIn(other,reserved["xml"])
+            # The operator cannot deactivate the service until preparation commits.
+            with self.assertRaises(psycopg.errors.LockNotAvailable),self.pg.connect() as operator:
+                operator.execute("""select 1 from billing.fixture_recipient_entries
+                                  where entity_id=%s and address=%s for update nowait""",(self.entity,target))
+        with self.pg.connect() as conn:
+            conn.execute(activate,(False,self.entity,target))
+        with self.as_user() as conn:
+            for action in ("reserve","status"):
+                self.assertEqual(value(conn,manual,(*args,action)),reserved)
+            declared=value(conn,"select billing_api.fixture_handoff(%s,%s,'confirm',%s,'TEST-REPRISE')",
+                           (*args,reserved["issued"]))
+            self.assertEqual(declared["phase"],"declared")
+
+    def test_deleted_last_directory_entry_cannot_revert_to_a_manual_address(self):
+        self.routing_fixture()
+        doc=uuid4()
+        with self.as_user() as conn:
+            self.save(conn,doc)
+            self.issue(conn,doc)
+        with self.pg.connect() as conn:
+            self.assertIs(value(conn,"select snapshot->'recipient_directory_verified' from billing.documents where id=%s",(doc,)),True)
+            conn.execute("delete from billing.fixture_recipient_entries where entity_id=%s",(self.entity,))
+        with self.assertRaisesRegex(psycopg.Error,"BILLING_RECIPIENT_INACTIVE"),self.as_user() as conn:
+            value(conn,"select billing_api.prepare_delivery(%s,%s,%s)",(self.entity,doc,uuid4()))
+
+    def test_first_sandbox_attempt_rechecks_address_but_reconciliation_does_not(self):
+        _,target=self.routing_fixture()
+        doc,reference=uuid4(),uuid4()
+        args=(self.entity,doc)
+        auto="select billing_api.prepare_delivery(%s,%s,%s)"
+        claim="select billing.claim_sandbox_attempt(%s,%s,%s,%s,%s)"
+        context="select billing.sandbox_dispatch_context(%s,%s)"
+        activate="update billing.fixture_recipient_entries set active=%s where entity_id=%s and address=%s"
+        with self.as_user() as conn:
+            self.save(conn,doc)
+            self.issue(conn,doc)
+            prepared=value(conn,auto,(*args,uuid4()))
+        with self.pg.connect() as conn:
+            company=value(conn,"select coalesce(max(company_id),0)+1 from billing.sandbox_companies")
+            conn.execute("insert into billing.sandbox_companies values(%s,%s)",(self.entity,company))
+            conn.execute(activate,(False,self.entity,target))
+            for role in ("anon","authenticated","service_role","billing_writer","billing_report_worker"):
+                self.assertFalse(value(conn,"select has_function_privilege(%s,'billing.check_dispatch_recipient()','execute')",(role,)))
+        attempt=(*args,company,prepared["sha256"],reference)
+        with self.assertRaisesRegex(psycopg.Error,"BILLING_RECIPIENT_INACTIVE"),self.pg.connect() as conn:
+            value(conn,claim,attempt)
+        with self.as_user() as conn:
+            self.assertEqual(value(conn,auto,(*args,uuid4()))["xml"],prepared["xml"])
+        with self.pg.connect() as conn:
+            self.assertEqual(value(conn,context,args)["state"],"not_requested")
+            conn.execute(activate,(True,self.entity,target))
+            self.assertTrue(value(conn,claim,attempt))
+        with self.pg.connect() as conn:
+            conn.execute(activate,(False,self.entity,target))
+            self.assertFalse(value(conn,claim,attempt))
+            self.assertEqual(value(conn,context,args)["state"],"reconciliation_required")
+            self.assertTrue(value(conn,"select billing.save_sandbox_receipt(%s,%s,%s,%s,%s,'submitted',%s)",
+                                  (*args,company,reference,prepared["sha256"],7643)))
+            self.assertEqual(value(conn,context,args)["state"],"submitted")
+            self.assertEqual(value(conn,"select count(*) from billing.sandbox_attempts where entity_id=%s",(self.entity,)),1)
+
+    def test_unmarked_snapshot_obeys_a_directory_added_after_issue(self):
+        # Equivalent to an older snapshot without a directory marker or a service choice.
+        siren,target=self.routing_fixture(registered=False)
+        first,second=uuid4(),uuid4()
+        auto="select billing_api.prepare_delivery(%s,%s,%s)"
+        with self.as_user() as conn:
+            for doc in (first,second):
+                self.save(conn,doc)
+                self.issue(conn,doc)
+            self.assertIn(target,value(conn,auto,(self.entity,first,uuid4()))["xml"])
+        with self.pg.connect() as conn:
+            frozen=value(conn,"select snapshot from billing.documents where id=%s",(second,))
+            self.assertNotIn("recipient_directory_verified",frozen)
+            conn.execute("insert into billing.fixture_recipient_entries values(%s,%s,%s,false)",
+                         (self.entity,siren,target))
+        with self.assertRaisesRegex(psycopg.Error,"BILLING_RECIPIENT_INACTIVE"),self.as_user() as conn:
+            value(conn,auto,(self.entity,second,uuid4()))
+
     def test_customer_changed_in_another_tab_before_numbering(self):
         doc=uuid4()
         review="select billing_api.review_invoice(%s,%s,'invoice',null,%s)"

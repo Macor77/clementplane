@@ -62,7 +62,7 @@ function Workspace({entity,permission}) {
       </div>
       {follow?<Receivables b={balance} buyer={record.snapshot.buyer.name} {...{entity,data,write,command,reload}}/>:<>
         <DocumentPreview snapshot={record.snapshot}/>
-        <Delivery check={reporting?.failed?'unavailable':reporting?.checks.get(piece)} entity={entity} documentId={piece} client={client} invoiceEmail={record.snapshot.buyer.email} command={command} write={write}/>
+        <Delivery check={reporting?.failed?'unavailable':reporting?.checks.get(piece)} entity={entity} documentId={piece} client={client} invoiceEmail={record.snapshot.buyer.email} invoiceEndpoint={record.snapshot.buyer.routing_address} command={command} write={write}/>
       </>}
     </section>;
   }

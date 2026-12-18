@@ -21,11 +21,14 @@ export function createRecipientReader({authorize,request}){
     await check();
     let addresses;
     try{
-      const response=await request('https://api.superpdp.tech/v1.beta/french_directory/entries?number='+siren,{
+      const url='https://api.superpdp.tech/v1.beta/french_directory/entries?number='+siren;
+      const response=await request(url,{
         method:'GET',headers:{Accept:'application/json'},cache:'no-store',redirect:'error',
         credentials:'omit',referrerPolicy:'no-referrer',signal:stop,
       });
-      if(response.status!==200||response.redirected||
+      if(response.status===429)throw Error('BILLING_DIRECTORY_LIMIT');
+      if(response.status!==200||response.redirected||(response.url&&response.url!==url)||
+          response.headers.has('content-range')||
           !/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type')||''))throw Error();
       const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
       let text='',size=0;
@@ -41,7 +44,8 @@ export function createRecipientReader({authorize,request}){
         text+=decoder.decode();
       }finally{await reader.cancel().catch(()=>{});}
       addresses=activeAddresses(siren,JSON.parse(text));
-    }catch{
+    }catch(error){
+      if(!stop.aborted&&error?.message==='BILLING_DIRECTORY_LIMIT')throw Error('BILLING_DIRECTORY_LIMIT');
       throw Error(stop.aborted?'BILLING_DIRECTORY_INTERRUPTED':'BILLING_DIRECTORY_UNAVAILABLE');
     }
     // A withdrawn pilot seat or a changed session invalidates an in-flight reply.

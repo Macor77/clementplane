@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {superPdpHelp} from '../../src/billing/superPdpHelp.js';
+import {superPdpHelp,superPdpSubtitle,newCustomerHelp} from '../../src/billing/superPdpHelp.js';
 
 export async function buildDemo(){
   const logo=await readFile(new URL('../../public/brand/clementplane-logo-light.svg',import.meta.url));
@@ -29,7 +29,7 @@ export async function buildDemo(){
   return html.replace('LOGOHERE','data:image/svg+xml;base64,'+logo.toString('base64'))
     .replace('/* TRACKING_CODE */',()=>tracking).replace('/* TRACKING_CSS */',()=>trackingStyle)
     .replace('ARTICLE_CONTENT',()=>article).replace('/* ARTICLE_STYLE */',()=>css)
-    .replace('SUPER_PDP_HELP_DATA',()=>JSON.stringify(superPdpHelp).replaceAll('<','\\u003c'));
+    .replace('SUPER_PDP_HELP_DATA',()=>JSON.stringify({superPdpHelp,superPdpSubtitle,newCustomerHelp}).replaceAll('<','\\u003c'));
 }
 
 export async function testDemo(browser){
@@ -68,6 +68,8 @@ export async function testDemo(browser){
     await body('Une page SUPER PDP s’ouvrira');
     await body('automatiquement dans Clementplane');
     await body('aucune clé API à copier');
+    await body('Ajouter un client ne l’inscrit pas chez SUPER PDP');
+    assert.equal(await page.locator('.pdp-subtitle').innerText(),'(Plateforme agréée de facturation électronique)');
     await widths('aide au rattachement');
     await button.click();
     assert.ok(await panel.isHidden());
@@ -91,6 +93,25 @@ export async function testDemo(browser){
     await page.fill('#org-query','Léa');
     assert.equal(await page.locator('.org-card:visible').count(),1);
     await body('Campus du Parc');
+  }
+  async function checkNewCustomer(){
+    await go('billing');await go('new');await page.selectOption('#client','-1');
+    await page.fill('#company','Atelier des Îles');await page.fill('#email','atelier@example.invalid');
+    await body('Ton entreprise est déjà reliée');await body('Une adresse fictive trouvée');
+    await page.selectOption('#scenario','missing');assert.ok(await page.locator('#apply').isDisabled());
+    await go('saveDraft');await go('resume');await body('Aucune adresse de réception trouvée');
+    await page.selectOption('#scenario','many');assert.ok(await page.locator('#apply').isDisabled());
+    await page.selectOption('#service','Service formation');await widths('nouveau destinataire');
+    await page.fill('#company','Atelier des Îles bis');assert.ok(await page.locator('#apply').isDisabled());
+    await page.selectOption('#service','Service formation');await go('confirmIssue');
+    await body('À transmettre');await body('Atelier des Îles bis · Service formation');
+    assert.ok(await page.locator('[data-act="deliver"]').isVisible());
+    await go('billing');await go('new');await page.selectOption('#client',{label:'Atelier des Îles bis'});
+    assert.equal(await page.inputValue('#email'),'atelier@example.invalid');
+    await go('close');await go('connect');await body('Reliée en simulation');
+    await page.selectOption('#profile','1');await go('new');
+    assert.doesNotMatch(await page.locator('#client').innerText(),/Atelier des Îles/);
+    await go('close');await go('reset');await go('restart');
   }
   async function checkTracking(){
     await body('1 236,00 €');await body('516,00 €');
@@ -173,8 +194,9 @@ export async function testDemo(browser){
     await page.selectOption('#profile','0');await go('connect');await body('Non reliée');
     await go('billing');await body('Avoir intégral');
     await go('reset');await go('restart');await body('réinitialisée');
+    await go('connect');await go('begin');await go('allow');await checkNewCustomer();
     assert.deepEqual(problems,[]);
-    console.log('PASS démo autonome · Mes OF, trois profils, cinq largeurs, filtres, brouillon, relance, litige, justificatif, remise, rejet, mouvements et avoir, aucun réseau. SHA-256 '+createHash('sha256').update(html).digest('hex'));
+    console.log('PASS démo autonome · nouveau client et trois cas d’adressage, Mes OF, trois profils, cinq largeurs, filtres, brouillon, relance, litige, justificatif, remise, rejet, mouvements et avoir, aucun réseau. SHA-256 '+createHash('sha256').update(html).digest('hex'));
   }finally{await context.close();}
 }
 

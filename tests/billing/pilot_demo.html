@@ -59,7 +59,9 @@ aside{overflow-y:auto}
 nav button{min-width:0}
 .short-label{display:none}
 .link-title{display:flex;align-items:center;gap:8px}
-.link-title h2{min-width:0}
+.link-title>div{min-width:0}
+.link-title .pdp-subtitle{margin-top:3px;line-height:1.4;font-weight:400}
+.link-title .guide-toggle{align-self:flex-start}
 .link-title .guide-toggle{border-radius:50%;font-weight:700;width:36px;min-height:36px;padding:0;flex:none;color:#185598;background:white;border-color:#6390ba}
 .guide-toggle:hover,.guide-toggle[aria-expanded=true]{background:#185598;color:white}
 .guide{background:#f3f8fe;border-radius:12px;padding:16px 18px;text-align:left;max-width:100%}
@@ -131,8 +133,8 @@ const contacts=[
  ['Léa Simon','Service formation','lea@parc.example.invalid'],
  ['Jules Morel','Direction pédagogique','jules@metiers.example.invalid']
 ];
-const guideData=SUPER_PDP_HELP_DATA;
-const helpTitle=t=>`<div class="link-title"><h2>${t}</h2><button type="button" class="guide-toggle" data-act="help" aria-label="Aide · Relier mon entreprise à SUPER PDP" aria-expanded="false" aria-controls="connection-guide">?</button></div>`;
+const {superPdpHelp:guideData,superPdpSubtitle,newCustomerHelp}=SUPER_PDP_HELP_DATA;
+const helpTitle=t=>`<div class="link-title"><div><h2>${t}</h2><small class="pdp-subtitle">${esc(superPdpSubtitle)}</small></div><button type="button" class="guide-toggle" data-act="help" aria-label="Aide · Relier mon entreprise à SUPER PDP" aria-expanded="false" aria-controls="connection-guide">?</button></div>`;
 const helpPanel=()=>`<div class="guide" id="connection-guide" hidden>${guideData.map(([title,text])=>`<p><strong>${esc(title)}</strong>${esc(text)}</p>`).join('')}</div>`;
 /* TRACKING_CODE */
 let sims=boot(),user=0,page='billing',current=0,picked=0,flash='';
@@ -211,7 +213,7 @@ function connect(){
  <div><strong>Avec ma plateforme</strong><p>Vérifie qu’elle accepte tes factures de vente en XML UBL. Tu suis ensuite le dépôt et les retours chez elle.</p>
  ${btn('manualList','Gérer moi-même mes transmissions','link','file')}</div></div></section>
  <div class="split"><section id="connection-card" tabindex="-1" class="panel"><div class="row">${mark('link')}${linked()?tag('Reliée en simulation','green'):tag('Non reliée','amber')}</div>
- <div class="slim">${helpTitle('Relier mon entreprise à SUPER PDP')}</div>${helpPanel()}<p>Tu simules l’autorisation pour une seule entreprise. La réception reste inchangée.</p>
+ <div class="slim">${helpTitle('Relier mon entreprise à SUPER PDP')}</div>${helpPanel()}<p>${linked()?esc(newCustomerHelp):'Tu simules l’autorisation pour une seule entreprise. La réception reste inchangée.'}</p>
  ${item('file',company,'SIREN fictif '+siren,'')}${item('lock',name,'Propriétaire du compte fictif','')}
  <div class="stack">${linked()?btn('remove','Retirer le lien fictif','danger'):btn('begin','Simuler le rattachement','primary','link')}${btn('billing','Retour aux factures','link')}</div></section>
  <div><section class="panel"><h2>Comment ça marche ?</h2>
@@ -239,7 +241,8 @@ function detail(){
  <div class="row"><strong>Total TTC</strong><strong>${amount(d.gross)}</strong></div>
  ${d.credit?'<div class="row slim"><span>Avoir intégral</span><strong>− '+amount(d.gross)+'</strong></div>':''}
  <div class="stack">${!d.credit&&!received?btn('credit','Simuler un avoir intégral'):''}</div></section>
- <section class="panel"><h2>Transmission</h2><p>${esc(d.delivery)}</p>${transmission(d)}</section></div><div>
+ <section class="panel"><h2>Transmission</h2><p>${esc(d.delivery)}</p>
+ ${d.scenario?`<small>Destinataire fictif · ${esc(d.client)}${d.service?' · '+esc(d.service):''}</small>`:''}${transmission(d)}</section></div><div>
  <section class="panel"><h2>Encaissements</h2>
  ${d.payments.length?d.payments.map((m,i)=>item(m.cancelled?'reset':'check',amount(m.value)+' · '+m.method,frenchDay(m.day)+' · Règlement n° '+(i+1)+(m.ref?' · '+esc(m.ref):'')+(m.cancelled?' · Annulé':''),m.cancelled?'':btn('undo:'+i,'Annuler','link'),m.cancelled?'':'green')).join(''):'<p>Aucun règlement enregistré.</p>'}
  ${rest?'<div class="stack">'+btn('pay','Enregistrer un paiement','primary','plus')+'</div>':''}${movements(d)}</section>

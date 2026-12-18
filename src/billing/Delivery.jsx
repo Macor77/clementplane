@@ -108,7 +108,7 @@ function DocumentDelivery({entity,documentId,command,write,client,invoiceEmail,c
       {!to&&<p>Complète les adresses autorisées dans la fiche client.</p>}</fieldset>)}
     {state==='simulated'?<p role="status">Transmission simulée · Aucun envoi</p>:
       plan.channel==='platform'?
-        <ManualHandoff entity={entity} documentId={documentId} write={write} busy={op.busy}>
+        <ManualHandoff key={entity+'/'+documentId} entity={entity} documentId={documentId} write={write} busy={op.busy}>
           <button type="button" disabled={op.busy} onClick={()=>op.run(async()=>{
             setDelivery(await command('prepare_delivery',{p_entity:entity,p_document:documentId}));
           })}>Simuler la transmission</button>

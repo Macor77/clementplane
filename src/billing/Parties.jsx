@@ -4,10 +4,24 @@ import InvoiceIdentity from './InvoiceIdentity';
 import {useLocation} from 'react-router-dom';
 import BankSettings from './BankSettings';
 import FixtureConnection from './FixtureConnection';
+import {newCustomerHelp} from './superPdpHelp';
+import {recipientHint} from '../../services/billing/recipient-hint.mjs';
 import CustomerContacts from './CustomerContacts';
 import { Field } from './forms';
 import { useOperation } from './useOperation';
 import { formSaved,regimes } from './client';
+
+function RecipientStatus({customer,editing=false}){
+  const hint=recipientHint(customer);
+  if(!hint)return null;
+  if(!editing)return <small className="bill-recipient" data-attention={hint.attention||undefined}>{hint.label}</small>;
+  return <div className="bill-help">
+    <strong>Où ira la facture ?</strong>
+    <p>{newCustomerHelp}</p>
+    <p className="bill-recipient" data-attention={hint.attention||undefined} role="status">{hint.detail}</p>
+    <small>En simulation, l’annuaire réel n’est pas consulté. Tu peux enregistrer la fiche et la compléter plus tard.</small>
+  </div>;
+}
 
 export function PartyForm({row,settings,entity,command,reload,done,defaults,initialName,contact,correction}) {
   const [values,set]=useState(()=>({
@@ -83,6 +97,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {field('reform_group','Catégorie de l’entreprise',{options:[['unknown','À vérifier'],['sme_micro','PME ou microentreprise'],['large_eti','Grande entreprise ou ETI']]})}
       {check('french_services','Mon activité est établie en France métropolitaine et ces opérations relèvent de la TVA française')}
     </>):<details className="bill-card"><summary>Transmission des factures</summary><div className="bill-settings-grid">
+      <RecipientStatus customer={values} editing/>
       {field('routing_address','Adresse de facturation électronique')}
       {check('fiscal_verified','J’ai vérifié la situation fiscale de ce client pour ces opérations')}
       {values.country!=='FR'&&check('foreign_french_vat','Service international relevant de la TVA française, hors autoliquidation et régime particulier')}
@@ -110,6 +125,6 @@ export default function Parties({data,entity,command,reload,settings=false,owner
   return <><h2>Clients et contacts</h2>{write&&<button className="bill-primary" onClick={()=>setEditing('new')}>Nouveau client</button>}
     {data.directory.filter(c=>!c.customer_id).map(c=><article className="bill-card bill-row" key={c.contact_id}><div><strong>{c.organization_name}</strong><p>{c.email}</p></div>
       {write&&<button onClick={()=>setEditing('contact/'+c.contact_id)}>Compléter la facturation</button>}</article>)}
-    {data.customers.map(c=><article className="bill-card bill-row" key={c.id}><div><strong>{c.legal_name}</strong><p>{c.billing_email||c.address}</p></div>
+    {data.customers.map(c=><article className="bill-card bill-row" key={c.id}><div><strong>{c.legal_name}</strong><p>{c.billing_email||c.address}</p><RecipientStatus customer={c}/></div>
       {write&&<button onClick={()=>setEditing(c.id)}>Modifier</button>}</article>)}</>;
 }

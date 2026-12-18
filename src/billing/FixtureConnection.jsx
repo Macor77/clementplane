@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {rpc} from './client';
 import {Link,useLocation} from 'react-router-dom';
 import BillingHelp from './BillingHelp';
-import {superPdpHelp} from './superPdpHelp';
+import {superPdpHelp,superPdpSubtitle,newCustomerHelp} from './superPdpHelp';
 
 const states = {
   unlinked:['Non reliée','Vérifie ton entreprise avant de lancer la simulation.'],
@@ -73,7 +73,10 @@ export default function FixtureConnection({entity,company}){
     </section>
     <section className="bill-card bill-connection" id="bill-link-panel" tabIndex={-1} aria-label="Rattachement à SUPER PDP" aria-busy={busy}>
     <div className="bill-block-title">
-      <h3>Relier mon entreprise à SUPER PDP</h3>
+      <div className="bill-link-title">
+        <h3>Relier mon entreprise à SUPER PDP</h3>
+        <small>{superPdpSubtitle}</small>
+      </div>
       <BillingHelp label="Relier mon entreprise à SUPER PDP">
         {superPdpHelp.map(([title,detail])=><span className="bill-link-step" key={title}>
           <strong>{title}</strong> {detail}
@@ -86,6 +89,7 @@ export default function FixtureConnection({entity,company}){
     {error?<p role="alert" className="bill-error">{error}</p>:
       <div role="status">{phase?<p><strong>{states[phase][0]}</strong><br/>{states[phase][1]}</p>:
         <p>Vérification en cours…</p>}</div>}
+    {phase==='linked'&&<p className="bill-help">{newCustomerHelp}</p>}
     {removing&&<p>Retirer le rattachement fictif de cette entreprise ? Tes pièces seront conservées.</p>}
     <div className="bill-tools">
       {error?button('status','Relire le statut'):

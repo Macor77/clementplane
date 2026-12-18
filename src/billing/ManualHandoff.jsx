@@ -22,6 +22,25 @@ export default function ManualHandoff({entity,documentId,write,busy,children}){
     return ()=>{active=false;};
   },[entity,documentId]);
   const blocked=busy||op.busy;
+  // A lost response can follow a committed write. Offer only a status read
+  // until we know which route won, even if the request looked unsuccessful.
+  function submit(action){
+    if(blocked||error||!write)return;
+    const confirming=action==='confirm';
+    op.run(async()=>{
+      try{
+        const result=await read(entity,documentId,action,confirming?day:null,confirming?reference.trim():null);
+        if(confirming?(result.phase!=='declared'||result.reference!==reference.trim()||result.day!==day):
+            !['reserved','declared'].includes(result.phase)){
+          throw Error('État inattendu');
+        }
+        setInfo(result);setChoice(false);
+      }catch{
+        setInfo(null);setChoice(false);
+        setError('Réponse non confirmée. Relis le dépôt avant de poursuivre. Ne redépose pas la facture.');
+      }
+    });
+  }
   const refresh=<button type="button" disabled={blocked} onClick={()=>op.run(async()=>{
     setInfo(await read(entity,documentId));setError('');setChoice(false);
   })}>Relire le dépôt</button>;
@@ -45,16 +64,16 @@ export default function ManualHandoff({entity,documentId,write,busy,children}){
       <button type="button" onClick={download}>Télécharger le XML UBL de test</button>
       {write&&<details><summary>Marquer comme transmise sur une autre plateforme</summary>
         <p>Pour cet essai, utilise une date et une référence fictives. Vérifie-les avant de confirmer. Une fois enregistré, le dépôt ne peut plus être modifié ici.</p>
-        <label className="bill-field">Date du dépôt<input type="date" min={info.issued} max={today()} value={day} onChange={e=>setDay(e.target.value)}/></label>
-        <label className="bill-field">Référence du dépôt<input maxLength={80} value={reference} placeholder="Ex. TEST-123" onChange={e=>setReference(e.target.value)}/></label>
+        <label className="bill-field">Date du dépôt<input type="date" min={info.issued} max={today()} disabled={blocked} value={day} onChange={e=>setDay(e.target.value)}/></label>
+        <label className="bill-field">Référence du dépôt<input maxLength={80} disabled={blocked} value={reference} placeholder="Ex. TEST-123" onChange={e=>setReference(e.target.value)}/></label>
         <button type="button" className="bill-primary" disabled={blocked||!reference.trim()||!day||day<info.issued||day>today()}
-          onClick={()=>op.run(async()=>setInfo(await read(entity,documentId,'confirm',day,reference.trim())))}>Confirmer le dépôt fictif</button>
+          onClick={()=>submit('confirm')}>Confirmer le dépôt fictif</button>
       </details>}
     </>:write&&<>
       {choice?<div>
         <p>Vérifie que ta plateforme accepte les factures de vente en XML UBL. Préparer ce fichier réserve cette pièce au dépôt manuel et bloque l’envoi via SUPER PDP pour éviter un doublon.</p>
         <div className="bill-tools">
-          <button type="button" disabled={blocked} onClick={()=>op.run(async()=>setInfo(await read(entity,documentId,'reserve')))}>Préparer le XML pour ma plateforme</button>
+          <button type="button" disabled={blocked} onClick={()=>submit('reserve')}>Préparer le XML pour ma plateforme</button>
           <button type="button" disabled={blocked} onClick={()=>setChoice(false)}>Annuler</button>
         </div>
       </div>:<div className="bill-tools">

@@ -24,6 +24,9 @@
 .alertcase{background:#fffaf0;border-color:#e8c690}
 #tracking:focus{outline:2px solid #599bdd;outline-offset:3px}
 .stack,.stack>*,.split>*,.actions>*,.stack label>*{min-width:0}
+.buyer-example{padding:14px;border:1px solid #c8dcec;border-radius:12px;background:#f3f8fe}
+.buyer-example label,.buyer-example small{margin-top:11px}
+.buyer-example p{font-size:.87rem}
 .stack textarea{color:var(--ink);font:inherit;font-weight:400;resize:vertical;border-radius:9px;padding:10px;border:1px solid #cdd9e5;width:100%}
 .stack input[type=file]{padding:10px;font-size:13px}
 .split .amountbox{margin-top:15px}.split .amountbox p{color:#194671}

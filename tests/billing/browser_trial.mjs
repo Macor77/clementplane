@@ -33,6 +33,8 @@ try {
   const financialReads=[];
   const billingPages=[];
   let loseFixtureReply=false,acceptedFixtures=0;
+  let loseHandoffReply='';
+  const handoffWrites=[];
   let gateMode='normal';
   let simulatedHistory,historyComplete,paymentCheck;
   const deliveryRoutes=[];
@@ -50,6 +52,14 @@ try {
           entity_id:'autre',permission:'owner'}]});
       }else financialReads.push(path);
       const response=await route.fetch({url:gateway.origin+path+u.search});
+      if(path==='/rpc/fixture_handoff'){
+        const {p_action}=req.postDataJSON();
+        if(p_action!=='status')handoffWrites.push(p_action);
+        if(p_action===loseHandoffReply&&response.ok()){
+          loseHandoffReply='';
+          return route.fulfill({status:503,json:{message:'Retour fictif perdu après enregistrement'}});
+        }
+      }
       if(path==='/rpc/fixture_connection'){
         const request=req.postDataJSON();
         assert.deepEqual(Object.keys(request).sort(),['p_action','p_entity','p_version']);
@@ -142,6 +152,7 @@ try {
   const choose=label=>connection.getByRole('button',{name:label,exact:true}).click();
   await transmission.click();
   await expect(connection).toContainText('Non reliée');
+  await expect(connection.locator('.bill-link-title small')).toHaveText('(Plateforme agréée de facturation électronique)');
   const helpButton=connection.getByRole('button',{name:'Aide · Relier mon entreprise à SUPER PDP'});
   const helpContent=connection.locator('.bill-explainer p');
   const callsBeforeHelp=financialReads.filter(path=>path==='/rpc/fixture_connection').length;
@@ -152,6 +163,7 @@ try {
   await expect(helpContent).toContainText('Une page SUPER PDP s’ouvrira');
   await expect(helpContent).toContainText('automatiquement dans Clementplane');
   await expect(helpContent).toContainText('Tu gardes ton service de réception actuel');
+  await expect(helpContent).toContainText('Ajouter un client ne l’inscrit pas chez SUPER PDP');
   for(const width of [320,390,768,1440]){
     await page.setViewportSize({width,height:844});
     assert.ok(await connection.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'aide '+width);
@@ -227,6 +239,36 @@ try {
   await page.getByRole('button',{name:'Utiliser le compte exemple'}).click();
   await page.getByRole('button',{name:'Enregistrer le compte fictif'}).click();
   await expect(page.getByText('Compte enregistré ···· 0001')).toBeVisible();
+  const afterLink=financialReads.length;
+  await page.goto(base+'/formateur/facturation/clients');
+  await page.getByRole('button',{name:'Nouveau client',exact:true}).click();
+  await page.getByLabel('Dénomination ou nom professionnel',{exact:true}).fill('Atelier fictif du Canal');
+  await page.getByLabel('Adresse de facturation',{exact:true}).fill('12 rue fictive, 75000 Paris');
+  await page.getByLabel('E-mail de facturation',{exact:true}).fill('canal@example.invalid');
+  await page.locator('.billing summary').filter({hasText:'Transmission des factures'}).click();
+  const advice=page.locator('form .bill-recipient');
+  await expect(advice).toContainText('neuf chiffres');
+  await page.getByLabel('SIREN',{exact:true}).fill('000000009');
+  await expect(advice).toContainText('Ne recopie pas son e-mail');
+  const endpoint=page.getByLabel('Adresse de facturation électronique',{exact:true});
+  await endpoint.fill('canal@example.invalid');
+  await expect(advice).toContainText('contact e-mail');
+  await endpoint.fill('000000009');
+  await expect(advice).toContainText('plusieurs services');
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await advice.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'aide client '+width);
+  }
+  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+  const customerCard=page.locator('.billing article').filter({hasText:'Atelier fictif du Canal'});
+  await expect(customerCard).toContainText('Adresse renseignée · annuaire non consulté');
+  assert.equal(financialReads.slice(afterLink).some(path=>['/rpc/fixture_connection','/rpc/prepare_delivery','/rpc/prepare_recipients','/rpc/fixture_handoff'].includes(path)),false);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(base+'/formateur/facturation/parametres');
+  await transmission.click();
+  await expect(connection).toContainText('Reliée en simulation');
+  assert.equal(acceptedFixtures,2);
+  console.log('PASS client après rattachement · fiche créée, lien du vendeur inchangé, aucun accord client ni dépôt, aide sur quatre largeurs.');
   await page.goto(base+'/formateur/facturation');
   await page.getByRole('button',{name:'Nouvelle facture'}).click();
   await page.getByRole('checkbox',{name:'Atelier mobile'}).check();
@@ -610,7 +652,15 @@ try {
   await expect(manualSection).toContainText('À transmettre');
   await expect(page.getByRole('button',{name:'Simuler la transmission'})).toHaveCount(0);
   await manualSection.getByRole('button',{name:'Gérer ce dépôt moi-même'}).click();
+  const reread=page.getByRole('button',{name:'Relire le dépôt'});
+  const uncertain=page.getByText('Réponse non confirmée.',{exact:false});
+  loseHandoffReply='reserve';
   await manualSection.getByRole('button',{name:'Préparer le XML pour ma plateforme'}).click();
+  await expect(uncertain).toBeVisible();
+  await expect(manualSection).toHaveCount(0);
+  await reread.click();
+  await expect(manualSection).toContainText('Cette pièce est réservée au dépôt manuel');
+  assert.deepEqual(handoffWrites,['reserve']);
   const manualDownload=page.waitForEvent('download');
   await manualSection.getByRole('button',{name:'Télécharger le XML UBL de test'}).click();
   const manualSource=await readFile(await (await manualDownload).path());
@@ -623,12 +673,17 @@ try {
     await page.setViewportSize({width,height:844});
     assert.ok(await manualSection.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'dépôt manuel '+width);
   }
+  loseHandoffReply='confirm';
   await confirmDeposit.click();
+  await expect(uncertain).toBeVisible();
+  await expect(confirmDeposit).toHaveCount(0);
+  await reread.click();
   await expect(page.locator('.bill-delivery')).toContainText('Dépôt manuel déclaré');
   await page.reload();
   await expect(page.locator('.bill-delivery')).toContainText('TEST-ABC');
   assert.equal(financialReads.filter(p=>p==='/rpc/prepare_delivery').length,autoCount);
-  console.log('PASS dépôt manuel · XML sans rattachement, date et référence conservées, aucune transmission.');
+  assert.deepEqual(handoffWrites,['reserve','confirm']);
+  console.log('PASS dépôt manuel · deux réponses perdues après écriture, deux relectures, une réservation et une déclaration sans double dépôt.');
   await page.goto(base+'/formateur/facturation/parametres');
   const ownerCopy=page.waitForEvent('download');
   await page.getByRole('button',{name:'Exporter les données de l’entreprise'}).click();

@@ -20,7 +20,7 @@ function boot(){
   d.payments.push({value,day,method:'Virement',ref:'',cancelled:false});
   record(d,'Virement fictif de '+amount(value),day);
  }
- return [[a,b,c],[invoice(3,'DEMO-001')],[]].map(docs=>({docs,link:false,filter:{...listTools.initialList},draft:null}));
+ return [[a,b,c],[invoice(3,'DEMO-001')],[]].map(docs=>({docs,clients:jobs.map((j,i)=>({name:j[1],email:contacts[i][2]})),link:false,filter:{...listTools.initialList},draft:null}));
 }
 function dashboard(){
  const f=sim().filter;
@@ -191,16 +191,40 @@ function draftCard(){
  return d?`<section class="panel"><div class="row"><div><h2>Brouillon en cours</h2><p>${esc(d.client)} · ${amount(d.gross)} TTC</p></div>
  <div class="actions">${btn('resume','Reprendre le brouillon','primary')+btn('discard','Supprimer le brouillon','link')}</div></div></section>`:'';
 }
+// Synthetic recipient choices. These examples never query a directory and
+// never change the link of the issuing company.
+const services=['Service comptable','Service formation'];
+function recipientExample(d){
+ const examples=[['one','Une adresse'],['many','Plusieurs services'],['missing','Aucune adresse']];
+ return `<div id="buyer-example" class="buyer-example">
+  <strong>Réception du client</strong>
+  <p>${linked()?'Ton entreprise est déjà reliée. Le client garde sa propre plateforme.':'Le client garde sa plateforme. Tu peux gérer le dépôt toi-même.'}</p>
+  <label>Annuaire fictif · cas à essayer<select id="scenario">${choices(examples,d.scenario||'one')}</select></label>
+  <label id="service-choice">Service indiqué par le client<select id="service">${choices([['','Choisir le service'],...services.map(s=>[s,s])],d.service||'')}</select></label>
+  <small role="status" id="destination"></small></div>`;
+}
+function recipientState(){
+ const newClient=trimValue('client')==='-1';
+ const scenario=trimValue('scenario');
+ const many=scenario==='many';
+ const service=many?trimValue('service'):'';
+ get('service-choice').hidden=!many;
+ const ready=scenario==='one'||(many&&services.includes(service));
+ get('destination').textContent=ready?(many?'Destinataire fictif · '+service:'Une adresse fictive trouvée pour cet exemple.')+' Aucune facture envoyée.':
+  (many?'Demande au client quel service doit recevoir la facture.':'Vérifie l’adresse avec le client. Aucune adresse de réception trouvée.')+' Tu peux garder le brouillon.';
+ return {ready:!newClient||ready,scenario,service};
+}
 function issue(i,existing=null){
  picked=i;
- const d=existing||invoice(i,''),index=jobs.findIndex(j=>j[1]===d.client);
+ const d=existing||invoice(i,''),index=d.clientIndex??i;
  modal(existing?'Reprendre le brouillon':'Nouvelle facture',`<p>${people[user][1]} · Données fictives uniquement</p>
  <div class="stack">
  <label>Mission réalisée<select id="choosejob" ${existing?'disabled':''}>${choices(unbilled().map(k=>[k,jobs[k][0]]),i)}</select></label>
  <small>${d.day} · ${jobs[i][1]}</small>
- <label>Client facturé<select id="client">${choices([...jobs.map((j,k)=>[k,j[1]]),[-1,'Créer un nouveau client']],index)}</select></label>
+ <label>Client facturé<select id="client">${choices([...sim().clients.map((c,k)=>[k,c.name]),[-1,'Créer un nouveau client']],index)}</select></label>
  <label id="other-client" ${index===-1?'':'hidden'}>Nom du client<input id="company" required maxlength="100" value="${index===-1?esc(d.client):''}"></label>
  <label>Contact de facturation<input id="email" type="email" maxlength="160" required value="${esc(d.email)}"></label>
+ <div id="recipient" ${index===-1?'':'hidden'}>${recipientExample(d)}</div>
  <label>Bon de commande ou référence<input id="reference" maxlength="80" value="${esc(d.reference)}"></label>
  <label>Libellé de la prestation<input id="label" required maxlength="160" value="${esc(d.label)}"></label>
  <label>Quantité<input id="quantity" type="number" step="1" min="1" max="999" value="${d.quantity}" required></label>
@@ -212,13 +236,18 @@ function issue(i,existing=null){
  get('choosejob').onchange=e=>issue(Number(e.target.value));
  get('client').onchange=e=>{
   const k=Number(e.target.value);get('other-client').hidden=k!==-1;
-  get('email').value=k===-1?'':contacts[k][2];
+  get('email').value=k===-1?'':sim().clients[k].email;
+  get('recipient').hidden=k!==-1;
+  get('service').value='';get('scenario').value='one';update();
  };
  function update(){
   const price=invoicePrice();
-  get('apply').disabled=!price;
+  const {ready}=recipientState();get('apply').disabled=!price||!ready;
   get('projection').textContent=price?'Total HT · '+amount(price.ht)+'   /   Total TTC · '+amount(price.gross):'Vérifie la quantité et le tarif. Le total HT doit être compris entre 0,01 € et 99 999,99 €.';
  }
+ get('company').oninput=()=>{get('service').value='';update()};
+ get('scenario').onchange=()=>{get('service').value='';update()};
+ get('service').onchange=update;
  for(const field of ['money','quantity','vat'])get(field).oninput=update;
  update();
 }
@@ -231,10 +260,14 @@ function saveInvoice(draft){
  const price=invoicePrice();
  if(!price||!validInputs()||!unbilled().includes(picked))return;
  const k=Number(trimValue('client')),num='DEMO-'+String(Math.max(...sim().docs.map(d=>Number(d.num.split('-')[1])))+1).padStart(3,'0');
- const d={...invoice(picked,draft?'':num),...price,client:k===-1?trimValue('company'):jobs[k][1],
+ const {ready,scenario,service}=recipientState();
+ if(!draft&&!ready)return;
+ const client=k===-1?{name:trimValue('company'),service,scenario}:sim().clients[k];
+ const d={...invoice(picked,draft?'':num),...price,client:client.name,clientIndex:k,scenario:client.scenario,service:client.service,
   email:trimValue('email'),reference:trimValue('reference'),label:trimValue('label'),dueDate:trimValue('due')};
  pop();
  if(draft){sim().draft=d;return move('billing','Brouillon conservé pour cette session de démo.')}
+ if(k===-1)d.clientIndex=sim().clients.push({...client,email:d.email})-1;
  sim().draft=null;sim().docs.unshift(d);current=0;sim().filter={...listTools.initialList};
  move('detail','Facture fictive créée. Aucun envoi effectué.');
 }

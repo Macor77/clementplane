@@ -204,15 +204,16 @@ function recipientExample(d){
   <small role="status" id="destination"></small></div>`;
 }
 function recipientState(){
- const newClient=trimValue('client')==='-1';
- const scenario=trimValue('scenario');
+ const k=Number(trimValue('client'));
+ const scenario=k===-1?trimValue('scenario'):sim().clients[k].scenario;
+ get('recipient').hidden=!scenario;get('scenario').disabled=k!==-1;
  const many=scenario==='many';
  const service=many?trimValue('service'):'';
  get('service-choice').hidden=!many;
  const ready=scenario==='one'||(many&&services.includes(service));
  get('destination').textContent=ready?(many?'Destinataire fictif · '+service:'Une adresse fictive trouvée pour cet exemple.')+' Aucune facture envoyée.':
   (many?'Demande au client quel service doit recevoir la facture.':'Vérifie l’adresse avec le client. Aucune adresse de réception trouvée.')+' Tu peux garder le brouillon.';
- return {ready:!newClient||ready,scenario,service};
+ return {ready:!scenario||ready,scenario,service};
 }
 function issue(i,existing=null){
  picked=i;
@@ -237,8 +238,7 @@ function issue(i,existing=null){
  get('client').onchange=e=>{
   const k=Number(e.target.value);get('other-client').hidden=k!==-1;
   get('email').value=k===-1?'':sim().clients[k].email;
-  get('recipient').hidden=k!==-1;
-  get('service').value='';get('scenario').value='one';update();
+  get('service').value='';get('scenario').value=sim().clients[k]?.scenario||'one';update();
  };
  function update(){
   const price=invoicePrice();
@@ -262,8 +262,8 @@ function saveInvoice(draft){
  const k=Number(trimValue('client')),num='DEMO-'+String(Math.max(...sim().docs.map(d=>Number(d.num.split('-')[1])))+1).padStart(3,'0');
  const {ready,scenario,service}=recipientState();
  if(!draft&&!ready)return;
- const client=k===-1?{name:trimValue('company'),service,scenario}:sim().clients[k];
- const d={...invoice(picked,draft?'':num),...price,client:client.name,clientIndex:k,scenario:client.scenario,service:client.service,
+ const client=k===-1?{name:trimValue('company'),scenario}:sim().clients[k];
+ const d={...invoice(picked,draft?'':num),...price,client:client.name,clientIndex:k,scenario,service,
   email:trimValue('email'),reference:trimValue('reference'),label:trimValue('label'),dueDate:trimValue('due')};
  pop();
  if(draft){sim().draft=d;return move('billing','Brouillon conservé pour cette session de démo.')}

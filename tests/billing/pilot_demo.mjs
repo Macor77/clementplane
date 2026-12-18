@@ -108,7 +108,13 @@ export async function testDemo(browser){
     assert.ok(await page.locator('[data-act="deliver"]').isVisible());
     await go('billing');await go('new');await page.selectOption('#client',{label:'Atelier des Îles bis'});
     assert.equal(await page.inputValue('#email'),'atelier@example.invalid');
-    await go('close');await go('connect');await body('Reliée en simulation');
+    assert.equal(await page.inputValue('#service'),'');
+    assert.ok(await page.locator('#apply').isDisabled());
+    await page.selectOption('#service','Service comptable');await go('saveDraft');await go('resume');
+    assert.equal(await page.inputValue('#service'),'Service comptable');
+    await go('confirmIssue');await body('Atelier des Îles bis · Service comptable');
+    await go('billing');await go('detail:1');await body('Atelier des Îles bis · Service formation');
+    await go('billing');await go('connect');await body('Reliée en simulation');
     await page.selectOption('#profile','1');await go('new');
     assert.doesNotMatch(await page.locator('#client').innerText(),/Atelier des Îles/);
     await go('close');await go('reset');await go('restart');

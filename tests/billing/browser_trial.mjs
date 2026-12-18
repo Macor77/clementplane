@@ -21,9 +21,10 @@ let browser,debugPage;
 try {
   for(let i=0;i<80;i++){if(server.exitCode!==null)throw new Error('Port de recette occupé');if(await fetch(base).then(r=>r.ok).catch(()=>false))break;await new Promise(r=>setTimeout(r,100));}
   browser=await chromium.launch({executablePath:e.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined,args:['--no-sandbox']});
-  const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'}), user={id:e.BILLING_TRIAL_OWNER,email:'test@example.invalid',aud:'authenticated',role:'authenticated'};
+  const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+  const page=await context.newPage(), user={id:e.BILLING_TRIAL_OWNER,email:'test@example.invalid',aud:'authenticated',role:'authenticated'};
   debugPage=page;
-  await page.context().addInitScript(({token,user})=>{localStorage.setItem('sb-127-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_in:600,
+  await context.addInitScript(({token,user})=>{localStorage.setItem('sb-127-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_in:600,
     expires_at:Math.floor(Date.now()/1000)+600,token_type:'bearer',user}));sessionStorage.setItem('timeforma_active_space','trainer');},{token:e.BILLING_TRIAL_TOKEN,user});
   page.on('dialog',d=>d.accept());
   page.on('pageerror',error=>console.error('Erreur de rendu',error.name,error.message.slice(0,250)));
@@ -40,7 +41,7 @@ try {
   let gateMode='normal';
   let simulatedHistory,historyComplete,paymentCheck;
   const deliveryRoutes=[];
-  await page.context().route('**/*',async route=>{
+  await context.route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url());
     if(u.origin===base&&/\/BillingPage-[^/]+\.js$/.test(u.pathname))billingPages.push(u.pathname);
     if(u.origin===base||u.protocol==='blob:')return route.continue();
@@ -826,7 +827,8 @@ try {
   console.log('PASS destinataire · changement de client et panne après vérification, nouvelle confirmation requise.');
   // The invoice stays open while a second tab edits the customer through
   // the same local gateway. Both tabs use the same isolated trainer identity.
-  const secondTab=await page.context().newPage();
+  const secondTab=await context.newPage();
+  secondTab.on('dialog',dialog=>dialog.accept());
   const correctedBuyer='Institut des Deux Services corrigé';
   try{
     await secondTab.goto(base+'/formateur/facturation/clients');

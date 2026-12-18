@@ -14,7 +14,7 @@ export function activeAddresses(siren,body){
   for(const row of body.data){
     const address=row?.identifier;
     if(row?.company?.number!==siren||typeof row.is_active!=='boolean'||typeof address!=='string'||
-      !address.startsWith('0225:'+siren)||address.length>105||/[\s:\p{C}@<>]/u.test(address.slice(5))||
+      !address.startsWith('0225:'+siren)||address.length>105||!/^[a-zA-Z0-9._-]+$/.test(address.slice(5))||
       address.toLowerCase().endsWith('_replyto')||seen.has(address))bad();
     seen.add(address);
     // The UBL writer emits schemeID="0225" separately.

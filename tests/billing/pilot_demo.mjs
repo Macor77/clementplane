@@ -22,6 +22,7 @@ export async function buildDemo(){
   };
   const tracking=[
     await inline('listTools','../../services/billing/invoice-list.mjs','invoicePeriods,invoiceViews,initialList,invoiceOverview,selectInvoices,issuePeriod'),
+    await inline('directoryTools','../../services/billing/recipient-directory.mjs','activeAddresses'),
     await inline('movementTools','../../services/billing/providers/superpdp-movements.mjs','previewMovements'),
     await source('pilot_tracking.js'),
   ].join('\n');
@@ -102,6 +103,12 @@ export async function testDemo(browser){
     await go('saveDraft');await go('resume');await body('Aucune adresse de réception trouvée');
     await page.selectOption('#scenario','many');assert.ok(await page.locator('#apply').isDisabled());
     await page.selectOption('#service','Service formation');await widths('nouveau destinataire');
+    await body('000000010_FORMATION');
+    await page.click('#directory-test');await body('Recherche interrompue');
+    assert.ok(await page.locator('#apply').isDisabled());
+    await widths('coupure de l’annuaire');await page.click('#directory-test');
+    assert.equal(await page.inputValue('#service'),'Service formation');
+    await body('000000010_FORMATION');assert.ok(await page.locator('#apply').isEnabled());
     await page.fill('#company','Atelier des Îles bis');assert.ok(await page.locator('#apply').isDisabled());
     await page.selectOption('#service','Service formation');await go('confirmIssue');
     await body('À transmettre');await body('Atelier des Îles bis · Service formation');
@@ -110,10 +117,12 @@ export async function testDemo(browser){
     assert.equal(await page.inputValue('#email'),'atelier@example.invalid');
     assert.equal(await page.inputValue('#service'),'');
     assert.ok(await page.locator('#apply').isDisabled());
-    await page.selectOption('#service','Service comptable');await go('saveDraft');await go('resume');
+    await page.selectOption('#service','Service comptable');await page.click('#directory-test');
+    assert.ok(await page.locator('#apply').isDisabled());
+    await go('saveDraft');await go('resume');
     assert.equal(await page.inputValue('#service'),'Service comptable');
-    await go('confirmIssue');await body('Atelier des Îles bis · Service comptable');
-    await go('billing');await go('detail:1');await body('Atelier des Îles bis · Service formation');
+    await go('confirmIssue');await body('Atelier des Îles bis · Service comptable');await body('000000010_COMPTA');
+    await go('billing');await go('detail:1');await body('Atelier des Îles bis · Service formation');await body('000000010_FORMATION');
     await go('billing');await go('connect');await body('Reliée en simulation');
     await page.selectOption('#profile','1');await go('new');
     assert.doesNotMatch(await page.locator('#client').innerText(),/Atelier des Îles/);
@@ -202,7 +211,7 @@ export async function testDemo(browser){
     await go('reset');await go('restart');await body('réinitialisée');
     await go('connect');await go('begin');await go('allow');await checkNewCustomer();
     assert.deepEqual(problems,[]);
-    console.log('PASS démo autonome · nouveau client et trois cas d’adressage, Mes OF, trois profils, cinq largeurs, filtres, brouillon, relance, litige, justificatif, remise, rejet, mouvements et avoir, aucun réseau. SHA-256 '+createHash('sha256').update(html).digest('hex'));
+    console.log('PASS démo autonome · adresses actives et reprise après coupure, Mes OF, trois profils, cinq largeurs, filtres, brouillon, relance, litige, justificatif, remise, rejet, mouvements et avoir, aucun réseau. SHA-256 '+createHash('sha256').update(html).digest('hex'));
   }finally{await context.close();}
 }
 

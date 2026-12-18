@@ -23,7 +23,7 @@ export function recipientHint(customer){
     detail:'Le début de l’adresse diffère du SIREN. Vérifie le destinataire. Une adresse dédiée au bac à sable peut être différente.'
   };
   return {
-    attention:false,label:'Adresse renseignée · annuaire non consulté',
+    attention:false,label:'Adresse renseignée · annuaire réel non consulté',
     detail:'Adresse renseignée. Si ton client a plusieurs services, vérifie avec lui lequel doit recevoir la facture.'
   };
 }

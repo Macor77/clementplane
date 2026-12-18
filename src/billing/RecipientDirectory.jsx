@@ -20,7 +20,9 @@ function Lookup({entity,customer,choice,onChoose,onSingle,busy}){
   const invoice=!!onChoose;
   useEffect(()=>{
     const controller=new AbortController();
+    let expiry;
     const timer=setTimeout(async()=>{
+      expiry=setTimeout(()=>{controller.abort();setResult({failed:true});},8000);
       try{
         const reply=await rpc('fixture_recipient_directory',{p_entity:entity,p_siren:siren},controller.signal);
         if(controller.signal.aborted)return;
@@ -29,9 +31,9 @@ function Lookup({entity,customer,choice,onChoose,onSingle,busy}){
         setResult(next);
       }catch{
         if(!controller.signal.aborted)setResult({failed:true});
-      }
+      }finally{clearTimeout(expiry);}
     },invoice?0:300);
-    return ()=>{clearTimeout(timer);controller.abort();};
+    return ()=>{clearTimeout(timer);clearTimeout(expiry);controller.abort();};
   },[entity,siren,invoice,attempt,onSingle]);
   if(!result)return <small className="bill-help" role="status">Recherche dans l’annuaire fictif…</small>;
   if(!result.failed&&!result.known&&!choice)return null;
@@ -45,7 +47,7 @@ function Lookup({entity,customer,choice,onChoose,onSingle,busy}){
   return <section className="bill-directory" aria-label="Adresse de réception du client">
     <strong>{invoice?'Service destinataire de cette facture':'Adresse de réception du client'}</strong>
     <small>Annuaire fictif · SIREN {siren}</small>
-    {result.failed?<p role="alert">Recherche interrompue. Vérifie l’adresse avant l’émission. Tu peux conserver le brouillon.</p>:
+    {result.failed?<p role="alert">Recherche interrompue. Vérifie l’adresse avant l’émission. {invoice?'Tu peux conserver le brouillon.':'Tu peux compléter la fiche plus tard.'}</p>:
       !addresses.length?<p role="status">Aucune adresse active trouvée. Vérifie le SIREN et demande l’adresse au client.</p>:
       !invoice?<><p role="status">{single?
         (matches?'Adresse trouvée · '+addresses[0]:'Une adresse est proposée · '+addresses[0]+'. Vérifie la saisie dans la rubrique Transmission des factures.'):

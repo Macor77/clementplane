@@ -36,7 +36,7 @@ test('Annuaire · adresse unique, absence, inactivité et services distincts, sa
 });
 test('Une seule entrée ambiguë, hors client ou incompréhensible bloque toute suggestion',()=>{
   for(const bad of [{...row(),company:{number:'000000011'}},{...row(),identifier:'0225:000000011'},
-    {...row(),identifier:'0088:'+siren},row('_replyto'),row('@test'),row(' '),row('_COMPTA'),row('_X','false'),null]){
+    {...row(),identifier:'0088:'+siren},row('_replyto'),row('@test'),row('/test'),row(' '),row('_COMPTA'),row('_X','false'),null]){
     assert.throws(()=>activeAddresses(siren,{data:[...data,bad]}));
   }
   for(const patch of [{has_more:true},{has_after:true},{has_before:true},{count:4},{data:null}]){

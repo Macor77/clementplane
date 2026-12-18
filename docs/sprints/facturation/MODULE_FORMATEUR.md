@@ -164,3 +164,17 @@ Le rattachement concerne l’entreprise qui émet la facture. Tant que son autor
 - Dans le module intégré, ajouter un client professionnel français après le rattachement fictif. La rubrique Transmission indique les champs à vérifier. L’adresse reste signalée comme non contrôlée dans l’annuaire. Une fiche enregistrée laisse inchangés l’autorisation du vendeur et les dépôts. Les contrôles de la facture restent du ressort du serveur. Aucun appel à l’annuaire réel.
 - Dans la démo autonome, passer par Nouvelle facture puis Créer un nouveau client. Pour cet exemple de facturation entre entreprises françaises, essayer une adresse unique, plusieurs services ou aucune adresse. Si un choix manque, le brouillon reste disponible. Modifier le nom du client annule le choix du service. Pour un client ayant plusieurs services, le choix reste propre à chaque facture. La reprise du brouillon retrouve le service choisi. Après émission fictive, la fiche reste disponible pour la mission suivante du même profil, jusqu’à réinitialisation. Les trois résultats proviennent d’exemples locaux choisis par le testeur.
 - Dans la base de recette, simuler la perte de la réponse après réservation du fichier puis après déclaration du dépôt manuel. Une lecture du statut est alors proposée avant toute nouvelle action. La relecture récupère le fichier réservé puis la référence déjà enregistrée. Ce scénario ne démontre aucune garantie de dédoublonnage d’un prestataire externe.
+
+### Trouver le destinataire par SIREN · 18 décembre 2026
+
+**Parcours intégré dans la recette isolée.** Dans la fiche d’une entreprise française, saisir un SIREN de test. L’adresse de réception électronique est distincte du contact e-mail. Aucune inscription et aucun envoi ne découlent de la recherche. Les exemples ci-dessous sont chargés par le scénario Chromium dans la base temporaire.
+
+| SIREN fictif | Annuaire fictif | Résultat attendu |
+| --- | --- | --- |
+| 000000009 | Une adresse active et une ancienne | Le champ vide est complété. La saisie manuelle reste prioritaire si elle a commencé. |
+| 000000010 | Deux services actifs et une ancienne adresse | Choisir le service sur chaque facture. Rouvrir le brouillon pour retrouver ce choix. Le service de la facture précédente ne devient pas celui du client. |
+| 000000011 | Adresse inactive | Corriger la fiche ou conserver le brouillon. Une panne affiche une proposition de relecture distincte de l’absence de destinataire actif. |
+
+Changer de client efface le service de la facture en cours de saisie. Modifier le SIREN, le pays ou le type du client dans sa fiche réinitialise l’adresse de réception et la vérification fiscale dans le formulaire. L’enregistrement est explicite. Avant l’émission, le serveur vérifie la portée du choix et l’activité de l’adresse. Pour un choix périmé, corriger la destination puis recommencer le contrôle. Aucun numéro n’est consommé en cas de refus. Le XML émis conserve l’adresse retenue dans le champ EndpointID du client.
+
+**Démo autonome.** Depuis Nouvelle facture, choisir Créer un nouveau client, puis Plusieurs services. Après le choix du service, utiliser Simuler une coupure, puis Relire l’annuaire fictif. Vérifier la reprise du choix et l’adresse affichée sur la pièce. Les noms de services de la démo sont fictifs. L’annuaire réel ne fournit pas nécessairement ces libellés.

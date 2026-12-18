@@ -14,7 +14,7 @@ test('Un client sans adresse peut être enregistré sans lui attribuer celle du 
 test('Une adresse saisie reste distincte d’une confirmation de l’annuaire et d’un accord SUPER PDP',()=>{
   for(const routing_address of ['000000001','000000001_FORMATION']){
     const hint=recipientHint({...buyer,routing_address});
-    assert.match(hint.label,/annuaire non consulté/);
+    assert.match(hint.label,/annuaire réel non consulté/);
     assert.doesNotMatch(hint.label,/reliée|vérifiée|validée/i);
     assert.match(hint.detail,/plusieurs services/);
   }

@@ -285,7 +285,7 @@ try {
   }
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
   const customerCard=page.locator('.billing article').filter({hasText:'Atelier fictif du Canal'});
-  await expect(customerCard).toContainText('Adresse renseignée · annuaire non consulté');
+  await expect(customerCard).toContainText('Adresse renseignée · annuaire réel non consulté');
   assert.equal(financialReads.slice(afterLink).some(path=>['/rpc/fixture_connection','/rpc/prepare_delivery','/rpc/prepare_recipients','/rpc/fixture_handoff'].includes(path)),false);
   await page.setViewportSize({width:390,height:844});
   await page.goto(base+'/formateur/facturation/parametres');

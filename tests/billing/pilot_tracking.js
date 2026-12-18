@@ -193,27 +193,49 @@ function draftCard(){
 }
 // Synthetic recipient choices. These examples never query a directory and
 // never change the link of the issuing company.
-const services=['Service comptable','Service formation'];
+const directoryExamples={
+ one:{number:'000000009',services:[['','Service comptable']]},
+ many:{number:'000000010',services:[['_COMPTA','Service comptable'],['_FORMATION','Service formation']]},
+ missing:{number:'000000011',services:[]}
+};
+function demoAddresses(scenario){
+ const {number,services}=directoryExamples[scenario];
+ const entry=(suffix,is_active)=>({company:{number},identifier:'0225:'+number+suffix,is_active});
+ const rows=[...services.map(([suffix])=>entry(suffix,true)),entry('_ANCIEN',false)];
+ return directoryTools.activeAddresses(number,{data:rows}).map(address=>({
+  address,label:services.find(([suffix])=>number+suffix===address)[1]
+ }));
+}
 function recipientExample(d){
- const examples=[['one','Une adresse'],['many','Plusieurs services'],['missing','Aucune adresse']];
+ const examples=[['one','Une adresse'],['many','Plusieurs services'],['missing','Aucune adresse active']];
  return `<div id="buyer-example" class="buyer-example">
   <strong>Réception du client</strong>
   <p>${linked()?'Ton entreprise est déjà reliée. Le client garde sa propre plateforme.':'Le client garde sa plateforme. Tu peux gérer le dépôt toi-même.'}</p>
   <label>Annuaire fictif · cas à essayer<select id="scenario">${choices(examples,d.scenario||'one')}</select></label>
-  <label id="service-choice">Service indiqué par le client<select id="service">${choices([['','Choisir le service'],...services.map(s=>[s,s])],d.service||'')}</select></label>
-  <small role="status" id="destination"></small></div>`;
+  <small id="sample-siren"></small>
+  <label id="service-choice">Service indiqué par le client<select id="service">${choices([['','Choisir le service'],...demoAddresses('many').map(s=>[s.label,s.label])],d.service||'')}</select></label>
+  <div role="status" id="destination"></div>
+  <button type="button" class="link" id="directory-test">Simuler une coupure</button></div>`;
 }
 function recipientState(){
  const k=Number(trimValue('client'));
  const scenario=k===-1?trimValue('scenario'):sim().clients[k].scenario;
  get('recipient').hidden=!scenario;get('scenario').disabled=k!==-1;
- const many=scenario==='many';
- const service=many?trimValue('service'):'';
+ if(!scenario)return {ready:true};
+ const interrupted=get('directory-test').dataset.offline==='yes';
+ const number=directoryExamples[scenario].number;
+ const rows=interrupted?[]:demoAddresses(scenario);
+ const many=rows.length>1;
+ const service=scenario==='many'?trimValue('service'):'';
  get('service-choice').hidden=!many;
- const ready=scenario==='one'||(many&&services.includes(service));
- get('destination').textContent=ready?(many?'Destinataire fictif · '+service:'Une adresse fictive trouvée pour cet exemple.')+' Aucune facture envoyée.':
-  (many?'Demande au client quel service doit recevoir la facture.':'Vérifie l’adresse avec le client. Aucune adresse de réception trouvée.')+' Tu peux garder le brouillon.';
- return {ready:!scenario||ready,scenario,service};
+ get('sample-siren').textContent='SIREN de démonstration · '+number;
+ get('directory-test').textContent=interrupted?'Relire l’annuaire fictif':'Simuler une coupure';
+ const endpoint=many?rows.find(row=>row.label===service)?.address:rows[0]?.address;
+ get('destination').classList.toggle('found',!!endpoint);
+ get('destination').textContent=interrupted?'Recherche interrompue. Tes saisies sont conservées. Relis l’annuaire ou garde le brouillon.':
+  endpoint?(many?'Service sélectionné':'Une adresse fictive trouvée')+' · '+endpoint:
+  (many?'Demande au client quel service doit recevoir la facture.':'Aucune adresse de réception trouvée. Vérifie le SIREN avec le client.')+' Tu peux garder le brouillon.';
+ return {ready:!!endpoint,scenario,service,endpoint};
 }
 function issue(i,existing=null){
  picked=i;
@@ -238,6 +260,7 @@ function issue(i,existing=null){
  get('client').onchange=e=>{
   const k=Number(e.target.value);get('other-client').hidden=k!==-1;
   get('email').value=k===-1?'':sim().clients[k].email;
+  get('directory-test').dataset.offline='no';
   get('service').value='';get('scenario').value=sim().clients[k]?.scenario||'one';update();
  };
  function update(){
@@ -248,6 +271,10 @@ function issue(i,existing=null){
  get('company').oninput=()=>{get('service').value='';update()};
  get('scenario').onchange=()=>{get('service').value='';update()};
  get('service').onchange=update;
+ get('directory-test').onclick=()=>{
+  const button=get('directory-test');
+  button.dataset.offline=button.dataset.offline==='yes'?'no':'yes';update();
+ };
  for(const field of ['money','quantity','vat'])get(field).oninput=update;
  update();
 }
@@ -260,10 +287,10 @@ function saveInvoice(draft){
  const price=invoicePrice();
  if(!price||!validInputs()||!unbilled().includes(picked))return;
  const k=Number(trimValue('client')),num='DEMO-'+String(Math.max(...sim().docs.map(d=>Number(d.num.split('-')[1])))+1).padStart(3,'0');
- const {ready,scenario,service}=recipientState();
+ const {ready,scenario,service,endpoint}=recipientState();
  if(!draft&&!ready)return;
  const client=k===-1?{name:trimValue('company'),scenario}:sim().clients[k];
- const d={...invoice(picked,draft?'':num),...price,client:client.name,clientIndex:k,scenario,service,
+ const d={...invoice(picked,draft?'':num),...price,client:client.name,clientIndex:k,scenario,service,endpoint,
   email:trimValue('email'),reference:trimValue('reference'),label:trimValue('label'),dueDate:trimValue('due')};
  pop();
  if(draft){sim().draft=d;return move('billing','Brouillon conservé pour cette session de démo.')}

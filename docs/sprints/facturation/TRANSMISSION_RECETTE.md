@@ -106,3 +106,17 @@ La [réponse du support](DONNEES_ET_CONTRATS.md#encaissements--réponse-du-suppo
 Dans la démo autonome, choisir Camille, simuler le rattachement puis émettre la mission SST et simuler sa remise. Ajouter 75 € puis 45 € et annuler le premier règlement. Les mouvements affichés sont +75 €, +45 €, −75 €. Le net vaut 45 € et le reste dû 255 €. Ce scénario illustratif ne vérifie ni les dates de déclaration fiscale ni la ventilation TVA. Aucun appel vers le prestataire.
 
 Sans rattachement, ouvrir le suivi de DEMO-002. Tester les périodes, la relance fictive, le signalement, la note interne, le justificatif fictif et la fin du suivi. Contrôler que les relances sont suspendues pendant le litige, que le solde de 300 € reste inchangé à la clôture et que les traces sont conservées jusqu’à la réinitialisation. Seuls les deux profils pilotes voient le module. La démo autonome illustre une mission par brouillon. Le module intégré reste la référence pour les factures regroupées et l’édition des originaux.
+
+## Annuaire du destinataire · 18 décembre 2026
+
+La [référence SUPER PDP 1.45.0.beta](https://www.superpdp.tech/openapi/#superpdp/tag/french_directory/GET/v1.beta/french_directory/entries) distingue la recherche des adresses françaises d’un client par numéro et la gestion des inscriptions de l’entreprise émettrice. Le lecteur serveur prépare uniquement la requête GET de recherche par SIREN. Il exige une vérification d’accès avant et après lecture et un transport fourni par le serveur. Il ne contient aucune clé et n’est pas branché à un compte externe. L’ouverture du pilote ne doit pas activer ce transport.
+
+Le lecteur vérifie le SIREN de chaque entreprise retournée, le préfixe 0225, l’activité explicite et l’absence de doublon. Une réponse partielle, incohérente, redirigée ou trop volumineuse échoue sans remplacement par une adresse supposée. Seules les adresses actives sont retournées, sans les coordonnées du client. Le préfixe est séparé du contenu XML. Une réponse valide sans adresse active est distincte d’une consultation en échec.
+
+La base jetable charge 032_test_directory.sql avant 033_issue_review.sql. Recréer la base de recette pour ces essais. Seuls les pilotes disposant du droit d’écriture dans l’entreprise peuvent consulter ses exemples fictifs. Les profils autorisés ne peuvent pas alimenter cet annuaire. Les paires de test Burger Queen et Tricatel conservent leur vérification spécifique. Pour les fiches sans jeu de données associé, les contrôles de saisie habituels restent applicables sans présumer une consultation externe.
+
+| Validation | Preuve recherchée | Limite |
+| --- | --- | --- |
+| Contrat du lecteur | Tests Node avec réponses injectées, accès retiré en cours de lecture, mauvaise entreprise, panne et contenu incomplet | Valider encore les droits, la disponibilité, les formats et les limites du service distant. |
+| Revue et émission | Deux prestations du même client affectées à deux services, adresses XML distinctes, activité et SIREN revérifiés après sauvegarde | Base PostgreSQL de recette uniquement. |
+| Formateur | Saisie manuelle préservée, relecture après coupure, sélection, correction, reprise du brouillon et changement de client | Chromium sur données fictives. Téléphone physique et annuaire externe encore à valider. |

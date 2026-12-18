@@ -242,7 +242,7 @@ function detail(){
  ${d.credit?'<div class="row slim"><span>Avoir intégral</span><strong>− '+amount(d.gross)+'</strong></div>':''}
  <div class="stack">${!d.credit&&!received?btn('credit','Simuler un avoir intégral'):''}</div></section>
  <section class="panel"><h2>Transmission</h2><p>${esc(d.delivery)}</p>
- ${d.scenario?`<small>Destinataire fictif · ${esc(d.client)}${d.service?' · '+esc(d.service):''}</small>`:''}${transmission(d)}</section></div><div>
+ ${d.scenario?`<small>Destinataire fictif · ${esc(d.client)}${d.service?' · '+esc(d.service):''}</small><small>Adresse de réception simulée · ${esc(d.endpoint)}</small>`:''}${transmission(d)}</section></div><div>
  <section class="panel"><h2>Encaissements</h2>
  ${d.payments.length?d.payments.map((m,i)=>item(m.cancelled?'reset':'check',amount(m.value)+' · '+m.method,frenchDay(m.day)+' · Règlement n° '+(i+1)+(m.ref?' · '+esc(m.ref):'')+(m.cancelled?' · Annulé':''),m.cancelled?'':btn('undo:'+i,'Annuler','link'),m.cancelled?'':'green')).join(''):'<p>Aucun règlement enregistré.</p>'}
  ${rest?'<div class="stack">'+btn('pay','Enregistrer un paiement','primary','plus')+'</div>':''}${movements(d)}</section>

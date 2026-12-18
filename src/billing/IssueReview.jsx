@@ -18,6 +18,8 @@ const invoiceFields={
   order_reference:['Référence client ou bon de commande','Numéro du bon de commande établi par le client'],
 };
 export function legalItem(code) {
+  if(code==='buyer_service')return {where:'Sur cette facture',key:'recipient_route',
+    title:'Service destinataire à vérifier dans l’annuaire fictif'};
   if(partyFields[code]){
     const [where,key,title,tab]=partyFields[code];
     return {where,key,title,tab,party:code.startsWith('issuer_')?'issuer':'buyer'};

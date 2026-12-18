@@ -24,7 +24,10 @@ returns jsonb language sql stable set search_path='' as $$
     select bool_or(l->>'regime'='standard') as taxed,bool_or(l->>'regime'='training_exempt') as training,
       bool_or(l->>'regime' in ('standard','franchise')) as in_scope from jsonb_array_elements(content->'lines') l
   ), context as (
-    select *,c.category='business' and c.country='FR' and c.fiscal_verified and e.french_services and in_scope and
+    select *,billing.fixture_recipient_address(e,c,content) as endpoint,
+      exists(select 1 from billing.fixture_recipient_entries r
+        where r.entity_id=e.id and r.siren=c.siren) as has_directory,
+      c.category='business' and c.country='FR' and c.fiscal_verified and e.french_services and in_scope and
       case e.reform_group when 'large_eti' then issue_day>=date '2026-09-01'
         when 'sme_micro' then issue_day>=date '2027-09-01' else false end as domestic_mandate
     from operations
@@ -41,7 +44,11 @@ returns jsonb language sql stable set search_path='' as $$
       case when training and not e.training_certificate then 'issuer_certificate' end,
       case when domestic_mandate and coalesce(c.siren,'') !~ '^[0-9]{9}$' then 'buyer_siren' end,
       case when domestic_mandate and not training and btrim(coalesce(e.routing_address,''))='' then 'issuer_endpoint' end,
-      case when domestic_mandate and not training and (btrim(coalesce(c.routing_address,''))='' or not coalesce(billing.fixture_route_match(e,c),starts_with(c.routing_address,c.siren))) then 'buyer_endpoint' end,
+      case when content ? 'recipient_route' and endpoint is null then 'buyer_service'
+           when domestic_mandate and not training and
+             (btrim(coalesce(endpoint,''))='' or not coalesce(billing.fixture_route_match(e,c),starts_with(endpoint,c.siren)))
+             then case when has_directory and billing.fixture_route_match(e,c) is null then 'buyer_service' else 'buyer_endpoint' end
+      end,
       case when c.category='business' and btrim(coalesce(nullif(btrim(content->>'penalty_notice'),''),c.penalty_notice,e.penalty_notice,''))='' then 'penalty' end,
       case when c.category='business' and btrim(coalesce(nullif(btrim(content->>'discount_notice'),''),c.discount_notice,e.discount_notice,''))='' then 'discount' end,
       case when c.category='business' and btrim(coalesce(nullif(btrim(content->>'recovery_notice'),''),c.recovery_notice,e.recovery_notice,''))='' then 'recovery' end,
@@ -92,10 +99,19 @@ begin
   if response is not null then return response; end if;
   if p_document is null or p_revision is null or p_revision < 0
     or jsonb_typeof(p_content) is distinct from 'object' or octet_length(p_content::text)>262144
-    or p_content - array['lines','terms','reference','notes','due_date','service_date','missions','deposits','buyer_name','buyer_address','buyer_office','ship_to','billing_email','recovery_notice','penalty_notice','discount_notice','service_framework','framework_label','framework_profile','special_validation','service_start','due_auto','requires_order','requires_nda'] <> '{}' then
+    or p_content - array['lines','terms','reference','notes','due_date','service_date','missions','deposits','buyer_name','buyer_address','buyer_office','ship_to','billing_email','recovery_notice','penalty_notice','discount_notice','service_framework','framework_label','framework_profile','special_validation','service_start','due_auto','requires_order','requires_nda','recipient_route'] <> '{}' then
     raise exception 'BILLING_INVALID_DRAFT';
   end if;
   if exists(select from jsonb_each(p_content) f where key in ('requires_order','requires_nda') and jsonb_typeof(value)<>'boolean') then raise exception 'BILLING_INVALID_DRAFT'; end if;
+  if p_content ? 'recipient_route' then
+    if jsonb_typeof(p_content->'recipient_route')<>'object' or p_customer is null
+       or (p_content#>>'{recipient_route,customer_id}') is distinct from p_customer::text
+       or coalesce(p_content#>>'{recipient_route,siren}','') !~ '^00000[0-9]{4}$'
+       or coalesce(p_content#>>'{recipient_route,address}','') !~ '^[0-9]{9}[a-zA-Z0-9._-]{0,91}$'
+       or (p_content->'recipient_route') is distinct from jsonb_build_object(
+         'customer_id',p_customer,'siren',p_content#>>'{recipient_route,siren}','address',p_content#>>'{recipient_route,address}')
+       then raise exception 'BILLING_INVALID_DRAFT'; end if;
+  end if;
   if p_content ? 'buyer_office' and (jsonb_typeof(p_content->'buyer_office')<>'string' or length(p_content->>'buyer_office')>500)
     then raise exception 'BILLING_PRINT_ADDRESS'; end if;
   if p_content ? 'ship_to' then
@@ -186,7 +202,7 @@ begin
     'issued_on',issued_on,'issued_at',stamp,'original_number',original_number,'original_date',original_date,
     'seller',jsonb_build_object('name',seller.legal_name,'print_identity',seller.print_identity,'siren',seller.siren,'address',seller.address,'vat_number',seller.vat_number,'routing_address',seller.routing_address),
     'ship_to',case when total->>'category' in ('goods','mixed') then d.content->'ship_to' end,
-    'buyer',jsonb_build_object('office',nullif(btrim(d.content->>'buyer_office'),''),'name',coalesce(nullif(btrim(d.content->>'buyer_name'),''),buyer.legal_name),'address',coalesce(nullif(btrim(d.content->>'buyer_address'),''),buyer.address),'email',coalesce(nullif(btrim(d.content->>'billing_email'),''),buyer.billing_email),'siren',buyer.siren,'vat_number',buyer.vat_number,'country',buyer.country,'category',buyer.category,'routing_address',buyer.routing_address),
+    'buyer',jsonb_build_object('office',nullif(btrim(d.content->>'buyer_office'),''),'name',coalesce(nullif(btrim(d.content->>'buyer_name'),''),buyer.legal_name),'address',coalesce(nullif(btrim(d.content->>'buyer_address'),''),buyer.address),'email',coalesce(nullif(btrim(d.content->>'billing_email'),''),buyer.billing_email),'siren',buyer.siren,'vat_number',buyer.vat_number,'country',buyer.country,'category',buyer.category,'routing_address',billing.fixture_recipient_address(seller,buyer,d.content)),
     'recovery_notice',case when buyer.category='individual' then null else coalesce(nullif(btrim(d.content->>'recovery_notice'),''),buyer.recovery_notice,seller.recovery_notice) end,
     'penalty_notice',coalesce(nullif(btrim(d.content->>'penalty_notice'),''),buyer.penalty_notice,seller.penalty_notice),
     'discount_notice',coalesce(nullif(btrim(d.content->>'discount_notice'),''),buyer.discount_notice,seller.discount_notice),

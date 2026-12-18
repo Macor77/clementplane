@@ -56,6 +56,12 @@ def run():
         with fixture.pg.connect() as conn:
             conn.execute("update billing.entities set routing_address=siren,recovery_notice='Indemnité de test',penalty_notice='Pénalités de test',discount_notice='Sans escompte',french_services=true,reform_group='large_eti',tax_basis='cash' where id=%s",(fixture.entity,))
             conn.execute("update billing.customers set fiscal_verified=true,siren='000000001',routing_address='000000001' where entity_id=%s",(fixture.entity,))
+            conn.execute("""insert into billing.fixture_recipient_entries(entity_id,siren,address,active)
+                select %s,siren,address,active from (values
+                ('000000009','000000009',true),('000000009','000000009_OLD',false),
+                ('000000010','000000010_FORMATION',true),('000000010','000000010_COMPTA',true),
+                ('000000010','000000010_OLD',false),('000000011','000000011',false))
+                as sample(siren,address,active)""",(fixture.entity,))
             trainer=str(conn.execute("select id from trainers where user_id=%s",(fixture.owner,)).fetchone()[0])
             conn.execute("insert into organizations values(%s,'Client fictif')",(org,))
             conn.execute("insert into missions values(%s,%s,'Atelier OF fictif','Mission OF',180)",(assignment,org))

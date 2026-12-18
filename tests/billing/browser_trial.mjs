@@ -35,6 +35,8 @@ try {
   let loseFixtureReply=false,acceptedFixtures=0;
   let loseHandoffReply='';
   const handoffWrites=[];
+  let directoryUnavailable=false;
+  const directoryReads=[];
   let gateMode='normal';
   let simulatedHistory,historyComplete,paymentCheck;
   const deliveryRoutes=[];
@@ -51,6 +53,12 @@ try {
         if(gateMode==='wrongProfile')return route.fulfill({json:[{account_id:user.id,trainer_id:'autre',
           entity_id:'autre',permission:'owner'}]});
       }else financialReads.push(path);
+      if(path==='/rpc/fixture_recipient_directory'){
+        const request=req.postDataJSON();
+        assert.deepEqual(Object.keys(request).sort(),['p_entity','p_siren']);
+        directoryReads.push(request.p_siren);
+        if(directoryUnavailable)return route.fulfill({status:503,json:{message:'Interruption de test'}});
+      }
       const response=await route.fetch({url:gateway.origin+path+u.search});
       if(path==='/rpc/fixture_handoff'){
         const {p_action}=req.postDataJSON();
@@ -248,11 +256,27 @@ try {
   await page.locator('.billing summary').filter({hasText:'Transmission des factures'}).click();
   const advice=page.locator('form .bill-recipient');
   await expect(advice).toContainText('neuf chiffres');
-  await page.getByLabel('SIREN',{exact:true}).fill('000000009');
-  await expect(advice).toContainText('Ne recopie pas son e-mail');
+  const buyerNumber=page.getByLabel('SIREN',{exact:true});
   const endpoint=page.getByLabel('Adresse de facturation électronique',{exact:true});
+  const targetRegion=page.getByRole('region',{name:'Adresse de réception du client'});
+  directoryUnavailable=true;
+  await buyerNumber.fill('000000011');
+  await expect(targetRegion).toContainText('Recherche interrompue');
+  directoryUnavailable=false;
+  await targetRegion.getByRole('button',{name:'Relire l’annuaire fictif'}).click();
+  await expect(targetRegion).toContainText('Aucune adresse active');
+  await expect(advice).toContainText('Ne recopie pas son e-mail');
+  await buyerNumber.fill('000000009');
+  await expect(endpoint).toHaveValue('000000009');
+  await expect(targetRegion).toContainText('Adresse trouvée');
+  await buyerNumber.fill('000000010');
+  await expect(endpoint).toHaveValue('');
+  await expect(targetRegion).toContainText('Plusieurs services');
+  await buyerNumber.fill('000000009');
   await endpoint.fill('canal@example.invalid');
   await expect(advice).toContainText('contact e-mail');
+  await expect(targetRegion).toContainText('Vérifie la saisie');
+  await expect(endpoint).toHaveValue('canal@example.invalid');
   await endpoint.fill('000000009');
   await expect(advice).toContainText('plusieurs services');
   for(const width of [320,390,768,1440]){
@@ -720,6 +744,51 @@ try {
     assert.equal(writes,0);
   }
   console.log('PASS continuité manuelle · XML identique, déclaration isolée, neuf copies invalides refusées avant écriture.');
+  // A customer with two active services still needs a deliberate choice on the invoice.
+  await page.goto(base+'/formateur/facturation/clients');
+  await page.getByRole('button',{name:'Nouveau client',exact:true}).click();
+  await page.getByLabel('Dénomination ou nom professionnel',{exact:true}).fill('Institut des Deux Services');
+  await page.getByLabel('Adresse de facturation',{exact:true}).fill('12 rue fictive, 75000 Paris');
+  await page.getByLabel('E-mail de facturation',{exact:true}).fill('services@example.invalid');
+  await buyerNumber.fill('000000010');
+  await expect(targetRegion).toContainText('Plusieurs services');
+  await page.locator('.billing summary').filter({hasText:'Transmission des factures'}).click();
+  await page.getByLabel('J’ai vérifié la situation fiscale de ce client pour ces opérations').check();
+  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await expect(page.locator('.billing article').filter({hasText:'Institut des Deux Services'})).toBeVisible();
+  await page.goto(base+'/formateur/facturation');
+  await page.getByRole('button',{name:'Nouvelle facture'}).click();
+  const selectClient=label=>page.getByLabel('Client',{exact:true}).selectOption({label});
+  await selectClient('Institut des Deux Services');
+  const service=page.getByLabel('Service destinataire',{exact:true});
+  await expect(service).toHaveValue('');
+  await expect(service.locator('option')).toHaveCount(3);
+  await expect(service).not.toContainText('OLD');
+  await service.selectOption('000000010_COMPTA');
+  await selectClient('Atelier fictif du Canal');
+  await expect(targetRegion).toContainText('Adresse de la fiche retrouvée');
+  await selectClient('Institut des Deux Services');
+  await expect(service).toHaveValue('');
+  await page.getByLabel('Désignation',{exact:true}).fill('Prestation fictive avec deux services');
+  await page.getByLabel('Prix unitaire HT (€)').fill('250');
+  await page.getByLabel('Date de prestation',{exact:true}).fill('2026-12-10');
+  await page.getByRole('button',{name:'Émettre en simulation'}).click();
+  await review.getByRole('button',{name:/Corriger .*Service destinataire/}).click();
+  await expect(service).toBeFocused();
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await targetRegion.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'annuaire '+width);
+  }
+  await service.selectOption('000000010_FORMATION');
+  await page.getByRole('button',{name:'Enregistrer le brouillon'}).click();
+  await expect(page.getByRole('status').filter({hasText:'Brouillon enregistré'})).toBeVisible();
+  await page.reload();await expect(service).toHaveValue('000000010_FORMATION');
+  await page.getByRole('button',{name:'Émettre en simulation'}).click();
+  await page.getByRole('button',{name:'Confirmer l’émission fictive'}).click({timeout:8000});
+  await expect(page.locator('.bill-paper')).toContainText('TEST-4');
+  assert.ok(directoryReads.every(s=>/^00000[0-9]{4}$/.test(s)));
+  assert.equal(financialReads.filter(p=>p==='/rpc/prepare_delivery').length,autoCount);
+  console.log('PASS annuaire fictif · reprise, adresse unique, service inactif écarté, choix par facture, brouillon repris et émission sans dépôt.');
   await billingLink.click();
   await expect(page.locator('.billing')).toContainText('TEST-1');
   await page.context().setOffline(true);

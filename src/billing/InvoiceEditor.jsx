@@ -4,6 +4,7 @@ import { useOperation } from './useOperation';
 import { formSaved, kinds, money, regimes, rpc, today } from './client';
 import { PartyForm } from './Parties';
 import BillingHelp from './BillingHelp';
+import RecipientDirectory from './RecipientDirectory';
 import MissionPicker from './MissionPicker';
 import {suggestedCustomer} from '../../services/billing/mission-customer.mjs';
 import LineIntervention from './LineIntervention';
@@ -78,7 +79,7 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
   const effective=key=>draft[key]?.trim()||defaults[key];
   function selectClient(row){
     setCustomer(row?.id||'');setOriginal('');
-    setDraft(d=>({...d,buyer_name:undefined,buyer_address:undefined,buyer_office:undefined,ship_to:undefined,billing_email:undefined,deposits:[],due_date:d.due_auto?today(row?.terms_days??setting.terms_days):d.due_date}));
+    setDraft(d=>({...d,recipient_route:undefined,buyer_name:undefined,buyer_address:undefined,buyer_office:undefined,ship_to:undefined,billing_email:undefined,deposits:[],due_date:d.due_auto?today(row?.terms_days??setting.terms_days):d.due_date}));
   }
   function checkLineDates(){
     draft.lines.forEach((line,i)=>{
@@ -198,6 +199,8 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
         {draft.due_auto?<small>{days} jour(s) après émission · {client?.terms_days!=null?'délai du client':'paramètres du formateur'}</small>:
           <button type="button" onClick={()=>change('due_auto',true)}>Reprendre le délai prévu ({days} j)</button>}</div>
     </div>
+    {client&&!choosingClient&&<RecipientDirectory entity={entity} customer={client} choice={draft.recipient_route}
+      onChoose={value=>change('recipient_route',value)} busy={op.busy}/>}
     <details className="bill-card"><summary>Coordonnées propres à cette facture</summary>
       <Field label="Destinataire" placeholder={client?.legal_name} value={draft.buyer_name} onChange={v=>change('buyer_name',v)}/>
       <Field label="Adresse sur la pièce" multiline placeholder={client?.address} value={draft.buyer_address} onChange={v=>change('buyer_address',v)}/>

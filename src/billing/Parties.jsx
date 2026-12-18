@@ -1,4 +1,4 @@
-import { useEffect,useRef,useState } from 'react';
+import { useCallback,useEffect,useRef,useState } from 'react';
 import {focusBillingField} from './IssueReview';
 import InvoiceIdentity from './InvoiceIdentity';
 import {useLocation} from 'react-router-dom';
@@ -7,6 +7,7 @@ import FixtureConnection from './FixtureConnection';
 import {newCustomerHelp} from './superPdpHelp';
 import {recipientHint} from '../../services/billing/recipient-hint.mjs';
 import CustomerContacts from './CustomerContacts';
+import RecipientDirectory from './RecipientDirectory';
 import { Field } from './forms';
 import { useOperation } from './useOperation';
 import { formSaved,regimes } from './client';
@@ -37,10 +38,22 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
   const location=useLocation();
   const [tab,setTab]=useState(correction?.tab||(settings&&location.hash==='#transmission'?'delivery':'identity')),[uploading,setUploading]=useState(false),op=useOperation();
   const form=useRef(null);
+  const addressEdited=useRef(false);
+  const fillSingle=useCallback((siren,address)=>{
+    if(addressEdited.current)return;
+    set(old=>old.siren===siren&&old.country==='FR'&&old.category==='business'&&!old.routing_address
+      ?{...old,routing_address:address}:old);
+  },[]);
   useEffect(()=>{if(correction)focusBillingField(form.current,correction);},[correction]);
-  const field=(key,label,props={})=><Field data-field={key} label={label} value={values[key]} onChange={v=>set(previous=>({
-    ...previous,[key]:v,...(key==='email'?{email_consent:false}:{})
-  }))} {...props}/>;
+  function changeField(key,value){
+    const differentBuyer=!settings&&['siren','category','country'].includes(key)&&values[key]!==value;
+    if(differentBuyer)addressEdited.current=false;
+    if(key==='routing_address')addressEdited.current=true;
+    set(previous=>({...previous,[key]:value,...(key==='email'?{email_consent:false}:{}),
+      ...(differentBuyer?{routing_address:'',fiscal_verified:false}:{})}));
+  }
+  const field=(key,label,props={})=><Field data-field={key} label={label} value={values[key]}
+    onChange={v=>changeField(key,v)} {...props}/>;
   const check=(key,label)=><label className="bill-check"><input data-field={key} type="checkbox" checked={values[key]}
     onChange={e=>set(previous=>({...previous,[key]:e.target.checked}))}/>{label}</label>;
   const panels=[['identity','Identité'],['document','Facture et logo'],['tax','TVA'],['payment','Règlement'],['delivery','Transmission']];
@@ -78,6 +91,9 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {!settings&&field('country','Pays (code ISO)',{pattern:'[A-Z]{2}',required:true})}
       {!settings&&field('category','Type de client',{options:[['business','Entreprise'],['public','Secteur public'],['individual','Particulier']]})}
       {field('vat_number','Numéro de TVA intracommunautaire')}
+      {!settings&&row&&(row.siren!==values.siren||row.country!==values.country||row.category!==values.category)&&
+        <p className="bill-help">L’identité ou le type du client a changé. Vérifie de nouveau son adresse électronique et sa situation fiscale avant d’enregistrer.</p>}
+      {!settings&&<RecipientDirectory entity={entity} customer={values} onSingle={fillSingle} busy={op.busy}/>}
     </>)}
     {settings&&section('document','Identité imprimée sur les factures',<InvoiceIdentity value={values.print_identity}
       onProcessing={setUploading} onChange={patch=>set(previous=>({...previous,print_identity:{...previous.print_identity,...patch}}))}/> )}

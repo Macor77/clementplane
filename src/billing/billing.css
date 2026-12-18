@@ -124,6 +124,12 @@
 .bill-connection .bill-link-title {max-width:calc(100% - 3.5rem);overflow-wrap:anywhere;}
 .bill-connection .bill-link-title small {display:block;margin-top:.18rem;font-size:.82rem;line-height:1.4;color:#455d69;}
 .bill-connection .bill-block-title {align-items:flex-start;}
+.billing .bill-directory {grid-column:1/-1;background:#eff7fa;border:1px solid #c8dfe8;border-radius:12px;padding:.9rem;min-width:0;margin:.65rem 0;overflow-wrap:anywhere;line-height:1.45;}
+.bill-directory>small {display:block;color:#455d69;margin:.25rem 0;}
+.bill-directory p {margin:.5rem 0;}
+.bill-directory .bill-field {margin:.6rem 0;}
+.billing .bill-directory select {max-width:100%;min-width:0;width:100%;}
+.billing .bill-directory button {min-height:42px;white-space:normal;margin:.25rem .4rem .1rem 0;}
 .billing .bill-recipient {display:block;max-width:65ch;color:#455d69;font-size:.88rem;margin:.35rem 0;overflow-wrap:anywhere;}
 .billing .bill-recipient[data-attention] {color:#854605;}
 .billing .bill-connection .bill-explainer button {width:36px;min-height:36px;flex-shrink:0;}

@@ -592,6 +592,82 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(route(conn,buyer={"country":"BE"}),("review","review","review"))
             self.assertEqual(route(conn,fiscal={"fiscal_verified":False})[0],"review")
 
+    def test_directory_only_for_authorized_writers_and_synthetic_numbers(self):
+        lookup="select billing_api.fixture_recipient_directory(%s,%s)"
+        siren="000000010"
+        with self.pg.connect() as conn:
+            for entity,suffix in [(self.entity,"A"),(self.other_entity,"B")]:
+                conn.execute("insert into billing.fixture_recipient_entries values(%s,%s,%s,true)",
+                             (entity,siren,siren+"_"+suffix))
+        for uid in (self.reader,self.other,self.of,self.admin):
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(uid) as conn:
+                value(conn,lookup,(self.entity,siren))
+        for uid in (self.editor,self.owner):
+            with self.as_user(uid) as conn:
+                payload=value(conn,lookup,(self.entity,siren))
+                self.assertTrue(payload["known"] and payload["simulation"])
+                self.assertEqual(payload["data"],[{"identifier":"0225:000000010_A","is_active":True,
+                                                    "company":{"number":siren}}])
+                self.assertEqual(value(conn,"select count(*) from billing.fixture_recipient_entries"),1)
+                self.assertFalse(value(conn,lookup,(self.entity,"000000012"))["known"])
+        with self.assertRaisesRegex(psycopg.Error,"FIXTURE_ONLY"),self.as_user() as conn:
+            value(conn,lookup,(self.entity,"123456789"))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user() as conn:
+            conn.execute("delete from billing.fixture_recipient_entries")
+        with self.pg.connect() as conn:
+            conn.execute("update billing.pilot_seats set enabled=false where user_id=%s",(self.owner,))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user() as conn:
+            value(conn,lookup,(self.entity,siren))
+
+    def test_invoice_service_is_checked_again_and_frozen_per_document(self):
+        from xml.etree import ElementTree as ET
+        siren="000000010"
+        addresses=[siren+"_COMPTA",siren+"_FORMATION"]
+        review="select billing_api.review_invoice(%s,%s,'invoice',null,%s)"
+        with self.pg.connect() as conn:
+            conn.execute("update billing.entities set french_services=true,reform_group='large_eti',tax_basis='cash',routing_address=siren where id=%s",(self.entity,))
+            conn.execute("update billing.customers set fiscal_verified=true,siren=%s,routing_address=%s where entity_id=%s",(siren,addresses[0],self.entity))
+            for address in addresses:
+                conn.execute("insert into billing.fixture_recipient_entries values(%s,%s,%s,true)",(self.entity,siren,address))
+        def draft(address):
+            return {**self.content,"recipient_route":{"customer_id":str(self.client),"siren":siren,"address":address}}
+        with self.as_user() as conn:
+            for bad in [self.content,draft(siren+"_AUTRE"),draft("0225:"+addresses[0])]:
+                self.assertIn("buyer_service",value(conn,review,(self.entity,self.client,Jsonb(bad))))
+            self.assertEqual(value(conn,review,(self.entity,self.client,Jsonb(draft(addresses[1])))),[])
+        for bad in [{"customer_id":str(self.other_client)},{"address":10},{"unexpected":True}]:
+            content=draft(addresses[0])
+            content["recipient_route"].update(bad)
+            with self.assertRaisesRegex(psycopg.Error,"INVALID_DRAFT"),self.as_user() as conn:
+                self.save(conn,uuid4(),content=content)
+        doc=uuid4()
+        with self.as_user() as conn:
+            self.save(conn,doc,content=draft(addresses[1]))
+        for fault in ("inactive","changed"):
+            with self.pg.connect() as conn:
+                conn.execute("update billing.fixture_recipient_entries set active=%s where entity_id=%s and address=%s",
+                             (fault!="inactive",self.entity,addresses[1]))
+                conn.execute("update billing.customers set siren=%s where id=%s",("000000013" if fault=="changed" else siren,self.client))
+            with self.assertRaisesRegex(psycopg.Error,"MISSING_MENTIONS"),self.as_user() as conn:
+                self.issue(conn,doc)
+        with self.pg.connect() as conn:
+            self.assertEqual(value(conn,"select last_value from billing.series where entity_id=%s",(self.entity,)),9999)
+            self.assertEqual(value(conn,"select status from billing.documents where id=%s",(doc,)),"draft")
+            conn.execute("update billing.customers set siren=%s where id=%s",(siren,self.client))
+        for target,address in [(doc,addresses[1]),(uuid4(),addresses[0])]:
+            with self.as_user() as conn:
+                if target!=doc:
+                    self.save(conn,target,content=draft(address))
+                self.issue(conn,target)
+            with self.pg.connect() as conn:
+                xml=value(conn,"select billing.ubl(snapshot) from billing.documents where id=%s",(target,))
+                node=ET.fromstring(xml).find("{*}AccountingCustomerParty/{*}Party/{*}EndpointID")
+                self.assertEqual((node.get("schemeID"),node.text),("0225",address))
+        with self.pg.connect() as conn:
+            self.assertEqual(value(conn,"select routing_address from billing.customers where id=%s",(self.client,)),addresses[0])
+            self.assertEqual(value(conn,"select snapshot#>>'{buyer,routing_address}' from billing.documents where id=%s",(doc,)),addresses[1])
+            self.assertEqual(value(conn,"select count(*) from billing.dispatches where entity_id=%s",(self.entity,)),0)
+
     def test_incomplete_platform_invoice_stays_in_draft(self):
         doc=uuid4()
         with self.pg.connect() as conn:

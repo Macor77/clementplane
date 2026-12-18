@@ -47,8 +47,9 @@ function api() {
   if (!billingEnabled) throw new Error('La facturation est disponible dans la recette locale.');
   return supabase.schema('billing_api');
 }
-export async function rpc(name, args) {
-  const {data,error} = await api().rpc(name,args);
+export async function rpc(name, args, signal) {
+  const request=api().rpc(name,args);
+  const {data,error} = await (signal?request.abortSignal(signal):request);
   if (error) throw Object.assign(new Error(errors[error.message] || (error.code==='42501' ? 'Accès refusé pour cet émetteur.' :
     'Opération non confirmée. Vérifie les informations ou recharge la page avant de réessayer.')),{billingCode:error.message});
   return data;

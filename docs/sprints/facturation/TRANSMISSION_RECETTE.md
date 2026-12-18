@@ -132,3 +132,7 @@ Le [guide des adresses SUPER PDP](https://www.superpdp.tech/documentation/7) pr�
 | Service ambigu ou technique | Le lecteur et le script 032 de recette contrôlent la forme et les doublons, y compris les suffixes longs. Les paires réservées du bac à sable gardent leur contrôle séparé. | Vérifier les réponses du fournisseur dans l’environnement convenu. Aucun client réel interrogé. |
 
 Ces changements concernent la base jetable et des réponses injectées. Aucun droit de transmission ajouté. Le contrôle de révision concerne la fiche du destinataire et ne certifie pas l’actualisation de l’annuaire externe.
+
+**Essai sur deux onglets de la recette.** Laisser la confirmation ouverte sur le service Formation. Dans un second onglet, renommer le client, puis confirmer dans le premier. Le contrôle doit signaler le changement. Après relecture, le nom corrigé et le même service doivent s’afficher. La première pièce valide conserve le numéro attendu.
+
+**Outil de développement.** La recette du 18 décembre fixe Vite à 7.3.8 pour appliquer le [correctif du serveur de développement exposé au réseau](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7). Le paramétrage réseau du projet et le filtrage des hôtes restent inchangés. Cette mise à jour est limitée à la branche de travail.

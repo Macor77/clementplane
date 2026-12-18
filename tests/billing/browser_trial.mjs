@@ -23,7 +23,7 @@ try {
   browser=await chromium.launch({executablePath:e.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined,args:['--no-sandbox']});
   const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'}), user={id:e.BILLING_TRIAL_OWNER,email:'test@example.invalid',aud:'authenticated',role:'authenticated'};
   debugPage=page;
-  await page.addInitScript(({token,user})=>{localStorage.setItem('sb-127-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_in:600,
+  await page.context().addInitScript(({token,user})=>{localStorage.setItem('sb-127-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_in:600,
     expires_at:Math.floor(Date.now()/1000)+600,token_type:'bearer',user}));sessionStorage.setItem('timeforma_active_space','trainer');},{token:e.BILLING_TRIAL_TOKEN,user});
   page.on('dialog',d=>d.accept());
   page.on('pageerror',error=>console.error('Erreur de rendu',error.name,error.message.slice(0,250)));
@@ -40,7 +40,7 @@ try {
   let gateMode='normal';
   let simulatedHistory,historyComplete,paymentCheck;
   const deliveryRoutes=[];
-  await page.route('**/*',async route=>{
+  await page.context().route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url());
     if(u.origin===base&&/\/BillingPage-[^/]+\.js$/.test(u.pathname))billingPages.push(u.pathname);
     if(u.origin===base||u.protocol==='blob:')return route.continue();
@@ -824,8 +824,30 @@ try {
   }
   assert.equal(financialReads.filter(p=>p==='/rpc/issue_simulation').length,issuedBeforeRetry);
   console.log('PASS destinataire · changement de client et panne après vérification, nouvelle confirmation requise.');
+  // The invoice stays open while a second tab edits the customer through
+  // the same local gateway. Both tabs use the same isolated trainer identity.
+  const secondTab=await page.context().newPage();
+  const correctedBuyer='Institut des Deux Services corrigé';
+  try{
+    await secondTab.goto(base+'/formateur/facturation/clients');
+    const card=secondTab.locator('.billing article').filter({hasText:'Institut des Deux Services'});
+    await card.getByRole('button',{name:'Modifier',exact:true}).click();
+    await secondTab.getByLabel('Dénomination ou nom professionnel',{exact:true}).fill(correctedBuyer);
+    await secondTab.getByRole('button',{name:'Enregistrer',exact:true}).click();
+    await expect(card).toContainText(correctedBuyer);
+  }finally{await secondTab.close();}
+  await page.bringToFront();
+  await confirmIssue.click({timeout:8000});
+  await expect(page.getByText('La fiche client a changé.',{exact:false})).toBeVisible();
+  await expect(confirmIssue).toHaveCount(0);
+  await expect(service).toHaveValue('000000010_FORMATION');
+  await checkIssue.click();
+  await expect(recipientSummary).toContainText(correctedBuyer);
+  await expect(recipientSummary).toContainText('000000010_FORMATION');
   await confirmIssue.click({timeout:8000});
   await expect(page.locator('.bill-paper')).toContainText('TEST-4');
+  await expect(page.locator('.bill-paper')).toContainText(correctedBuyer);
+  console.log('PASS deux onglets · fiche client corrigée, premier essai bloqué, service conservé, un seul numéro attribué.');
   assert.ok(directoryReads.every(s=>/^00000[0-9]{4}$/.test(s)));
   assert.equal(financialReads.filter(p=>p==='/rpc/prepare_delivery').length,autoCount);
   console.log('PASS annuaire fictif · reprise, adresse unique, service inactif écarté, choix par facture, brouillon repris et émission sans dépôt.');

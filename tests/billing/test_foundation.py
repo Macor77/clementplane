@@ -619,6 +619,89 @@ class BillingTest(unittest.TestCase):
         with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user() as conn:
             value(conn,lookup,(self.entity,siren))
 
+    def test_public_directory_example_allows_drafts_only_even_after_a_customer_edit(self):
+        siren="853322915"
+        address=siren+"_85332291500010"
+        choice={"customer_id":str(self.client),"siren":siren,"address":siren}
+        first={**self.content,"recipient_route":choice,"buyer_revision":1}
+        updated={**first,"recipient_route":{**choice,"address":address}}
+        review="select billing_api.review_invoice(%s,%s,'invoice',null,%s)"
+        saved,plain,cmd=uuid4(),uuid4(),uuid4()
+        with self.pg.connect() as conn:
+            conn.execute("update billing.customers set siren=%s where entity_id=%s and id=%s",
+                         (siren,self.entity,self.client))
+        with self.as_user() as conn:
+            self.save(conn,saved,content=first)
+            receipt=self.save(conn,saved,cmd=cmd,revision=1,content=updated)
+            self.assertEqual(receipt["revision"],2)
+            self.save(conn,plain)
+        def blocked(doc,revision,content):
+            with self.assertRaisesRegex(psycopg.Error,"BILLING_DIRECTORY_EXAMPLE_ONLY"),self.as_user() as conn:
+                value(conn,review,(self.entity,self.client,Jsonb(content)))
+            with self.assertRaisesRegex(psycopg.Error,"BILLING_DIRECTORY_EXAMPLE_ONLY"),self.as_user() as conn:
+                self.issue(conn,doc,revision=revision)
+        blocked(saved,2,updated)
+        blocked(plain,1,self.content)
+        with self.pg.connect() as conn:
+            # Even without the SIREN, leaving the public routing address is unsafe.
+            conn.execute("update billing.customers set siren='000000011',routing_address=%s,revision=revision+1 where id=%s",
+                         (address,self.client))
+        blocked(plain,1,self.content)
+        with self.pg.connect() as conn:
+            conn.execute("update billing.customers set routing_address='' where id=%s",(self.client,))
+        blocked(saved,2,updated)
+        with self.as_user() as conn:
+            # Replaying a committed save remains safe, but a fresh save of the
+            # old choice is refused when the customer no longer matches.
+            self.assertEqual(self.save(conn,saved,cmd=cmd,revision=1,content=updated),receipt)
+        with self.assertRaisesRegex(psycopg.Error,"INVALID_DRAFT"),self.as_user() as conn:
+            self.save(conn,saved,revision=2,content=updated)
+        with self.pg.connect() as conn:
+            self.assertEqual(conn.execute("select status,revision,number,snapshot,content from billing.documents where id=%s",
+                                          (saved,)).fetchone(),("draft",2,None,None,updated))
+            self.assertEqual(value(conn,"select last_value from billing.series where entity_id=%s",(self.entity,)),9999)
+            for table in ("archives","dispatches","fixture_channels"):
+                self.assertEqual(value(conn,"select count(*) from billing."+table+" where entity_id=%s",(self.entity,)),0)
+        # Replacing the customer and clearing the example choice restores the
+        # normal path. An issue retry must not consume another number.
+        with self.as_user() as conn:
+            self.save(conn,saved,revision=2,content=self.content)
+            issue_cmd=uuid4()
+            self.assertEqual(self.issue(conn,saved,cmd=issue_cmd,revision=3)["number"],"TEST-10000")
+        with self.pg.connect() as conn:
+            conn.execute("update billing.customers set siren=%s where id=%s",(siren,self.client))
+        with self.as_user() as conn:
+            self.assertEqual(self.issue(conn,saved,cmd=issue_cmd,revision=3)["number"],"TEST-10000")
+
+    def test_public_directory_choice_requires_the_scoped_french_business(self):
+        siren="853322915"
+        route={"customer_id":str(self.client),"siren":siren,"address":siren}
+        def refused(choice,client=None):
+            content={**self.content,"recipient_route":choice}
+            with self.assertRaisesRegex(psycopg.Error,"INVALID_DRAFT"),self.as_user() as conn:
+                self.save(conn,uuid4(),client=client,content=content)
+        with self.pg.connect() as conn:
+            conn.execute("update billing.customers set siren=%s where id=%s",(siren,self.other_client))
+        refused({**route,"customer_id":str(self.other_client)},self.other_client)
+        for country,category,number in [("BE","business",siren),("FR","individual",siren),
+                                         ("FR","public",siren),("FR","business","000000010"),
+                                         ("FR","business","123456789"),("FR","business",siren)]:
+            with self.pg.connect() as conn:
+                conn.execute("update billing.customers set country=%s,category=%s,siren=%s where id=%s",
+                             (country,category,number,self.client))
+            if (country,category,number)!=("FR","business",siren):
+                refused(route)
+            if number=="123456789":
+                refused({**route,"siren":number,"address":number})
+        for patch in ({"address":siren+"_RePlYtO"},{"address":"0225:"+siren},{"address":"000000010"},
+                      {"siren":"000000010","address":"000000010"},{"siren":int(siren)},
+                      {"customer_id":str(self.other_client)},{"extra":True}):
+            refused({**route,**patch})
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(self.reader) as conn:
+            self.save(conn,uuid4(),content={**self.content,"recipient_route":route})
+        with self.pg.connect() as conn:
+            self.assertEqual(value(conn,"select count(*) from billing.documents where entity_id=%s",(self.entity,)),0)
+
     def test_invoice_service_is_checked_again_and_frozen_per_document(self):
         from xml.etree import ElementTree as ET
         siren="000000010"

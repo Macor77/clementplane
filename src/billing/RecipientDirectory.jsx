@@ -1,13 +1,16 @@
+import ExampleDirectory from './ExampleDirectory';
 import {useRecipientLookup} from './useRecipientLookup';
 
 function CustomerLookup(props){
   const lookup=useRecipientLookup(props.entity,props.customer,props.onSingle);
+  if(lookup.example)return <ExampleDirectory {...props} lookup={lookup}/>;
   return lookup.eligible?<Lookup {...props} lookup={lookup}/>:null;
 }
 
 export default function RecipientDirectory(props){
   const {lookup,choice,onChoose}=props;
   if(!onChoose)return <CustomerLookup {...props}/>;
+  if(lookup.example)return <ExampleDirectory {...props}/>;
   if(!lookup.eligible){
     if(!choice)return null;
     return <div className="bill-directory"><p>Le client a changé. Vérifie le destinataire de cette facture.</p>

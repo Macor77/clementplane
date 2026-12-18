@@ -4,6 +4,7 @@ import { useOperation } from './useOperation';
 import { formSaved, kinds, money, regimes, rpc, today } from './client';
 import { PartyForm } from './Parties';
 import BillingHelp from './BillingHelp';
+import {isExample} from '../../services/billing/directory-view.mjs';
 import {useRecipientLookup} from './useRecipientLookup';
 import RecipientDirectory from './RecipientDirectory';
 import MissionPicker from './MissionPicker';
@@ -77,7 +78,8 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
   const lookup=useRecipientLookup(entity,write&&!choosingClient?client:null);
   const route=draft.recipient_route;
   const verifying=lookup.eligible&&(!lookup.result||lookup.result.failed)&&!!(route||client.routing_address);
-  const reviewBlocked=choosingClient||verifying;
+  const example=isExample(client)||isExample(route);
+  const reviewBlocked=choosingClient||verifying||example;
   const confirmedEndpoint=lookup.result?.addresses?.length===1&&lookup.result.addresses[0]===client?.routing_address
     ?client.routing_address:null;
   const content={...draft,buyer_revision:client?.revision};
@@ -279,6 +281,7 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
       {draft.framework_label&&<p>Libellé conservé sur ce brouillon · {draft.framework_label}</p>}
     </details></fieldset>{op.feedback}
     {choosingClient?<p className="bill-help" role="status">Choisis le nouveau client ou conserve {client?.legal_name} pour continuer.</p>:
+      example?<p className="bill-help" role="status">Exemple public · Tu peux enregistrer un brouillon. L’émission est désactivée.</p>:
       verifying&&<p className="bill-help" role="status">{lookup.result?.failed?'Relis l’annuaire avant l’émission. Tu peux enregistrer le brouillon.':'Vérification du destinataire en cours…'}</p>}
     <div className="bill-tools"><button type="button" disabled={op.busy} onClick={cancelEdit}>Annuler</button><button type="button" disabled={op.busy||choosingClient} onClick={()=>{if(!pendingSessions())op.run(showPreview);}}>Prévisualiser</button>
     {write&&<><button type="submit" disabled={op.busy||choosingClient}>Enregistrer le brouillon</button>

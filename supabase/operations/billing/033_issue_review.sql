@@ -17,6 +17,16 @@ create or replace view billing_api.invoice_list with (security_invoker=true) as
  from billing.documents d left join billing.customers c on (c.entity_id,c.id)=(d.entity_id,d.customer_id)
  where d.discarded_at is null;
 
+-- The public directory example is for reading and drafting only. Its address
+-- can remain on a draft or on the customer after the SIREN has been edited.
+create function billing.directory_example_only(c billing.customers,content jsonb)
+returns boolean language sql immutable security invoker set search_path='' as $$
+  select c.siren='853322915' or billing.valid_recipient_address('853322915',c.routing_address)
+    or coalesce(content#>>'{recipient_route,siren}','')='853322915'
+$$;
+revoke all on function billing.directory_example_only(billing.customers,jsonb) from public,anon,authenticated,service_role;
+grant execute on function billing.directory_example_only(billing.customers,jsonb) to authenticated,billing_writer;
+
 -- Both the review and the final transaction evaluate the same current party records.
 create function billing.mention_gaps(e billing.entities,c billing.customers,content jsonb,net numeric,issue_day date)
 returns jsonb language sql stable set search_path='' as $$
@@ -70,6 +80,7 @@ begin
   if p_customer is not null then
     select * into c from billing.customers where entity_id=p_entity and id=p_customer;
     if not found then raise exception 'BILLING_CUSTOMER_UNAVAILABLE'; end if;
+    if billing.directory_example_only(c,p_content) then raise exception 'BILLING_DIRECTORY_EXAMPLE_ONLY'; end if;
     if p_content ? 'buyer_revision' and p_content->'buyer_revision' is distinct from to_jsonb(c.revision) then
       raise exception 'BILLING_BUYER_CHANGED';
     end if;
@@ -113,11 +124,24 @@ begin
   if p_content ? 'recipient_route' then
     if jsonb_typeof(p_content->'recipient_route')<>'object' or p_customer is null
        or (p_content#>>'{recipient_route,customer_id}') is distinct from p_customer::text
-       or coalesce(p_content#>>'{recipient_route,siren}','') !~ '^00000[0-9]{4}$'
+       or coalesce(p_content#>>'{recipient_route,siren}','') !~ '^(00000[0-9]{4}|853322915)$'
        or billing.valid_recipient_address(p_content#>>'{recipient_route,siren}',p_content#>>'{recipient_route,address}') is not true
        or (p_content->'recipient_route') is distinct from jsonb_build_object(
          'customer_id',p_customer,'siren',p_content#>>'{recipient_route,siren}','address',p_content#>>'{recipient_route,address}')
        then raise exception 'BILLING_INVALID_DRAFT'; end if;
+    if p_content#>>'{recipient_route,siren}'='853322915' then
+      -- Do not grant the exception to a different customer, taxpayer or sandbox pair.
+      perform 1 from billing.customers c
+        where c.entity_id=p_entity and c.id=p_customer and c.siren='853322915'
+          and c.category='business' and c.country='FR'
+          and not exists(select from billing.sandbox_routes r
+            where r.entity_id=c.entity_id and r.customer_id=c.id)
+        for share of c;
+      if not found then raise exception 'BILLING_INVALID_DRAFT'; end if;
+    elsif exists(select from billing.customers c
+      where c.entity_id=p_entity and c.id=p_customer and c.siren='853322915') then
+      raise exception 'BILLING_INVALID_DRAFT';
+    end if;
   end if;
   if p_content ? 'buyer_office' and (jsonb_typeof(p_content->'buyer_office')<>'string' or length(p_content->>'buyer_office')>500)
     then raise exception 'BILLING_PRINT_ADDRESS'; end if;
@@ -168,6 +192,8 @@ begin
     raise exception 'BILLING_REVISION_CONFLICT';
   end if;
   if d.customer_id is null then raise exception 'BILLING_CUSTOMER_UNAVAILABLE'; end if;
+  select * into strict buyer from billing.customers where entity_id=p_entity and id=d.customer_id for share;
+  if billing.directory_example_only(buyer,d.content) then raise exception 'BILLING_DIRECTORY_EXAMPLE_ONLY'; end if;
   if d.kind in ('credit','correction') and d.original_id is null then raise exception 'BILLING_ORIGINAL_UNAVAILABLE'; end if;
   total := billing.priced_lines(d.content->'lines');
   if total->'lines'->0 ? 'service_dates' then
@@ -179,7 +205,6 @@ begin
   total := billing.adjust_totals(d,total);
   perform billing.validate_sources(p_entity,coalesce(d.content->'missions','[]'),true,p_document,d.kind);
   select * into strict seller from billing.entities where id=p_entity;
-  select * into strict buyer from billing.customers where entity_id=p_entity and id=d.customer_id for share;
   if d.content ? 'buyer_revision' and d.content->'buyer_revision' is distinct from to_jsonb(buyer.revision) then
     raise exception 'BILLING_BUYER_CHANGED';
   end if;

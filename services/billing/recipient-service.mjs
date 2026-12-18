@@ -2,6 +2,7 @@
 // authenticated session. The caller never supplies a SIREN, URL or bearer to
 // the provider. The test operator must separately allow each source of data.
 import {createRecipientReader} from './providers/superpdp-directory.mjs';
+import {directoryExampleNumber} from './directory-view.mjs';
 import {fixtureSiren,recipientAddress} from './recipient-directory.mjs';
 
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v);
@@ -50,7 +51,7 @@ export function createRecipientService({billing,permit,request}){
 
 // A production rollout would need its own access policy. Here the only live
 // lookup the rehearsal can make is the public example published by SUPER PDP.
-export const publicExample='853322915';
+export const publicExample=directoryExampleNumber;
 export function createPublicDirectoryTrial({billing,entity,customer}){
   if(!uuid(entity)||!uuid(customer))throw denied();
   return createRecipientService({billing,request:globalThis.fetch,

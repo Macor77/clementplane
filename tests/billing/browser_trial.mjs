@@ -8,6 +8,7 @@ import { transferFixtures } from '../../services/billing/portable.mjs';
 import { testDemo } from './pilot_demo.mjs';
 import { PDFDocument } from 'pdf-lib';
 import { directoryTrial } from './directory_trial.mjs';
+import { testDirectoryScreens } from './directory_screens.mjs';
 
 async function capture(page,file){
   const folder=process.env.BILLING_TRIAL_SCREENSHOTS;
@@ -17,7 +18,11 @@ async function capture(page,file){
 const e=process.env, gateway=new URL(e.BILLING_TRIAL_GATEWAY);
 assert.equal(gateway.hostname,'127.0.0.1');
 const base='http://127.0.0.1:4279', api='http://127.0.0.1:55321';
-const server=spawn('node',['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port','4279','--strictPort','--outDir',e.BILLING_TRIAL_SITE],{stdio:'ignore'});
+const server=spawn('node',['tests/billing/preview_directory.mjs'],{stdio:['ignore','ignore','inherit'],env:{
+  PATH:e.PATH,VITE_BILLING_FIXTURE:e.VITE_BILLING_FIXTURE,BILLING_TEST_PUBLIC_DIRECTORY:e.BILLING_TEST_PUBLIC_DIRECTORY,
+  BILLING_TRIAL_ENTITY:e.BILLING_TRIAL_ENTITY,BILLING_TRIAL_EXAMPLE:e.BILLING_TRIAL_EXAMPLE,
+  BILLING_TRIAL_GATEWAY:e.BILLING_TRIAL_GATEWAY,BILLING_TRIAL_SITE:e.BILLING_TRIAL_SITE,
+}});
 let browser,debugPage;
 try {
   for(let i=0;i<80;i++){if(server.exitCode!==null)throw new Error('Port de recette occupé');if(await fetch(base).then(r=>r.ok).catch(()=>false))break;await new Promise(r=>setTimeout(r,100));}
@@ -859,8 +864,7 @@ try {
   await expect(page.locator('.bill-delivery')).toContainText('Adresse sur la facture · 000000010_FORMATION');
   const serviceDocument=new URL(page.url()).searchParams.get('piece');
   const verifyEndpoint=await directoryTrial({gateway,token:e.BILLING_TRIAL_TOKEN,
-    entity:e.BILLING_TRIAL_ENTITY,customer:e.BILLING_TRIAL_EXAMPLE,document:serviceDocument,
-    live:e.BILLING_TEST_PUBLIC_DIRECTORY==='1'});
+    entity:e.BILLING_TRIAL_ENTITY,document:serviceDocument});
   assert.equal(await verifyEndpoint(),true);
   await operator('FIXTURE_DIRECTORY_OFF');
   assert.equal(await verifyEndpoint(),false);
@@ -910,6 +914,10 @@ try {
   assert.equal(blockedExternal,externalBefore);
   console.log('PASS TEST-4 · XML UBL identique après coupure, destinataire Formation, une réservation et une relecture sans envoi.');
   await billingLink.click();
+  await expect(page.locator('.billing')).toContainText('TEST-1');
+  await testDirectoryScreens({page,base,entity:e.BILLING_TRIAL_ENTITY,customer:e.BILLING_TRIAL_EXAMPLE,
+    financialReads,live:e.BILLING_TEST_PUBLIC_DIRECTORY==='1'});
+  await page.goto(base+'/formateur/facturation');
   await expect(page.locator('.billing')).toContainText('TEST-1');
   await page.context().setOffline(true);
   await expect(page).toHaveURL(base+'/formateur/planning');

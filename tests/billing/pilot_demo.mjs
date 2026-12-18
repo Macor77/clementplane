@@ -128,6 +128,40 @@ export async function testDemo(browser){
     assert.doesNotMatch(await page.locator('#client').innerText(),/Atelier des Îles/);
     await go('close');await go('reset');await go('restart');
   }
+  async function checkPublicExample(){
+    const example='SUPER PDP · exemple public';
+    const company='853322915',site='853322915_85332291500010';
+    const option=address=>page.locator('#public-addresses input[value="'+address+'"]');
+    async function selectExample(){
+      await page.selectOption('#client',{label:example});
+      assert.equal(await page.locator('#client option').last().innerText(),example);
+      assert.equal(await page.locator('#public-addresses input:checked').count(),0);
+      assert.ok(await page.locator('#apply').isHidden());
+      assert.ok(await page.locator('#apply').isDisabled());
+      assert.ok(await page.locator('#email').isHidden());
+      await body('Exemple enregistré le 18 décembre 2026');
+      await body('SIRET 85332291500010');await body(site);
+    }
+    await go('new');await selectExample();
+    await widths('exemple public hors ligne');
+    await option(site).check();await widths('établissement sélectionné');
+    // The disabled control is not the final guard.
+    await page.evaluate(()=>window.saveInvoice(false));
+    assert.ok(await option(site).isChecked());
+    await go('saveDraft');await body('Établissement');
+    await go('new');await selectExample();
+    await option(company).check();await go('saveDraft');
+    await go('resume:0');assert.ok(await option(site).isChecked());
+    await page.selectOption('#client',{label:'Institut des Deux Services'});
+    assert.ok(await page.locator('#public-addresses').isHidden());
+    assert.equal(await page.inputValue('#service'),'');
+    await page.selectOption('#service','Service formation');
+    assert.ok(await page.locator('#apply').isVisible());
+    assert.ok(await page.locator('#apply').isEnabled());
+    await selectExample();await go('close');
+    await go('resume:3');assert.ok(await option(company).isChecked());
+    await go('close');await go('reset');await go('restart');
+  }
   async function checkFrozenService(){
     await go('new');await page.selectOption('#client',{label:'Institut des Deux Services'});
     assert.equal(await page.inputValue('#service'),'');
@@ -289,10 +323,11 @@ export async function testDemo(browser){
     await page.selectOption('#profile','0');await go('connect');await body('Non reliée');
     await go('billing');await body('Avoir intégral');
     await go('reset');await go('restart');await body('réinitialisée');
+    await checkPublicExample();
     await go('connect');await go('begin');await go('allow');await go('billing');await checkFrozenService();
     await go('connect');await go('begin');await go('allow');await checkNewCustomer();
     assert.deepEqual(problems,[]);
-    console.log('PASS démo autonome · désactivation sans substitution et reprise après coupure, Mes OF, trois profils, cinq largeurs, filtres, brouillons par mission, relance, litige, justificatif, remise, rejet, mouvements et avoir, aucun réseau. SHA-256 '+createHash('sha256').update(html).digest('hex'));
+    console.log('PASS démo autonome · exemple public hors ligne limité aux brouillons, désactivation sans substitution et reprise après coupure, Mes OF, trois profils, cinq largeurs, filtres, brouillons par mission, relance, litige, justificatif, remise, rejet, mouvements et avoir, aucun réseau. SHA-256 '+createHash('sha256').update(html).digest('hex'));
   }finally{await context.close();}
 }
 

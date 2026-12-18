@@ -196,3 +196,11 @@ Changer de client efface le service de la facture en cours de saisie. Modifier l
 Créer une seconde facture pour le même institut. Le service formation est indisponible et le service comptable exige un choix explicite. Revenir à la première pièce et cliquer sur « Simuler la réactivation ». Sa destination initiale est de nouveau utilisable. Ce bouton ne modifie que l’exemple en mémoire. Un formateur ne peut pas réactiver l’adresse de son client dans l’annuaire réel.
 
 **Module intégré dans la recette isolée.** L’encadré Transmission affiche l’adresse inscrite sur la facture émise. Si ce service est désactivé avant la première préparation, vérifier la destination avec le client. Modifier sa fiche ne réécrit pas la facture. Une réponse perdue après réservation appelle une relecture du dépôt. Le XML réservé est alors récupérable à l’identique. Aucun accusé de réception ne résulte de ce téléchargement.
+
+### Choisir entre entreprise et établissement · 18 décembre 2026
+
+**Démo autonome.** Avec Camille, ouvrir Facturation → Nouvelle facture et choisir « SUPER PDP · exemple public » en bas de la liste des clients. Sélectionner l’établissement, enregistrer le brouillon, puis le rouvrir. Créer un deuxième brouillon avec l’entreprise et vérifier que chaque brouillon garde son propre choix. Aucun choix n’est imposé. La démo reprend deux adresses observées le 18 décembre et fonctionne hors ligne. Le rechargement du fichier efface les brouillons de cette démo.
+
+**Recette intégrée.** Dans Clients, ouvrir la fiche de l’exemple avec Modifier. Cliquer sur le bouton de consultation pour afficher les adresses disponibles et leur source. La consultation laisse la fiche inchangée. Sur la facture, relancer la consultation puis sélectionner l’adresse convenue avec le client. Le SIRET identifie un établissement, sans préciser quel service traite les factures.
+
+À la réouverture du brouillon, vérifier de nouveau l’adresse. En cas de coupure, elle reste visible avec la mention « à vérifier ». Changer de client retire la sélection de la facture en cours de saisie. L’exemple public est réservé aux brouillons. Pour essayer l’émission fictive, utiliser « Institut des Deux Services » dans la démo autonome.

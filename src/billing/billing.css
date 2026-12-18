@@ -158,3 +158,14 @@
 .bill-manual summary {cursor:pointer;font-weight:650;color:#135178}
 .billing .bill-manual button {white-space:normal;overflow-wrap:anywhere;max-width:100%;margin:.3rem 0}
 .bill-choice .bill-grid a,.bill-manual a {display:inline-flex;align-items:center;min-height:44px;color:#114f7c;font-weight:650}
+
+.bill-directory-example button {max-width:100%;overflow-wrap:anywhere}
+.bill-directory-options {border:0;padding:0;min-width:0;margin:.65rem 0}
+.bill-directory-options legend {padding:0;font-weight:650}
+.bill-directory-option,.bill-directory-list li {padding:.7rem;background:#fff;border:1px solid #c8d8e0;border-radius:9px;margin:.45rem 0}
+.bill-directory-option {display:flex;align-items:center;gap:.65rem;cursor:pointer}
+.bill-directory-option:has(input:checked) {background:#e8f7f1;border-color:#207862}
+.bill-directory-option:focus-within {outline:2px solid #247897;outline-offset:2px}
+.bill-directory-option input[type="radio"] {width:1.15rem;min-height:1.15rem;height:1.15rem;flex:none;margin:0;accent-color:#155470}
+.bill-directory-option span {min-width:0}
+.bill-directory-list {list-style:none;padding:0}

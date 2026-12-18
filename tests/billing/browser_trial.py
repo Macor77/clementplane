@@ -62,9 +62,9 @@ def run():
                 ('000000010','000000010_FORMATION',true),('000000010','000000010_COMPTA',true),
                 ('000000010','000000010_OLD',false),('000000011','000000011',false))
                 as sample(siren,address,active)""",(fixture.entity,))
-            # Public directory example only. Never used as an invoice customer.
+            # Public directory sample. Consultation and drafting only.
             conn.execute("""insert into billing.customers (entity_id,id,legal_name,address,siren)
-                       values (%s,%s,'Témoin annuaire public','Fiche sans facturation','853322915')""",
+                       values (%s,%s,'SUPER PDP · exemple public','Fiche sans facturation','853322915')""",
                          (fixture.entity,example))
             trainer=str(conn.execute("select id from trainers where user_id=%s",(fixture.owner,)).fetchone()[0])
             conn.execute("insert into organizations values(%s,'Client fictif')",(org,))
@@ -78,7 +78,8 @@ def run():
         head=encode(b'{"alg":"HS256","typ":"JWT"}')+b"."+encode(json.dumps(claims).encode())
         token=(head+b"."+encode(hmac.new(fixture.secret.encode(),head,hashlib.sha256).digest())).decode()
         directory=fixture.pg.base/"site"
-        env=dict(os.environ,VITE_BILLING_FIXTURE="true",VITE_SUPABASE_URL="http://127.0.0.1:55321",
+        mode="public" if os.environ.get("BILLING_TEST_PUBLIC_DIRECTORY")=="1" else "recorded"
+        env=dict(os.environ,VITE_BILLING_DIRECTORY_MODE=mode,VITE_BILLING_FIXTURE="true",VITE_SUPABASE_URL="http://127.0.0.1:55321",
                  VITE_SUPABASE_ANON_KEY="billing-fixture",VITE_DOSSIER_ENABLED="false")
         subprocess.run(["npm","run","build","--","--outDir",str(directory)],env=env,cwd=ROOT,check=True)
         env.update(BILLING_TRIAL_ENTITY=fixture.entity,BILLING_TRIAL_EXAMPLE=example,

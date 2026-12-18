@@ -5,6 +5,7 @@ import {useLocation} from 'react-router-dom';
 import BankSettings from './BankSettings';
 import FixtureConnection from './FixtureConnection';
 import {newCustomerHelp} from './superPdpHelp';
+import {isExample} from '../../services/billing/directory-view.mjs';
 import {recipientHint} from '../../services/billing/recipient-hint.mjs';
 import CustomerContacts from './CustomerContacts';
 import RecipientDirectory from './RecipientDirectory';
@@ -13,6 +14,7 @@ import { useOperation } from './useOperation';
 import { formSaved,regimes } from './client';
 
 function RecipientStatus({customer,editing=false}){
+  if(isExample(customer))return <small className="bill-recipient">Exemple public · Consultation et brouillons uniquement.</small>;
   const hint=recipientHint(customer);
   if(!hint)return null;
   if(!editing)return <small className="bill-recipient" data-attention={hint.attention||undefined}>{hint.label}</small>;

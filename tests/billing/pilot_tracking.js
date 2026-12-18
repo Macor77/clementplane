@@ -199,6 +199,28 @@ function draftCards(){
  const drafts=[...sim().drafts.values()];
  return drafts.length?`<section class="panel"><h2>${drafts.length===1?'Brouillon en cours':'Brouillons en cours · '+drafts.length}</h2>${drafts.map(draftRow).join('')}</section>`:'';
 }
+// Keep this recorded sample out of the clients that can receive an invoice.
+const publicIndex=-2;
+const publicBuyer={name:'SUPER PDP · exemple public',scenario:'public-example',email:''};
+const publicNumber='853322915';
+const publicRoutes=directoryTools.activeAddresses(publicNumber,{data:[
+ '0225:853322915','0225:853322915_85332291500010'
+].map(identifier=>({identifier,is_active:true,company:{number:publicNumber}}))})
+ .map(address=>({address,label:address===publicNumber?'Entreprise':'Établissement'}));
+function publicRecipient(d){
+ return `<fieldset class="buyer-example public-example" id="public-addresses" hidden>
+  <legend>Adresse de réception</legend>
+  <strong>Exemple enregistré le 18 décembre 2026</strong>
+  <p>Pour un même SIREN, le client peut indiquer son entreprise ou un établissement précis. Choisis l’adresse qu’il t’a communiquée.</p>
+  ${publicRoutes.map(({address,label})=>`<label>
+   <input type="radio" name="public-route" value="${address}" ${d.clientIndex===publicIndex&&d.endpoint===address?'checked':''}>
+   <span><strong>${label}</strong>
+    <span>${address===publicNumber?'SIREN '+publicNumber:'SIRET '+address.slice(publicNumber.length+1)}</span>
+    <code>${address}</code></span>
+  </label>`).join('')}
+  <small>Exemple hors ligne. Tu peux conserver le brouillon. L’émission est désactivée, même en simulation.</small>
+ </fieldset>`;
+}
 // Synthetic recipient choices. These examples never query a directory and
 // never change the link of the issuing company.
 const directoryExamples={
@@ -233,6 +255,16 @@ function serviceBlocked(d){
 }
 function recipientState(){
  const k=Number(trimValue('client'));
+ const sample=k===publicIndex;
+ get('public-addresses').hidden=!sample;
+ get('contact-email').hidden=sample;
+ get('apply').hidden=sample;
+ if(sample){
+  get('recipient').hidden=true;
+  const selected=get('public-addresses').querySelector('input:checked')?.value;
+  const route=publicRoutes.find(row=>row.address===selected);
+  return {ready:false,scenario:publicBuyer.scenario,service:route?.label,endpoint:route?.address};
+ }
  const scenario=k===-1?trimValue('scenario'):sim().clients[k].scenario;
  get('recipient').hidden=!scenario;get('scenario').disabled=k!==-1;
  if(!scenario)return {ready:true};
@@ -269,9 +301,10 @@ function issue(i){
  <label>Mission réalisée<select id="choosejob" ${existing?'disabled':''}>${choices((existing?[i]:withoutDraft()).map(k=>[k,jobs[k][0]]),i)}</select></label>
  <small>${d.day} · ${jobs[i][1]}</small>
  <small id="job-locked" hidden>Pour passer à une autre mission sans perdre tes saisies, garde cette facture en brouillon.</small>
- <label>Client facturé<select id="client">${choices([...sim().clients.map((c,k)=>[k,c.name]),[-1,'Créer un nouveau client']],index)}</select></label>
+ <label>Client facturé<select id="client">${choices([...sim().clients.map((c,k)=>[k,c.name]),[-1,'Créer un nouveau client'],[publicIndex,publicBuyer.name]],index)}</select></label>
  <label id="other-client" ${index===-1?'':'hidden'}>Nom du client<input id="company" required maxlength="100" value="${index===-1?esc(d.client):''}"></label>
- <label>Contact de facturation<input id="email" type="email" maxlength="160" required value="${esc(d.email)}"></label>
+ <label id="contact-email">Contact de facturation<input id="email" type="email" maxlength="160" required value="${esc(d.email)}"></label>
+ ${publicRecipient(d)}
  <div id="recipient" ${index===-1?'':'hidden'}>${recipientExample(d)}</div>
  <label>Bon de commande ou référence<input id="reference" maxlength="80" value="${esc(d.reference)}"></label>
  <label>Libellé de la prestation<input id="label" required maxlength="160" value="${esc(d.label)}"></label>
@@ -289,7 +322,8 @@ function issue(i){
  });
  get('client').onchange=e=>{
   const k=Number(e.target.value);get('other-client').hidden=k!==-1;
-  get('email').value=k===-1?'':sim().clients[k].email;
+  get('email').value=sim().clients[k]?.email||'';
+  for(const option of get('public-addresses').querySelectorAll('input'))option.checked=false;
   get('directory-test').dataset.offline='no';
   get('service').value='';get('scenario').value=sim().clients[k]?.scenario||'one';update();
  };
@@ -318,8 +352,8 @@ function saveInvoice(draft){
  if(!price||!validInputs()||!unbilled().includes(picked))return;
  const k=Number(trimValue('client')),num='DEMO-'+String(Math.max(...sim().docs.map(d=>Number(d.num.split('-')[1])))+1).padStart(3,'0');
  const {ready,scenario,service,endpoint}=recipientState();
- if(!draft&&!ready)return;
- const client=k===-1?{name:trimValue('company'),scenario}:sim().clients[k];
+ if(!draft&&(k===publicIndex||!ready))return;
+ const client=k===publicIndex?publicBuyer:k===-1?{name:trimValue('company'),scenario}:sim().clients[k];
  const d={...invoice(picked,draft?'':num),...price,client:client.name,clientIndex:k,scenario,service,endpoint,
   email:trimValue('email'),reference:trimValue('reference'),label:trimValue('label'),dueDate:trimValue('due')};
  pop();

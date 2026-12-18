@@ -59,3 +59,7 @@
  .stack .stack{margin-top:0}
  .dashboard>.row{gap:4px}
 }
+
+.inactive-route{margin-top:16px;padding:14px;color:#793b0b;background:#fff6e8;border:1px solid #edcd96;border-radius:12px;line-height:1.45}
+.inactive-route p{margin:8px 0 12px;color:#663c1a}
+.inactive-route button{max-width:100%;white-space:normal}

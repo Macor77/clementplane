@@ -128,6 +128,27 @@ export async function testDemo(browser){
     assert.doesNotMatch(await page.locator('#client').innerText(),/Atelier des Îles/);
     await go('close');await go('reset');await go('restart');
   }
+  async function checkFrozenService(){
+    await go('new');await page.selectOption('#client',{label:'Institut des Deux Services'});
+    assert.equal(await page.inputValue('#service'),'');
+    assert.ok(await page.locator('#apply').isDisabled());
+    await page.selectOption('#service','Service formation');await go('confirmIssue');
+    await body('000000010_FORMATION');await go('disableRoute');
+    await body('Transmission bloquée');await body('La facture reste inchangée');
+    await widths('adresse inactive après émission');
+    for(const action of ['manual','deliver','reject']){
+      assert.equal(await page.locator('[data-act="'+action+'"]').count(),0);
+    }
+    await go('billing');await go('new');await page.selectOption('#client',{label:'Institut des Deux Services'});
+    assert.equal(await page.inputValue('#service'),'');
+    assert.ok(await page.locator('#service option[value="Service formation"]').isDisabled());
+    await page.selectOption('#service','Service comptable');await body('000000010_COMPTA');
+    await go('confirmIssue');await body('Institut des Deux Services · Service comptable');
+    await go('billing');await go('detail:1');await body('Transmission bloquée');
+    await go('restoreRoute');await body('000000010_FORMATION');await go('deliver');await body('Remise simulée');
+    assert.equal(await page.locator('[data-act="disableRoute"]').count(),0);
+    await go('reset');await go('restart');
+  }
   async function checkMissionDrafts(){
     const fillDraft=async(name,email,service,ref)=>{
       await page.selectOption('#client','-1');await page.fill('#company',name);
@@ -263,9 +284,10 @@ export async function testDemo(browser){
     await page.selectOption('#profile','0');await go('connect');await body('Non reliée');
     await go('billing');await body('Avoir intégral');
     await go('reset');await go('restart');await body('réinitialisée');
+    await go('connect');await go('begin');await go('allow');await go('billing');await checkFrozenService();
     await go('connect');await go('begin');await go('allow');await checkNewCustomer();
     assert.deepEqual(problems,[]);
-    console.log('PASS démo autonome · adresses actives et reprise après coupure, Mes OF, trois profils, cinq largeurs, filtres, brouillons par mission, relance, litige, justificatif, remise, rejet, mouvements et avoir, aucun réseau. SHA-256 '+createHash('sha256').update(html).digest('hex'));
+    console.log('PASS démo autonome · désactivation sans substitution et reprise après coupure, Mes OF, trois profils, cinq largeurs, filtres, brouillons par mission, relance, litige, justificatif, remise, rejet, mouvements et avoir, aucun réseau. SHA-256 '+createHash('sha256').update(html).digest('hex'));
   }finally{await context.close();}
 }
 

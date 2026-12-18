@@ -230,7 +230,12 @@ function transmission(d){
  if(d.delivery==='Remise simulée')return '<p>La remise ne vaut ni lecture ni paiement.</p>';
  if(d.delivery.startsWith('Rejet'))return '<p>Vérifie le montant de la pièce avant de préparer une correction. Aucun renvoi automatique.</p>';
  if(d.reserved)return `<p>Fichier préparé en simulation. Aucun dépôt réel. Pour éviter un doublon, cette pièce reste en mode manuel.</p>${btn('markManual','Marquer comme transmise sur une autre plateforme','primary')}`;
- return '<div class="stack">'+(linked()?btn('deliver','Simuler la remise','primary')+btn('reject','Tester un rejet de 0,01 €'):btn('connect','Relier mon entreprise','link','link'))+btn('manual','Gérer ce dépôt moi-même')+'</div>';
+ if(serviceBlocked(d))return `<div class="inactive-route" role="alert">
+  <strong>Transmission bloquée</strong>
+  <p>Cette adresse n’est plus active dans l’annuaire fictif. Vérifie le service avec ton client. La facture reste inchangée.</p>
+  ${btn('restoreRoute','Simuler la réactivation')}</div>`;
+ return '<div class="stack">'+(linked()?btn('deliver','Simuler la remise','primary')+btn('reject','Tester un rejet de 0,01 €'):btn('connect','Relier mon entreprise','link','link'))+btn('manual','Gérer ce dépôt moi-même')+
+   (d.scenario?btn('disableRoute','Simuler une adresse inactive','link'):'')+'</div>';
 }
 function detail(){
  const d=doc(),mission=esc(d.label),client=esc(d.client),date=frenchDay(d.date);
@@ -310,6 +315,16 @@ function run(action){
  if(key==='settings'){pop();return move(key)}
  if(['learn','faq'].includes(key))return move(key);
  if(key==='showLink'){get('connection-card').focus();get('connection-card').scrollIntoView();return}
+ if(page==='detail'&&d?.scenario&&!d.credit&&!d.reserved&&d.delivery==='À transmettre'&&
+    (key==='disableRoute'||key==='restoreRoute')){
+  const deactivate=key==='disableRoute';
+  const route=d.clientIndex+'/'+d.endpoint;
+  if(deactivate)sim().inactive.add(route);else sim().inactive.delete(route);
+  render();
+  const next=document.querySelector('[data-act="'+(deactivate?'restoreRoute':'disableRoute')+'"]');
+  next?.focus();return;
+ }
+ if(['manual','reserve','deliver','reject'].includes(key)&&serviceBlocked(d))return;
  if(key==='manualList')return move('billing','Choisis une facture à transmettre, puis « Gérer ce dépôt moi-même ».');
  if(key==='manual'&&d.delivery==='À transmettre'&&!d.credit&&!d.reserved)return modal('Gérer ce dépôt moi-même','<p>Vérifie que ta plateforme accepte les factures de vente au format XML UBL. Dans cette démo, la préparation du fichier est simulée. Cette pièce sera réservée au dépôt manuel pour éviter un double envoi.</p>',btn('reserve','Simuler la préparation du XML UBL','primary'));
  if(key==='reserve'&&d.delivery==='À transmettre'&&!d.credit&&!d.reserved){

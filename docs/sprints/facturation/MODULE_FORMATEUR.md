@@ -188,3 +188,11 @@ Changer de client efface le service de la facture en cours de saisie. Modifier l
 - Si une autre session modifie la fiche du client après le contrôle, la numérotation est refusée. Le formulaire recharge les coordonnées et conserve les saisies. Vérifier les coordonnées adaptées à cette facture, le cas échéant, puis recommencer le contrôle.
 
 **Démo autonome.** Avec Camille, ouvrir Missions et garder deux brouillons, un pour le défibrillateur et un pour le SST. Donner à chacun sa référence et choisir des services différents. Reprendre chaque brouillon depuis sa mission ou depuis Facturation. Supprimer l’un requiert une confirmation et libère seulement sa mission. L’autre garde ses données et son destinataire. La démo conserve les brouillons en mémoire par profil jusqu’au rechargement ou à la réinitialisation. Seul le module intégré gère plusieurs missions sur une facture et le contrôle de version côté serveur.
+
+### Quand le service de réception change · 18 décembre 2026
+
+**Essai dans la démo autonome.** Avec Camille, ouvrir Facturation puis Nouvelle facture. Sélectionner « Institut des Deux Services », choisir « Service formation » et émettre en simulation. Dans Transmission, cliquer sur « Simuler une adresse inactive ». La pièce conserve le même numéro et la même adresse. Les deux modes de dépôt restent bloqués.
+
+Créer une seconde facture pour le même institut. Le service formation est indisponible et le service comptable exige un choix explicite. Revenir à la première pièce et cliquer sur « Simuler la réactivation ». Sa destination initiale est de nouveau utilisable. Ce bouton ne modifie que l’exemple en mémoire. Un formateur ne peut pas réactiver l’adresse de son client dans l’annuaire réel.
+
+**Module intégré dans la recette isolée.** L’encadré Transmission affiche l’adresse inscrite sur la facture émise. Si ce service est désactivé avant la première préparation, vérifier la destination avec le client. Modifier sa fiche ne réécrit pas la facture. Une réponse perdue après réservation appelle une relecture du dépôt. Le XML réservé est alors récupérable à l’identique. Aucun accusé de réception ne résulte de ce téléchargement.

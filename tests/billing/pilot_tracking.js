@@ -20,7 +20,10 @@ function boot(){
   d.payments.push({value,day,method:'Virement',ref:'',cancelled:false});
   record(d,'Virement fictif de '+amount(value),day);
  }
- return [[a,b,c],[invoice(3,'DEMO-001')],[]].map(docs=>({docs,clients:jobs.map((j,i)=>({name:j[1],email:contacts[i][2]})),link:false,filter:{...listTools.initialList},drafts:new Map()}));
+ return [[a,b,c],[invoice(3,'DEMO-001')],[]].map(docs=>({docs,clients:[
+   ...jobs.map((j,i)=>({name:j[1],email:contacts[i][2]})),
+   {name:'Institut des Deux Services',email:'services@example.invalid',scenario:'many'}
+  ],inactive:new Set(),link:false,filter:{...listTools.initialList},drafts:new Map()}));
 }
 function dashboard(){
  const f=sim().filter;
@@ -222,6 +225,12 @@ function recipientExample(d){
   <div role="status" id="destination"></div>
   <button type="button" class="link" id="directory-test">Simuler une coupure</button></div>`;
 }
+function unavailableFor(index,address){
+ return index>=0&&sim().inactive.has(index+'/'+address);
+}
+function serviceBlocked(d){
+ return d.scenario&&unavailableFor(d.clientIndex,d.endpoint);
+}
 function recipientState(){
  const k=Number(trimValue('client'));
  const scenario=k===-1?trimValue('scenario'):sim().clients[k].scenario;
@@ -235,9 +244,17 @@ function recipientState(){
  get('service-choice').hidden=!many;
  get('sample-siren').textContent='SIREN de démonstration · '+number;
  get('directory-test').textContent=interrupted?'Relire l’annuaire fictif':'Simuler une coupure';
- const endpoint=many?rows.find(row=>row.label===service)?.address:rows[0]?.address;
+ const selected=many?rows.find(row=>row.label===service)?.address:rows[0]?.address;
+ for(const option of get('service').options){
+  const row=rows.find(entry=>entry.label===option.value);
+  option.disabled=!!row&&unavailableFor(k,row.address);
+  if(option.value)option.textContent=option.value+(option.disabled?' · inactif':'');
+ }
+ const inactive=!!selected&&unavailableFor(k,selected);
+ const endpoint=inactive?undefined:selected;
  get('destination').classList.toggle('found',!!endpoint);
  get('destination').textContent=interrupted?'Recherche interrompue. Tes saisies sont conservées. Relis l’annuaire ou garde le brouillon.':
+  inactive?'Cette adresse est inactive. Vérifie le service avec le client ou garde le brouillon.':
   endpoint?(many?'Service sélectionné':'Une adresse fictive trouvée')+' · '+endpoint:
   (many?'Demande au client quel service doit recevoir la facture.':'Aucune adresse de réception trouvée. Vérifie le SIREN avec le client.')+' Tu peux garder le brouillon.';
  return {ready:!!endpoint,scenario,service,endpoint};

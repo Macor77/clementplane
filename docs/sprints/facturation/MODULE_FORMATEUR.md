@@ -146,4 +146,12 @@ Le choix se fait pour chaque pièce relevant du circuit plateforme. L’utilisat
 
 Le script isolé 044 exige la base de test. La réservation du circuit et la déclaration manuelle sont conservées séparément des événements de plateforme. Une contrainte unique arbitre aussi deux choix concurrents. Une seconde validation identique relit la première. Une date ou une référence contradictoire est refusée. Le contrôle ne peut pas empêcher un double dépôt effectué en dehors de Clementplane.
 
-Le choix réservé et la déclaration demeurent verrouillés pour cette pièce en recette. Avant ouverture réelle, traiter les corrections et abandons de dépôt, la reprise des références dans l’export de continuité, les essais d’import chez les plateformes retenues et les contrôles métier. Aucune nouvelle adresse de réception, délégation ou souscription n’est créée par la lecture du guide.
+Le choix réservé et la déclaration demeurent verrouillés pour cette pièce en recette. Avant ouverture réelle, traiter les corrections et abandons de dépôt, les essais d’import chez les plateformes retenues et les contrôles métier. Aucune nouvelle adresse de réception, délégation ou souscription n’est créée par la lecture du guide.
+
+### Retrouver les pièces hors de Clementplane · 18 décembre 2026
+
+Le script 045 de la base jetable ajoute à l’export du propriétaire authentifié avec un second facteur les fichiers XML réservés et leur état. L’inventaire passe en version 2. Les copies précédentes restent lisibles. Un XML réservé sans dépôt déclaré garde deux champs vides pour la date et la référence. Après déclaration, le même fichier accompagne la date et la référence saisies. Cette déclaration du formateur ne prouve ni la réception ni la lecture par le client.
+
+La copie de transfert contient le XML figé et le fichier `handoff.json` associé au même identifiant de pièce. La vérification contrôle l’entreprise, l’absence de circuit concurrent, la phase, les dates, les références et les empreintes avant la première écriture. L’inventaire sert à détecter une copie incohérente. L’authentification de l’ensemble nécessite toujours le reçu de la sauvegarde indépendante. Aucun dépôt externe ne découle d’un export.
+
+La démo autonome permet aussi de tester le suivi depuis la liste des factures. Le filtre sur la date d’émission recalcule les cinq indicateurs. La recherche, le tri et les filtres de statut modifient seulement la liste. Une relance fictive, une note et la clôture du suivi laissent le reste dû inchangé. Les essais sont effacés à la fermeture ou à la réinitialisation.

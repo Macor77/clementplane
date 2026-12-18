@@ -159,3 +159,41 @@ test('modèle A4 groupé, logo incorporé et réédition identique de la pièce 
   assert.ok(images.entries().some(([,ref])=>String(pdf.context.lookup(ref).dict.get(PDFName.of('Subtype')))==='/Image'));
   assert.deepEqual(await renderInvoicePdf(snapshot),bytes);
 });
+
+test('dépôt manuel · copie privée, réservation, déclaration et compatibilité de l’inventaire',async()=>{
+  const bundle=portableSource(),entity=bundle.entity.id,doc=bundle.documents[0],id=doc.id;
+  Object.assign(doc,{number:'T1',kind:'invoice'});
+  doc.snapshot.issued_on='2026-12-10';
+  const json=Buffer.from(JSON.stringify(doc.snapshot));
+  const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+  Object.assign(bundle.archives[0],{base64:json.toString('base64'),sha256:sha(json)});
+  bundle.entity.siren=doc.snapshot.seller.siren;
+  Object.assign(bundle,{series:{entity_id:entity},event_index_version:1,recovery_index_version:1});
+  for(const name of ['events','actions','report_drafts','sandbox_attempts','sandbox_links','access_history','customers',
+    'missions','applied_deposits','exports','transmission_events','evidence','bank_history','report_status'])bundle[name]=[];
+  bundle.recovery_index={entity_id:entity,archives:{[id]:sha(json)},dispatches:{},payments:{},evidence:{},
+    counts:Object.fromEntries(Object.entries(bundle).filter(([,v])=>Array.isArray(v)).map(([k,v])=>[k,v.length]))};
+  const legacy=await transferFixtures(bundle,entity,()=>{});
+  assert.deepEqual(legacy.documents.map(d=>d.format),['json','pdf']);
+  bundle.recovery_index_version=2;
+  const xml=Buffer.from('<Invoice>T1</Invoice>');
+  const m={entity_id:entity,document_id:id,phase:'reserved',day:null,reference:null,sha256:sha(xml),xml_base64:xml.toString('base64')};
+  bundle.manual_handoffs=[m];
+  bundle.recovery_index.counts.manual_handoffs=1;
+  for(const declared of [false,true]){
+    if(declared)Object.assign(m,{phase:'declared',day:'2026-12-12',reference:'DÉMO-7'});
+    bundle.recovery_index.manual_handoffs={[id]:[sha(xml),m.phase,m.day,m.reference]};
+    const dir=await mkdtemp(join(tmpdir(),'billing-handoff-'));
+    try{
+      const result=await exportDirectory(bundle,entity,dir);
+      assert.deepEqual(await exportDirectory(bundle,entity,dir),result);
+      assert.ok(xml.equals(await readFile(join(dir,id+'.xml'))));
+      const path=join(dir,id+'.handoff.json');
+      const declaration=JSON.parse(await readFile(path));
+      assert.deepEqual(declaration,{simulation:true,entity_id:entity,document_id:id,phase:m.phase,day:m.day,
+        reference:m.reference,sha256:sha(xml)});
+      await writeFile(path,'{}');
+      await assert.rejects(verifyDirectory(dir,entity,result.receipt),/empreinte/);
+    }finally{await rm(dir,{recursive:true,force:true});}
+  }
+});

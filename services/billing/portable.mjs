@@ -18,12 +18,39 @@ function original(record,key) {
   return bytes;
 }
 
-function checkInventory(bundle,entity,issued){
+// Index v2 distinguishes a reservation from a declaration by the owner.
+// A manual handoff must never be treated as a platform acknowledgement.
+function manualInventory(bundle,issued,dispatches,entity){
+  const manual=new Map();
+  if(bundle.recovery_index_version!==2){
+    if(Object.hasOwn(bundle,'manual_handoffs'))throw Error('Inventaire des dépôts manquant');
+    return manual;
+  }
+  if(!Array.isArray(bundle.manual_handoffs))throw Error('Dépôts manuels manquants');
+  for(const item of bundle.manual_handoffs){
+    const {document_id:id,entity_id,phase,day,reference}=item;
+    if(entity_id!==entity||manual.has(id)||dispatches.has(id)||!issued.has(id))
+      throw Error('Circuit de transmission ou entreprise incohérents');
+    const issuedDay=issued.get(id).snapshot?.issued_on;
+    if(phase==='reserved'){
+      if(day!==null||reference!==null)throw Error('Réservation avec dépôt');
+    }else if(phase!=='declared'||typeof day!=='string'||!/^\d{4}-\d\d-\d\d$/.test(day)||
+        !Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day||
+        !issuedDay||day<issuedDay||typeof reference!=='string'||!reference.trim()||
+        [...reference].length>80||/\p{Cc}/u.test(reference)){
+      throw Error('Date ou référence du dépôt incorrecte');
+    }
+    manual.set(id,item);
+  }
+  return manual;
+}
+
+function checkInventory(bundle,entity,issued,manual){
   if(!Object.hasOwn(bundle,'recovery_index_version')&&!Object.hasOwn(bundle,'recovery_index'))return;
   const scoped=['documents','events','actions','report_drafts','sandbox_attempts','sandbox_links',
     'access_history','customers','missions','applied_deposits','exports','transmission_events'];
   const sections=[...scoped,'archives','dispatches','evidence','bank_history','report_status'];
-  if(bundle.recovery_index_version!==1||bundle.event_index_version!==1||bundle.series?.entity_id!==entity||
+  if(![1,2].includes(bundle.recovery_index_version)||bundle.event_index_version!==1||bundle.series?.entity_id!==entity||
       sections.some(k=>!Array.isArray(bundle[k]))||scoped.some(k=>bundle[k].some(row=>row.entity_id!==entity)))
     throw Error('Export incomplet ou entreprise incorrecte');
   for(const doc of issued.values()){
@@ -55,6 +82,8 @@ function checkInventory(bundle,entity,issued){
     archives:Object.fromEntries(bundle.archives.map(a=>[a.document_id,a.sha256])),
     dispatches:Object.fromEntries(bundle.dispatches.map(d=>[d.document,[d.plan.channel,d.sha256]])),
     evidence:Object.fromEntries(evidence),payments:Object.fromEntries(payments)};
+  if(bundle.recovery_index_version===2)expected.manual_handoffs=Object.fromEntries(
+    [...manual].map(([id,m])=>[id,[m.sha256,m.phase,m.day,m.reference]]));
   if(!isDeepStrictEqual(expected,bundle.recovery_index))throw Error('Inventaire de la copie incohérent');
 }
 
@@ -101,16 +130,20 @@ function checkSources(bundle,expectedEntity){
     if(!isDeepStrictEqual(record.event_codes,Object.fromEntries(histories.get(id)??[])))
       throw Error('Historique de transmission incomplet ou incohérent');
   }
-  checkInventory(bundle,expectedEntity,issued);
+  const manual=manualInventory(bundle,issued,dispatches,expectedEntity);
+  checkInventory(bundle,expectedEntity,issued,manual);
   const sources=[];
   for(const [id,d] of issued){
     if(!archives.has(id)||d.snapshot?.simulation!==true)throw Error('Original de simulation requis');
     const json=original(archives.get(id),'base64'),snapshot=JSON.parse(json);
     if(!isDeepStrictEqual(snapshot,d.snapshot))throw Error('Écart avec la pièce figée');
     const dispatch=dispatches.get(id);
-    const xml=dispatch?.plan.channel==='platform'?original(dispatch,'xml_base64'):null;
+    const m=manual.get(id);
+    const xml=m?original(m,'xml_base64'):dispatch?.plan.channel==='platform'?original(dispatch,'xml_base64'):null;
+    const handoff=m?{simulation:true,entity_id:expectedEntity,document_id:id,phase:m.phase,
+      day:m.day,reference:m.reference,sha256:m.sha256}:null;
     const plan=dispatch?.plan.channel==='email'?structuredClone(dispatch.plan):null;
-    sources.push({id,json,snapshot,xml,plan});
+    sources.push({id,json,snapshot,xml,plan,handoff});
   }
   return sources;
 }
@@ -126,10 +159,11 @@ async function transferSources(sources,expectedEntity,accept){
     const item={documentId,format,sha256:hash(bytes)};
     await accept(item,bytes);entries.push(item);
   }
-  for(const {id,json,snapshot,xml,plan} of sources){
+  for(const {id,json,snapshot,xml,plan,handoff} of sources){
     await copy(id,'json',json);
     const pdf=Buffer.from(await renderInvoicePdf(snapshot));await copy(id,'pdf',pdf);
     if(xml)await copy(id,'xml',xml);
+    if(handoff)await copy(id,'handoff.json',Buffer.from(JSON.stringify(handoff)));
     if(plan){
       const mail=prepareInvoiceMail({snapshot,plan,pdfBase64:pdf.toString('base64'),sender:{email:'recette@example.invalid'}});
       await copy(id,'mail.json',Buffer.from(JSON.stringify(mail)));
@@ -181,7 +215,7 @@ export async function verifyDirectory(dir,entity,receipt){
       !/^[a-f0-9]{64}$/.test(manifest.source))throw Error('Lot ou entreprise incorrecte');
   const expected=new Set([bindingFile,manifestFile]);
   for(const entry of manifest.documents){
-    if(!validId(entry.documentId)||!['json','pdf','xml','mail.json'].includes(entry.format))
+    if(!validId(entry.documentId)||!['json','pdf','xml','mail.json','handoff.json'].includes(entry.format))
       throw Error('Entrée du manifeste incorrecte');
     const name=entry.documentId+'.'+entry.format;
     if(expected.has(name)||hash(await storedFile(dir,name))!==entry.sha256)
@@ -202,10 +236,11 @@ export async function exportDirectory(bundle,entity,dir) {
   // copy can resume only with the very same owner export.
   await store(dir,bindingFile,serialize({entity,source}));
   const names=new Set([bindingFile,manifestFile]);
-  for(const {id,xml,plan} of sources){
+  for(const {id,xml,plan,handoff} of sources){
     names.add(id+'.json');names.add(id+'.pdf');
     if(xml)names.add(id+'.xml');
     if(plan)names.add(id+'.mail.json');
+    if(handoff)names.add(id+'.handoff.json');
   }
   if(files.some(name=>!names.has(name)))throw Error('Contenu du lot inattendu');
   const result=await transferSources(sources,entity,(item,bytes)=>store(dir,item.documentId+'.'+item.format,bytes));

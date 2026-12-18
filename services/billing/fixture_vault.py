@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import unicodedata
 from uuid import UUID
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -21,12 +22,44 @@ def accounting_expiry(close):
     return date(year,close.month,min(close.day,calendar.monthrange(year,close.month)[1]))
 
 
+def manual_inventory(bundle,entity,issued,dispatches):
+    """Read the exact reserved XML and the trainer's own declaration, if any."""
+    rows=bundle.get("manual_handoffs")
+    if not isinstance(rows,list):
+        raise ValueError("Dépôts manuels manquants")
+    index={}
+    for m in rows:
+        doc=m.get("document_id")
+        if (doc not in issued or doc in dispatches or doc in index or m.get("entity_id")!=str(entity)
+                or not {"phase","day","reference","sha256","xml_base64"}.issubset(m)):
+            raise ValueError("Circuit de transmission ou entreprise incohérents")
+        phase,day,ref=m["phase"],m["day"],m["reference"]
+        if phase=="reserved":
+            if day is not None or ref is not None:
+                raise ValueError("Réservation avec dépôt")
+        elif (phase!="declared" or not isinstance(day,str) or date.fromisoformat(day).isoformat()!=day
+              or not issued[doc].get("issued_on") or day<issued[doc]["issued_on"]
+              or not isinstance(ref,str) or not ref.strip() or len(ref)>80
+              or any(unicodedata.category(c)=="Cc" for c in ref)):
+            raise ValueError("Date ou référence du dépôt incorrecte")
+        if not isinstance(m["xml_base64"],str):
+            raise ValueError("XML réservé manquant")
+        encoded="".join(m["xml_base64"].split())
+        raw=base64.b64decode(encoded,validate=True)
+        if not raw or base64.b64encode(raw).decode()!=encoded or hashlib.sha256(raw).hexdigest()!=m["sha256"]:
+            raise ValueError("Empreinte du fichier réservé invalide")
+        index[doc]=[m["sha256"],phase,day,ref]
+    return index
+
+
 def verify_inventory(bundle,entity,issued):
     """Cross-check a new export before sealing it. Earlier v1 copies had no inventory."""
+    if "manual_handoffs" in bundle and bundle.get("recovery_index_version")!=2:
+        raise ValueError("Inventaire des dépôts manquant")
     if "recovery_index_version" not in bundle and "recovery_index" not in bundle:
         return
     version=bundle.get("recovery_index_version")
-    if type(version) is not int or version!=1 or bundle.get("event_index_version")!=1:
+    if type(version) is not int or version not in (1,2) or bundle.get("event_index_version")!=1:
         raise ValueError("Format de l’inventaire invalide")
     if not isinstance(bundle.get("series"),dict) or bundle["series"].get("entity_id")!=str(entity):
         raise ValueError("Série hors périmètre")
@@ -70,6 +103,8 @@ def verify_inventory(bundle,entity,issued):
         "evidence":{e["id"]:[e["document_id"],e["sha256"]] for e in bundle["evidence"]},
         "payments":payments,
     }
+    if version==2:
+        expected["manual_handoffs"]=manual_inventory(bundle,entity,issued,expected["dispatches"])
     if canonical(expected)!=canonical(bundle.get("recovery_index")):
         raise ValueError("Inventaire de la copie incohérent")
 

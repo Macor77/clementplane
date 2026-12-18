@@ -554,7 +554,7 @@ try {
   assert.equal(finalBundle.actions.filter(a=>a.kind==='reminder').length,1);
   assert.equal(finalBundle.transmission_events.length,7);
   assert.equal(finalBundle.sandbox_attempts.length,1);
-  assert.equal(finalBundle.recovery_index_version,1);
+  assert.equal(finalBundle.recovery_index_version,2);
   assert.equal(finalBundle.recovery_index.counts.evidence,1);
   assert.equal(Object.keys(finalBundle.recovery_index.payments).length,4);
   for(const damage of [
@@ -613,7 +613,8 @@ try {
   await manualSection.getByRole('button',{name:'Préparer le XML pour ma plateforme'}).click();
   const manualDownload=page.waitForEvent('download');
   await manualSection.getByRole('button',{name:'Télécharger le XML UBL de test'}).click();
-  assert.match(await readFile(await (await manualDownload).path(),'utf8'),/<cbc:ID>TEST-3<\/cbc:ID>/);
+  const manualSource=await readFile(await (await manualDownload).path());
+  assert.match(manualSource.toString(),/<cbc:ID>TEST-3<\/cbc:ID>/);
   await manualSection.locator('summary').click();
   const confirmDeposit=manualSection.getByRole('button',{name:'Confirmer le dépôt fictif'});
   await expect(confirmDeposit).toBeDisabled();
@@ -628,6 +629,42 @@ try {
   await expect(page.locator('.bill-delivery')).toContainText('TEST-ABC');
   assert.equal(financialReads.filter(p=>p==='/rpc/prepare_delivery').length,autoCount);
   console.log('PASS dépôt manuel · XML sans rattachement, date et référence conservées, aucune transmission.');
+  await page.goto(base+'/formateur/facturation/parametres');
+  const ownerCopy=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Exporter les données de l’entreprise'}).click();
+  const manualBundle=JSON.parse(await readFile(await (await ownerCopy).path(),'utf8'));
+  const documentId=manualBundle.documents.find(d=>d.number==='TEST-3').id;
+  assert.equal(manualBundle.manual_handoffs.length,1);
+  assert.equal(manualBundle.manual_handoffs[0].document_id,documentId);
+  const handed=new Map();
+  await transferFixtures(manualBundle,manualBundle.entity.id,(entry,bytes)=>{
+    if(entry.documentId===documentId)handed.set(entry.format,bytes);
+  });
+  assert.deepEqual([...handed.keys()].sort(),['handoff.json','json','pdf','xml']);
+  assert.ok(manualSource.equals(handed.get('xml')));
+  const handoff=JSON.parse(handed.get('handoff.json'));
+  assert.equal(handoff.reference,'TEST-ABC');
+  assert.equal(handoff.day,manualBundle.manual_handoffs[0].day);
+  assert.equal(handoff.phase,'declared');
+  assert.equal(handoff.simulation,true);
+  for(const damage of [
+    b=>{b.manual_handoffs[0].reference='Autre';},
+    b=>{b.manual_handoffs[0].day='2026-02-31';},
+    b=>{b.manual_handoffs[0].xml_base64='ZmF1eA==';},
+    b=>{b.manual_handoffs[0].document_id=b.dispatches[0].document;},
+    b=>{b.manual_handoffs[0].entity_id='tiers';},
+    b=>{b.manual_handoffs[0].phase='reserved';},
+    b=>{b.manual_handoffs.push(b.manual_handoffs[0]);},
+    b=>{delete b.manual_handoffs;},
+    b=>{delete b.recovery_index_version;delete b.recovery_index;},
+  ]){
+    const altered=structuredClone(manualBundle);
+    damage(altered);
+    let writes=0;
+    await assert.rejects(transferFixtures(altered,altered.entity.id,()=>{writes++;}));
+    assert.equal(writes,0);
+  }
+  console.log('PASS continuité manuelle · XML identique, déclaration isolée, neuf copies invalides refusées avant écriture.');
   await billingLink.click();
   await expect(page.locator('.billing')).toContainText('TEST-1');
   await page.context().setOffline(true);

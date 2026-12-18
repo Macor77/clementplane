@@ -1197,7 +1197,7 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(len(bundle["transmission_events"]),7)
             self.assertEqual(len(verify_export(bundle,self.entity)),6)
             self.assertEqual(bundle["event_index_version"],1)
-            self.assertEqual(bundle["recovery_index_version"],1)
+            self.assertEqual(bundle["recovery_index_version"],2)
             moved=deepcopy(bundle)
             left,right=moved["dispatches"][:2]
             self.assertNotEqual(left["sha256"],right["sha256"])
@@ -1305,6 +1305,17 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(status["phase"],"reserved")
             self.assertIn("<Invoice ",status["xml"])
             self.assertEqual(status,value(conn,manual,(*args,"reserve",None,None)))
+            from services.billing.fixture_vault import verify_export
+            export="select billing_api.export_entity(%s)"
+            reserved=value(conn,export,(self.entity,))
+            verify_export(reserved,self.entity)
+            row,=reserved["manual_handoffs"]
+            self.assertEqual((row["phase"],row["day"],row["reference"]),("reserved",None,None))
+            self.assertEqual(base64.b64decode(row["xml_base64"]).decode(),status["xml"])
+            bad=deepcopy(reserved)
+            bad["manual_handoffs"][0]["reference"]="RECU"
+            with self.assertRaises(ValueError):
+                verify_export(bad,self.entity)
             self.assertEqual(value(conn,"select count(*) from billing.dispatches where document_id=%s",(doc,)),0)
         with self.assertRaisesRegex(psycopg.Error,"BILLING_CHANNEL_TAKEN"),self.as_user() as conn:
             value(conn,auto,(*args,uuid4()))
@@ -1319,6 +1330,26 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(receipt,value(conn,manual,(*args,"status",None,None)))
             self.assertEqual(value(conn,"select count(*) from billing.dispatches where document_id=%s",(doc,)),0)
             value(conn,auto,(self.entity,second,uuid4()))
+            bundle=value(conn,export,(self.entity,))
+            verify_export(bundle,self.entity)
+            declared,=bundle["manual_handoffs"]
+            self.assertEqual((declared["document_id"],declared["phase"],declared["day"],declared["reference"]),
+                             (str(doc),"declared",status["issued"],"TEST-25"))
+            self.assertEqual(declared["xml_base64"],row["xml_base64"])
+            for field,corrupt in (("entity_id",str(self.other_entity)),("day","2026-02-31"),
+                    ("document_id",str(second)),("phase","reserved"),("reference","TEST-26"),("xml_base64","ZmF1eA==")):
+                bad=deepcopy(bundle)
+                bad["manual_handoffs"][0][field]=corrupt
+                with self.assertRaises(ValueError):
+                    verify_export(bad,self.entity)
+            missing=deepcopy(bundle)
+            del missing["manual_handoffs"]
+            with self.assertRaises(ValueError):
+                verify_export(missing,self.entity)
+        with self.as_user(self.other) as conn:
+            self.assertEqual(value(conn,export,(self.other_entity,))["manual_handoffs"],[])
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(aal="aal1") as conn:
+            value(conn,export,(self.entity,))
         with self.assertRaisesRegex(psycopg.Error,"BILLING_CHANNEL_TAKEN"),self.as_user() as conn:
             value(conn,manual,(*args,"confirm",status["issued"],"OTHER"))
         with self.assertRaisesRegex(psycopg.Error,"BILLING_CHANNEL_TAKEN"),self.as_user() as conn:

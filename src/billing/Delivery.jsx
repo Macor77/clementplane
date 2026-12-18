@@ -3,6 +3,7 @@ import { transmissionLabel } from '../../services/billing/providers/brevo-fixtur
 import {deliveryStatus} from '../../services/billing/delivery-status.mjs';
 import { rpc } from './client';
 import { useOperation } from './useOperation';
+import ManualHandoff from './ManualHandoff';
 
 const labels = {
   platform:'Plateforme agréée',email:'E-mail direct',manual:'Accord ou adresse e-mail à vérifier',
@@ -106,10 +107,15 @@ function DocumentDelivery({entity,documentId,command,write,client,invoiceEmail,c
         onChange={e=>setCc(e.target.checked?[...cc,c.email]:cc.filter(x=>x!==c.email))}/>{[c.label,c.email].filter(Boolean).join(' · ')}</label>)}
       {!to&&<p>Complète les adresses autorisées dans la fiche client.</p>}</fieldset>)}
     {state==='simulated'?<p role="status">Transmission simulée · Aucun envoi</p>:
-      write&&['platform','email'].includes(plan.channel)&&<button disabled={op.busy||(plan.channel==='email'&&!to)} onClick={()=>op.run(async()=>{
-        const args={p_entity:entity,p_document:documentId};
-        setDelivery(await (plan.channel==='email'?command('prepare_recipients',{...args,p_to:to,p_cc:cc}):command('prepare_delivery',args)));
-      })}>Simuler la transmission</button>}
+      plan.channel==='platform'?
+        <ManualHandoff entity={entity} documentId={documentId} write={write} busy={op.busy}>
+          <button type="button" disabled={op.busy} onClick={()=>op.run(async()=>{
+            setDelivery(await command('prepare_delivery',{p_entity:entity,p_document:documentId}));
+          })}>Simuler la transmission</button>
+        </ManualHandoff>:
+        write&&plan.channel==='email'&&<button type="button" disabled={op.busy||!to} onClick={()=>op.run(async()=>{
+          setDelivery(await command('prepare_recipients',{p_entity:entity,p_document:documentId,p_to:to,p_cc:cc}));
+        })}>Simuler la transmission</button>}
     {stale&&<p role="status">Suivi indisponible. L’historique affiché peut être incomplet. Actualise le suivi pour réessayer.</p>}
     {status&&<div role="status" className={'bill-receipt bill-receipt-'+status.tone}>
       <strong>{status.title}</strong><p>{status.detail}</p>

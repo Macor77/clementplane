@@ -142,3 +142,8 @@
 .bill-faq-link::before{content:'i';flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#165889;color:white;font:700 16px Georgia,serif}
 .bill-faq-link:hover{background:#deefff}
 .bill-faq-link:focus-visible{outline:3px solid #247897;outline-offset:3px}
+.bill-manual {padding:.85rem;margin:.75rem 0;background:#f2f8fc;border-radius:10px;overflow-wrap:anywhere}
+.bill-manual details {margin:1rem 0}
+.bill-manual summary {cursor:pointer;font-weight:650;color:#135178}
+.billing .bill-manual button {white-space:normal;overflow-wrap:anywhere;max-width:100%;margin:.3rem 0}
+.bill-choice .bill-grid a,.bill-manual a {display:inline-flex;align-items:center;min-height:44px;color:#114f7c;font-weight:650}

@@ -90,7 +90,8 @@ export async function testDemo(browser){
     await widths('FAQ dépliée');
     await go('connect');await body('Comment transmettre mes factures ?');
     await go('learn');await go('faq');await body('Questions fréquentes');
-    await go('profile');await go('settings');await go('faq');await go('learn');await body('Le cas de Camille');
+    await go('profile');await page.getByRole('dialog').getByRole('button',{name:'Paramètres',exact:true}).click();
+    await go('faq');await go('learn');await body('Le cas de Camille');
     await go('connect');await go('manualList');await go('detail:0');
     await go('manual');await go('reserve');await go('markManual');
     await page.fill('#deposit-ref','TEST-123');await go('confirmManual');await body('Dépôt manuel déclaré');

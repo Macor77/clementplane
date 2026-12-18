@@ -3,6 +3,8 @@ import { readAllRows } from '../services/readAllRows';
 import { billingEnabled } from './config';
 
 const errors = {
+  BILLING_CHANNEL_TAKEN:'Un autre dépôt a déjà été préparé ou enregistré. Recharge la facture et vérifie son suivi.',
+  BILLING_HANDOFF_DETAILS:'Vérifie la référence et la date du dépôt, comprise entre la date de la facture et aujourd’hui.',
   BILLING_CONNECTION_CHANGED:'La demande a changé ou a expiré. Relis le statut avant de poursuivre.',
   BILLING_MISSING_MENTIONS:'La situation a changé. Vérifie les mentions avant l’émission.',
   BILLING_ORIGINAL_UNAVAILABLE:'Choisis la pièce d’origine de ce client.',

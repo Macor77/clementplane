@@ -65,11 +65,13 @@ export default function FixtureConnection({entity,company}){
         En savoir plus sur la facturation électronique
       </Link>
       <div className="bill-grid">
-        <div><strong>Avec SUPER PDP</strong><p>Simule le rattachement ci-dessous pour essayer la transmission depuis Clementplane.</p></div>
-        <div><strong>Avec ma plateforme</strong><p>Gère toi-même le dépôt et le suivi. Vérifie que ta plateforme accepte les factures de vente en XML UBL.</p></div>
+        <div><strong>Avec SUPER PDP</strong><p>Simule le rattachement pour essayer la transmission depuis Clementplane.</p>
+          <button type="button" onClick={()=>document.getElementById('bill-link-panel')?.focus()}>Voir le rattachement</button></div>
+        <div><strong>Avec ma plateforme</strong><p>Vérifie qu’elle accepte tes factures de vente en XML UBL. Ouvre la facture puis choisis « Gérer ce dépôt moi-même ».</p>
+          <Link to={'/formateur/facturation?emetteur='+entity}>Gérer moi-même mes transmissions</Link></div>
       </div>
     </section>
-    <section className="bill-card bill-connection" aria-label="Rattachement à SUPER PDP" aria-busy={busy}>
+    <section className="bill-card bill-connection" id="bill-link-panel" tabIndex={-1} aria-label="Rattachement à SUPER PDP" aria-busy={busy}>
     <div className="bill-block-title">
       <h3>Relier mon entreprise à SUPER PDP</h3>
       <BillingHelp label="Relier mon entreprise à SUPER PDP">

@@ -596,6 +596,38 @@ try {
   await page.goto(base+'/formateur/facturation/parametres');
   await transmission.click();
   await expect(connection).toContainText('Non reliée');
+  await page.getByRole('link',{name:'Gérer moi-même mes transmissions'}).click();
+  await page.getByRole('button',{name:'Nouvelle facture'}).click();
+  await page.getByLabel('Client',{exact:true}).selectOption({label:'Client fictif'});
+  await page.getByLabel('Désignation',{exact:true}).fill('Atelier fictif en dépôt manuel');
+  await page.getByLabel('Prix unitaire HT (€)').fill('250');
+  await page.getByLabel('Date de prestation',{exact:true}).fill('2026-12-10');
+  await page.getByRole('button',{name:'Émettre en simulation'}).click();
+  await page.getByRole('button',{name:'Confirmer l’émission fictive'}).click({timeout:8000});
+  await expect(page.locator('.bill-paper')).toContainText('TEST-3');
+  const manualSection=page.getByRole('region',{name:'Choix de transmission'});
+  const autoCount=financialReads.filter(p=>p==='/rpc/prepare_delivery').length;
+  await expect(manualSection).toContainText('À transmettre');
+  await expect(page.getByRole('button',{name:'Simuler la transmission'})).toHaveCount(0);
+  await manualSection.getByRole('button',{name:'Gérer ce dépôt moi-même'}).click();
+  await manualSection.getByRole('button',{name:'Préparer le XML pour ma plateforme'}).click();
+  const manualDownload=page.waitForEvent('download');
+  await manualSection.getByRole('button',{name:'Télécharger le XML UBL de test'}).click();
+  assert.match(await readFile(await (await manualDownload).path(),'utf8'),/<cbc:ID>TEST-3<\/cbc:ID>/);
+  await manualSection.locator('summary').click();
+  const confirmDeposit=manualSection.getByRole('button',{name:'Confirmer le dépôt fictif'});
+  await expect(confirmDeposit).toBeDisabled();
+  await manualSection.getByLabel('Référence du dépôt').fill('TEST-ABC');
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await manualSection.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'dépôt manuel '+width);
+  }
+  await confirmDeposit.click();
+  await expect(page.locator('.bill-delivery')).toContainText('Dépôt manuel déclaré');
+  await page.reload();
+  await expect(page.locator('.bill-delivery')).toContainText('TEST-ABC');
+  assert.equal(financialReads.filter(p=>p==='/rpc/prepare_delivery').length,autoCount);
+  console.log('PASS dépôt manuel · XML sans rattachement, date et référence conservées, aucune transmission.');
   await billingLink.click();
   await expect(page.locator('.billing')).toContainText('TEST-1');
   await page.context().setOffline(true);

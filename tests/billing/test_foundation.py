@@ -1281,6 +1281,64 @@ class BillingTest(unittest.TestCase):
         with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user() as conn:
             value(conn,sql,(self.entity,doc,Jsonb(page)))
 
+    def test_external_handoff_is_single_and_never_a_provider_return(self):
+        manual="select billing_api.fixture_handoff(%s,%s,%s,%s,%s)"
+        auto="select billing_api.prepare_delivery(%s,%s,%s)"
+        doc,second,race=uuid4(),uuid4(),uuid4()
+        with self.pg.connect() as conn:
+            conn.execute("update billing.entities set french_services=true,reform_group='large_eti',tax_basis='cash',routing_address=siren where id=%s",(self.entity,))
+            conn.execute("update billing.customers set fiscal_verified=true,siren='000000002',routing_address='000000002' where entity_id=%s",(self.entity,))
+        args=(self.entity,doc)
+        with self.as_user() as conn:
+            for d in (doc,second,race):
+                self.save(conn,d)
+                self.issue(conn,d)
+            initial=value(conn,manual,(*args,"status",None,None))
+            self.assertFalse(initial["linked"])
+            self.assertEqual(initial["phase"],"available")
+        for user in (self.reader,self.other):
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege),self.as_user(user) as conn:
+                value(conn,manual,(*args,"reserve",None,None))
+        with self.as_user() as conn:
+            status=value(conn,manual,(*args,"reserve",None,None))
+            self.assertEqual(status["phase"],"reserved")
+            self.assertIn("<Invoice ",status["xml"])
+            self.assertEqual(status,value(conn,manual,(*args,"reserve",None,None)))
+            self.assertEqual(value(conn,"select count(*) from billing.dispatches where document_id=%s",(doc,)),0)
+        with self.assertRaisesRegex(psycopg.Error,"BILLING_CHANNEL_TAKEN"),self.as_user() as conn:
+            value(conn,auto,(*args,uuid4()))
+        for day,ref in [(status["issued"],"   "),(date.today()+timedelta(days=5),"TEST"),("2000-01-01","TEST")]:
+            with self.assertRaisesRegex(psycopg.Error,"BILLING_HANDOFF_DETAILS"),self.as_user() as conn:
+                value(conn,manual,(*args,"confirm",day,ref))
+        with self.as_user() as conn:
+            receipt=value(conn,manual,(*args,"confirm",status["issued"],"TEST-25"))
+            self.assertEqual(receipt["phase"],"declared")
+            self.assertIsNone(receipt["xml"])
+            self.assertEqual(receipt,value(conn,manual,(*args,"confirm",status["issued"],"TEST-25")))
+            self.assertEqual(receipt,value(conn,manual,(*args,"status",None,None)))
+            self.assertEqual(value(conn,"select count(*) from billing.dispatches where document_id=%s",(doc,)),0)
+            value(conn,auto,(self.entity,second,uuid4()))
+        with self.assertRaisesRegex(psycopg.Error,"BILLING_CHANNEL_TAKEN"),self.as_user() as conn:
+            value(conn,manual,(*args,"confirm",status["issued"],"OTHER"))
+        with self.assertRaisesRegex(psycopg.Error,"BILLING_CHANNEL_TAKEN"),self.as_user() as conn:
+            value(conn,manual,(self.entity,second,"reserve",None,None))
+        gate=Barrier(2)
+        def try_route(is_manual):
+            try:
+                with self.as_user() as conn:
+                    gate.wait(timeout=10)
+                    if is_manual:
+                        value(conn,manual,(self.entity,race,"reserve",None,None))
+                    else:
+                        value(conn,auto,(self.entity,race,uuid4()))
+                return True
+            except psycopg.Error as error:
+                if "BILLING_CHANNEL_TAKEN" not in str(error):
+                    raise
+                return False
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sum(pool.map(try_route,[True,False])),1)
+
     def test_archived_ubl_and_dispatch_authorization(self):
         import os
         from xml.etree import ElementTree as ET

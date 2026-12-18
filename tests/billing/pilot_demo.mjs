@@ -14,7 +14,20 @@ export async function buildDemo(){
   assert.doesNotMatch(article,/<(?:script|iframe|form|object|style|embed)|\son\w+=|javascript:/i);
   assert.equal(html.split('LOGOHERE').length,2);
   assert.equal(html.split('SUPER_PDP_HELP_DATA').length,2);
+  const source=path=>readFile(new URL(path,import.meta.url),'utf8');
+  const inline=async(name,path,keys)=>{
+    const code=(await source(path)).replace(/^export /gm,'');
+    assert.doesNotMatch(code,/^import |<\/script/i);
+    return `const ${name}=(()=>{\n${code}\nreturn {${keys}};})();`;
+  };
+  const tracking=[
+    await inline('listTools','../../services/billing/invoice-list.mjs','invoicePeriods,invoiceViews,initialList,invoiceOverview,selectInvoices,issuePeriod'),
+    await inline('movementTools','../../services/billing/providers/superpdp-movements.mjs','previewMovements'),
+    await source('pilot_tracking.js'),
+  ].join('\n');
+  const trackingStyle=await source('pilot_tracking.css');
   return html.replace('LOGOHERE','data:image/svg+xml;base64,'+logo.toString('base64'))
+    .replace('/* TRACKING_CODE */',()=>tracking).replace('/* TRACKING_CSS */',()=>trackingStyle)
     .replace('ARTICLE_CONTENT',()=>article).replace('/* ARTICLE_STYLE */',()=>css)
     .replace('SUPER_PDP_HELP_DATA',()=>JSON.stringify(superPdpHelp).replaceAll('<','\\u003c'));
 }
@@ -79,11 +92,47 @@ export async function testDemo(browser){
     assert.equal(await page.locator('.org-card:visible').count(),1);
     await body('Campus du Parc');
   }
+  async function checkTracking(){
+    await body('1 236,00 €');await body('516,00 €');
+    const period='[data-filter="period"]',search='[data-filter="search"]';
+    await page.selectOption(period,'month');await body('1 020,00 €');
+    await page.selectOption(period,'custom');await body('Renseigne les deux dates');
+    await page.fill('[data-filter="from"]','2026-12-10');
+    await page.fill('[data-filter="to"]','2026-12-09');await body('postérieure');
+    await page.fill('[data-filter="to"]','2026-12-10');await widths('dates de suivi');
+    assert.equal(await page.locator('.entry').count(),1);
+    await body('DEMO-002');await go('clearFilters');
+    await go('view:case');await body('Litige commercial');
+    assert.equal(await page.locator('.entry').count(),1);
+    await go('clearFilters');await page.fill(search,'lilas bc-240');
+    assert.equal(await page.locator('.entry').count(),1);
+    await go('follow:0');await body('Suivi de la facture');await go('remind');await widths('relance');
+    await body('Aucun e-mail');await go('sendMock');await body('Dernière relance simulée');
+    await go('openCase');await page.selectOption('#kind','Sauvegarde');await widths('procédure');
+    await page.fill('#agent','Mandataire fictif');await page.fill('#claimed','300');
+    await go('startCase');await body('Les relances sont suspendues');
+    assert.equal(await page.locator('[data-act="remind"]').count(),0);
+    await go('note');await page.fill('#note','<i>Appel du client</i>');await go('saveNote');
+    await body('<i>Appel du client</i>');await go('proof');await widths('justificatif');
+    await page.setInputFiles('#file',{name:'exemple.html',mimeType:'text/html',buffer:Buffer.from('test')});
+    await go('saveProof');await body('Choisis un PDF');
+    await page.setInputFiles('#file',{name:'exemple.png',mimeType:'image/png',buffer:await page.screenshot()});
+    await go('saveProof');await body('exemple.png');await widths('historique');
+    await go('endCase');await body('Le solde restera de 300,00 €');
+    await page.fill('#note','Accord trouvé');await go('finish');await body('Accord trouvé');
+    await body('Relancer le client');await go('billing');await go('clearFilters');
+    await go('new');await page.selectOption('#client','-1');await page.fill('#company','Client de test');
+    await page.fill('#email','test@example.invalid');await page.fill('#quantity','2');await page.selectOption('#vat','0');
+    await go('saveDraft');await body('Client de test · 500,00 €');await go('resume');
+    assert.equal(await page.inputValue('#company'),'Client de test');
+    await go('close');await go('discard');await go('reset');await go('restart');
+    assert.deepEqual(problems,[]);
+  }
   try{
     await page.setContent(html);
     assert.deepEqual(problems,[]);
     assert.ok(await page.locator('aside img').evaluate(img=>img.naturalWidth>0));
-    await widths('accueil');await checkHelp();
+    await widths('accueil');await checkHelp();await checkTracking();
     await go('learn');await body('Le trajet de la facture');await widths('FAQ');
     await page.locator('.fe-quiz summary').first().press('Enter');
     await body('Les plateformes agréées communiquent');
@@ -104,10 +153,12 @@ export async function testDemo(browser){
     await go('billing');await go('new');await widths('brouillon');
     await go('confirmIssue');await body('300,00 €');await go('deliver');await body('Remise simulée');
     await go('pay');await page.fill('#money','300,01');assert.ok(await page.locator('#apply').isDisabled());
-    await page.fill('#money','75');await body('225,00 €');await go('confirmPay');
-    await go('pay');await body('180,00 €');await go('confirmPay');await body('180,00 €');await widths('paiement');
-    await go('undo:0');await body('255,00 €');await go('confirmUndo:0');await body('255,00 €');
-    await go('undo:1');await go('confirmUndo:1');await body('300,00 €');await go('credit');await go('confirmCredit');
+    await page.fill('#payment-day','2026-12-19');await page.fill('#money','75');
+    await go('confirmPay');assert.ok(await page.locator('dialog').isVisible());
+    await page.fill('#payment-day','2026-12-18');await page.fill('#payment-ref','FICTIF-1');await body('225,00 €');await go('confirmPay');
+    await go('pay');await body('180,00 €');await go('confirmPay');await body('180,00 €');await widths('paiement');await body('FICTIF-1');await body('Net simulé · 120,00 €');
+    await go('undo:0');await body('255,00 €');await go('confirmUndo:0');await body('−75,00 €');await body('Net simulé · 45,00 €');await body('255,00 €');
+    await go('undo:1');await go('confirmUndo:1');await body('Net simulé · 0,00 €');await body('300,00 €');await go('credit');await go('confirmCredit');
     await body('Avoir intégral');await go('billing');await go('connect');await go('remove');await go('unlink');await body('retiré');
     await page.selectOption('#profile','1');await checkDirectory(true);await go('billing');await go('connect');await body('Non reliée');
     await go('begin');await go('allow');await go('billing');await go('detail:0');await go('reject');await body('216,01 €');
@@ -123,7 +174,7 @@ export async function testDemo(browser){
     await go('billing');await body('Avoir intégral');
     await go('reset');await go('restart');await body('réinitialisée');
     assert.deepEqual(problems,[]);
-    console.log('PASS démo autonome · Mes OF sur trois profils, aide SUPER PDP, cinq largeurs, remise et rejet, paiements et annulations, avoir, aucun réseau. SHA-256 '+createHash('sha256').update(html).digest('hex'));
+    console.log('PASS démo autonome · Mes OF, trois profils, cinq largeurs, filtres, brouillon, relance, litige, justificatif, remise, rejet, mouvements et avoir, aucun réseau. SHA-256 '+createHash('sha256').update(html).digest('hex'));
   }finally{await context.close();}
 }
 

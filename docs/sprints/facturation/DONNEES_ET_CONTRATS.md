@@ -65,10 +65,14 @@ Le fournisseur indique qu’il facture l’éditeur pour les factures émises et
 
 Les modalités de correction d’un encaissement, de cumul des versements et d’authentification des notifications ne sont pas précisées dans ce premier retour. Les essais externes correspondants restent en attente.
 
+### Encaissements · réponse du support du 18 décembre 2026
+
+Le statut `fr:212` porte le montant du versement. Après 75 €, le deuxième versement de 45 € donne lieu à un mouvement de 45 €. Le support indique qu’une erreur de saisie de 75 € peut être corrigée par un montant négatif. La démonstration applique cette réponse aux trois mouvements +75 €, +45 €, −75 €. Le solde dû sur une facture de 300 € reste alors de 255 €. Seule la simulation hors ligne est ouverte. Une réponse incertaine exige un rapprochement et une annulation locale avant déclaration ne crée aucun mouvement négatif à transmettre.
+
 ### Cas à faire confirmer avec des exemples d’API
 
-1. Sur une facture de services de 300 €, un premier encaissement de 75 € est représenté par un statut 212. Au versement suivant de 45 €, obtenir le corps de la requête, le détail TVA, les dates et le résultat attendu sur chaque exemplaire. Distinguer montant du mouvement et cumul de 120 €. Inclure deux paiements de même montant le même jour.
-2. En cas d’erreur sur les 75 €, préciser la régularisation conservant les 45 €, y compris après transmission fiscale. Séparer cette correction d’un remboursement bancaire, d’un avoir et du remboursement d’un acompte. Aucun montant négatif à transmettre par déduction.
+1. Sur une facture de services de 300 €, un premier encaissement de 75 € est représenté par un statut 212. Au versement suivant de 45 €, obtenir le corps de la requête, le détail TVA, les dates et le résultat attendu sur chaque exemplaire. Inclure deux paiements de même montant le même jour.
+2. En cas d’erreur sur les 75 €, préciser la régularisation conservant les 45 €, y compris après transmission fiscale. Séparer cette correction d’un remboursement bancaire, d’un avoir et du remboursement d’un acompte. Attendre la validation du format, de la date, de la ventilation et du rattachement à la déclaration initiale avant tout essai externe.
 3. Après une réponse perdue, préciser la clé de dédoublonnage, la durée de visibilité et la méthode de recherche. Pour le suivi, demander les limites de lecture et les garanties d’ordre. Pour les notifications, obtenir un exemple signé, les règles de rejeu et la rotation des clés. [Contrôles prévus](TRANSMISSION_RECETTE.md#source-des-événements-et-protection-de-la-lecture--17-décembre-2026).
 
 ### Départ d’une entreprise

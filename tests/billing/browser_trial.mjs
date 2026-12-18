@@ -114,6 +114,8 @@ try {
   await expect(page.locator('.trainer-app')).toContainText('Atelier OF fictif');
   await hiddenBilling();
   await privatePage('/formateur/mes-of');
+  await expect(page.locator('.tn-menu a[href="/formateur/mes-of"]')).toHaveText('Mes OF');
+  await expect(page.locator('.tn-menu a[href="/formateur/mes-of"]')).toBeVisible();
   await expect(page.locator('.tn-menu a[href="/formateur/parametres"]')).toBeVisible();
   assert.deepEqual(financialReads,[]);
   await operator('FIXTURE_PILOT_ON');
@@ -137,6 +139,27 @@ try {
   const choose=label=>connection.getByRole('button',{name:label,exact:true}).click();
   await transmission.click();
   await expect(connection).toContainText('Non reliée');
+  const helpButton=connection.getByRole('button',{name:'Aide · Relier mon entreprise à SUPER PDP'});
+  const helpContent=connection.locator('.bill-explainer p');
+  const callsBeforeHelp=financialReads.filter(path=>path==='/rpc/fixture_connection').length;
+  await expect(helpContent).toBeHidden();
+  await helpButton.press('Enter');
+  await expect(helpButton).toHaveAttribute('aria-expanded','true');
+  await expect(helpContent).toBeVisible();
+  await expect(helpContent).toContainText('Une page SUPER PDP s’ouvrira');
+  await expect(helpContent).toContainText('automatiquement dans Clementplane');
+  await expect(helpContent).toContainText('Tu gardes ton service de réception actuel');
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await connection.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'aide '+width);
+  }
+  await page.setViewportSize({width:390,height:844});
+  await helpButton.click();
+  await expect(helpContent).toBeHidden();
+  await expect(helpButton).toHaveAttribute('aria-expanded','false');
+  assert.equal(financialReads.filter(path=>path==='/rpc/fixture_connection').length,callsBeforeHelp);
+  await expect(connection).toContainText('Non reliée');
+  console.log('PASS aide SUPER PDP · clavier et clic, quatre largeurs, aucun appel de rattachement.');
   await choose('Simuler le rattachement');
   await choose('Annuler la demande');
   await expect(connection).toContainText('Annulée');

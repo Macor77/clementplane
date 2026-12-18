@@ -121,6 +121,12 @@
 .bill-events time {font-variant-numeric:tabular-nums;color:#465f70;}
 
 .billing .bill-connection {border-left:4px solid #166887;}
+.bill-connection .bill-block-title h3 {max-width:calc(100% - 3.5rem);overflow-wrap:anywhere;}
+.billing .bill-connection .bill-explainer button {width:36px;min-height:36px;flex-shrink:0;}
+.bill-connection .bill-explainer p {order:1;background:#eef6fa;border-radius:10px;padding:.9rem;line-height:1.5;}
+.bill-connection .bill-link-step {display:block;max-width:68ch;}
+.bill-connection .bill-link-step + .bill-link-step {margin-top:.75rem;}
+.bill-connection .bill-link-step strong {display:block;color:#154564;}
 .bill-connection .bill-simulation {font-weight:650;font-size:.85rem;padding:.3rem .6rem;border-radius:20px;background:#e6f4f8;color:#10536c;}
 .bill-connection [role="status"] {background:#f3f7fa;border-radius:8px;padding:.65rem .85rem;}
 .bill-connection [role="status"] p {margin:0;}

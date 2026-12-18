@@ -1,5 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {rpc} from './client';
+import BillingHelp from './BillingHelp';
+import {superPdpHelp} from './superPdpHelp';
 
 const states = {
   unlinked:['Non reliée','Vérifie ton entreprise avant de lancer la simulation.'],
@@ -47,8 +49,15 @@ export default function FixtureConnection({entity,company}){
       onClick={()=>run(action)}>{label}</button>;
   }
   return <section className="bill-card bill-connection" aria-label="Rattachement à SUPER PDP" aria-busy={busy}>
-    <div className="bill-row"><h3>Relier mon entreprise à SUPER PDP</h3>
-      <span className="bill-simulation">Simulation locale</span></div>
+    <div className="bill-block-title">
+      <h3>Relier mon entreprise à SUPER PDP</h3>
+      <BillingHelp label="Relier mon entreprise à SUPER PDP">
+        {superPdpHelp.map(([title,detail])=><span className="bill-link-step" key={title}>
+          <strong>{title}</strong> {detail}
+        </span>)}
+      </BillingHelp>
+      <span className="bill-simulation">Simulation locale</span>
+    </div>
     <p><strong>{company.legal_name}</strong> · SIREN {siren}</p>
     <p>Émission uniquement. Ton service de réception reste inchangé. Aucun accès à un compte réel et aucune clé à saisir.</p>
     {error?<p role="alert" className="bill-error">{error}</p>:

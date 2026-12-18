@@ -108,9 +108,15 @@ Ces informations concernent le parcours de test. L’enregistrement d’un paiem
 
 Dans **Facturation → Paramètres de facturation → Transmission**, le propriétaire d’une entreprise fictive peut répéter le parcours d’autorisation. Le pilote privé doit être ouvert pour ce compte. La session de recette doit avoir validé le second facteur.
 
+Le bouton **?** à côté de **Relier mon entreprise à SUPER PDP** ouvre et referme l’aide sans lancer le rattachement. Elle distingue l’entreprise émettrice de l’OF client. Dans le [parcours réel prévu](https://www.superpdp.tech/documentation/4/#authorization-code), chaque entreprise donne son accord sur une page SUPER PDP avant le retour automatique dans Clementplane. Une nouvelle autorisation peut être nécessaire après expiration ou retrait. Les essais locaux ne déclenchent aucune redirection.
+
 1. Vérifier la dénomination et le SIREN de l’émetteur, puis choisir **Simuler le rattachement**. L’essai se limite à l’émission. Les adresses de réception restent inchangées.
 2. Choisir **Annuler la demande**, **Tester un autre SIREN** ou **Simuler mon accord**. Un refus ou un SIREN différent laisse l’entreprise sans lien. Aucune application à créer par le formateur et aucun identifiant à copier.
 3. En cas de coupure pendant la confirmation, choisir **Relire le statut**. Une seule confirmation peut aboutir. La page affiche le résultat enregistré pour ce compte et cette entreprise.
 4. Pour déconnecter, choisir **Retirer le lien fictif** puis **Confirmer le retrait**. Aucun document n’est supprimé. Pour rattacher de nouveau l’entreprise, simuler un nouvel accord.
 
 La page de recette n’utilise aucun compte SUPER PDP et ne donne aucun droit de transmission. Une demande en cours expire après cinq minutes ou lors d’un changement de session. Le retrait du pilote efface le rattachement fictif. La réinscription ne le réactive pas.
+
+### Démonstration hors ligne du 18 décembre 2026
+
+Générer le fichier dans un emplacement neuf avec `node tests/billing/pilot_demo.mjs Clementplane-Demo-Pilote.html`. Le menu **Mes OF** donne accès aux contacts fictifs depuis les trois profils. Chercher un organisme ou une personne, ouvrir sa fiche puis changer de profil. Le compte hors pilote conserve ses contacts sans voir la facturation. La démonstration se limite à la consultation de ces fiches. Les profils pilotes retrouvent la même aide **?** dans la liste des factures et dans **Transmission**.

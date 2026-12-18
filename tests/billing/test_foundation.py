@@ -1284,13 +1284,14 @@ class BillingTest(unittest.TestCase):
     def test_external_handoff_is_single_and_never_a_provider_return(self):
         manual="select billing_api.fixture_handoff(%s,%s,%s,%s,%s)"
         auto="select billing_api.prepare_delivery(%s,%s,%s)"
-        doc,second,race=uuid4(),uuid4(),uuid4()
+        doc,second=uuid4(),uuid4()
+        races=[uuid4() for _ in range(4)]
         with self.pg.connect() as conn:
             conn.execute("update billing.entities set french_services=true,reform_group='large_eti',tax_basis='cash',routing_address=siren where id=%s",(self.entity,))
             conn.execute("update billing.customers set fiscal_verified=true,siren='000000002',routing_address='000000002' where entity_id=%s",(self.entity,))
         args=(self.entity,doc)
         with self.as_user() as conn:
-            for d in (doc,second,race):
+            for d in (doc,second,*races):
                 self.save(conn,d)
                 self.issue(conn,d)
             initial=value(conn,manual,(*args,"status",None,None))
@@ -1337,7 +1338,8 @@ class BillingTest(unittest.TestCase):
                     raise
                 return False
         with ThreadPoolExecutor(max_workers=2) as pool:
-            self.assertEqual(sum(pool.map(try_route,[True,False])),1)
+            for race in races:
+                self.assertEqual(sum(pool.map(try_route,[True,False])),1)
 
     def test_archived_ubl_and_dispatch_authorization(self):
         import os

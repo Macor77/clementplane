@@ -120,3 +120,30 @@ La page de recette n’utilise aucun compte SUPER PDP et ne donne aucun droit de
 ### Démonstration hors ligne du 18 décembre 2026
 
 Générer le fichier dans un emplacement neuf avec `node tests/billing/pilot_demo.mjs Clementplane-Demo-Pilote.html`. Le menu **Mes OF** donne accès aux contacts fictifs depuis les trois profils. Chercher un organisme ou une personne, ouvrir sa fiche puis changer de profil. Le compte hors pilote conserve ses contacts sans voir la facturation. La démonstration se limite à la consultation de ces fiches. Les profils pilotes retrouvent la même aide **?** dans la liste des factures et dans **Transmission**.
+
+## Choisir une plateforme et comprendre la réforme
+
+**Recette privée du 18 décembre 2026.** Les écrans, la déclaration de dépôt et les fichiers sont fictifs. Aucun formateur réel ne doit déposer ces pièces sur une plateforme.
+
+### Accéder au guide
+
+Depuis **Facturation → Paramètres de facturation → Transmission**, le lien **En savoir plus sur la facturation électronique** ouvre directement la question **Facturation électronique · Quelle plateforme choisir ?**. Le retour en haut et en bas de l’article ramène à la même entreprise et au panneau Transmission. Le rattachement reste facultatif. Une saisie non enregistrée reste soumise à la protection habituelle de navigation.
+
+Le guide est aussi accessible par **Mon profil → Paramètres → Aide et découverte → FAQ**. Tester la recherche avec « plateforme agreee », « TVA » ou « UBL ». L’accès à l’article suit l’habilitation au pilote et le contexte formateur. Un lien direct ne déverrouille aucun accès. La FAQ générale reste accessible aux autres comptes.
+
+Le guide suit une prestation fictive de 300 € et propose trois situations à ouvrir, deux circuits de transmission et trois questions avec réponses. Les sources publiques sont accessibles sur demande. Supports à revoir si le calendrier ou les règles évoluent. Consulter le [calendrier](https://www.impots.gouv.fr/professionnel/questions/partir-de-quand-suis-je-concerne-par-la-reforme-de-la-facturation), [TVA](https://www.impots.gouv.fr/professionnel/questions/je-nemets-pas-de-facture-ou-je-facture-sans-tva-suis-je-concerne-par-la), [attestation de formation](https://entreprendre.service-public.gouv.fr/vosdroits/R19113) et [liste des plateformes](https://www.impots.gouv.fr/je-consulte-la-liste-des-plateformes-agreees).
+
+### Essayer une transmission manuelle
+
+Le choix se fait pour chaque pièce relevant du circuit plateforme. L’utilisation des brouillons et des encaissements ne dépend pas du rattachement. Pour comparer les deux parcours, utiliser deux factures distinctes.
+
+1. Sans rattachement, ouvrir une pièce émise éligible. **À transmettre** indique que le dépôt reste à effectuer. Choisir **Gérer ce dépôt moi-même**, puis **Préparer le XML pour ma plateforme**. Vérifier la compatibilité avec les imports de factures de vente avant tout usage futur.
+2. Télécharger le XML UBL de test. L’original préparé reste récupérable dans ce parcours jusqu’à la déclaration du dépôt. Le téléchargement ne marque aucune remise. Après une coupure, relire le dépôt avant de poursuivre.
+3. Simuler une confirmation en indiquant une date comprise entre l’émission et aujourd’hui et une référence fictive. Vérifier les valeurs avant validation. **Dépôt manuel déclaré** est une indication du formateur, sans preuve de réception ni effet sur le solde. Les retours et les déclarations éventuelles restent à contrôler sur la plateforme choisie.
+4. Dans la démo autonome, passer par **Transmission** ou **Mon profil → Paramètres → FAQ**. Elle partage l’article du module. La préparation du XML y est illustrée sans générer un fichier utilisable. L’actualisation réinitialise tous les essais.
+
+### Protections et limites de la recette
+
+Le script isolé 044 exige la base de test. La réservation du circuit et la déclaration manuelle sont conservées séparément des événements de plateforme. Une contrainte unique arbitre aussi deux choix concurrents. Une seconde validation identique relit la première. Une date ou une référence contradictoire est refusée. Le contrôle ne peut pas empêcher un double dépôt effectué en dehors de Clementplane.
+
+Le choix réservé et la déclaration demeurent verrouillés pour cette pièce en recette. Avant ouverture réelle, traiter les corrections et abandons de dépôt, la reprise des références dans l’export de continuité, les essais d’import chez les plateformes retenues et les contrôles métier. Aucune nouvelle adresse de réception, délégation ou souscription n’est créée par la lecture du guide.

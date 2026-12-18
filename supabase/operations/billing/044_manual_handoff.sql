@@ -67,8 +67,15 @@ begin
   if not billing.permitted(p_entity,p_action<>'status') then
     raise insufficient_privilege using message='BILLING_ACCESS_DENIED';
   end if;
-  select * into strict doc from billing.documents
-    where entity_id=p_entity and id=p_document and status='issued';
+  -- Match the lock order of prepare_delivery (document, then channel).
+  -- The competing insert must not hold the channel while waiting on its FK.
+  if p_action='reserve' then
+    select * into strict doc from billing.documents
+      where entity_id=p_entity and id=p_document and status='issued' for update;
+  else
+    select * into strict doc from billing.documents
+      where entity_id=p_entity and id=p_document and status='issued';
+  end if;
   if billing.delivery_plan(doc.snapshot)->>'channel' is distinct from 'platform'
     then raise exception 'BILLING_ROUTE_REQUIRES_REVIEW'; end if;
   if exists(select 1 from billing.dispatches where entity_id=p_entity and document_id=p_document) then

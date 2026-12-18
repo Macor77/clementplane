@@ -142,6 +142,7 @@ const sim=()=>sims[user], pilot=()=>user<2, doc=()=>sim().docs[current], linked=
 const paid=d=>d.payments.reduce((n,x)=>n+(x.cancelled?0:x.value),0), due=d=>d.credit?0:d.gross-paid(d);
 const status=d=>d.credit?tag('Avoir intégral'):due(d)===0?tag('Soldée','green'):paid(d)>0?tag('Paiement partiel','amber'):tag('À régler');
 const unbilled=()=>jobs.map((j,i)=>i).filter(i=>!sim().docs.some(d=>d.job===i));
+const withoutDraft=()=>unbilled().filter(i=>!sim().drafts.has(i));
 const title=(t,p,action='')=>`<div class="headline"><div><h1>${t}</h1><p>${p}</p></div>${action}</div>`;
 const item=(icon,t,sub,action,c='')=>`<div class="item">${mark(icon,c)}<div class="grow"><strong>${t}</strong><small>${sub}</small></div>${action}</div>`;
 const tabs=()=>`<div class="subnav">${btn('billing','Factures',page==='billing'?'active':'')}${btn('connect','Transmission',page==='connect'?'active':'')}</div>`;
@@ -163,15 +164,16 @@ function guide(){
  <div class="panel">${get('fee-article').innerHTML}</div>${back}</div>`;
 }
 function billing(){
- const notBilled=unbilled();
- return title('Facturation',people[user][1]+' · Situation au '+frenchDay(demoDay),notBilled.length&&!sim().draft?btn('new','Nouvelle facture','primary','plus'):'')+tabs()+draftCard()+dashboard()+
+ const available=withoutDraft();
+ return title('Facturation',people[user][1]+' · Situation au '+frenchDay(demoDay),available.length?btn('new','Nouvelle facture','primary','plus'):'')+tabs()+draftCards()+dashboard()+
  `<div class="callout link-banner ${linked()?'good':''}">${mark(linked()?'check':'link')}<div class="grow">${helpTitle(linked()?'Entreprise reliée en simulation':'Relier mon entreprise à SUPER PDP')}<p>${linked()?'Tu peux simuler la remise d’une facture.':'Facultatif. Tu peux conserver ta propre plateforme.'}</p></div>${helpPanel()}${btn('connect',linked()?'Gérer le lien':'Choisir ma transmission',linked()?'':'primary')}</div>`+
  `<div class="guide-access">${learn()}</div>`+
- (notBilled.length?`<section class="panel"><div class="row"><h2>Missions à facturer</h2>${btn('missions','Tout voir','link')}</div>${jobRow(notBilled[0])}</section>`:'');
+  (available.length?`<section class="panel"><div class="row"><h2>Missions à facturer</h2>${btn('missions','Tout voir','link')}</div>${available.map(jobRow).join('')}</section>`:'');
 }
 function jobRow(i){
  const [name,client,date,ht]=jobs[i],existing=sim().docs.findIndex(d=>d.job===i);
- return item('tasks',name,client+' · '+date+' · '+amount(ht)+' HT',!pilot()?tag('Réalisée','green'):existing<0&&sim().draft?btn('resume','Brouillon en cours','link'):existing<0?btn('issue:'+i,'Facturer','link'):btn('detail:'+existing,'Voir la facture','link'));
+ if(pilot()&&sim().drafts.has(i))return draftRow(sim().drafts.get(i));
+ return item('tasks',name,client+' · '+date+' · '+amount(ht)+' HT',!pilot()?tag('Réalisée','green'):existing<0?btn('issue:'+i,'Facturer','link'):btn('detail:'+existing,'Voir la facture','link'));
 }
 function calendar(){
  const agenda=page==='agenda';
@@ -331,10 +333,14 @@ function run(action){
  }
  if(['billing','connect'].includes(key))return move(key);
  if(key==='detail'){current=i;return move('detail')}
- if(key==='new'||key==='issue')return sim().draft?issue(sim().draft.job,sim().draft):issue(key==='new'?unbilled()[0]:i);
+ if(key==='new'||key==='issue'||key==='resume')return issue(key==='new'?withoutDraft()[0]:i);
  if(key==='confirmIssue'||key==='saveDraft')return saveInvoice(key==='saveDraft');
- if(key==='resume'&&sim().draft)return issue(sim().draft.job,sim().draft);
- if(key==='discard'&&sim().draft){sim().draft=null;return move('billing','Brouillon supprimé. La mission reste disponible.')}
+ if(key==='discard'&&sim().drafts.has(i)){
+  const draft=sim().drafts.get(i);
+  return modal('Supprimer ce brouillon ?',`<p>${draftTitle(draft)}<br>${draftSummary(draft)}</p><p>La mission restera disponible pour une nouvelle facture.</p>`,
+   btn('confirmDiscard:'+i,'Confirmer la suppression','danger'));
+ }
+ if(key==='confirmDiscard'&&sim().drafts.delete(i)){pop();return move(page,'Brouillon supprimé · '+jobs[i][0]+'.')}
  if(key==='begin')return modal('Autoriser cette entreprise ?',`<p>Choisis l’entreprise qui correspond à ton profil. Cet écran simule le retour de SUPER PDP.</p>
  <div class="stack">${item('file',people[user][1],'SIREN fictif '+people[user][2],'')}
  ${btn('allow','Simuler mon accord','primary','check')}${btn('wrong','Tester un autre SIREN')}${btn('no','Annuler la demande','link')}</div>`);

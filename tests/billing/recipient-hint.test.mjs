@@ -7,7 +7,8 @@ test('Un client sans adresse peut être enregistré sans lui attribuer celle du 
   assert.match(recipientHint({...buyer,siren:''}).label,/SIREN/);
   assert.match(recipientHint({...buyer,siren:'123'}).label,/SIREN/);
   assert.match(recipientHint({...buyer,email:'contact@example.invalid'}).label,/renseigner/);
-  for(const routing_address of ['contact@example.invalid','000000001@exemple.fr','000000001 TEST','000000002']){
+  for(const routing_address of ['contact@example.invalid','000000001@exemple.fr','000000001 TEST','000000002',
+    '000000001_REPLYTO','000000001_', '000000001FORM','000000001_a.b']){
     assert.equal(recipientHint({...buyer,routing_address}).attention,true);
   }
 });

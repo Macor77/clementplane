@@ -98,6 +98,7 @@
 @media print {.bill-a4-view{display:none;}.bill-lines>div{break-inside:avoid;}}
 
 .bill-review {margin:1rem 0 1.5rem;padding:1rem;border:1px solid #aac5d5;border-left:4px solid #255573;border-radius:8px;background:#f2f7fa;}
+.bill-recipient-summary {display:grid;gap:.3rem;overflow-wrap:anywhere;line-height:1.45;}
 .bill-review h3 {margin-top:0;}
 .bill-review ul {list-style:none;padding:0;margin:0;}
 .bill-review li {display:flex;align-items:center;justify-content:space-between;gap:.8rem;border-top:1px solid #c8d8e0;padding:.65rem 0;}

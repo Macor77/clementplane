@@ -70,6 +70,9 @@ begin
   if p_customer is not null then
     select * into c from billing.customers where entity_id=p_entity and id=p_customer;
     if not found then raise exception 'BILLING_CUSTOMER_UNAVAILABLE'; end if;
+    if p_content ? 'buyer_revision' and p_content->'buyer_revision' is distinct from to_jsonb(c.revision) then
+      raise exception 'BILLING_BUYER_CHANGED';
+    end if;
   end if;
   if p_original is not null and not exists(select from billing.documents where entity_id=p_entity and id=p_original and
     status='issued' and customer_id=p_customer) then raise exception 'BILLING_ORIGINAL_UNAVAILABLE'; end if;
@@ -99,15 +102,19 @@ begin
   if response is not null then return response; end if;
   if p_document is null or p_revision is null or p_revision < 0
     or jsonb_typeof(p_content) is distinct from 'object' or octet_length(p_content::text)>262144
-    or p_content - array['lines','terms','reference','notes','due_date','service_date','missions','deposits','buyer_name','buyer_address','buyer_office','ship_to','billing_email','recovery_notice','penalty_notice','discount_notice','service_framework','framework_label','framework_profile','special_validation','service_start','due_auto','requires_order','requires_nda','recipient_route'] <> '{}' then
+    or p_content - array['lines','terms','reference','notes','due_date','service_date','missions','deposits','buyer_name','buyer_address','buyer_office','ship_to','billing_email','recovery_notice','penalty_notice','discount_notice','service_framework','framework_label','framework_profile','special_validation','service_start','due_auto','requires_order','requires_nda','recipient_route','buyer_revision'] <> '{}' then
     raise exception 'BILLING_INVALID_DRAFT';
   end if;
   if exists(select from jsonb_each(p_content) f where key in ('requires_order','requires_nda') and jsonb_typeof(value)<>'boolean') then raise exception 'BILLING_INVALID_DRAFT'; end if;
+  -- Old drafts remain readable. The editor stamps the revision seen by the
+  -- trainer, even when the only address was inherited from the customer.
+  if p_content ? 'buyer_revision' and (p_customer is null or jsonb_typeof(p_content->'buyer_revision')<>'number'
+      or p_content->>'buyer_revision' !~ '^[1-9][0-9]{0,9}$') then raise exception 'BILLING_INVALID_DRAFT'; end if;
   if p_content ? 'recipient_route' then
     if jsonb_typeof(p_content->'recipient_route')<>'object' or p_customer is null
        or (p_content#>>'{recipient_route,customer_id}') is distinct from p_customer::text
        or coalesce(p_content#>>'{recipient_route,siren}','') !~ '^00000[0-9]{4}$'
-       or coalesce(p_content#>>'{recipient_route,address}','') !~ '^[0-9]{9}[a-zA-Z0-9._-]{0,91}$'
+       or billing.valid_recipient_address(p_content#>>'{recipient_route,siren}',p_content#>>'{recipient_route,address}') is not true
        or (p_content->'recipient_route') is distinct from jsonb_build_object(
          'customer_id',p_customer,'siren',p_content#>>'{recipient_route,siren}','address',p_content#>>'{recipient_route,address}')
        then raise exception 'BILLING_INVALID_DRAFT'; end if;
@@ -172,7 +179,10 @@ begin
   total := billing.adjust_totals(d,total);
   perform billing.validate_sources(p_entity,coalesce(d.content->'missions','[]'),true,p_document,d.kind);
   select * into strict seller from billing.entities where id=p_entity;
-  select * into strict buyer from billing.customers where entity_id=p_entity and id=d.customer_id;
+  select * into strict buyer from billing.customers where entity_id=p_entity and id=d.customer_id for share;
+  if d.content ? 'buyer_revision' and d.content->'buyer_revision' is distinct from to_jsonb(buyer.revision) then
+    raise exception 'BILLING_BUYER_CHANGED';
+  end if;
   if d.original_id is not null then
     select number,(snapshot->>'issued_on')::date into strict original_number,original_date from billing.documents where entity_id=p_entity and id=d.original_id and status='issued';
   end if;

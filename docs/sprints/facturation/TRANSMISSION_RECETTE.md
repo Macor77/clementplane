@@ -120,3 +120,15 @@ La base jetable charge 032_test_directory.sql avant 033_issue_review.sql. Recré
 | Contrat du lecteur | Tests Node avec réponses injectées, accès retiré en cours de lecture, mauvaise entreprise, panne et contenu incomplet | Valider encore les droits, la disponibilité, les formats et les limites du service distant. |
 | Revue et émission | Deux prestations du même client affectées à deux services, adresses XML distinctes, activité et SIREN revérifiés après sauvegarde | Base PostgreSQL de recette uniquement. |
 | Formateur | Saisie manuelle préservée, relecture après coupure, sélection, correction, reprise du brouillon et changement de client | Chromium sur données fictives. Téléphone physique et annuaire externe encore à valider. |
+
+### Changement de destinataire en cours de saisie · 18 décembre 2026
+
+Le [guide des adresses SUPER PDP](https://www.superpdp.tech/documentation/7) précise les contraintes de suffixe communes aux deux annuaires. Le sous-ensemble testé accepte le SIREN seul ou un séparateur bas suivi de 1 à 100 caractères alphanumériques ASCII ou traits de soulignement. Les identifiants de retour technique sont écartés. La casse du résultat est conservée. Deux entrées ne différant que par la casse rendent la réponse ambiguë. Une adresse d’établissement ou de service provient de la réponse, sans déduction de sa signification métier à partir du suffixe. Les autres formes restent à valider avec le prestataire.
+
+| Cas | Contrôle en recette isolée | Suite |
+| --- | --- | --- |
+| Changement ou relecture du client | Chromium vérifie la fermeture de la confirmation et la reprise avant toute numérotation. Une panne n’empêche pas de conserver le brouillon. | Vérifier aussi sur un téléphone physique. |
+| Fiche modifiée dans un autre onglet | Le formulaire joint la révision affichée à la revue et au brouillon. Le script 033 compare cette valeur à la fiche courante en revue et sous verrou partagé à l’émission. Le test de base vérifie le refus, la séquence inchangée et la reprise avec le nom corrigé. | Les anciens appels sans révision restent compatibles. Avant ouverture, imposer ce contrôle à toutes les interfaces d’émission. |
+| Service ambigu ou technique | Le lecteur et le script 032 de recette contrôlent la forme et les doublons, y compris les suffixes longs. Les paires réservées du bac à sable gardent leur contrôle séparé. | Vérifier les réponses du fournisseur dans l’environnement convenu. Aucun client réel interrogé. |
+
+Ces changements concernent la base jetable et des réponses injectées. Aucun droit de transmission ajouté. Le contrôle de révision concerne la fiche du destinataire et ne certifie pas l’actualisation de l’annuaire externe.

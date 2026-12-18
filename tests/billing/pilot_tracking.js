@@ -20,7 +20,7 @@ function boot(){
   d.payments.push({value,day,method:'Virement',ref:'',cancelled:false});
   record(d,'Virement fictif de '+amount(value),day);
  }
- return [[a,b,c],[invoice(3,'DEMO-001')],[]].map(docs=>({docs,clients:jobs.map((j,i)=>({name:j[1],email:contacts[i][2]})),link:false,filter:{...listTools.initialList},draft:null}));
+ return [[a,b,c],[invoice(3,'DEMO-001')],[]].map(docs=>({docs,clients:jobs.map((j,i)=>({name:j[1],email:contacts[i][2]})),link:false,filter:{...listTools.initialList},drafts:new Map()}));
 }
 function dashboard(){
  const f=sim().filter;
@@ -186,10 +186,15 @@ ${people[user][0]}</textarea></label></div>`,btn('sendMock','Simuler l’envoi m
  }else return false;
  return true;
 }
-function draftCard(){
- const d=sim().draft;
- return d?`<section class="panel"><div class="row"><div><h2>Brouillon en cours</h2><p>${esc(d.client)} · ${amount(d.gross)} TTC</p></div>
- <div class="actions">${btn('resume','Reprendre le brouillon','primary')+btn('discard','Supprimer le brouillon','link')}</div></div></section>`:'';
+const draftTitle=d=>esc(jobs[d.job][0])+' · '+esc(d.day);
+const draftSummary=d=>`${esc(d.client)} · ${amount(d.gross)} TTC${d.service?' · '+esc(d.service):''}`;
+function draftRow(d){
+ const actions=`<div class="actions">${btn('resume:'+d.job,'Reprendre le brouillon','primary')+btn('discard:'+d.job,'Supprimer','link')}</div>`;
+ return item('file',draftTitle(d),draftSummary(d),actions);
+}
+function draftCards(){
+ const drafts=[...sim().drafts.values()];
+ return drafts.length?`<section class="panel"><h2>${drafts.length===1?'Brouillon en cours':'Brouillons en cours · '+drafts.length}</h2>${drafts.map(draftRow).join('')}</section>`:'';
 }
 // Synthetic recipient choices. These examples never query a directory and
 // never change the link of the issuing company.
@@ -237,13 +242,16 @@ function recipientState(){
   (many?'Demande au client quel service doit recevoir la facture.':'Aucune adresse de réception trouvée. Vérifie le SIREN avec le client.')+' Tu peux garder le brouillon.';
  return {ready:!!endpoint,scenario,service,endpoint};
 }
-function issue(i,existing=null){
+function issue(i){
+ if(!unbilled().includes(i))return;
+ const existing=sim().drafts.get(i);
  picked=i;
  const d=existing||invoice(i,''),index=d.clientIndex??i;
  modal(existing?'Reprendre le brouillon':'Nouvelle facture',`<p>${people[user][1]} · Données fictives uniquement</p>
  <div class="stack">
- <label>Mission réalisée<select id="choosejob" ${existing?'disabled':''}>${choices(unbilled().map(k=>[k,jobs[k][0]]),i)}</select></label>
+ <label>Mission réalisée<select id="choosejob" ${existing?'disabled':''}>${choices((existing?[i]:withoutDraft()).map(k=>[k,jobs[k][0]]),i)}</select></label>
  <small>${d.day} · ${jobs[i][1]}</small>
+ <small id="job-locked" hidden>Pour passer à une autre mission sans perdre tes saisies, garde cette facture en brouillon.</small>
  <label>Client facturé<select id="client">${choices([...sim().clients.map((c,k)=>[k,c.name]),[-1,'Créer un nouveau client']],index)}</select></label>
  <label id="other-client" ${index===-1?'':'hidden'}>Nom du client<input id="company" required maxlength="100" value="${index===-1?esc(d.client):''}"></label>
  <label>Contact de facturation<input id="email" type="email" maxlength="160" required value="${esc(d.email)}"></label>
@@ -256,7 +264,12 @@ function issue(i,existing=null){
  <label>Échéance<input id="due" type="date" min="${demoDay}" value="${d.dueDate}" required></label>
  <div class="amountbox" id="projection" role="status"></div><small>La simulation laisse le tarif de la mission inchangé.</small></div>`,
  '<button class="primary" data-act="confirmIssue" id="apply">Émettre en simulation</button>'+btn('saveDraft','Garder en brouillon'));
- get('choosejob').onchange=e=>issue(Number(e.target.value));
+ const job=get('choosejob');
+ job.onchange=e=>issue(Number(e.target.value));
+ if(job.options.length>1)job.closest('.stack').addEventListener('input',event=>{
+  if(event.target===job)return;
+  job.disabled=true;get('job-locked').hidden=false;
+ });
  get('client').onchange=e=>{
   const k=Number(e.target.value);get('other-client').hidden=k!==-1;
   get('email').value=k===-1?'':sim().clients[k].email;
@@ -293,8 +306,8 @@ function saveInvoice(draft){
  const d={...invoice(picked,draft?'':num),...price,client:client.name,clientIndex:k,scenario,service,endpoint,
   email:trimValue('email'),reference:trimValue('reference'),label:trimValue('label'),dueDate:trimValue('due')};
  pop();
- if(draft){sim().draft=d;return move('billing','Brouillon conservé pour cette session de démo.')}
+ if(draft){sim().drafts.set(picked,d);return move('billing','Brouillon conservé · '+jobs[picked][0]+'.')}
  if(k===-1)d.clientIndex=sim().clients.push({...client,email:d.email})-1;
- sim().draft=null;sim().docs.unshift(d);current=0;sim().filter={...listTools.initialList};
+ sim().drafts.delete(picked);sim().docs.unshift(d);current=0;sim().filter={...listTools.initialList};
  move('detail','Facture fictive créée. Aucun envoi effectué.');
 }

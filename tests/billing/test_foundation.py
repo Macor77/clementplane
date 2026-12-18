@@ -668,6 +668,55 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(value(conn,"select snapshot#>>'{buyer,routing_address}' from billing.documents where id=%s",(doc,)),addresses[1])
             self.assertEqual(value(conn,"select count(*) from billing.dispatches where entity_id=%s",(self.entity,)),0)
 
+    def test_customer_changed_in_another_tab_before_numbering(self):
+        doc=uuid4()
+        review="select billing_api.review_invoice(%s,%s,'invoice',null,%s)"
+        content={**self.content,"buyer_revision":1}
+        with self.as_user() as conn:
+            self.assertEqual(value(conn,review,(self.entity,self.client,Jsonb(content))),[])
+            self.save(conn,doc,content=content)
+        with self.pg.connect() as conn:
+            conn.execute("update billing.customers set legal_name='Nom corrigé', revision=revision+1 where entity_id=%s and id=%s",
+                         (self.entity,self.client))
+        with self.assertRaisesRegex(psycopg.Error,"BILLING_BUYER_CHANGED"),self.as_user() as conn:
+            value(conn,review,(self.entity,self.client,Jsonb(content)))
+        with self.assertRaisesRegex(psycopg.Error,"BILLING_BUYER_CHANGED"),self.as_user() as conn:
+            self.issue(conn,doc)
+        for version in [0,None,1.5,True,"2"]:
+            with self.assertRaisesRegex(psycopg.Error,"INVALID_DRAFT"),self.as_user() as conn:
+                self.save(conn,uuid4(),content={**content,"buyer_revision":version})
+        with self.pg.connect() as conn:
+            self.assertEqual(value(conn,"select last_value from billing.series where entity_id=%s",(self.entity,)),9999)
+            self.assertEqual(value(conn,"select status from billing.documents where id=%s",(doc,)),"draft")
+        with self.as_user() as conn:
+            content["buyer_revision"]=2
+            self.assertEqual(value(conn,review,(self.entity,self.client,Jsonb(content))),[])
+            self.save(conn,doc,revision=1,content=content)
+            result=self.issue(conn,doc,revision=2)
+            self.assertEqual(result["number"],"TEST-10000")
+        with self.pg.connect() as conn:
+            self.assertEqual(value(conn,"select snapshot#>>'{buyer,name}' from billing.documents where id=%s",(doc,)),"Nom corrigé")
+
+    def test_recipient_suffix_and_case_in_disposable_directory(self):
+        siren="000000010"
+        insert="insert into billing.fixture_recipient_entries values(%s,%s,%s,true)"
+        long=siren+"_"+"a"*100
+        with self.pg.connect() as conn:
+            conn.execute(insert,(self.entity,siren,long))
+        with self.assertRaises(psycopg.errors.UniqueViolation),self.pg.connect() as conn:
+            conn.execute(insert,(self.entity,siren,long.upper()))
+        for suffix in ("x","_","_RePlYtO","_X.Y","_X-Y","_"+"a"*101):
+            with self.assertRaises(psycopg.errors.CheckViolation),self.pg.connect() as conn:
+                conn.execute(insert,(self.entity,siren,siren+suffix))
+        with self.as_user() as conn:
+            self.save(conn,uuid4(),content={**self.content,"recipient_route":{
+                "customer_id":str(self.client),"siren":siren,"address":long}})
+        with self.pg.connect() as conn:
+            conn.execute("update billing.customers set siren=%s,routing_address=%s where id=%s",
+                         ("000000012","000000012_REPLYTO",self.client))
+            self.assertIsNone(value(conn,"""select billing.fixture_recipient_address(e,c,'{}'::jsonb)
+                from billing.entities e join billing.customers c on e.id=c.entity_id where c.id=%s""",(self.client,)))
+
     def test_incomplete_platform_invoice_stays_in_draft(self):
         doc=uuid4()
         with self.pg.connect() as conn:

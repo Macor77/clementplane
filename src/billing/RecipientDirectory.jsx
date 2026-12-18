@@ -1,40 +1,25 @@
-import {useEffect,useState} from 'react';
-import {eligibleRecipient,fixtureChoices} from '../../services/billing/recipient-directory.mjs';
-import {rpc} from './client';
+import {useRecipientLookup} from './useRecipientLookup';
 
-// A lookup is bound to the current issuer, buyer and SIREN. Never expose a
-// previous result while a different recipient is loading.
-export default function RecipientDirectory({entity,customer,choice,onChoose,onSingle,busy}){
-  const invoice=!!onChoose;
-  if(!eligibleRecipient(customer)){
-    if(!invoice||!choice)return null;
+function CustomerLookup(props){
+  const lookup=useRecipientLookup(props.entity,props.customer,props.onSingle);
+  return lookup.eligible?<Lookup {...props} lookup={lookup}/>:null;
+}
+
+export default function RecipientDirectory(props){
+  const {lookup,choice,onChoose}=props;
+  if(!onChoose)return <CustomerLookup {...props}/>;
+  if(!lookup.eligible){
+    if(!choice)return null;
     return <div className="bill-directory"><p>Le client a changé. Vérifie le destinataire de cette facture.</p>
       <button type="button" data-field="recipient_route" onClick={()=>onChoose(undefined)}>Retirer l’ancienne adresse</button></div>;
   }
-  return <Lookup key={[entity,customer.id,customer.siren].join('/')} {...{entity,customer,choice,onChoose,onSingle,busy}}/>;
+  return <Lookup {...props}/>;
 }
 
-function Lookup({entity,customer,choice,onChoose,onSingle,busy}){
-  const [result,setResult]=useState(null),[attempt,retry]=useState(0);
+function Lookup({customer,choice,onChoose,busy,lookup,onRetry}){
   const {siren,id}=customer;
+  const {result,retry}=lookup;
   const invoice=!!onChoose;
-  useEffect(()=>{
-    const controller=new AbortController();
-    let expiry;
-    const timer=setTimeout(async()=>{
-      expiry=setTimeout(()=>{controller.abort();setResult({failed:true});},8000);
-      try{
-        const reply=await rpc('fixture_recipient_directory',{p_entity:entity,p_siren:siren},controller.signal);
-        if(controller.signal.aborted)return;
-        const next=fixtureChoices(entity,siren,reply);
-        if(onSingle&&next.addresses.length===1)onSingle(siren,next.addresses[0]);
-        setResult(next);
-      }catch{
-        if(!controller.signal.aborted)setResult({failed:true});
-      }finally{clearTimeout(expiry);}
-    },invoice?0:300);
-    return ()=>{clearTimeout(timer);clearTimeout(expiry);controller.abort();};
-  },[entity,siren,invoice,attempt,onSingle]);
   if(!result)return <small className="bill-help" role="status">Recherche dans l’annuaire fictif…</small>;
   if(!result.failed&&!result.known&&!choice)return null;
   const addresses=result.addresses||[];
@@ -42,7 +27,7 @@ function Lookup({entity,customer,choice,onChoose,onSingle,busy}){
   const single=addresses.length===1;
   const matches=single&&customer.routing_address===addresses[0];
   const retryButton=<button type="button" disabled={busy} data-field="recipient_route" onClick={()=>{
-    setResult(null);retry(n=>n+1);
+    onRetry?.();retry();
   }}>Relire l’annuaire fictif</button>;
   return <section className="bill-directory" aria-label="Adresse de réception du client">
     <strong>{invoice?'Service destinataire de cette facture':'Adresse de réception du client'}</strong>

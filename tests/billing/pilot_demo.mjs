@@ -100,7 +100,7 @@ export async function testDemo(browser){
     await page.fill('#company','Atelier des Îles');await page.fill('#email','atelier@example.invalid');
     await body('Ton entreprise est déjà reliée');await body('Une adresse fictive trouvée');
     await page.selectOption('#scenario','missing');assert.ok(await page.locator('#apply').isDisabled());
-    await go('saveDraft');await go('resume');await body('Aucune adresse de réception trouvée');
+    await go('saveDraft');await go('resume:0');await body('Aucune adresse de réception trouvée');
     await page.selectOption('#scenario','many');assert.ok(await page.locator('#apply').isDisabled());
     await page.selectOption('#service','Service formation');await widths('nouveau destinataire');
     await body('000000010_FORMATION');
@@ -119,7 +119,7 @@ export async function testDemo(browser){
     assert.ok(await page.locator('#apply').isDisabled());
     await page.selectOption('#service','Service comptable');await page.click('#directory-test');
     assert.ok(await page.locator('#apply').isDisabled());
-    await go('saveDraft');await go('resume');
+    await go('saveDraft');await go('resume:3');
     assert.equal(await page.inputValue('#service'),'Service comptable');
     await go('confirmIssue');await body('Atelier des Îles bis · Service comptable');await body('000000010_COMPTA');
     await go('billing');await go('detail:1');await body('Atelier des Îles bis · Service formation');await body('000000010_FORMATION');
@@ -127,6 +127,57 @@ export async function testDemo(browser){
     await page.selectOption('#profile','1');await go('new');
     assert.doesNotMatch(await page.locator('#client').innerText(),/Atelier des Îles/);
     await go('close');await go('reset');await go('restart');
+  }
+  async function checkMissionDrafts(){
+    const fillDraft=async(name,email,service,ref)=>{
+      await page.selectOption('#client','-1');await page.fill('#company',name);
+      await page.fill('#email',email);await page.selectOption('#scenario','many');
+      await page.selectOption('#service',service);await page.fill('#reference',ref);
+      await page.click('#directory-test');await body('Recherche interrompue');
+      assert.ok(await page.locator('#apply').isDisabled());
+      await go('saveDraft');
+    };
+    const verifyDraft=async(job,name,email,service,ref)=>{
+      for(const [id,value] of Object.entries({choosejob:job,company:name,email,service,reference:ref})){
+        assert.equal(await page.inputValue('#'+id),value);
+      }
+      assert.ok(await page.locator('#choosejob').isDisabled());
+      assert.ok(await page.locator('#apply').isEnabled());
+    };
+    const sst=['Pins & Cie','pins@example.invalid','Service formation','BC-SST'];
+    const dae=['Atelier du Lac','lac@example.invalid','Service comptable','BC-DAE'];
+    await go('missions');await go('issue:3');await fillDraft(...dae);
+    await go('missions');
+    assert.ok(await page.locator('[data-act="issue:0"]').isVisible());
+    assert.equal(await page.locator('[data-act^="resume:"]').count(),1);
+    await go('billing');await go('new');
+    assert.equal(await page.locator('#choosejob option').count(),1);
+    assert.equal(await page.inputValue('#choosejob'),'0');
+    await fillDraft(...sst);
+    await widths('deux brouillons distincts');
+    assert.equal(await page.locator('[data-act^="resume:"]').count(),2);
+    assert.equal(await page.locator('[data-act="new"]').count(),0);
+    await page.selectOption('#profile','1');
+    assert.equal(await page.locator('[data-act^="resume:"]').count(),0);
+    await page.selectOption('#profile','0');
+    await go('resume:0');await verifyDraft('0',...sst);
+    await page.selectOption('#client','1');assert.ok(await page.locator('#recipient').isHidden());
+    assert.equal(await page.inputValue('#email'),'mehdi@lilas.example.invalid');
+    await page.selectOption('#client','-1');await page.selectOption('#scenario','many');
+    assert.equal(await page.inputValue('#service'),'');assert.ok(await page.locator('#apply').isDisabled());
+    await go('close');await go('missions');await widths('brouillons par mission');
+    await go('resume:3');await verifyDraft('3',...dae);await body('000000010_COMPTA');await go('close');
+    await go('discard:3');await body('Supprimer ce brouillon ?');await go('close');
+    await go('discard:0');await go('confirmDiscard:0');
+    assert.ok(await page.locator('[data-act="issue:0"]').isVisible());
+    await go('billing');await go('resume:3');await verifyDraft('3',...dae);await go('close');
+    await go('issue:0');await fillDraft(...sst);
+    await go('resume:3');await go('confirmIssue');await body('Atelier du Lac · Service comptable');
+    await go('billing');assert.equal(await page.locator('[data-act^="resume:"]').count(),1);
+    await go('resume:0');await verifyDraft('0',...sst);await body('000000010_FORMATION');
+    await go('confirmIssue');await body('Pins & Cie · Service formation');
+    await go('billing');assert.equal(await page.locator('[data-act^="resume:"]').count(),0);
+    await go('reset');await go('restart');
   }
   async function checkTracking(){
     await body('1 236,00 €');await body('516,00 €');
@@ -159,16 +210,19 @@ export async function testDemo(browser){
     await body('Relancer le client');await go('billing');await go('clearFilters');
     await go('new');await page.selectOption('#client','-1');await page.fill('#company','Client de test');
     await page.fill('#email','test@example.invalid');await page.fill('#quantity','2');await page.selectOption('#vat','0');
-    await go('saveDraft');await body('Client de test · 500,00 €');await go('resume');
+    assert.ok(await page.locator('#choosejob').isDisabled());
+    await go('saveDraft');await body('Client de test · 500,00 €');await go('resume:0');
     assert.equal(await page.inputValue('#company'),'Client de test');
-    await go('close');await go('discard');await go('reset');await go('restart');
+    await go('close');await go('discard:0');await go('confirmDiscard:0');
+    assert.equal(await page.locator('[data-act^="resume:"]').count(),0);
+    await go('reset');await go('restart');
     assert.deepEqual(problems,[]);
   }
   try{
     await page.setContent(html);
     assert.deepEqual(problems,[]);
     assert.ok(await page.locator('aside img').evaluate(img=>img.naturalWidth>0));
-    await widths('accueil');await checkHelp();await checkTracking();
+    await widths('accueil');await checkHelp();await checkTracking();await checkMissionDrafts();
     await go('learn');await body('Le trajet de la facture');await widths('FAQ');
     await page.locator('.fe-quiz summary').first().press('Enter');
     await body('Les plateformes agréées communiquent');
@@ -211,7 +265,7 @@ export async function testDemo(browser){
     await go('reset');await go('restart');await body('réinitialisée');
     await go('connect');await go('begin');await go('allow');await checkNewCustomer();
     assert.deepEqual(problems,[]);
-    console.log('PASS démo autonome · adresses actives et reprise après coupure, Mes OF, trois profils, cinq largeurs, filtres, brouillon, relance, litige, justificatif, remise, rejet, mouvements et avoir, aucun réseau. SHA-256 '+createHash('sha256').update(html).digest('hex'));
+    console.log('PASS démo autonome · adresses actives et reprise après coupure, Mes OF, trois profils, cinq largeurs, filtres, brouillons par mission, relance, litige, justificatif, remise, rejet, mouvements et avoir, aucun réseau. SHA-256 '+createHash('sha256').update(html).digest('hex'));
   }finally{await context.close();}
 }
 

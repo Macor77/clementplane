@@ -178,3 +178,13 @@ Le rattachement concerne l’entreprise qui émet la facture. Tant que son autor
 Changer de client efface le service de la facture en cours de saisie. Modifier le SIREN, le pays ou le type du client dans sa fiche réinitialise l’adresse de réception et la vérification fiscale dans le formulaire. L’enregistrement est explicite. Avant l’émission, le serveur vérifie la portée du choix et l’activité de l’adresse. Pour un choix périmé, corriger la destination puis recommencer le contrôle. Aucun numéro n’est consommé en cas de refus. Le XML émis conserve l’adresse retenue dans le champ EndpointID du client.
 
 **Démo autonome.** Depuis Nouvelle facture, choisir Créer un nouveau client, puis Plusieurs services. Après le choix du service, utiliser Simuler une coupure, puis Relire l’annuaire fictif. Vérifier la reprise du choix et l’adresse affichée sur la pièce. Les noms de services de la démo sont fictifs. L’annuaire réel ne fournit pas nécessairement ces libellés.
+
+### Vérifier le client avant de numéroter la facture · 18 décembre 2026
+
+**Module intégré en recette.** Ouvrir une facture liée à une mission, puis cliquer sur « Émettre en simulation ». La dernière étape rappelle le client, le SIREN disponible, le nom imprimé s’il diffère et l’adresse du service retenu dans l’annuaire fictif. La confirmation fige la pièce de test. Aucune transmission ne suit automatiquement.
+
+- Cliquer sur « Choisir un autre client » ferme la confirmation. Choisir un client ou conserver explicitement le précédent pour réactiver l’aperçu, l’enregistrement et le contrôle. Le choix d’un autre client retire l’adresse propre à l’ancienne facture.
+- Une relecture de l’annuaire ferme aussi la confirmation. Si la recherche du service sélectionné est interrompue, conserver le brouillon ou relire l’annuaire. Une fois la lecture réussie, vérifier à nouveau la facture.
+- Si une autre session modifie la fiche du client après le contrôle, la numérotation est refusée. Le formulaire recharge les coordonnées et conserve les saisies. Vérifier les coordonnées adaptées à cette facture, le cas échéant, puis recommencer le contrôle.
+
+**Démo autonome.** Avec Camille, ouvrir Missions et garder deux brouillons, un pour le défibrillateur et un pour le SST. Donner à chacun sa référence et choisir des services différents. Reprendre chaque brouillon depuis sa mission ou depuis Facturation. Supprimer l’un requiert une confirmation et libère seulement sa mission. L’autre garde ses données et son destinataire. La démo conserve les brouillons en mémoire par profil jusqu’au rechargement ou à la réinitialisation. Seul le module intégré gère plusieurs missions sur une facture et le contrôle de version côté serveur.

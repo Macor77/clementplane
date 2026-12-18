@@ -1,3 +1,5 @@
+import {recipientAddress} from './recipient-directory.mjs';
+
 // Advice about local data only. No lookup, no provider consent, no decision on
 // applicability. The review of the individual invoice remains authoritative.
 export function recipientHint(customer){
@@ -21,6 +23,10 @@ export function recipientHint(customer){
   if(!address.startsWith(siren))return {
     attention:true,label:'Adresse à rapprocher du SIREN',
     detail:'Le début de l’adresse diffère du SIREN. Vérifie le destinataire. Une adresse dédiée au bac à sable peut être différente.'
+  };
+  if(!recipientAddress(siren,address))return {
+    attention:true,label:'Adresse de facturation électronique à vérifier',
+    detail:'Vérifie l’adresse du client. Indique son SIREN seul ou son SIREN suivi de « _ » et du suffixe communiqué. Une adresse de retour technique ne peut pas recevoir de facture.'
   };
   return {
     attention:false,label:'Adresse renseignée · annuaire réel non consulté',

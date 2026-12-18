@@ -77,3 +77,15 @@ test('Coupure, redirection et réponses illisibles ne valent jamais une absence 
   const read=reader(async()=>{controller.abort();return Response.json({data});});
   await assert.rejects(read({...ctx,signal:controller.signal}),/DIRECTORY_INTERRUPTED/);
 });
+
+test('Adresses de routage · établissement, suffixe complet et doublons de casse',()=>{
+  const long='_'+'B'.repeat(100);
+  const establishment='_00000001012345_SITE_2';
+  for(const suffix of [long,establishment,'_service','_A']){
+    assert.deepEqual(activeAddresses(siren,{data:[row(suffix)]}),[siren+suffix]);
+  }
+  for(const bad of [row('_compta'),row('_'),row(long+'C'),row('AUTRE'),row('0'),row('_X.Y'),
+    row('_X-Y'),row('_RePLyTo'),{...row('_ABC'),is_replyto:true},{...row('_ABC'),is_replyto:'false'}]){
+    assert.throws(()=>activeAddresses(siren,{data:[...data,bad]}),/DIRECTORY_UNVERIFIED/);
+  }
+});

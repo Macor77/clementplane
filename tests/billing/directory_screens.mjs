@@ -4,7 +4,7 @@ import {directoryPath} from '../../services/billing/directory-http.mjs';
 import {directoryExampleNumber as number} from '../../services/billing/directory-view.mjs';
 
 export async function testDirectoryScreens({page,base,entity,customer,financialReads,live}){
-  const before=financialReads.length;
+  const before=financialReads.length,initialViewport=page.viewportSize();
   const panel=page.getByRole('region',{name:'Annuaire de l’exemple public'});
   const search=panel.getByRole('button',{name:live?'Consulter l’annuaire en ligne':'Consulter les adresses de l’exemple'});
   const button=name=>page.getByRole('button',{name,exact:true});
@@ -100,6 +100,7 @@ export async function testDirectoryScreens({page,base,entity,customer,financialR
   assert.equal(reads.length,live?3:4);
   assert.ok(!financialReads.slice(before).some(p=>['/rpc/issue_simulation','/rpc/prepare_delivery','/rpc/prepare_recipients','/rpc/fixture_handoff'].includes(p)));
   page.off('request',onRequest);
+  await page.setViewportSize(initialViewport);
   console.log('PASS annuaire sur les écrans · '+(live?'lecture en ligne du témoin public':'réponse enregistrée et coupure simulée')+
     ', client et brouillon, aucun choix par défaut, relecture du même service, aucun envoi.');
 }

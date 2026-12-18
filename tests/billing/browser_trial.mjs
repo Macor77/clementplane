@@ -117,6 +117,9 @@ try {
   await expect(page.locator('.tn-menu a[href="/formateur/mes-of"]')).toHaveText('Mes OF');
   await expect(page.locator('.tn-menu a[href="/formateur/mes-of"]')).toBeVisible();
   await expect(page.locator('.tn-menu a[href="/formateur/parametres"]')).toBeVisible();
+  await privatePage('/formateur/decouvrir#facturation-electronique');
+  await expect(page.locator('#faq')).toBeVisible();
+  await expect(page.locator('#facturation-electronique,.fe-guide')).toHaveCount(0);
   assert.deepEqual(financialReads,[]);
   await operator('FIXTURE_PILOT_ON');
   for(const mode of ['unavailable','wrongProfile']){
@@ -160,6 +163,34 @@ try {
   assert.equal(financialReads.filter(path=>path==='/rpc/fixture_connection').length,callsBeforeHelp);
   await expect(connection).toContainText('Non reliée');
   console.log('PASS aide SUPER PDP · clavier et clic, quatre largeurs, aucun appel de rattachement.');
+  const faq=page.locator('#facturation-electronique');
+  await page.getByRole('link',{name:'En savoir plus sur la facturation électronique'}).click();
+  await expect(page).toHaveURL(base+'/formateur/decouvrir#facturation-electronique');
+  await expect(faq.locator('.fe-guide')).toBeVisible();
+  await expect(faq.locator('.fe-guide')).toContainText('1er septembre 2027');
+  await faq.locator('.fe-quiz summary').first().press('Enter');
+  await expect(faq.locator('.fe-quiz').first().locator('p')).toBeVisible();
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await faq.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'FAQ '+width);
+  }
+  await page.setViewportSize({width:390,height:844});
+  await faq.getByRole('link',{name:/Retour au choix/}).first().click();
+  await expect(connection).toContainText('Non reliée');
+  await page.goto(base+'/formateur/parametres');
+  await page.getByRole('link',{name:'FAQ',exact:true}).click();
+  await expect(page).toHaveURL(base+'/formateur/decouvrir#faq');
+  const searchFaq=page.getByRole('searchbox',{name:'Rechercher dans la FAQ'});
+  await searchFaq.fill('plateforme agreee');
+  await expect(faq).toBeVisible();
+  await searchFaq.fill('aucunequestionidentique');
+  await expect(faq).toHaveCount(0);
+  await searchFaq.fill('UBL');
+  await faq.locator(':scope > summary').click();
+  await expect(faq.locator('.fe-guide')).toBeVisible();
+  await page.goto(base+'/formateur/facturation/parametres#transmission');
+  await expect(connection).toContainText('Non reliée');
+  console.log('PASS FAQ pilote · accès direct et paramètres, recherche, quiz, retour et protection hors sélection.');
   await choose('Simuler le rattachement');
   await choose('Annuler la demande');
   await expect(connection).toContainText('Annulée');

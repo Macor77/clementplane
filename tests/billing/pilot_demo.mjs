@@ -9,9 +9,13 @@ import {superPdpHelp} from '../../src/billing/superPdpHelp.js';
 export async function buildDemo(){
   const logo=await readFile(new URL('../../public/brand/clementplane-logo-light.svg',import.meta.url));
   const html=await readFile(new URL('./pilot_demo.html',import.meta.url),'utf8');
+  const article=await readFile(new URL('../../src/billing/einvoiceArticle.html',import.meta.url),'utf8');
+  const css=await readFile(new URL('../../src/billing/einvoiceArticle.css',import.meta.url),'utf8');
+  assert.doesNotMatch(article,/<(?:script|iframe|form|object|style|embed)|\son\w+=|javascript:/i);
   assert.equal(html.split('LOGOHERE').length,2);
   assert.equal(html.split('SUPER_PDP_HELP_DATA').length,2);
   return html.replace('LOGOHERE','data:image/svg+xml;base64,'+logo.toString('base64'))
+    .replace('ARTICLE_CONTENT',()=>article).replace('/* ARTICLE_STYLE */',()=>css)
     .replace('SUPER_PDP_HELP_DATA',()=>JSON.stringify(superPdpHelp).replaceAll('<','\\u003c'));
 }
 
@@ -79,11 +83,24 @@ export async function testDemo(browser){
     await page.setContent(html);
     assert.deepEqual(problems,[]);
     assert.ok(await page.locator('aside img').evaluate(img=>img.naturalWidth>0));
-    await widths('accueil');await checkHelp();await checkDirectory(true);
+    await widths('accueil');await checkHelp();
+    await go('learn');await body('Le trajet de la facture');await widths('FAQ');
+    await page.locator('.fe-quiz summary').first().press('Enter');
+    await body('Les plateformes agréées communiquent');
+    await widths('FAQ dépliée');
+    await go('connect');await body('Comment transmettre mes factures ?');
+    await go('learn');await go('faq');await body('Questions fréquentes');
+    await go('profile');await go('settings');await go('faq');await go('learn');await body('Le cas de Camille');
+    await go('connect');await go('manualList');await go('detail:0');
+    await go('manual');await go('reserve');await go('markManual');
+    await page.fill('#deposit-ref','TEST-123');await go('confirmManual');await body('Dépôt manuel déclaré');
+    await checkDirectory(true);
     await go('billing');await go('connect');await widths('connexion');await checkHelp();
     await go('begin');await widths('accord');await go('wrong');await body('bloqué');
     await go('begin');await go('no');await body('annulée');await go('begin');await go('allow');
-    await body('Reliée en simulation');await go('billing');await go('new');await widths('brouillon');
+    await body('Reliée en simulation');await go('billing');await go('detail:0');await body('TEST-123');
+    assert.equal(await page.locator('[data-act="deliver"]').count(),0);
+    await go('billing');await go('new');await widths('brouillon');
     await go('confirmIssue');await body('300,00 €');await go('deliver');await body('Remise simulée');
     await go('pay');await page.fill('#money','300,01');assert.ok(await page.locator('#apply').isDisabled());
     await page.fill('#money','75');await body('225,00 €');await go('confirmPay');
@@ -96,6 +113,7 @@ export async function testDemo(browser){
     await page.selectOption('#profile','2');await widths('hors pilote');
     assert.equal(await page.locator('[data-act="billing"]').count(),0);
     assert.equal(await page.locator('[data-act="help"]').count(),0);
+    assert.equal(await page.locator('[data-act="learn"],.fe-guide').count(),0);
     await checkDirectory(false);
     assert.doesNotMatch(await page.locator('body').innerText(),/factur/i);
     await go('missions');assert.doesNotMatch(await page.locator('body').innerText(),/factur/i);

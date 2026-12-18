@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {rpc} from './client';
+import {Link,useLocation} from 'react-router-dom';
 import BillingHelp from './BillingHelp';
 import {superPdpHelp} from './superPdpHelp';
 
@@ -29,6 +30,14 @@ export default function FixtureConnection({entity,company}){
   const [busy,setBusy]=useState(false),[removing,setRemoving]=useState(false);
   const pending=useRef(false);
   const siren=company.siren;
+  const {hash}=useLocation();
+  const choice=useRef(null);
+  useEffect(()=>{
+    if(hash==='#transmission'){
+      choice.current?.focus({preventScroll:true});
+      choice.current?.scrollIntoView({block:'start'});
+    }
+  },[hash]);
   useEffect(()=>{
     let active=true;
     read(entity,siren,'status',null).then(data=>{if(active)setRecord(data);})
@@ -48,7 +57,19 @@ export default function FixtureConnection({entity,company}){
     return <button type="button" className={primary?'bill-primary':''} disabled={busy}
       onClick={()=>run(action)}>{label}</button>;
   }
-  return <section className="bill-card bill-connection" aria-label="Rattachement à SUPER PDP" aria-busy={busy}>
+  return <>
+    <section className="bill-card bill-choice" id="transmission" ref={choice} tabIndex={-1} aria-labelledby="bill-choice-title">
+      <h3 id="bill-choice-title">Comment transmettre mes factures ?</h3>
+      <p>Tu peux facturer avec Clementplane sans relier SUPER PDP. Tu gardes ta plateforme de réception.</p>
+      <Link to="/formateur/decouvrir#facturation-electronique" state={{billingCompany:entity}} className="bill-faq-link">
+        En savoir plus sur la facturation électronique
+      </Link>
+      <div className="bill-grid">
+        <div><strong>Avec SUPER PDP</strong><p>Simule le rattachement ci-dessous pour essayer la transmission depuis Clementplane.</p></div>
+        <div><strong>Avec ma plateforme</strong><p>Gère toi-même le dépôt et le suivi. Vérifie que ta plateforme accepte les factures de vente en XML UBL.</p></div>
+      </div>
+    </section>
+    <section className="bill-card bill-connection" aria-label="Rattachement à SUPER PDP" aria-busy={busy}>
     <div className="bill-block-title">
       <h3>Relier mon entreprise à SUPER PDP</h3>
       <BillingHelp label="Relier mon entreprise à SUPER PDP">
@@ -76,5 +97,5 @@ export default function FixtureConnection({entity,company}){
         </>:<button type="button" disabled={busy} onClick={()=>setRemoving(true)}>Retirer le lien fictif</button>:
         phase&&button('start','Simuler le rattachement',true)}
     </div>
-  </section>;
+  </section></>;
 }

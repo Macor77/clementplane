@@ -1,6 +1,7 @@
 import { useEffect,useRef,useState } from 'react';
 import {focusBillingField} from './IssueReview';
 import InvoiceIdentity from './InvoiceIdentity';
+import {useLocation} from 'react-router-dom';
 import BankSettings from './BankSettings';
 import FixtureConnection from './FixtureConnection';
 import CustomerContacts from './CustomerContacts';
@@ -19,7 +20,8 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     category:row?.category||'business',terms:(settings?row?.default_terms:row?.payment_terms)||'',
     days:row?.terms_days??'',regime:row?.tax_regime||'standard',notices:row?.notices||'',
   }));
-  const [tab,setTab]=useState(correction?.tab||'identity'),[uploading,setUploading]=useState(false),op=useOperation();
+  const location=useLocation();
+  const [tab,setTab]=useState(correction?.tab||(settings&&location.hash==='#transmission'?'delivery':'identity')),[uploading,setUploading]=useState(false),op=useOperation();
   const form=useRef(null);
   useEffect(()=>{if(correction)focusBillingField(form.current,correction);},[correction]);
   const field=(key,label,props={})=><Field data-field={key} label={label} value={values[key]} onChange={v=>set(previous=>({

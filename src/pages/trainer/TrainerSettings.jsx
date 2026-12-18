@@ -288,7 +288,7 @@ export default function TrainerSettings() {
         <p>Version {FORMPLANE_VERSION}</p></section>
       <section className="panel-card trainer-settings-card"><h2>Aide et découverte</h2><div className="trainer-settings-actions">
         <button type="button" className="button button--soft" onClick={() => { window.dispatchEvent(new Event('cp-trainer-tour')); window.scrollTo({top:0}); }}>Découvrir Clementplane</button>
-        <Link to="/formateur/decouvrir#tutoriels">Guides et FAQ</Link><Link to="/formateur/decouvrir#transparence">Les nouveautés</Link><Link to="/formateur/decouvrir#contact">Nous contacter</Link>
+        <Link to="/formateur/decouvrir#tutoriels">Guides</Link><Link to="/formateur/decouvrir#faq">FAQ</Link><Link to="/formateur/decouvrir#transparence">Les nouveautés</Link><Link to="/formateur/decouvrir#contact">Nous contacter</Link>
       </div></section>
 
       <div className="panel-card trainer-settings-card" style={{ marginTop: 20 }}>

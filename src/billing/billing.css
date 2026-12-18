@@ -132,3 +132,13 @@
 .bill-connection [role="status"] p {margin:0;}
 .bill-connection .bill-tools button {max-width:100%;overflow-wrap:anywhere;white-space:normal;}
 @media (max-width:540px){.bill-connection .bill-tools button {width:100%;}}
+
+.bill-choice{scroll-margin-top:15px}
+.bill-choice h3{margin-top:0}
+.bill-choice .bill-grid>div{background:#f0f7fb;padding:.9rem;border-radius:10px}
+.bill-choice .bill-grid>div+div{background:#edf8f4}
+.bill-choice .bill-grid p{margin-bottom:0}
+.billing .bill-faq-link{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;border-radius:10px;max-width:100%;margin:0 0 1rem;gap:.6rem;padding:.65rem .85rem;color:#134e81;border:1px solid #9dbdd8;background:#eef6ff;font-size:.95rem;font-weight:650;text-decoration:none;overflow-wrap:anywhere}
+.bill-faq-link::before{content:'i';flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#165889;color:white;font:700 16px Georgia,serif}
+.bill-faq-link:hover{background:#deefff}
+.bill-faq-link:focus-visible{outline:3px solid #247897;outline-offset:3px}

@@ -94,10 +94,23 @@ nav button{min-width:0}
  .link-banner>button,.link-banner .guide{margin-top:12px}
  .org-card .symbol{display:none}
 }
+/* ARTICLE_STYLE */
+.guide-access{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;margin:14px 0}
+.more-guide{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;background:white;color:#134e81;border:1px solid #99bcdc;font-size:.92rem;padding:10px 14px;overflow-wrap:anywhere}
+.more-guide::before{content:'i';flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#165889;color:white;font:700 16px Georgia,serif}
+.read-guide{display:block;width:min(100%,900px);margin:0 auto}
+.read-guide .panel{padding:clamp(8px,2vw,20px)}
+.read-guide .fe-intro{position:relative}
+.choice-panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin:12px 0}
+.choice-panel>div{border:1px solid #c9ddec;border-radius:12px;background:#f0f7ff;padding:16px}
+.choice-panel>div+div{background:#edf9f6;border-color:#b8e4da}
+.choice-panel p{margin-bottom:10px}
+@media(max-width:500px){.guide-access{align-items:stretch;flex-direction:column}.guide-access>button{width:100%}}
 </style></head>
 <body><div id="shell"><aside><img alt="Clementplane" src="LOGOHERE"><div class="eyebrow">Espace formateur</div><nav id="nav" aria-label="Navigation"></nav><div class="who" id="who"></div></aside>
 <div id="drawer"><header><span id="flag" class="tag amber"></span><div class="actions"><select id="profile" aria-label="Profil de démonstration"><option value="0">Camille Martin · Pilote</option><option value="1">Lou Robin · Pilote</option><option value="2">Alex Petit · Hors pilote</option></select><button class="link" id="reset" data-act="reset" aria-label="Réinitialiser la démo"></button></div></header>
 <main id="main" tabindex="-1"></main></div></div><dialog id="modal" aria-labelledby="modal-title"></dialog>
+<template id="fee-article">ARTICLE_CONTENT</template>
 <script>
 'use strict';
 const shapes={org:'M3 21h18 M5 21V4h10v17 M15 10h4v11 M8 8h1 M11 8h1 M8 12h1 M11 12h1 M9 21v-5h2v5',person:'M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8 M4 21a8 7 0 0 1 16 0',agenda:'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 17h2',tasks:'M6 4h12v17H6z M9 2h6v4H9z M9 13l2 2 4-5',file:'M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h4',more:'M9 5l7 7-7 7',plus:'M12 5v14 M5 12h14',reset:'M4 4v6h6 M4 10a8.2 8.2 0 1 1 .8 6',link:'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2 M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 1 0 7 7l2-2',check:'M4 12l5 5L20 6',lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',settings:'M4 7h6 M14 7h6 M4 17h9 M17 17h3 M10 5h4v4h-4z M13 15h4v4h-4z',back:'M20 12H4 M10 6l-6 6 6 6',clock:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M12 7v5l3 2',test:'M9 3h6 M10 3v6L4 19q-1 2 1 2h14q2 0 1-2L14 9V3 M8 14h8'};
@@ -138,12 +151,27 @@ const tabs=()=>`<div class="subnav">${btn('billing','Factures',page==='billing'?
 const summary=(total,cash)=>`<div class="summary">${[['Facturé TTC',total],['Encaissé',cash],['Reste dû',total-cash]].map(([k,v],i)=>`<div class="metric"><small>${k}</small><strong class="${i===1?'teal':''}">${amount(v)}</strong></div>`).join('')}</div>`;
 
 
+const learn=()=>btn('learn','En savoir plus sur la facturation électronique','more-guide');
+function settings(){
+ return title('Paramètres',people[user][0])+`<section class="panel"><h2>Aide et découverte</h2>${item('file','FAQ','Questions fréquentes',btn('faq','FAQ','link','more'))}</section>`;
+}
+function faq(){
+ return title('FAQ','Paramètres · Aide et découverte')+
+ `<section class="panel"><h2>Questions fréquentes</h2>${item('file','Facturation électronique · Quelle plateforme choisir ?','Guide pratique · 3 minutes',btn('learn','Lire le guide','link','more'))}</section>`+
+ btn('settings','Retour aux paramètres','link','back');
+}
+function guide(){
+ const back=btn('connect','Retour au choix de transmission','link','back');
+ return `<div class="read-guide"><div class="guide-access">${btn('faq','Paramètres / Aide et découverte / FAQ','link')}${back}</div>
+ <div class="panel">${get('fee-article').innerHTML}</div>${back}</div>`;
+}
 function billing(){
  const docs=sim().docs,notBilled=unbilled(),total=docs.reduce((v,d)=>v+(d.credit?0:d.gross),0);
  return title('Facturation',people[user][1]+' · Décembre 2026',notBilled.length?btn('new','Nouvelle facture','primary','plus'):'')+tabs()+
- `<div class="callout link-banner ${linked()?'good':''}">${mark(linked()?'check':'link')}<div class="grow">${helpTitle(linked()?'Entreprise reliée en simulation':'Relier mon entreprise à SUPER PDP')}<p>${linked()?'Tu peux simuler la remise d’une facture.':'Essaie le parcours d’autorisation sans clé API ni envoi réel.'}</p></div>${helpPanel()}${btn('connect',linked()?'Gérer le lien':'Essayer le rattachement',linked()?'':'primary')}</div>`+
+ `<div class="callout link-banner ${linked()?'good':''}">${mark(linked()?'check':'link')}<div class="grow">${helpTitle(linked()?'Entreprise reliée en simulation':'Relier mon entreprise à SUPER PDP')}<p>${linked()?'Tu peux simuler la remise d’une facture.':'Facultatif. Tu peux conserver ta propre plateforme.'}</p></div>${helpPanel()}${btn('connect',linked()?'Gérer le lien':'Choisir ma transmission',linked()?'':'primary')}</div>`+
+ `<div class="guide-access">${learn()}</div>`+
  summary(total,docs.reduce((v,d)=>v+paid(d),0))+
- `<section class="panel list"><div class="row"><h2>Mes factures</h2>${tag(docs.length+' pièce'+(docs.length>1?'s':''))}</div><div class="line labels"><span>Numéro</span><span>Client</span><span>Règlement</span><b>Reste dû</b></div>${docs.map((d,i)=>`<button class="line" data-act="detail:${i}"><strong>${d.num}</strong><span class="client">${jobs[d.job][1]}<small>${jobs[d.job][2]}</small></span>${status(d)}<b>${amount(due(d))}</b>${ico('more')}</button>`).join('')}</section>`+
+ `<section class="panel list"><div class="row"><h2>Mes factures</h2>${tag(docs.length+' pièce'+(docs.length>1?'s':''))}</div><div class="line labels"><span>Numéro</span><span>Client</span><span>Règlement</span><b>Reste dû</b></div>${docs.map((d,i)=>`<button class="line" data-act="detail:${i}"><strong>${d.num}</strong><span class="client">${jobs[d.job][1]}<small>${jobs[d.job][2]} · ${esc(d.delivery)}</small></span>${status(d)}<b>${amount(due(d))}</b>${ico('more')}</button>`).join('')}</section>`+
  (notBilled.length?`<section class="panel"><div class="row"><h2>Missions à facturer</h2>${btn('missions','Tout voir','link')}</div>${jobRow(notBilled[0])}</section>`:'');
 }
 function jobRow(i){
@@ -183,7 +211,13 @@ function contactCard(i){
 function connect(){
  const [name,company,siren]=people[user];
  return title('Facturation',company+' · Paramètres de facturation')+tabs()+
- `<div class="split"><section class="panel"><div class="row">${mark('link')}${linked()?tag('Reliée en simulation','green'):tag('Non reliée','amber')}</div>
+ `<section class="panel"><h2>Comment transmettre mes factures ?</h2>
+ <p>Tu peux facturer avec Clementplane sans relier SUPER PDP. Tu gardes ta plateforme de réception.</p>
+ <div class="guide-access">${learn()}</div>
+ <div class="choice-panel"><div><strong>Avec SUPER PDP</strong><p>Essaie le rattachement et la remise depuis Clementplane.</p>${btn('showLink','Voir le rattachement','link','link')}</div>
+ <div><strong>Avec ma plateforme</strong><p>Vérifie qu’elle accepte tes factures de vente en XML UBL. Tu suis ensuite le dépôt et les retours chez elle.</p>
+ ${btn('manualList','Gérer moi-même mes transmissions','link','file')}</div></div></section>
+ <div class="split"><section id="connection-card" tabindex="-1" class="panel"><div class="row">${mark('link')}${linked()?tag('Reliée en simulation','green'):tag('Non reliée','amber')}</div>
  <div class="slim">${helpTitle('Relier mon entreprise à SUPER PDP')}</div>${helpPanel()}<p>Tu simules l’autorisation pour une seule entreprise. La réception reste inchangée.</p>
  ${item('file',company,'SIREN fictif '+siren,'')}${item('lock',name,'Propriétaire du compte fictif','')}
  <div class="stack">${linked()?btn('remove','Retirer le lien fictif','danger'):btn('begin','Simuler le rattachement','primary','link')}${btn('billing','Retour aux factures','link')}</div></section>
@@ -192,6 +226,14 @@ function connect(){
  ${item(linked()?'check':'link','2. Donne ton accord','Dans le futur parcours, cette étape se fera chez SUPER PDP. Ici, tout reste sur ton appareil.','',linked()?'green':'')}
  ${item('file','3. Essaie une transmission','Ouvre une facture pour simuler sa remise ou son rejet.','')}</section>
  <p>Cette simulation n’inscrit aucune entreprise dans l’annuaire et ne crée aucun abonnement.</p></div></div>`;
+}
+function transmission(d){
+ if(d.credit)return '<p>La facture est compensée par l’avoir.</p>';
+ if(d.manual)return `<p>Dépôt fictif déclaré le ${esc(d.manual.day.split('-').reverse().join('/'))} · ${esc(d.manual.ref)}</p><p>Vérifie le statut sur ta plateforme. Aucune réception confirmée ici.</p>`;
+ if(d.delivery==='Remise simulée')return '<p>La remise ne vaut ni lecture ni paiement.</p>';
+ if(d.delivery.startsWith('Rejet'))return '<p>Vérifie le montant de la pièce avant de préparer une correction. Aucun renvoi automatique.</p>';
+ if(d.reserved)return `<p>Fichier préparé en simulation. Aucun dépôt réel. Pour éviter un doublon, cette pièce reste en mode manuel.</p>${btn('markManual','Marquer comme transmise sur une autre plateforme','primary')}`;
+ return '<div class="stack">'+(linked()?btn('deliver','Simuler la remise','primary')+btn('reject','Tester un rejet de 0,01 €'):btn('connect','Relier mon entreprise','link','link'))+btn('manual','Gérer ce dépôt moi-même')+'</div>';
 }
 function detail(){
  const d=doc(),[mission,client,date]=jobs[d.job];
@@ -204,7 +246,7 @@ function detail(){
  <div class="row"><strong>Total TTC</strong><strong>${amount(d.gross)}</strong></div>
  ${d.credit?'<div class="row slim"><span>Avoir intégral</span><strong>− '+amount(d.gross)+'</strong></div>':''}
  <div class="stack">${!d.credit&&!received?btn('credit','Simuler un avoir intégral'):''}</div></section>
- <section class="panel"><h2>Transmission</h2><p>${d.delivery}</p>${d.credit?'<p>La facture est compensée par l’avoir.</p>':!linked()?btn('connect','Relier mon entreprise','link','link'):d.delivery==='Remise simulée'?'<p>La remise ne vaut ni lecture ni paiement.</p>':d.delivery.startsWith('Rejet')?'<p>Vérifie le montant de la pièce avant de préparer une correction. Aucun renvoi automatique.</p>':'<div class="stack">'+btn('deliver','Simuler la remise','primary')+btn('reject','Tester un rejet de 0,01 €')+'</div>'}</section></div><div>
+ <section class="panel"><h2>Transmission</h2><p>${esc(d.delivery)}</p>${transmission(d)}</section></div><div>
  <section class="panel"><h2>Encaissements</h2>
  ${d.payments.length?d.payments.map((m,i)=>item(m.cancelled?'reset':'check',amount(m.value)+' · '+m.method,'Règlement n° '+(i+1)+(m.cancelled?' · Annulé':''),m.cancelled?'':btn('undo:'+i,'Annuler','link'),m.cancelled?'':'green')).join(''):'<p>Aucun règlement enregistré.</p>'}
  ${rest?'<div class="stack">'+btn('pay','Enregistrer un paiement','primary','plus')+'</div>':''}</section>
@@ -216,14 +258,14 @@ function render(){
  if(pilot())menu.push(['billing','Facturation','file','Factures']);
  get('nav').innerHTML=menu.map(([key,t,icon,short])=>{
   const label=short?`<span class="wide-label">${t}</span><span class="short-label">${short}</span>`:t;
-  return btn(key,label,(page===key||(key==='billing'&&['connect','detail'].includes(page)))?'active':'',icon);
+  return btn(key,label,(page===key||(key==='profile'&&['settings','faq','learn'].includes(page))||(key==='billing'&&['connect','detail'].includes(page)))?'active':'',icon);
  }).join('');
  get('nav').querySelector('.active')?.setAttribute('aria-current','page');
  const [name,company]=people[user];
  get('who').innerHTML=`<span class="avatar">${name.split(' ').map(t=>t[0]).join('')}</span><div>${name}<small>${company}</small></div>`;
  const main=get('main');
  main.innerHTML=(flash?`<div role="status" class="notice">${esc(flash)}</div>`:'')+
- (page==='billing'?billing():page==='connect'?connect():page==='detail'?detail():page==='organizations'?organizations():calendar())+
+ (page==='learn'?guide():page==='faq'?faq():page==='settings'?settings():page==='billing'?billing():page==='connect'?connect():page==='detail'?detail():page==='organizations'?organizations():calendar())+
  `<footer>${ico('lock')}<span>Données fictives · Aucun envoi réel · Les essais s’effacent à la fermeture ou à l’actualisation.</span></footer>`;
  if(page==='organizations'){
   get('org-query').addEventListener('input',filterOrganizations);
@@ -268,10 +310,28 @@ function run(action){
  if(key==='close')return pop();
  if(key==='reset')return modal('Recommencer la démonstration ?','<p>Les essais des trois profils seront effacés sur cette page.</p>',btn('restart','Tout réinitialiser','primary'));
  if(key==='restart'){pop();sims=boot();user=0;current=0;get('profile').value='0';return move('billing','Démonstration réinitialisée.')}
- if(key==='profile')return modal('Mon profil',item('tasks',people[user][0],people[user][1],'')+'<p>Choisis un autre profil dans le menu en haut de la page pour comparer les accès.</p>','',pilot()?'Pilote':'Hors pilote');
+ if(key==='profile')return modal('Mon profil',item('tasks',people[user][0],people[user][1],'')+'<p>Choisis un autre profil dans le menu en haut de la page pour comparer les accès.</p>',pilot()?btn('settings','Paramètres','primary','settings'):'',pilot()?'Pilote':'Hors pilote');
  if(['agenda','missions','organizations'].includes(key))return move(key);
  if(key==='contact'&&page==='organizations'&&contacts[i])return contactCard(i);
  if(!pilot())return;
+ if(key==='settings'){pop();return move(key)}
+ if(['learn','faq'].includes(key))return move(key);
+ if(key==='showLink'){get('connection-card').focus();get('connection-card').scrollIntoView();return}
+ if(key==='manualList')return move('billing','Choisis une facture à transmettre, puis « Gérer ce dépôt moi-même ».');
+ if(key==='manual'&&d.delivery==='À transmettre'&&!d.credit&&!d.reserved)return modal('Gérer ce dépôt moi-même','<p>Vérifie que ta plateforme accepte les factures de vente au format XML UBL. Dans cette démo, la préparation du fichier est simulée. Cette pièce sera réservée au dépôt manuel pour éviter un double envoi.</p>',btn('reserve','Simuler la préparation du XML UBL','primary'));
+ if(key==='reserve'&&d.delivery==='À transmettre'&&!d.credit&&!d.reserved){
+  pop();d.reserved=true;d.log.push('Préparation manuelle simulée');return move('detail');
+ }
+ if(key==='markManual'&&d.reserved&&!d.manual&&!d.credit){
+  const day=new Date().toISOString().slice(0,10);
+  modal('Déclarer un dépôt fictif',`<p>Exemple uniquement. N’utilise aucune référence réelle.</p><div class="stack"><label>Date du dépôt<input id="deposit-day" type="date" required max="${day}" value="${day}"></label><label>Référence du dépôt<input id="deposit-ref" required maxlength="80" placeholder="Ex. TEST-123"></label></div>`,btn('confirmManual','Confirmer le dépôt fictif','primary'));
+  return;
+ }
+ if(key==='confirmManual'&&d.reserved&&!d.manual&&!d.credit){
+  const day=get('deposit-day'),ref=get('deposit-ref');ref.value=ref.value.trim();
+  if(!day.reportValidity()||!ref.reportValidity())return;
+  d.manual={day:day.value,ref:ref.value};d.delivery='Dépôt manuel déclaré';d.log.push(d.delivery+' · '+ref.value);pop();return move('detail');
+ }
  if(key==='help'){
   const panel=get('connection-guide');
   panel.hidden=!panel.hidden;
@@ -302,7 +362,7 @@ function run(action){
  if(key==='confirmUndo'&&!d.payments[i].cancelled){const reason=get('why').value;pop();d.payments[i].cancelled=true;d.log.push('Annulation du règlement n° '+(i+1)+' · '+reason);return move('detail','Solde recalculé. Aucun remboursement effectué.')}
  if(key==='credit'&&!paid(d))return modal('Émettre un avoir intégral ?','<p>La pièce d’origine restera consultable. Le solde de '+amount(d.gross)+' sera ramené à zéro.</p>',btn('confirmCredit','Confirmer l’avoir fictif','primary'));
  if(key==='confirmCredit'&&!paid(d)&&!d.credit){pop();d.credit=true;d.log.push('Avoir intégral lié à '+d.num);return move('detail','Avoir intégral fictif enregistré.')}
- if(['deliver','reject'].includes(key)&&linked()&&!d.credit&&d.delivery==='À transmettre'){
+ if(['deliver','reject'].includes(key)&&linked()&&!d.reserved&&!d.credit&&d.delivery==='À transmettre'){
   d.delivery=key==='deliver'?'Remise simulée':'Rejet simulé · '+amount(d.gross+1)+' à payer pour '+amount(d.gross)+' TTC';
   d.log.push(d.delivery);return move('detail','Le statut de transmission ne modifie pas le solde.');
  }

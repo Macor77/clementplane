@@ -16,6 +16,70 @@ function portableSource(){
       sha256:createHash('sha256').update(bytes).digest('hex')}],dispatches:[]};
 }
 
+function indexedSeries(opening=99,digits=4){
+  const bundle=portableSource(),sample=bundle.documents[0].snapshot,entity=bundle.entity.id;
+  bundle.entity.siren=sample.seller.siren;
+  const start={prefix:'FA-',last_value:opening,date:opening?'2026-12-09':null,min_digits:digits};
+  bundle.access_history=[{change:'series.INSERT',entity_id:entity,details:start}];
+  bundle.series={entity_id:entity,prefix:'FA-',last_value:opening+2,last_issue_date:'2026-12-12',min_digits:digits};
+  bundle.documents=[];bundle.archives=[];
+  // Reverse order on purpose. The order of exported IDs is not chronological.
+  for(const i of [2,1]){
+    const number='FA-'+String(opening+i).padStart(digits,'0'),id=randomUUID(),issued_on='2026-12-1'+i;
+    const snapshot={...sample,issued_on,issued_at:issued_on+'T12:00:00Z',number};
+    bundle.documents.push({entity_id:entity,id,status:'issued',kind:snapshot.kind,number,snapshot});
+    const bytes=Buffer.from(JSON.stringify(snapshot));
+    bundle.archives.push({document_id:id,format:'snapshot-json-v1',base64:bytes.toString('base64'),
+      sha256:createHash('sha256').update(bytes).digest('hex')});
+  }
+  bundle.documents.push({entity_id:entity,id:randomUUID(),status:'draft',number:null});
+  for(const name of ['events','actions','report_drafts','sandbox_attempts','sandbox_links','customers','missions',
+    'applied_deposits','exports','transmission_events','evidence','bank_history','report_status','manual_handoffs'])
+    bundle[name]=[];
+  bundle.recovery_index_version=2;bundle.event_index_version=1;
+  bundle.recovery_index={entity_id:entity,counts:Object.fromEntries(Object.entries(bundle)
+    .filter(([,v])=>Array.isArray(v)).map(([k,v])=>[k,v.length])),
+    archives:Object.fromEntries(bundle.archives.map(a=>[a.document_id,a.sha256])),
+    dispatches:{},payments:{},evidence:{},manual_handoffs:{}};
+  return bundle;
+}
+
+test('transfert après reprise, suite numérique indépendante du tri, des brouillons et des zéros initiaux',async()=>{
+  const old=indexedSeries(0,1);
+  delete old.series.min_digits;delete old.access_history[0].details.min_digits;
+  for(const bundle of [indexedSeries(),indexedSeries(9999),old]){
+    const sent=[];
+    await transferFixtures(bundle,bundle.entity.id,entry=>sent.push(entry));
+    assert.equal(sent.filter(entry=>entry.format==='pdf').length,2);
+  }
+});
+
+test('interrompt la restitution avant le premier fichier si le compteur ou la chronologie divergent',async()=>{
+  for(const change of [
+    b=>{b.series.last_value++;},
+    b=>{b.series.last_issue_date='2026-12-10';},
+    b=>{b.access_history[0].details.date='2026-12-12';},
+    b=>{b.access_history[0].details.prefix='AV-';},
+    b=>{delete b.access_history[0].details.min_digits;},
+    b=>{b.series.min_digits=0;},
+    b=>{b.series.last_value=Number.MAX_SAFE_INTEGER;},
+    b=>{b.access_history[0].details.last_value=100;},
+    b=>{b.access_history[0].change='memberships.INSERT';},
+    b=>{b.documents[0].snapshot.issued_on='2026-02-31';},
+    b=>{b.documents[0].snapshot.issued_on='2026-12-10';},
+    b=>{b.documents[0].number=b.documents[0].snapshot.number='FA-0100';},
+    b=>{b.documents[0].number=b.documents[0].snapshot.number='FA-0102';},
+    b=>{b.documents[2].number='FA-0102';},
+    b=>{b.documents[2].snapshot=b.documents[1].snapshot;},
+  ]){
+    const bundle=indexedSeries();
+    change(bundle);
+    let sent=0;
+    await assert.rejects(transferFixtures(bundle,bundle.entity.id,()=>sent++),/Série|Numéro|Date de la dernière/);
+    assert.equal(sent,0);
+  }
+});
+
 test('dossier privé réservé à un seul export, vérification sans écriture et reprise après interruption',async()=>{
   const first=portableSource(),other=portableSource(),entity=first.entity.id;
   const dir=await mkdtemp(join(tmpdir(),'billing-resume-'));
@@ -168,9 +232,11 @@ test('dépôt manuel · copie privée, réservation, déclaration et compatibili
   const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
   Object.assign(bundle.archives[0],{base64:json.toString('base64'),sha256:sha(json)});
   bundle.entity.siren=doc.snapshot.seller.siren;
-  Object.assign(bundle,{series:{entity_id:entity},event_index_version:1,recovery_index_version:1});
+  Object.assign(bundle,{series:{entity_id:entity,prefix:'T',last_value:1,last_issue_date:'2026-12-10'},
+    event_index_version:1,recovery_index_version:1});
   for(const name of ['events','actions','report_drafts','sandbox_attempts','sandbox_links','access_history','customers',
     'missions','applied_deposits','exports','transmission_events','evidence','bank_history','report_status'])bundle[name]=[];
+  bundle.access_history.push({entity_id:entity,change:'series.INSERT',details:{prefix:'T',last_value:0,date:null}});
   bundle.recovery_index={entity_id:entity,archives:{[id]:sha(json)},dispatches:{},payments:{},evidence:{},
     counts:Object.fromEntries(Object.entries(bundle).filter(([,v])=>Array.isArray(v)).map(([k,v])=>[k,v.length]))};
   const legacy=await transferFixtures(bundle,entity,()=>{});

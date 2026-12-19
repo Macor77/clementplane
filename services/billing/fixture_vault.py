@@ -6,6 +6,7 @@ from datetime import date
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import unicodedata
 from uuid import UUID
@@ -52,6 +53,53 @@ def manual_inventory(bundle,entity,issued,dispatches):
     return index
 
 
+def _series_date(day):
+    if isinstance(day,str) and len(day)==10:
+        try:
+            if date.fromisoformat(day).isoformat()==day:
+                return day
+        except ValueError:
+            pass
+    raise ValueError("Date de numérotation invalide")
+
+
+def verify_series(bundle,issued):
+    """Rebuild the sequence from its original cutover, irrespective of export order."""
+    starts=[row.get("details") for row in bundle["access_history"] if row.get("change")=="series.INSERT"]
+    if len(starts)!=1 or not isinstance(starts[0],dict):
+        raise ValueError("Origine de la série absente ou en double")
+    start,series=starts[0],bundle["series"]
+    prefix,width=series.get("prefix"),series.get("min_digits",1)
+    first,last=start.get("last_value"),series.get("last_value")
+    # Older inventories omitted the width in both the audit and the counter.
+    if (not isinstance(prefix,str) or not re.fullmatch(r"[A-Za-z0-9/-]{1,24}",prefix)
+            or start.get("prefix")!=prefix or ("min_digits" in start)!=("min_digits" in series)
+            or type(width) is not int or not 1<=width<=15
+            or type(start.get("min_digits",1)) is not int or start.get("min_digits",1)!=width
+            or type(first) is not int or type(last) is not int or not 0<=first<=last<=999999999999999
+            or last-first!=len(issued) or "date" not in start or "last_issue_date" not in series):
+        raise ValueError("Compteur ou format de série incohérent")
+    previous=start["date"]
+    if first:
+        _series_date(previous)
+    elif previous is not None:
+        raise ValueError("Date inattendue en début de série")
+    by_number={}
+    for snapshot in issued.values():
+        number=snapshot.get("number")
+        if not isinstance(number,str) or number in by_number:
+            raise ValueError("Numéro de pièce absent ou en double")
+        by_number[number]=_series_date(snapshot.get("issued_on"))
+    # Bound the work by actual documents, never by a supplied counter.
+    for offset in range(1,len(issued)+1):
+        day=by_number.get(prefix+str(first+offset).zfill(width))
+        if day is None or (previous is not None and day<previous):
+            raise ValueError("Rupture de numérotation ou de chronologie")
+        previous=day
+    if series["last_issue_date"]!=previous:
+        raise ValueError("Dernière date de la série incohérente")
+
+
 def verify_inventory(bundle,entity,issued):
     """Cross-check a new export before sealing it. Earlier v1 copies had no inventory."""
     if "manual_handoffs" in bundle and bundle.get("recovery_index_version")!=2:
@@ -68,8 +116,11 @@ def verify_inventory(bundle,entity,issued):
               "customers","missions","applied_deposits","exports")
     if any(not isinstance(bundle.get(k),list) for k in required):
         raise ValueError("Collection absente dans la copie")
+    verify_series(bundle,issued)
     for doc in bundle["documents"]:
         if doc["status"]!="issued":
+            if doc.get("number") is not None or doc.get("snapshot") is not None:
+                raise ValueError("Brouillon numéroté ou figé")
             continue
         snapshot=issued[doc["id"]]
         if (snapshot.get("number")!=doc.get("number") or snapshot.get("kind")!=doc.get("kind")

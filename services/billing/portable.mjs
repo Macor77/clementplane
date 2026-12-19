@@ -45,6 +45,35 @@ function manualInventory(bundle,issued,dispatches,entity){
   return manual;
 }
 
+// Numbers are assigned in issue order. The export can be sorted by document
+// ID instead, and a previous billing tool can account for the opening value.
+function checkSeries({series,access_history,documents},issued){
+  const starts=access_history.filter(h=>h.change==='series.INSERT');
+  const opening=starts[0]?.details;
+  const validDay=day=>typeof day==='string'&&/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day)&&
+    !day.startsWith('0000')&&Number.isFinite(Date.parse(day))&&new Date(day).toISOString().slice(0,10)===day;
+  const validCounter=n=>Number.isSafeInteger(n)&&n>=0&&n<=999999999999999;
+  const digits=Object.hasOwn(series,'min_digits')?series.min_digits:1;
+  if(starts.length!==1||!opening||typeof series.prefix!=='string'||!/^[A-Za-z0-9/-]{1,24}$/.test(series.prefix)||
+     opening.prefix!==series.prefix||!Number.isInteger(digits)||digits<1||digits>15||
+     opening.min_digits!==series.min_digits||!validCounter(opening.last_value)||!validCounter(series.last_value)||
+     series.last_value-opening.last_value!==issued.size||
+     (opening.last_value===0?opening.date!==null:!validDay(opening.date))||
+     documents.some(d=>d.status==='draft'&&(d.number!=null||d.snapshot!=null)))
+    throw Error('Série ou reprise de numérotation incohérente');
+  const days=new Map();
+  for(const d of issued.values())days.set(d.number,d.snapshot.issued_on);
+  let latest=opening.date;
+  // Bound the scan by the actual documents, never by a supplied counter.
+  for(let i=1;i<=issued.size;i++){
+    const number=series.prefix+String(opening.last_value+i).padStart(digits,'0');
+    const day=days.get(number);
+    if(!validDay(day)||(latest&&day<latest))throw Error('Numéro manquant ou date d’émission incohérente');
+    latest=day;
+  }
+  if(latest!==series.last_issue_date)throw Error('Date de la dernière pièce incohérente');
+}
+
 function checkInventory(bundle,entity,issued,manual){
   if(!Object.hasOwn(bundle,'recovery_index_version')&&!Object.hasOwn(bundle,'recovery_index'))return;
   const scoped=['documents','events','actions','report_drafts','sandbox_attempts','sandbox_links',
@@ -60,6 +89,7 @@ function checkInventory(bundle,entity,issued,manual){
         (doc.original_id&&(!issued.has(doc.original_id)||issued.get(doc.original_id).snapshot.number!==s.original_number)))
       throw Error('Identité de la pièce ou de son original incohérente');
   }
+  checkSeries(bundle,issued);
   const payments=new Map(),evidence=new Map(),reversed=new Set();
   for(const a of bundle.actions){
     if(!['payment','reverse'].includes(a.kind))continue;

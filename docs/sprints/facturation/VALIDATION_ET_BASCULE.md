@@ -165,6 +165,12 @@ Recueillir auprès des participants les difficultés, erreurs et besoins non cou
 
 ## Contrôle de restitution
 
+### Continuité des numéros · 19 décembre 2026
+
+Le [coffre de recette](../../../services/billing/fixture_vault.py) et le [lecteur de transfert](../../../services/billing/portable.mjs) vérifient les copies avec inventaire avant le scellement ou la première remise de fichier. Ils rapprochent l’entrée initiale du journal, le préfixe, la largeur du compteur, les numéros et dates des pièces figées puis le dernier numéro et sa date. L’ordre des documents dans le fichier est sans effet. Une lacune, un doublon, une date qui recule ou un brouillon doté d’un numéro suspendent l’opération.
+
+Les pièces émises avant la reprise restent à vérifier auprès de l’ancien logiciel. Les anciens inventaires sans largeur explicite aux deux emplacements utilisent une largeur minimale de un chiffre. Les exports antérieurs sans inventaire restent lisibles avec leurs contrôles d’origine. Ce rapprochement interne complète la comparaison avec un reçu conservé séparément.
+
 ### Exercice du 17 décembre 2026
 
 Le [premier essai de restitution](https://github.com/Macor77/clementplane/actions/runs/50007737971) utilise les services de test et deux entreprises fictives. L’export du propriétaire et le lot remis à un autre logiciel ont des usages différents.

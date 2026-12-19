@@ -1,6 +1,10 @@
 """Numbering previews and final allocation in the disposable PostgreSQL fixture."""
 import base64
+from copy import deepcopy
+from datetime import date
+import hashlib
 import json
+import os
 import unittest
 from uuid import uuid4
 
@@ -111,6 +115,92 @@ class SeriesTest(unittest.TestCase):
             self.assertEqual(f.issue(conn, first)["number"], "FA-TEST/10001")
         with f.as_user(f.other) as conn:
             self.assertEqual(self.preview(conn, f.other_entity)["next_number"], "TEST-10000")
+
+    def test_vault_keeps_the_opening_width_and_rejects_broken_sequences(self):
+        from services.billing.fixture_vault import FixtureVault, canonical, verify_export
+
+        f = self.f
+        # A new issuer with its real opening audit entry, not a counter changed after setup.
+        issuer = uuid4()
+        with self.pg.connect() as conn:
+            siren = value(conn, "select lpad((count(*)+1)::text,9,'0') from billing.entities")
+            conn.execute("""insert into billing.entities
+                (id,kind,siren,legal_name,address,default_terms,print_identity,vat_number,
+                 recovery_notice,discount_notice,penalty_notice)
+                select %s,kind,%s,legal_name,address,default_terms,print_identity,vat_number,
+                       recovery_notice,discount_notice,penalty_notice from billing.entities where id=%s""",
+                         (issuer, siren, f.entity))
+            conn.execute("insert into billing.memberships values (%s,'trainer',%s,'owner')", (issuer, f.owner))
+            conn.execute("insert into billing.customers values (%s,%s,'Client fictif','Rue test',null,null)",
+                         (issuer, f.client))
+            conn.execute("insert into billing.series values (%s,'FA-',99,current_date-1,4)", (issuer,))
+        f.entity = issuer
+        first, second, draft = uuid4(), uuid4(), uuid4()
+        with f.as_user() as conn:
+            for doc in (first, second, draft):
+                f.save(conn, doc)
+                if doc != draft:
+                    f.issue(conn, doc)
+            bundle = value(conn, "select billing_api.export_entity(%s)", (issuer,))
+        bundle["documents"].sort(key=lambda row: row["number"] or "", reverse=True)
+        self.assertEqual([row["number"] for row in bundle["documents"]], ["FA-0101", "FA-0100", None])
+        vault = FixtureVault(":memory:", os.urandom(32))
+        self.addCleanup(vault.close)
+        receipt = vault.archive_export(issuer, "reprise", date.today(), bundle)
+        self.assertEqual(vault.restore_export(issuer, "reprise", receipt), bundle)
+
+        for fault in ("counter", "end_date", "prefix", "width", "last_width_only", "start_width_only",
+                      "no_start", "two_starts", "wrong_issuer", "invalid_date", "wrong_day", "draft_number"):
+            bad = deepcopy(bundle)
+            start = next(row for row in bad["access_history"] if row["change"] == "series.INSERT")
+            if fault == "counter": bad["series"]["last_value"] += 1
+            if fault == "end_date": bad["series"]["last_issue_date"] = start["details"]["date"]
+            if fault == "prefix": start["details"]["prefix"] = "AV-"
+            if fault == "width": start["details"]["min_digits"] = 3
+            if fault == "last_width_only": del start["details"]["min_digits"]
+            if fault == "start_width_only": del bad["series"]["min_digits"]
+            if fault == "no_start": start["change"] = "memberships.INSERT"
+            if fault == "two_starts":
+                bad["access_history"].append(deepcopy(start))
+                bad["recovery_index"]["counts"]["access_history"] += 1
+            if fault == "wrong_issuer": start["entity_id"] = str(f.other_entity)
+            if fault == "invalid_date": start["details"]["date"] = "2024-02-31"
+            if fault == "wrong_day": start["details"]["date"] = "2099-12-31"
+            if fault == "draft_number": bad["documents"][-1]["number"] = "FA-0102"
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                verify_export(bad, issuer)
+
+        # Keep the original, its hash and the inventory consistent so that only
+        # the independent numbering/chronology check can detect these changes.
+        for key, changed in (("number", "FA-0101"), ("number", "FA-0099"), ("number", "FA-100"),
+                             ("issued_on", "2024-02-31"), ("issued_on", "2099-12-31")):
+            bad = deepcopy(bundle)
+            doc = next(d for d in bad["documents"] if d["id"] == str(first))
+            if key == "number":
+                doc["number"] = changed
+            doc["snapshot"][key] = changed
+            raw = canonical(doc["snapshot"])
+            archive = next(a for a in bad["archives"] if a["document_id"] == str(first))
+            archive.update(base64=base64.b64encode(raw).decode(), sha256=hashlib.sha256(raw).hexdigest())
+            bad["recovery_index"]["archives"][str(first)] = archive["sha256"]
+            with self.subTest(key=key, changed=changed), self.assertRaises(ValueError):
+                verify_export(bad, issuer)
+
+    def test_vault_legacy_inventory_defaults_to_one_digit_only_when_both_widths_absent(self):
+        from services.billing.fixture_vault import verify_export
+
+        f = self.f
+        with f.as_user() as conn:
+            doc = uuid4()
+            f.save(conn, doc)
+            f.issue(conn, doc)
+            old = value(conn, "select billing_api.export_entity(%s)", (f.entity,))
+        start = next(row["details"] for row in old["access_history"] if row["change"] == "series.INSERT")
+        del start["min_digits"], old["series"]["min_digits"]
+        verify_export(old, f.entity)
+        for key in ("recovery_index", "recovery_index_version", "manual_handoffs", "series", "access_history"):
+            del old[key]
+        verify_export(old, f.entity)
 
     def test_last_valid_number_still_replays_after_exhaustion(self):
         f = self.f

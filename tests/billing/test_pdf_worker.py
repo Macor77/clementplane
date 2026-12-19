@@ -80,7 +80,7 @@ class PdfWorkerTest(unittest.TestCase):
                 with self.assertRaisesRegex(psycopg.Error,"BILLING_PDF_"+suffix+"_TEXT"), conn.transaction():
                     f.issue(conn,doc,revision=revision+1)
                 self.assertIsNone(value(conn,"select number from billing.documents where id=%s",(doc,)))
-                self.assertEqual(value(conn,"select last_value from billing.series where entity_id=%s",(self.entity,)),10000)
+                self.assertEqual(value(conn,"select billing_api.series_preview(%s)",(self.entity,))["next_number"],"TEST-10001")
             f.save(conn,doc,revision=3,content=dict(f.content,notes="Œuvre · Cafe\u0301 — 30\u202f€"))
             self.assertEqual(f.issue(conn,doc,revision=4)["number"],"TEST-10001")
         with self.pg.connect() as conn:

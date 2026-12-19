@@ -148,6 +148,16 @@ Le contrôle Chromium avec service worker observe aussi les demandes d’autoris
 
 **Contre-essai V2.** Construire le fichier dédié avec `node tests/billing/phone/build.mjs /chemin/libre/Clementplane-Miniature-V2.html thumbnail`. Sur le même téléphone et dans le même navigateur, observer successivement la miniature en quittant la fiche sans intervention, puis après un masquage volontaire. Laisser le masque en place pendant la seconde observation. Si le navigateur ne détecte pas le changement, utiliser « J’ai regardé la miniature ». Le bilan distingue le signal reçu par la page de l’observation sur l’appareil. Une miniature encore lisible ou impossible à observer reste un point ouvert. Aucun résultat n’est transmis.
 
+**Résultats V2 sur téléphone · 19 décembre 2026.** Fichier autonome ouvert dans Chrome sur Android. Les quatre captures ont été lues sans les joindre au dépôt. Le bilan enregistre « Fenêtre inactive · page masquée » dans les deux exercices. Cette mesure concerne le tarif dans la page au premier signal reçu. Elle ne permet pas de déduire le contenu ni l’instant de création de la miniature.
+
+| Observation | Masquage automatique | Après utilisation de « Masquer » |
+| --- | --- | --- |
+| Applications récentes d’Android | 280 € HT lisibles | Tarif masqué selon le bilan du testeur. Pas de capture distincte de cette vue après masquage manuel. |
+| Grille des onglets de Chrome | 280 € HT lisibles | « Facturation masquée » et bouton « Réafficher », sans montant ni détail du brouillon. |
+| Application installée sur téléphone | À vérifier | À vérifier |
+
+**Consigne pour le pilote.** Avant de changer d’onglet ou d’application, utiliser « Masquer » puis attendre « Facturation masquée ». La consigne figure à côté du bouton et dans sa description accessible. Elle défile avec la page pour ne pas recouvrir les champs. Le bouton reste à portée pendant la saisie. Le masquage automatique est conservé comme précaution supplémentaire. La protection des miniatures en mode automatique reste non validée. Lors de la recette de l’application installée, examiner séparément chaque aperçu disponible, uniquement avec des données fictives.
+
 **Limites.** La [documentation du cycle de vie de Chrome](https://developer.chrome.com/docs/web-platform/page-lifecycle-api) distingue la perte de focus et le passage en arrière-plan. Le [réglage Android de la capture dans les applications récentes](https://developer.android.com/reference/android/app/Activity#setRecentsScreenshotEnabled(boolean)) appartient à l’activité native. Le navigateur peut afficher une image antérieure. Le test Chromium couvre le comportement de la page, sans garantie sur la miniature Android.
 
 ### Décision après le pilote

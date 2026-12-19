@@ -42,15 +42,18 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
   async function checkPrivacyMask(){
     const hide=page.getByRole('button',{name:'Masquer',exact:true});
     const reveal=page.getByRole('button',{name:'Réafficher',exact:true});
+    const hint=page.locator('.bill-privacy-hint');
     const focusWindow=()=>page.evaluate(()=>window.dispatchEvent(new Event('focus')));
     const checkDraft=async()=>{
       await expect(rate).toBeVisible();
       await expect(rate).toHaveValue('280');
       await expect(input).toHaveValue(marker);
       await expect(hide).toBeVisible();
+      await expect(hide).toHaveAccessibleDescription(/Avant de changer d’onglet ou d’appli/);
     };
     const masked=async()=>{
       await expect(page.locator('[data-pilot-paused]')).toHaveAttribute('inert','');
+      await expect(hint).toHaveCount(0);
       await expect(rate).toBeHidden();
       await expect(input).toBeHidden();
     };
@@ -82,8 +85,11 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
 
     const offset=await page.evaluate(()=>{window.scrollTo(0,1040);return window.scrollY;});
     assert.ok(offset>200,'Un formulaire assez long pour tester la reprise');
+    await expect(hint).not.toBeInViewport();
+    await expect(hide).toBeInViewport();
     await hide.click();
     await masked();
+    await expect(page.getByRole('status').filter({hasText:'Facturation masquée'})).toBeVisible();
     await visibility('hidden');
     await visibility('visible');
     await focusWindow();
@@ -148,6 +154,17 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
     });
     await page.goto(base+'/formateur/facturation');
     await expect(module).toContainText('TEST-1');
+    const hint=page.locator('.bill-privacy-hint');
+    await expect(hint).toBeVisible();
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:844});
+      assert.ok(await hint.evaluate(el=>{
+        const text=document.createRange();text.selectNodeContents(el);
+        const button=document.querySelector('.bill-privacy button').getBoundingClientRect();
+        return button.right<=innerWidth+1&&[...text.getClientRects()].every(r=>r.right<=button.left||r.bottom<=button.top);
+      }),'Aide au masquage et bouton distincts à '+width+' px');
+    }
+    await page.setViewportSize({width:390,height:844});
     await page.getByRole('button',{name:'Nouvelle facture',exact:true}).click();
     await input.fill(marker);
     await visibility('hidden');

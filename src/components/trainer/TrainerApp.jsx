@@ -169,7 +169,9 @@ function TrainerShell() {
         <GoogleCalendarInvitation />
         <Routes>
           {billingEnabled && <Route path="/formateur/facturation/*" element={
-            <PilotScreen scope={pilot} paused={paused} privacy={privacy} denied={<Navigate replace to="/formateur/planning" />}>
+            <PilotScreen scope={pilot} paused={paused} privacy={privacy}
+              privacyHint="Avant de changer d’onglet ou d’appli, utilise « Masquer »."
+              denied={<Navigate replace to="/formateur/planning" />}>
               <Suspense fallback={<span role="status">Chargement…</span>}>
                 <BillingPage />
               </Suspense>

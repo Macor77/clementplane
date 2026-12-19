@@ -170,7 +170,9 @@
 .bill-directory-option span {min-width:0}
 .bill-directory-list {list-style:none;padding:0}
 
-/* The control remains reachable when editing a long invoice. */
+/* Only the action sticks. The instruction scrolls away with the page. */
+.bill-privacy-hint {box-sizing:border-box;display:flex;align-items:center;min-height:44px;max-width:980px;margin:0 auto -44px;padding:3px calc(5.5rem + 52px) 3px 4px;color:#405a74;line-height:1.35;font-size:.875rem;overflow-wrap:anywhere}
+@media (max-width:19rem){.bill-privacy-hint {margin-bottom:4px;padding-right:4px}}
 .bill-privacy {display:flex;justify-content:flex-end;max-width:980px;margin:0 auto 6px;position:sticky;top:calc(4px + env(safe-area-inset-top));z-index:4;pointer-events:none}
 .bill-privacy button,.bill-covered button {pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:8px 15px;border:1px solid #afc5d9;border-radius:22px;background:#fff;color:#194571;font:inherit;font-weight:600;cursor:pointer}
 .bill-covered {margin:24px auto;text-align:center;padding:32px 16px;max-width:500px;background:#eef5fb;color:#113e64;border:1px solid #cfdfee;border-radius:14px}
@@ -178,4 +180,4 @@
 .bill-covered button {background:#164f83;color:white}
 .bill-covered button:disabled {opacity:.65;cursor:wait}
 .bill-privacy button:focus-visible,.bill-covered button:focus-visible {outline:3px solid #3985c8;outline-offset:3px}
-@media print {.bill-privacy,.bill-covered {display:none!important}}
+@media print {.bill-privacy-hint,.bill-privacy,.bill-covered {display:none!important}}

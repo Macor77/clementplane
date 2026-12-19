@@ -8,7 +8,7 @@ const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const entity=randomUUID(),ticket=randomUUID(),scope={entity_id:entity};
 
 // Keep an independent unpaged copy for comparison with the reconstructed JSON.
-function fixture(large=false){
+function fixture(large=false,pdfCount=0){
   const party={name:'Établissement fictif',address:'Allée des Érables',siren:'000000001'};
   const series={prefix:'FA-',min_digits:4};
   const source={format:'clementplane-billing-fixture-v1',entity:{id:entity,...party},beneficiary_iban:null,
@@ -18,13 +18,22 @@ function fixture(large=false){
     exports:[{...scope,id:ticket,requested_by:randomUUID(),requested_at:'2026-12-14T09:00:00Z'}],
     documents:[],archives:[],customers:[],bank_history:[],actions:[],events:[],missions:[],applied_deposits:[],
     sandbox_attempts:[],transmission_events:[],report_drafts:[],report_status:[],sandbox_links:[]};
+  if(pdfCount){
+    source.recovery_index_version=3;
+    source.pdf_copies=[];
+  }
   for(let n=1;n<=3;n++){
     const id=randomUUID(),number='FA-000'+n,issued_on='2026-12-1'+n;
     const snapshot={simulation:true,kind:'invoice',number,issued_on,issued_at:issued_on+'T12:00:00Z',
       seller:party,buyer:party,amounts:{net:10,tax:2,gross:12,lines:[],vat_breakdown:{}}};
+    if(n<=pdfCount)snapshot.pdf_archive=1;
     source.documents.push({...scope,id,status:'issued',kind:snapshot.kind,number,snapshot});
     const bytes=Buffer.from(JSON.stringify(snapshot));
     source.archives.push({document_id:id,format:'snapshot-json-v1',sha256:hash(bytes),base64:bytes.toString('base64')});
+    if(n<=pdfCount){
+      const file=Buffer.concat([Buffer.from('%PDF-1.7\n'),randomBytes(large&&n===1?524288+117:80),Buffer.from('\n%%EOF\r\n')]);
+      source.pdf_copies.push({...scope,document_id:id,source_sha256:hash(bytes),sha256:hash(file),base64:file.toString('base64')});
+    }
   }
   // Enough small objects to exercise the item limit before the byte limit.
   if(large)for(let i=0;i<32;i++)source.documents.push({...scope,id:randomUUID(),number:null,status:'draft'});
@@ -45,6 +54,8 @@ function fixture(large=false){
     dispatches:{[first]:['platform',hash(xml)],[third]:['email',null]},payments:{},
     evidence:{[proofId]:[first,hash(proof)]},manual_handoffs:{[second]:[hash(manual),'reserved',null,null]}};
 
+  if(pdfCount)source.recovery_index.pdf_copies=Object.fromEntries(
+    source.pdf_copies.map(p=>[p.document_id,[p.source_sha256,p.sha256]]));
   const bundle=structuredClone(source),blobs=new Map();
   function descriptor(section,id,bytes){
     blobs.set(section+'/'+id,bytes);
@@ -52,10 +63,10 @@ function fixture(large=false){
   }
   bundle.documents=bundle.documents.map(doc=>descriptor('documents',doc.id,Buffer.from(JSON.stringify(doc))));
   for(const [section,key,field] of [
-    ['archives','document_id','base64'],['evidence','id','base64'],
+    ['archives','document_id','base64'],['evidence','id','base64'],['pdf_copies','document_id','base64'],
     ['dispatches','document','xml_base64'],['manual_handoffs','document_id','xml_base64']
   ]){
-    for(const row of bundle[section]){
+    for(const row of bundle[section]||[]){
       if(row[field]===null)continue;
       row[field]=descriptor(section,row[key],Buffer.from(row[field],'base64'));
     }
@@ -63,8 +74,8 @@ function fixture(large=false){
   return {source,blobs,start:{...scope,export_id:ticket,bundle}};
 }
 
-function trial(large=false){
-  const {source,blobs,start}=fixture(large),controller=new AbortController(),pages=[],progress=[];
+function trial(large=false,pdfCount=0){
+  const {source,blobs,start}=fixture(large,pdfCount),controller=new AbortController(),pages=[],progress=[];
   let active=false,begun=false,closed=false;
   async function run(intercept=()=>{}){
     async function request(name,args,signal){
@@ -115,6 +126,85 @@ test('export paginé fidèle, séquentiel et borné, avec contrôle final et pro
   }));
   assert.equal(done,total);
 });
+
+test('export v3 mixte, deux PDF dont un réparti sur deux lots, une ancienne pièce et des brouillons',async()=>{
+  const {run,source,pages}=trial(true,2);
+  const result=await run();
+  assert.deepEqual(JSON.parse(await result.text()),source);
+  const first=source.pdf_copies[0].document_id;
+  const parts=pages.flat().filter(q=>q.section==='pdf_copies'&&q.id===first);
+  assert.equal(parts.length,2);
+  assert.equal(parts[1].offset,parts[0].length);
+  assert.deepEqual(pages.at(-1),[]);
+});
+
+for(const [label,change] of [
+  ['autre entreprise',b=>b.pdf_copies[0].entity_id=randomUUID()],
+  ['entreprise absente',b=>delete b.pdf_copies[0].entity_id],
+  ['PDF trop grand',b=>b.pdf_copies[0].base64.bytes=8*1024*1024+1],
+  ['deux PDF pour la même pièce',b=>b.pdf_copies[1]=b.pdf_copies[0]],
+  ['descripteurs permutés',b=>{const [a,c]=b.pdf_copies;[a.base64,c.base64]=[c.base64,a.base64];}],
+  ['empreinte PDF sans correspondance',b=>b.recovery_index.pdf_copies[b.pdf_copies[0].document_id][1]='a'.repeat(64)],
+  ['identifiant en trop dans l’inventaire',b=>b.recovery_index.pdf_copies[randomUUID()]=[]],
+  ['mauvais original malgré un index concordant',b=>{
+    const [a,c]=b.pdf_copies;
+    a.source_sha256=b.recovery_index.pdf_copies[a.document_id][0]=c.source_sha256;
+  }],
+  ['archive absente',b=>{b.archives.shift();b.recovery_index.counts.archives--;}],
+  ['format d’archive différent',b=>b.archives[0].format='texte'],
+  ['pièce absente',b=>{b.documents.shift();b.recovery_index.counts.documents--;}],
+  ['v3 sans collection',b=>{delete b.pdf_copies;delete b.recovery_index.counts.pdf_copies;}],
+  ['v2 avec des PDF',b=>b.recovery_index_version=2],
+  ['v3 sans PDF',b=>{b.pdf_copies=[];b.recovery_index.pdf_copies={};b.recovery_index.counts.pdf_copies=0;}]
+]){
+  test('refus avant lecture des PDF si '+label,async()=>{
+    const {run,pages,start}=trial(false,2);
+    change(start.bundle);
+    await assert.rejects(run(),/Export interrompu/);
+    assert.equal(pages.length,0);
+  });
+}
+
+for(const [label,change] of [
+  ['rétrogradation vers la v2',b=>{
+    b.recovery_index_version=2;
+    delete b.pdf_copies;delete b.recovery_index.counts.pdf_copies;delete b.recovery_index.pdf_copies;
+  }],
+  ['PDF manquant pour une pièce marquée',b=>{
+    const removed=b.pdf_copies.pop();delete b.recovery_index.pdf_copies[removed.document_id];
+    b.recovery_index.counts.pdf_copies--;
+  }],
+  ['marqueur absent sur la pièce',(_,doc)=>delete doc.snapshot.pdf_archive],
+  ['marqueur texte',(_,doc)=>doc.snapshot.pdf_archive='1'],
+  ['brouillon avec PDF',(_,doc)=>doc.status='draft'],
+  ['données différentes entre la pièce et son archive',(_,doc)=>doc.snapshot.amounts.gross=180],
+  ['marqueur absent sur l’archive',(_,doc,snapshot)=>delete snapshot.pdf_archive],
+  ['PDF sans en-tête',(_,doc,snapshot,file)=>file[0]=0],
+  ['PDF tronqué',(_,doc,snapshot,file)=>file[file.length-3]=0]
+]){
+  test('refus de la restitution si '+label,async()=>{
+    const {run,pages,blobs,start}=trial(false,2),b=start.bundle;
+    const [d]=b.documents,[p]=b.pdf_copies,[a]=b.archives;
+    const doc=JSON.parse(blobs.get('documents/'+d.id));
+    const snapshot=JSON.parse(blobs.get('archives/'+d.id));
+    const file=blobs.get('pdf_copies/'+d.id);
+    change(b,doc,snapshot,file);
+    // Keep the digests in sync so each test targets the cross-checks, not byte corruption.
+    for(const [section,ref,bytes] of [
+      ['documents',d,Buffer.from(JSON.stringify(doc))],
+      ['archives',a.base64,Buffer.from(JSON.stringify(snapshot))],
+      ['pdf_copies',p.base64,file]
+    ]){
+      blobs.set(section+'/'+d.id,bytes);
+      ref.sha256=hash(bytes);ref.bytes=bytes.length;
+    }
+    b.recovery_index.archives[d.id]=a.sha256=p.source_sha256=a.base64.sha256;
+    p.sha256=p.base64.sha256;
+    if(b.pdf_copies)b.recovery_index.pdf_copies[d.id]=[p.source_sha256,p.sha256];
+    await assert.rejects(run(),/Export interrompu/);
+    assert.ok(pages.length>0&&pages.at(-1).length>0);
+  });
+}
 
 for(const [label,change] of [
   ['contenu altéré à longueur égale',page=>{

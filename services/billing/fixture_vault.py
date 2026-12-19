@@ -100,14 +100,43 @@ def verify_series(bundle,issued):
         raise ValueError("Dernière date de la série incohérente")
 
 
+def pdf_inventory(bundle,entity,issued,sources):
+    """Validate server copies against the corresponding frozen JSON, one PDF at a time."""
+    pending={doc for doc,snapshot in issued.items() if "pdf_archive" in snapshot}
+    rows=bundle.get("pdf_copies")
+    if not pending or not isinstance(rows,list) or len(rows)!=len(pending):
+        raise ValueError("Nombre de PDF incohérent")
+    index={}
+    limit=8*1024*1024
+    for row in rows:
+        if not isinstance(row,dict):
+            raise ValueError("Archive PDF invalide")
+        doc=row.get("document_id")
+        if (row.get("entity_id")!=str(entity) or not isinstance(doc,str) or doc not in pending
+                or row.get("source_sha256")!=sources[doc] or not isinstance(row.get("base64"),str)):
+            raise ValueError("PDF sans pièce correspondante ou en double")
+        pending.remove(doc)
+        encoded=re.sub(r"[\r\n\t ]","",row["base64"])
+        if len(encoded)>4*((limit+2)//3):
+            raise ValueError("Archive PDF trop volumineuse")
+        raw=base64.b64decode(encoded,validate=True)
+        if (len(raw)>limit or not raw.startswith(b"%PDF-") or not raw.rstrip(b" \r\n\t").endswith(b"%%EOF")
+                or base64.b64encode(raw).decode()!=encoded or hashlib.sha256(raw).hexdigest()!=row.get("sha256")):
+            raise ValueError("Archive PDF incomplète ou empreinte invalide")
+        index[doc]=[sources[doc],row["sha256"]]
+    return index
+
+
 def verify_inventory(bundle,entity,issued):
     """Cross-check a new export before sealing it. Earlier v1 copies had no inventory."""
-    if "manual_handoffs" in bundle and bundle.get("recovery_index_version")!=2:
-        raise ValueError("Inventaire des dépôts manquant")
-    if "recovery_index_version" not in bundle and "recovery_index" not in bundle:
-        return
     version=bundle.get("recovery_index_version")
-    if type(version) is not int or version not in (1,2) or bundle.get("event_index_version")!=1:
+    if "manual_handoffs" in bundle and version not in (2,3):
+        raise ValueError("Inventaire des dépôts manquant")
+    if version!=3 and ("pdf_copies" in bundle or any("pdf_archive" in s for s in issued.values())):
+        raise ValueError("Inventaire des PDF manquant")
+    if "recovery_index_version" not in bundle and "recovery_index" not in bundle:
+        return {}
+    if type(version) is not int or version not in (1,2,3) or bundle.get("event_index_version")!=1:
         raise ValueError("Format de l’inventaire invalide")
     if not isinstance(bundle.get("series"),dict) or bundle["series"].get("entity_id")!=str(entity):
         raise ValueError("Série hors périmètre")
@@ -154,10 +183,13 @@ def verify_inventory(bundle,entity,issued):
         "evidence":{e["id"]:[e["document_id"],e["sha256"]] for e in bundle["evidence"]},
         "payments":payments,
     }
-    if version==2:
+    if version>=2:
         expected["manual_handoffs"]=manual_inventory(bundle,entity,issued,expected["dispatches"])
+    if version==3:
+        expected["pdf_copies"]=pdf_inventory(bundle,entity,issued,expected["archives"])
     if canonical(expected)!=canonical(bundle.get("recovery_index")):
         raise ValueError("Inventaire de la copie incohérent")
+    return expected.get("pdf_copies",{})
 
 
 def verify_export(bundle,entity):
@@ -179,6 +211,10 @@ def verify_export(bundle,entity):
         if doc["status"]=="issued":
             if doc["snapshot"].get("simulation") is not True:
                 raise ValueError("Pièce de simulation requise")
+            if "pdf_archive" in doc["snapshot"]:
+                marker=doc["snapshot"]["pdf_archive"]
+                if type(marker) is not int or marker!=1:
+                    raise ValueError("Format d’archive PDF inconnu")
             issued[key]=doc["snapshot"]
     hashes={}
     dispatched={}
@@ -202,8 +238,12 @@ def verify_export(bundle,entity):
             key=(section,str(record[id_key]),record.get("format"))
             if key in hashes:
                 raise ValueError("Entrée en double")
-            if section=="archives" and (record["format"]!="snapshot-json-v1" or json.loads(raw)!=issued[doc]):
-                raise ValueError("Écart avec la pièce figée")
+            if section=="archives":
+                snapshot=json.loads(raw)
+                # Python compares True to 1 as equal. The archived marker must be an integer too.
+                if (record["format"]!="snapshot-json-v1" or snapshot!=issued[doc]
+                        or ("pdf_archive" in snapshot and type(snapshot["pdf_archive"]) is not int)):
+                    raise ValueError("Écart avec la pièce figée")
             hashes[key]=actual
     if set(issued)!={k[1] for k in hashes if k[0]=="archives"}:
         raise ValueError("Archive manquante ou inattendue")
@@ -277,7 +317,8 @@ def verify_export(bundle,entity):
     for job in bundle.get("report_status",[]):
         if job["status"] in ("prepared","review") and revisions.get((job["day"],job["revision"]))!=job["status"]:
             raise ValueError("Relevé attendu absent ou incompatible")
-    verify_inventory(bundle,entity,issued)
+    for doc,(_,digest) in verify_inventory(bundle,entity,issued).items():
+        hashes[("pdf_copies",doc,None)]=digest
     return hashes
 
 

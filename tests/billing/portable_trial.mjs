@@ -294,3 +294,101 @@ test('dépôt manuel · copie privée, réservation, déclaration et compatibili
     }finally{await rm(dir,{recursive:true,force:true});}
   }
 });
+
+const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
+function replacePdf(bundle,i,bytes){
+  const copy=bundle.pdf_copies[i];
+  copy.base64=bytes.toString('base64');
+  copy.sha256=sha256(bytes);
+  bundle.recovery_index.pdf_copies[copy.document_id]=[copy.source_sha256,copy.sha256];
+}
+
+async function indexedPdfs(count=2){
+  const {PDFDocument}=await import('pdf-lib');
+  const bundle=indexedSeries(),index=bundle.recovery_index;
+  bundle.recovery_index_version=3;
+  bundle.pdf_copies=[];
+  index.pdf_copies={};
+  index.counts.pdf_copies=count;
+  for(let i=0;i<count;i++){
+    const doc=bundle.documents[i];
+    // This name is not supported by the legacy renderer. A re-render would fail.
+    Object.assign(doc.snapshot,{pdf_archive:1,buyer:{name:'Atelier Łódź',address:'Rue test',email:'client@example.invalid'},
+      fiscal:{email_consent:true}});
+    const source=Buffer.from(JSON.stringify(doc.snapshot));
+    const source_sha256=sha256(source);
+    Object.assign(bundle.archives[i],{base64:source.toString('base64'),sha256:source_sha256});
+    index.archives[doc.id]=source_sha256;
+    const pdf=await PDFDocument.create({updateMetadata:false});
+    pdf.addPage().drawText('Document de recette '+doc.number);
+    bundle.pdf_copies.push({entity_id:bundle.entity.id,document_id:doc.id,source_sha256});
+    replacePdf(bundle,i,Buffer.concat([await pdf.save(),Buffer.from('\r\n')]));
+  }
+  const doc=bundle.documents[0];
+  bundle.dispatches.push({document:doc.id,plan:{channel:'email'},event_codes:{},sha256:null,xml_base64:null});
+  index.dispatches[doc.id]=['email',null];
+  index.counts.dispatches=1;
+  return bundle;
+}
+
+test('restitue les octets du PDF archivé et de sa pièce jointe, y compris dans un lot mixte',async()=>{
+  for(const count of [1,2]){
+    const bundle=await indexedPdfs(count),entity=bundle.entity.id;
+    const copies=new Map(bundle.pdf_copies.map(c=>[c.document_id,Buffer.from(c.base64,'base64')]));
+    bundle.pdf_copies.reverse();
+    const dir=await mkdtemp(join(tmpdir(),'billing-pdf-'));
+    try {
+      const result=await exportDirectory(bundle,entity,dir);
+      assert.equal(result.documents.filter(f=>f.format==='pdf').length,2);
+      for(const [id,pdf] of copies)assert.deepEqual(await readFile(join(dir,id+'.pdf')),pdf);
+      const id=bundle.documents[0].id;
+      const mail=JSON.parse(await readFile(join(dir,id+'.mail.json'),'utf8'));
+      assert.deepEqual(Buffer.from(mail.attachment[0].content,'base64'),copies.get(id));
+      assert.deepEqual(await exportDirectory(bundle,entity,dir),result);
+    }finally{await rm(dir,{recursive:true,force:true});}
+  }
+});
+
+test('une copie manquante, altérée, permutée ou hors entreprise suspend tout le transfert',async()=>{
+  const bundle=await indexedPdfs();
+  for(const damage of [
+    b=>{b.pdf_copies.pop();b.recovery_index.counts.pdf_copies--;delete b.recovery_index.pdf_copies[b.documents[1].id];},
+    b=>{b.pdf_copies[1]=b.pdf_copies[0];},
+    b=>{b.pdf_copies[1].entity_id=randomUUID();},
+    b=>{b.pdf_copies[1].document_id=b.documents[2].id;},
+    b=>{b.pdf_copies[1].source_sha256=b.pdf_copies[0].source_sha256;
+        b.recovery_index.pdf_copies[b.documents[1].id][0]=b.pdf_copies[1].source_sha256;},
+    b=>{b.pdf_copies[1].base64=b.pdf_copies[0].base64;},
+    b=>{const [a,d]=b.pdf_copies;for(const k of ['base64','sha256'])[a[k],d[k]]=[d[k],a[k]];},
+    b=>{b.recovery_index.counts.pdf_copies++;},
+    b=>{delete b.recovery_index.pdf_copies;},
+    b=>{b.recovery_index_version=2;delete b.pdf_copies;delete b.recovery_index.pdf_copies;delete b.recovery_index.counts.pdf_copies;},
+    b=>{delete b.recovery_index_version;delete b.pdf_copies;delete b.recovery_index;delete b.manual_handoffs;},
+    b=>replacePdf(b,1,Buffer.from('%PDF-1.7 sans marque finale')),
+    b=>replacePdf(b,1,Buffer.from('pas un PDF\n%%EOF')),
+    b=>replacePdf(b,1,Buffer.concat([Buffer.from('%PDF-1.7'),Buffer.alloc(8*1024*1024),Buffer.from('%%EOF')])),
+  ]){
+    const altered=structuredClone(bundle),sent=[];
+    damage(altered);
+    await assert.rejects(transferFixtures(altered,altered.entity.id,e=>sent.push(e)));
+    assert.deepEqual(sent,[]);
+  }
+});
+
+test('aucune archive PDF sans marqueur explicite et aucun repli sur le rendu historique',async()=>{
+  const bundle=await indexedPdfs(1);
+  for(const version of [undefined,0,true,'1',2,null]){
+    const b=structuredClone(bundle),doc=b.documents[0],copy=b.pdf_copies[0];
+    doc.snapshot.pdf_archive=version;
+    if(version===undefined)delete doc.snapshot.pdf_archive;
+    const source=Buffer.from(JSON.stringify(doc.snapshot));
+    Object.assign(b.archives[0],{base64:source.toString('base64'),sha256:sha256(source)});
+    b.recovery_index.archives[doc.id]=copy.source_sha256=sha256(source);
+    b.recovery_index.pdf_copies[doc.id][0]=copy.source_sha256;
+    await assert.rejects(transferFixtures(b,b.entity.id,()=>{}));
+  }
+  const older=indexedSeries();
+  older.pdf_copies=[];
+  older.recovery_index.counts.pdf_copies=0;
+  await assert.rejects(transferFixtures(older,older.entity.id,()=>{}));
+});

@@ -9,12 +9,48 @@ import {prepareInvoiceMail} from './providers/brevo-fixture.mjs';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const validId=id=>typeof id==='string'&&/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id);
 
-function original(record,key) {
+function original(record,key,maxBytes=Infinity) {
   if(typeof record[key]!=='string')throw Error('Original manquant');
   const encoded=record[key].replace(/[\r\n\t ]/g,'');
+  if(encoded.length>4*Math.ceil(maxBytes/3))throw Error('Original trop volumineux');
   const bytes=Buffer.from(encoded,'base64');
-  if(!bytes.length||bytes.toString('base64')!==encoded||hash(bytes)!==record.sha256)
+  if(!bytes.length||bytes.length>maxBytes||bytes.toString('base64')!==encoded||hash(bytes)!==record.sha256)
     throw Error('Empreinte de l’original incorrecte');
+  return bytes;
+}
+
+// Never silently re-render a missing server copy, including when a caller
+// removes the entire v3 index. Historic documents keep their previous path.
+function archivedPdfs(bundle,entity,issued,archives){
+  const pending=new Set(),copies=new Map();
+  for(const [id,{snapshot}] of issued){
+    if(!Object.hasOwn(snapshot,'pdf_archive'))continue;
+    if(snapshot.pdf_archive!==1)throw Error('Format d’archive PDF inconnu');
+    pending.add(id);
+  }
+  if(bundle.recovery_index_version!==3){
+    if(pending.size||Object.hasOwn(bundle,'pdf_copies'))throw Error('Inventaire des PDF manquant');
+    return copies;
+  }
+  if(!pending.size||!Array.isArray(bundle.pdf_copies)||bundle.pdf_copies.length!==pending.size)
+    throw Error('Nombre de PDF incohérent');
+  for(const row of bundle.pdf_copies){
+    const id=row.document_id;
+    if(row.entity_id!==entity||!pending.delete(id)||!archives.has(id)||row.source_sha256!==archives.get(id).sha256)
+      throw Error('PDF sans pièce correspondante ou en double');
+    // Keep only immutable string references. Decoding the complete batch
+    // here would keep a second copy of every PDF in memory.
+    copies.set(id,{base64:row.base64,sha256:row.sha256,source_sha256:row.source_sha256});
+  }
+  return copies;
+}
+
+function storedPdf(record){
+  const bytes=original(record,'base64',8*1024*1024);
+  let end=bytes.length;
+  while(end&&[9,10,13,32].includes(bytes[end-1]))end--;
+  if(bytes.toString('latin1',0,5)!=='%PDF-'||bytes.toString('latin1',end-5,end)!=='%%EOF')
+    throw Error('Archive PDF incomplète');
   return bytes;
 }
 
@@ -22,7 +58,7 @@ function original(record,key) {
 // A manual handoff must never be treated as a platform acknowledgement.
 function manualInventory(bundle,issued,dispatches,entity){
   const manual=new Map();
-  if(bundle.recovery_index_version!==2){
+  if(![2,3].includes(bundle.recovery_index_version)){
     if(Object.hasOwn(bundle,'manual_handoffs'))throw Error('Inventaire des dépôts manquant');
     return manual;
   }
@@ -74,12 +110,12 @@ function checkSeries({series,access_history,documents},issued){
   if(latest!==series.last_issue_date)throw Error('Date de la dernière pièce incohérente');
 }
 
-function checkInventory(bundle,entity,issued,manual){
+function checkInventory(bundle,entity,issued,manual,pdfs){
   if(!Object.hasOwn(bundle,'recovery_index_version')&&!Object.hasOwn(bundle,'recovery_index'))return;
   const scoped=['documents','events','actions','report_drafts','sandbox_attempts','sandbox_links',
     'access_history','customers','missions','applied_deposits','exports','transmission_events'];
   const sections=[...scoped,'archives','dispatches','evidence','bank_history','report_status'];
-  if(![1,2].includes(bundle.recovery_index_version)||bundle.event_index_version!==1||bundle.series?.entity_id!==entity||
+  if(![1,2,3].includes(bundle.recovery_index_version)||bundle.event_index_version!==1||bundle.series?.entity_id!==entity||
       sections.some(k=>!Array.isArray(bundle[k]))||scoped.some(k=>bundle[k].some(row=>row.entity_id!==entity)))
     throw Error('Export incomplet ou entreprise incorrecte');
   for(const doc of issued.values()){
@@ -112,8 +148,10 @@ function checkInventory(bundle,entity,issued,manual){
     archives:Object.fromEntries(bundle.archives.map(a=>[a.document_id,a.sha256])),
     dispatches:Object.fromEntries(bundle.dispatches.map(d=>[d.document,[d.plan.channel,d.sha256]])),
     evidence:Object.fromEntries(evidence),payments:Object.fromEntries(payments)};
-  if(bundle.recovery_index_version===2)expected.manual_handoffs=Object.fromEntries(
+  if(bundle.recovery_index_version>=2)expected.manual_handoffs=Object.fromEntries(
     [...manual].map(([id,m])=>[id,[m.sha256,m.phase,m.day,m.reference]]));
+  if(bundle.recovery_index_version===3)expected.pdf_copies=Object.fromEntries(
+    [...pdfs].map(([id,p])=>[id,[p.source_sha256,p.sha256]]));
   if(!isDeepStrictEqual(expected,bundle.recovery_index))throw Error('Inventaire de la copie incohérent');
 }
 
@@ -161,7 +199,8 @@ function checkSources(bundle,expectedEntity){
       throw Error('Historique de transmission incomplet ou incohérent');
   }
   const manual=manualInventory(bundle,issued,dispatches,expectedEntity);
-  checkInventory(bundle,expectedEntity,issued,manual);
+  const pdfs=archivedPdfs(bundle,expectedEntity,issued,archives);
+  checkInventory(bundle,expectedEntity,issued,manual,pdfs);
   const sources=[];
   for(const [id,d] of issued){
     if(!archives.has(id)||d.snapshot?.simulation!==true)throw Error('Original de simulation requis');
@@ -173,16 +212,17 @@ function checkSources(bundle,expectedEntity){
     const handoff=m?{simulation:true,entity_id:expectedEntity,document_id:id,phase:m.phase,
       day:m.day,reference:m.reference,sha256:m.sha256}:null;
     const plan=dispatch?.plan.channel==='email'?structuredClone(dispatch.plan):null;
-    sources.push({id,json,snapshot,xml,plan,handoff});
+    sources.push({id,json,snapshot,xml,plan,handoff,archived:pdfs.get(id)});
   }
   return sources;
 }
 
-async function prepareCopies({snapshot,plan},position){
+async function prepareCopies({snapshot,plan,archived},position){
   let pdf;
   try {
-    pdf=Buffer.from(await renderInvoicePdf(snapshot));
+    pdf=archived?storedPdf(archived):Buffer.from(await renderInvoicePdf(snapshot));
   } catch(error) {
+    if(archived)throw Error(`Le PDF archivé de la pièce ${position} du lot est invalide. Vérifie la copie d’origine.`);
     const reason=error?.message?.startsWith('WinAnsi cannot encode')
       ? 'La police ne prend pas en charge certains caractères.'
       : 'Vérifie le contenu et le logo dans l’aperçu.';

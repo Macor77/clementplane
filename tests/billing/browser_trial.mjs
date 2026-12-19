@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { chromium, expect } from '@playwright/test';
 import { transferFixtures } from '../../services/billing/portable.mjs';
+import {testSessions} from './session_trial.mjs';
+import {testInstalled} from './installed_trial.mjs';
 import { testDemo } from './pilot_demo.mjs';
 import { PDFDocument } from 'pdf-lib';
 import { directoryTrial } from './directory_trial.mjs';
@@ -934,6 +936,10 @@ try {
   await hiddenBilling();
   console.log('PASS pilote privé · retrait en session, réactivation, déconnexion réseau, retour arrière simulé sans facture résiduelle.');
   await testDemo(browser);
+  await testSessions({browser,base,api,gateway,
+    owner:{id:user.id,trainer:e.BILLING_TRIAL_TRAINER,token:e.BILLING_TRIAL_TOKEN,name:'Camille'},
+    other:{id:e.BILLING_TRIAL_OTHER,trainer:e.BILLING_TRIAL_OTHER_TRAINER,token:e.BILLING_TRIAL_OTHER_TOKEN,name:'Lou'}});
+  await testInstalled({browser,base,api});
 }catch(error){
   // A missing root or a closed tab must never mask the original assertion.
   if(debugPage&&!debugPage.isClosed()){

@@ -74,9 +74,13 @@ def run():
                          (mission,fixture.owner,trainer))
         def encode(data):
             return base64.urlsafe_b64encode(data).rstrip(b"=")
-        claims={"role":"authenticated","sub":fixture.owner,"aal":"aal2","session_id":str(uuid4()),"exp":int(time.time())+600}
-        head=encode(b'{"alg":"HS256","typ":"JWT"}')+b"."+encode(json.dumps(claims).encode())
-        token=(head+b"."+encode(hmac.new(fixture.secret.encode(),head,hashlib.sha256).digest())).decode()
+        def local_session(user):
+            claims={"role":"authenticated","sub":user,"aal":"aal2","session_id":str(uuid4()),"exp":int(time.time())+600}
+            head=encode(b'{"alg":"HS256","typ":"JWT"}')+b"."+encode(json.dumps(claims).encode())
+            return (head+b"."+encode(hmac.new(fixture.secret.encode(),head,hashlib.sha256).digest())).decode()
+        token=local_session(fixture.owner)
+        with fixture.pg.connect() as conn:
+            other_trainer=str(conn.execute("select id from trainers where user_id=%s",(fixture.other,)).fetchone()[0])
         directory=fixture.pg.base/"site"
         mode="public" if os.environ.get("BILLING_TEST_PUBLIC_DIRECTORY")=="1" else "recorded"
         env=dict(os.environ,VITE_BILLING_DIRECTORY_MODE=mode,VITE_BILLING_FIXTURE="true",VITE_SUPABASE_URL="http://127.0.0.1:55321",
@@ -84,7 +88,8 @@ def run():
         subprocess.run(["npm","run","build","--","--outDir",str(directory)],env=env,cwd=ROOT,check=True)
         env.update(BILLING_TRIAL_ENTITY=fixture.entity,BILLING_TRIAL_EXAMPLE=example,
                    BILLING_TRIAL_GATEWAY=fixture.base,BILLING_TRIAL_OWNER=fixture.owner,BILLING_TRIAL_TOKEN=token,
-                   BILLING_TRIAL_TRAINER=trainer,BILLING_TRIAL_MISSION=mission,BILLING_TRIAL_ASSIGNMENT=assignment,BILLING_TRIAL_SITE=str(directory))
+                   BILLING_TRIAL_OTHER=fixture.other,BILLING_TRIAL_OTHER_TOKEN=local_session(fixture.other),
+                   BILLING_TRIAL_OTHER_TRAINER=other_trainer,BILLING_TRIAL_TRAINER=trainer,BILLING_TRIAL_MISSION=mission,BILLING_TRIAL_ASSIGNMENT=assignment,BILLING_TRIAL_SITE=str(directory))
         with subprocess.Popen(["node","tests/billing/browser_trial.mjs"],cwd=ROOT,env=env,
                               stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as client:
             try:

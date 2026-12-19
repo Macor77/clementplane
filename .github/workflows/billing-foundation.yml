@@ -7,6 +7,10 @@ on:
       - 'tests/billing/**'
       - 'services/billing/**'
       - 'src/billing/**'
+      - 'src/components/trainer/TrainerApp.jsx'
+      - 'pwa.config.js'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/billing-foundation.yml'
 permissions:
   contents: read
@@ -48,6 +52,15 @@ jobs:
           curl -fsSL --retry 3 https://github.com/PostgREST/postgrest/releases/download/v14.1/postgrest-v14.1-linux-static-x86-64.tar.xz -o "$RUNNER_TEMP/postgrest.tar.xz"
           echo "bdab6ab3389ca0d6c1f3b8363491674dbca71875c3f30261d92d8fecdde35277  $RUNNER_TEMP/postgrest.tar.xz" | sha256sum -c -
           tar -xJf "$RUNNER_TEMP/postgrest.tar.xz" -C "$RUNNER_TEMP" postgrest
+      - name: Vérifier les tests généraux de l’application
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_ANON_KEY: ci-test-anon-key
+          VITE_DOSSIER_ENABLED: 'true'
+          VITE_DOSSIER_API: https://dossier.example.invalid
+          VITE_GOOGLE_CALENDAR_ENABLED: 'true'
+          VITE_MICROSOFT_CALENDAR_ENABLED: 'true'
+        run: npm test
       - name: Vérifier les écrans et les originaux sur données fictives
         run: |
           node --test tests/billing/portable_trial.mjs

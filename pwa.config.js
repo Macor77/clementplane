@@ -26,8 +26,13 @@ export const PWA_OPTIONS = {
   },
   workbox: {
     navigateFallback: '/index.html',
+    // Keep the pilot's lazy views and invoice renderer out of the installation
+    // download. The server still enforces access to every financial record.
+    globIgnores: [
+      '**/dossier-invite.html',
+      'assets/{BillingPage,InvoiceFaq,invoice-layout,pdf}-*.{js,css}',
+    ],
     // Workbox matches pathname + search: OAuth returns include code/state or error.
-    globIgnores: ['**/dossier-invite.html'],
     navigateFallbackDenylist: [/^\/(?:dossier-invite\.html|formateur\/dossier|formateur\/facturation|dossiers-recus)(?:[/?]|$)/,/^\/microsoft-calendar-callback\.html(?:\?|$)/,/^\/google-calendar-callback\.html(?:\?|$)/,/^\/tutorials\/pdf\//],
     cleanupOutdatedCaches: true,
     globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],

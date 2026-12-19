@@ -50,41 +50,57 @@ function api() {
   return supabase.schema('billing_api');
 }
 export async function rpc(name, args, signal) {
+  signal?.throwIfAborted();
   const request=api().rpc(name,args);
   const {data,error} = await (signal?request.abortSignal(signal):request);
+  signal?.throwIfAborted();
   if (error) throw Object.assign(new Error(errors[error.message] || (error.code==='42501' ? 'Accès refusé pour cet émetteur.' :
     'Opération non confirmée. Vérifie les informations ou recharge la page avant de réessayer.')),{billingCode:error.message});
   return data;
 }
-export function rows(table,entity,order='id') {
-  return readAllRows(() => {
+function pages(build,signal) {
+  return readAllRows(()=>{
+    // A paginated read must not start another page after switching accounts.
+    signal?.throwIfAborted();
+    const request=build();
+    return signal?request.abortSignal(signal):request;
+  });
+}
+export function rows(table,entity,order='id',signal) {
+  return pages(() => {
     const query=api().from(table).select('*');
     if(entity) query.eq(table==='settings'?'id':'entity_id',entity);
     query.order(order);
     return order==='at'?query.order('id'):query;
-  });
+  },signal);
 }
 export function reportRows(entity,days) {
   return readAllRows(()=>api().from('report_contributions').select('*').eq('entity_id',entity).in('actual_date',days)
     .order('actual_date').order('kind').order('source_id'));
 }
-export async function workspace(entity) {
+export async function workspace(entity,signal) {
+  const list=(table,order)=>rows(table,entity,order,signal);
   const [settings,customers,documents,balances,missions,deposits,history,evidence,directory]=await Promise.all([
-    rows('settings',entity),rows('customers',entity),rows('invoice_list',entity),rows('balances',entity),
-    readAllRows(()=>api().rpc('mission_options_for_invoice',{p_entity:entity}).order('origin').order('mission_id')),
-    rows('available_deposits',entity),rows('history',entity,'at'),rows('evidence_list',entity),
-    readAllRows(()=>api().rpc('directory',{p_entity:entity}).order('organization_name').order('contact_id')),
+    list('settings'),list('customers'),list('invoice_list'),list('balances'),
+    pages(()=>api().rpc('mission_options_for_invoice',{p_entity:entity}).order('origin').order('mission_id'),signal),
+    list('available_deposits'),list('history','at'),list('evidence_list'),
+    pages(()=>api().rpc('directory',{p_entity:entity}).order('organization_name').order('contact_id'),signal),
   ]);
+  signal?.throwIfAborted();
   if(!settings[0]) throw new Error('Cet émetteur est indisponible.');
   return {settings:settings[0],customers,documents,balances,missions,deposits,history,evidence,directory};
 }
 export function commandClient() {
   // Keep the command key after an uncertain network response; only discard it on success.
   const pending = new Map();
-  return async (name,args) => {
+  return async (name,args,signal) => {
+    signal?.throwIfAborted();
     const key=JSON.stringify([name,args]);
     if(!pending.has(key)) pending.set(key,crypto.randomUUID());
+    // A write already sent may commit. Let it settle, but never act on its
+    // acknowledgement in another screen or start the next command there.
     const result=await rpc(name,{...args,p_command:pending.get(key)});
+    signal?.throwIfAborted();
     pending.delete(key);
     return result;
   };

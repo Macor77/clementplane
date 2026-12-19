@@ -3,6 +3,7 @@ import { Navigate,useLocation,useNavigate } from 'react-router-dom';
 import { commandClient,rows,rpc,workspace } from './client';
 import { Field } from './forms';
 import { useOperation } from './useOperation';
+import { checkBillingAction,useBillingSignal } from './useBillingSignal';
 import InvoiceEditor from './InvoiceEditor';
 import Parties from './Parties';
 import useReporting from './Reporting';
@@ -14,25 +15,43 @@ import DocumentPreview from './DocumentPreview';
 import Delivery from './Delivery';
 
 function Workspace({entity,permission}) {
-  const {pathname,search,state}=useLocation(),navigate=useNavigate();
+  const location=useLocation(),navigate=useNavigate();
+  const {pathname,search,state}=location;
+  const screenSignal=useBillingSignal(location);
   const tab=pathname.split('/')[3]||'factures',query=new URLSearchParams(search),piece=query.get('piece');
   const [data,setData]=useState(null),[error,setError]=useState(''),[record,setRecord]=useState(null),[epoch,setEpoch]=useState(0);
   const reporting=useReporting(entity,data);
   const [filters,setFilters]=useState(initialList);
   const [external,setExternal]=useState(''),[reference,setReference]=useState('');
-  const op=useOperation(),command=useMemo(()=>commandClient(),[]);
-  const reload=useCallback(async()=>{const value=await workspace(entity);setData(value);},[entity]);
-  useEffect(()=>{let active=true;workspace(entity).then(d=>{if(active)setData(d);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[entity]);
+  const op=useOperation(),submit=useMemo(()=>commandClient(),[]);
+  const command=useCallback((name,args)=>submit(name,args,screenSignal()),[submit,screenSignal]);
+  const reload=useCallback(async()=>{
+    const signal=screenSignal();
+    const value=await workspace(entity,signal);
+    checkBillingAction(signal);
+    setData(value);
+  },[entity,screenSignal]);
   useEffect(()=>{
-    let active=true;setRecord(null);setError('');
-    if(piece&&piece!=='new')rpc('document',{p_entity:entity,p_document:piece}).then(d=>{if(active){if(d)setRecord(d);else setError('Pièce introuvable.');}}).catch(e=>{if(active)setError(e.message);});
-    return()=>{active=false;};
+    const controller=new AbortController(),{signal}=controller;
+    workspace(entity,signal).then(d=>{if(!signal.aborted)setData(d);})
+      .catch(e=>{if(!signal.aborted)setError(e.message);});
+    return ()=>controller.abort();
+  },[entity]);
+  useEffect(()=>{
+    const controller=new AbortController(),{signal}=controller;
+    setRecord(null);setError('');
+    if(piece&&piece!=='new')rpc('document',{p_entity:entity,p_document:piece},signal).then(d=>{
+      if(signal.aborted)return;
+      if(d)setRecord(d);else setError('Pièce introuvable.');
+    }).catch(e=>{if(!signal.aborted)setError(e.message);});
+    return ()=>controller.abort();
   },[piece,entity,epoch]);
-  const home=()=>navigate('/formateur/facturation');
+  const home=()=>{screenSignal();navigate('/formateur/facturation');};
   function locationFor(id,follow=false){
     return '/formateur/facturation?piece='+id+'&emetteur='+entity+(follow?'&suivi=1':'');
   }
   function openDocument(id,{saved=false,follow=false}={}){
+    screenSignal();
     setEpoch(n=>n+1);
     navigate(locationFor(id,follow),{replace:saved,state:{saved}});
   }
@@ -42,7 +61,10 @@ function Workspace({entity,permission}) {
   if(tab==='clients')return <Parties key={search} contactId={query.get('contact')} customerId={query.get('client')} {...{entity,data,command,reload,write}}/>;
   if(tab==='parametres')return <><Parties settings owner={permission==='owner'} {...{entity,data,command,reload}}/>
     {permission==='owner'&&<button onClick={()=>op.run(async()=>{
-      const bundle=await rpc('export_entity',{p_entity:entity});const link=document.createElement('a');
+      const signal=screenSignal();
+      const bundle=await rpc('export_entity',{p_entity:entity},signal);
+      checkBillingAction(signal);
+      const link=document.createElement('a');
       const url=URL.createObjectURL(new Blob([JSON.stringify(bundle)],{type:'application/json'}));link.href=url;link.download='Facturation-recette.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
     })}>Exporter les données de l’entreprise</button>}{op.feedback}</>;
   if(tab==='paiements')return <Navigate replace to={'/formateur/facturation'+search}/>;
@@ -87,7 +109,16 @@ export default function BillingPage(){
   const {search,pathname}=useLocation();
   const isList=!new URLSearchParams(search).has('piece')&&!['clients','parametres'].includes(pathname.split('/')[3]);
   const preferred=new URLSearchParams(search).get('emetteur');
-  useEffect(()=>{let active=true;rows('my_entities').then(d=>{if(active){setEntities(d);select(current=>d.find(e=>e.id===preferred)?.id||d.find(e=>e.id===current)?.id||d[0]?.id||'');}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[preferred]);
+  useEffect(()=>{
+    const controller=new AbortController(),{signal}=controller;
+    rows('my_entities',null,'id',signal).then(d=>{
+      if(signal.aborted)return;
+      setEntities(d);
+      select(current=>d.find(e=>e.id===preferred)?.id||d.find(e=>e.id===current)?.id||d[0]?.id||'');
+    }).catch(e=>{if(!signal.aborted)setError(e.message);})
+      .finally(()=>{if(!signal.aborted)setLoading(false);});
+    return ()=>controller.abort();
+  },[preferred]);
   return <div className="billing">{isList?<p className="inv-demo">Recette fictive · Envois désactivés</p>:
     <header className="inv-page-header"><h1>Facturation</h1><p>Recette fictive · Envois désactivés</p></header>}
     {error&&<p role="alert">{error}</p>}{loading?<p role="status">Chargement…</p>:!entity&&!error?<p>Aucune entreprise émettrice habilitée pour ce compte.</p>:null}

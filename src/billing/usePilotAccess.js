@@ -2,6 +2,7 @@ import {createContext, useContext, useEffect, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {supabase} from '../lib/supabaseClient';
 import {billingEnabled} from './config';
+import {pilotDeadline} from './pilotSession';
 
 // No browser flag or saved roster. A different scope remounts just the
 // financial views, including after a change of role or company.
@@ -23,14 +24,15 @@ function readScope(rows,accountId,trainerId){
 // undefined while checking a direct link, null for a denied or failed check.
 // TrainerWorkspace is keyed by account, trainer and sign-in session.
 export function usePilotAccess(session,trainerId,pathname){
-  const accountId=session?.user?.id,expiresAt=session?.expires_at;
+  const accountId=session?.user?.id,expiresAt=billingEnabled?pilotDeadline(session):0;
+  const [paused,setPaused]=useState(false);
   const [scope,setScope]=useState(undefined);
   const billingRoute=/^\/formateur\/facturation(?:\/|$)/.test(pathname);
-  const eligible=billingEnabled&&accountId&&trainerId&&Number.isFinite(expiresAt);
+  const eligible=!!(billingEnabled&&accountId&&trainerId&&expiresAt);
   useEffect(()=>{
     if(!eligible)return;
     let active=true,suspended=false,current=null;
-    const valid=()=>active&&!suspended&&navigator.onLine!==false&&Date.now()<expiresAt*1000;
+    const valid=()=>active&&!suspended&&navigator.onLine!==false&&Date.now()<expiresAt;
     function cancel(){
       if(!current)return;
       clearTimeout(current.timer);
@@ -40,10 +42,12 @@ export function usePilotAccess(session,trainerId,pathname){
     function deny(){
       cancel();
       setScope(null);
+      setPaused(false);
     }
     async function refresh(){
       if(!valid()){if(active&&!suspended)deny();return;}
       cancel();
+      if(document.visibilityState!=='visible'){setPaused(true);return;}
       const request={controller:new AbortController()};
       current=request;
       request.timer=setTimeout(()=>{if(current===request)deny();},6000);
@@ -57,10 +61,20 @@ export function usePilotAccess(session,trainerId,pathname){
       if(!active||current!==request)return;
       clearTimeout(request.timer);
       current=null;
-      setScope(valid()?next:null);
+      if(!valid()){deny();return;}
+      if(document.visibilityState!=='visible'){setPaused(true);return;}
+      setScope(next);
+      setPaused(false);
     }
     function visible(){
       if(document.visibilityState==='visible')refresh();
+    }
+    function visibility(){
+      if(document.visibilityState==='visible'){refresh();return;}
+      // Keep unsaved input only in the mounted form. Hide it before the
+      // next frame and require a new grant before making it interactive.
+      cancel();
+      flushSync(()=>setPaused(true));
     }
     function hide(){
       suspended=true;
@@ -73,13 +87,13 @@ export function usePilotAccess(session,trainerId,pathname){
     }
     refresh();
     const poll=setInterval(visible,30000);
-    const expiry=setTimeout(deny,Math.max(0,expiresAt*1000-Date.now()));
+    const expiry=setTimeout(deny,Math.max(0,expiresAt-Date.now()));
     window.addEventListener('offline',deny);
     window.addEventListener('online',refresh);
     window.addEventListener('focus',visible);
     window.addEventListener('pagehide',hide);
     window.addEventListener('pageshow',show);
-    document.addEventListener('visibilitychange',visible);
+    document.addEventListener('visibilitychange',visibility);
     return ()=>{
       active=false;
       cancel();
@@ -90,8 +104,9 @@ export function usePilotAccess(session,trainerId,pathname){
       window.removeEventListener('focus',visible);
       window.removeEventListener('pagehide',hide);
       window.removeEventListener('pageshow',show);
-      document.removeEventListener('visibilitychange',visible);
+      document.removeEventListener('visibilitychange',visibility);
     };
   },[eligible,accountId,trainerId,expiresAt,billingRoute]);
-  return eligible?scope:null;
+  const current=eligible&&Date.now()<expiresAt;
+  return {scope:current?scope:null,paused:current&&paused};
 }

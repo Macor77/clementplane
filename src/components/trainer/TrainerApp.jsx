@@ -84,7 +84,7 @@ function TrainerShell() {
     signOut,
   } = useAuth();
 
-  const pilot = usePilotAccess(session, trainerProfile.id, location.pathname);
+  const { scope: pilot, paused } = usePilotAccess(session, trainerProfile.id, location.pathname);
   const displayName =
     [profile?.first_name, profile?.last_name]
       .filter(Boolean)
@@ -118,7 +118,7 @@ function TrainerShell() {
   };
 
   return (
-    <PilotScope.Provider value={pilot}>
+    <PilotScope.Provider value={paused ? undefined : pilot}>
     <div className="app-shell trainer-app">
       <aside className="app-sidebar">
         <div
@@ -169,9 +169,15 @@ function TrainerShell() {
         <Routes>
           {billingEnabled && <Route path="/formateur/facturation/*" element={
             pilot === undefined ? <span role="status">Chargement…</span> :
-              pilot ? <Suspense fallback={<span role="status">Chargement…</span>}>
-                <BillingPage key={pilot} />
-              </Suspense> : <Navigate replace to="/formateur/planning" />
+              pilot ? <>
+                {paused && <p role="status">Vérification de ton accès à la facturation…</p>}
+                <div data-pilot-paused={paused ? '' : undefined} inert={paused || undefined}
+                  style={{ display: paused ? 'none' : 'contents' }}>
+                  <Suspense fallback={<span role="status">Chargement…</span>}>
+                    <BillingPage key={pilot} />
+                  </Suspense>
+                </div>
+              </> : <Navigate replace to="/formateur/planning" />
           } />}
           {dossierEnabled && <Route path="/formateur/dossier" element={<Dossier key={location.pathname + location.search} />} />}
           <Route path="/formateur/bilans" element={<TrainerReports />} />

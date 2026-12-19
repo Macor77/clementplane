@@ -123,12 +123,18 @@ returns jsonb language sql stable security invoker set search_path='' as $$
   ), local_entries as (
     -- One key per payment, not one sum per day. Rates are in hundredths of
     -- a percentage point and amounts in cents. Reject any loss of precision.
-    select c.amount,case when c.scope='domestic' and c.category='service'
+    select c.amount,c.actual_date,p.id,p.at,
+      exists(select from billing.actions undo where undo.entity_id=p.entity_id and undo.document_id=p.document_id
+        and undo.kind='reverse' and undo.data->>'payment_id'=p.id::text
+        and (undo.data->>'amount')::numeric=c.amount) as cancelled,
+      case when c.scope='domestic' and c.category='service'
                  and c.amount>0 and bands.checked and bands.total=c.amount
                  and bands.n between 1 and 32 and bands.n=bands.unique_rates
       then encode(sha256(convert_to('fr:212|EUR|MEN|'||c.actual_date||'|'||bands.parts,'UTF8')),'hex')
       end as digest
     from billing_api.report_contributions c
+    join billing.actions p on p.entity_id=c.entity_id and p.document_id=c.document_id
+      and p.id=c.source_id and p.kind='payment'
     cross join lateral (
       select sum(x.part) total,
         count(*) filter(where x.part>0) n,
@@ -154,6 +160,11 @@ returns jsonb language sql stable security invoker set search_path='' as $$
   ), comparison as (
     select r.n received_count,l.n local_count,r.keys remote_keys,l.keys local_keys,
       rev.n reversed_count,rev.total reversed_total,
+      r.n=r.detailed and r.n=r.distinct_keys and l.n=l.detailed and l.n=l.distinct_keys and r.keys=l.keys
+        and rev.n=(select count(*) from local_entries where cancelled)
+        and rev.total=(select sum(amount) from local_entries where cancelled)
+        and not exists(select from billing.documents adj where adj.entity_id=p_entity
+          and adj.original_id=p_document and adj.status='issued') as exact_reversal,
       exists(select from history having bool_or(code='api:validated')
         or count(distinct code) filter(where code in ('fr:200','fr:201','fr:202','fr:203'))=4) validated,
       case
@@ -178,6 +189,11 @@ returns jsonb language sql stable security invoker set search_path='' as $$
   -- when all the keys from one side are unique and present on the other.
   select case when result is not null then jsonb_build_object(
     'check',case when result='matched' and not validated then 'unavailable' else result end,
+    -- Read-only explanation of a possible adjustment. Keep payment IDs and
+    -- fingerprints on the server. No match is inferred from the amount alone.
+    'projection',case when result='correction' and reversed_count>0 and validated and exact_reversal then
+      (select jsonb_agg(jsonb_build_object('cents',amount*100,'day',actual_date,'cancelled',cancelled)
+         order by at,id) from local_entries) end,
     'summary',case
       when result='correction' and reversed_count>0 then
         jsonb_build_object('reversed',reversed_count,'reversed_amount',reversed_total)
@@ -207,6 +223,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$
     'sandbox',coalesce(l.outcome,case when a.document_id is not null then 'reconciliation_required' end),
     'history_complete',case when l.outcome='submitted' then coalesce(s.complete,false) end,
     'payment_check',review.result->>'check','payment_summary',review.result->'summary',
+    'payment_projection',review.result->'projection',
     'xml',convert_from(t.xml_bytes,'UTF8'),'sha256',encode(t.sha256,'hex'),'events',coalesce((
       select jsonb_agg(jsonb_build_object('provider',e.provider,'code',e.code,'at',e.occurred_at)
         order by e.occurred_at,e.event_id)

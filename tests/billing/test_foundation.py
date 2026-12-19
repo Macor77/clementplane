@@ -1326,6 +1326,7 @@ class BillingTest(unittest.TestCase):
                     self.assertEqual(value(conn,check,(self.entity,doc)),expected)
                     result=value(conn,"select billing_api.delivery(%s,%s)",(self.entity,doc))
                     self.assertEqual(result["payment_summary"],summaries.get(tuple(keys)))
+                    self.assertIsNone(result["payment_projection"])
                     self.assertNotIn(a,json.dumps(result))
                     self.assertNotIn(b,json.dumps(result))
                     self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(120,180))
@@ -1345,6 +1346,23 @@ class BillingTest(unittest.TestCase):
             self.assertFalse(draft["ready"])
             self.assertEqual(len(draft["review"]),1)
             self.assertEqual([x["amount"] for row in draft["domestic"] for x in row["subtotals"]],["45.00"])
+            # Compare the same two positive receipts after the local reversal.
+            # No negative message may be inferred or sent by the reader.
+            for keys in ([a,b],[b,a],[a,a],[a,None],[b],[a,b,other_date],[other_date,b]):
+                with self.subTest(reversal=keys),conn.transaction(force_rollback=True):
+                    run=start(conn)["runId"]
+                    cursor=append(conn,5,["fr:212"]*len(keys),run,digests=keys)
+                    delivery="select billing_api.delivery(%s,%s)"
+                    self.assertIsNone(value(conn,delivery,(self.entity,doc))["payment_projection"])
+                    self.assertTrue(finish(conn,run,cursor))
+                    verified=value(conn,delivery,(self.entity,doc))
+                    self.assertEqual(verified["payment_check"],"correction")
+                    expected=[dict(cents=7500,day=day,cancelled=True),dict(cents=4500,day=day,cancelled=False)]
+                    self.assertEqual(verified["payment_projection"],expected if keys in ([a,b],[b,a]) else None)
+                    self.assertEqual(conn.execute(balance,(self.entity,doc)).fetchone(),(45,255))
+                    self.assertIsNone(value(conn,preview,(self.entity,doc,first)))
+                    self.assertNotIn(a,json.dumps(verified))
+                    self.assertNotIn(b,json.dumps(verified))
             self.assertEqual(value(conn,"select count(*) from billing.transmission_events where entity_id=%s",
                                    (self.entity,)),5)
             self.assertEqual(value(conn,"select count(*) from billing.sandbox_attempts where entity_id=%s",

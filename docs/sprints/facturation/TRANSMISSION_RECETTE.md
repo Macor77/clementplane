@@ -160,3 +160,7 @@ Ces changements concernent la base jetable et des réponses injectées. Aucun dr
 | Preuve dans le fichier | Sur TEST-4, une réponse de réservation est perdue après écriture. Le scénario compare le XML téléchargé au contenu réservé et vérifie exactement un EndpointID acheteur de schéma 0225, avec le service FORMATION. |
 
 **Limites.** La démo autonome reste hors ligne. Les autres clients fictifs utilisent les lignes de la base de recette. Les contrôles de préparation ne font pas d’appel réseau dans une transaction. Avant une ouverture, relier la vérification distante à la politique d’accès de l’environnement retenu, définir la fraîcheur des données et la conduite à tenir en cas de panne, puis valider le parcours sur un appareil physique. Les numéros techniques des deux sociétés du bac à sable restent isolés de la recherche publique. Aucun changement de production.
+
+## Relecture dans l’application · 19 décembre 2026
+
+Le même calcul de mouvements est désormais utilisé dans la [fiche de transmission de la version de recette](RECETTE_SERVEUR.md#détail-de-la-correction-simulée--19-décembre-2026). Son ouverture ne constitue ni une demande de transmission ni un accusé de réception de la correction. Les essais du prestataire restent séparés de cette interface.

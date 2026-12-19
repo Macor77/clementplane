@@ -651,6 +651,17 @@ try {
   await expect(page.locator('.bill-receipt strong')).toHaveText('Encaissement à vérifier');
   await expect(page.locator('.bill-receipt p')).toContainText('75,00');
   await expect(page.locator('.bill-receipt p')).toContainText('Aucune correction externe envoyée');
+  const correction=page.locator('.bill-correction');
+  const beforeDetails=financialReads.length;
+  await correction.locator('summary').press('Enter');
+  await expect(correction.locator('dd')).toHaveText([/\+75,00/,/\+45,00/,/−75,00/,/^45,00/]);
+  await expect(correction.locator('dt').nth(2)).toContainText('versement n° 1');
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await correction.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'correction '+width);
+  }
+  assert.ok(!financialReads.slice(beforeDetails).some(name=>name.startsWith('/rpc/')&&name!=='/rpc/delivery'));
+  console.log('PASS correction simulée · +75 €, +45 €, −75 €, net de 45 €, sans déclaration ni nouvelle écriture.');
   await expect(page.locator('.bill-events li')).toHaveCount(7);
   console.log('PASS versements · 75 € puis 45 €, retour partiel puis concordance, annulation ciblée, solde 255 €, quatre largeurs.');
   await viewHistory.click();
@@ -664,6 +675,8 @@ try {
   await expect(undo).toHaveCount(0);
   await viewInvoice.click();
   await expect(page.locator('.bill-receipt p')).toContainText('2 annulations locales pour 120,00');
+  await correction.locator('summary').click();
+  await expect(correction.locator('dd').last()).toHaveText(/^0,00/);
   await expect(page.locator('.bill-events li')).toHaveCount(7);
   await page.getByRole('button',{name:/Retour aux factures/}).click();
   await page.getByRole('button',{name:'Nouvelle facture'}).click();

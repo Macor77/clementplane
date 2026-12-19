@@ -27,6 +27,8 @@ Sur la ligne d’une facture émise, choisis **Suivi**.
 - S’il reste un solde, tu peux **Relancer le client** manuellement. Vérifie l’adresse fictive, personnalise le message et choisis **Simuler l’envoi maintenant**. La relance figure dans l’historique.
 - Pour **Signaler un litige ou un impayé**, choisis la nature du problème et confirme le signalement. Les relances de cette facture sont suspendues jusqu’à la fin du suivi.
 
+Si tu as saisi un règlement par erreur, choisis **Annuler un encaissement**. Vérifie le versement et le solde affiché avant de confirmer. Si le suivi de transmission retrouve chaque versement, tu peux consulter le **Détail de la correction simulée** sur la facture. Aucun remboursement ni envoi à la plateforme n’est déclenché.
+
 ## Crée un avoir
 
 Pour essayer un avoir intégral, pars d’une facture sans règlement. Ouvre **Nouvelle facture**, sélectionne le même client, puis **Avoir** dans **Type de pièce**. Choisis le numéro dans **Pièce d’origine**. Reprends les lignes et les prix en positif, vérifie la TVA et simule l’émission. Vérifie ensuite le solde de la facture d’origine.

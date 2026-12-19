@@ -1,5 +1,35 @@
 import {money} from './display.mjs';
 import {unpairedFiscalNotice} from './providers/superpdp-events.mjs';
+import {previewMovements} from './providers/superpdp-movements.mjs';
+
+// Only server-matched positive receipts can explain an offset. This
+// description is deliberately not a provider request or an acknowledgement.
+export function correctionPreview(delivery,entity,invoice){
+  const {payment_projection:entries,payment_summary:summary,events}=delivery;
+  if(delivery.payment_check!=='correction'||delivery.history_complete!==true||
+     delivery.sandbox!=='submitted'||!Array.isArray(entries)||!entries.length||
+     !count(summary?.reversed)||!amount(summary.reversed_amount)||!Array.isArray(events))return null;
+  const codes=events.filter(e=>e.provider==='superpdp-sandbox').map(e=>e.code);
+  if(codes.filter(code=>code==='fr:212').length!==entries.length||
+     (!codes.includes('api:validated')&&!['fr:200','fr:201','fr:202','fr:203'].every(code=>codes.includes(code)))||
+     codes.some(code=>!['api:uploaded','api:validated','fr:200','fr:201','fr:202','fr:203','fr:212'].includes(code)))return null;
+  const payments=[],offsets=[];
+  for(const [i,row] of entries.entries()){
+    if(!count(row?.cents)||typeof row.cancelled!=='boolean'||typeof row.day!=='string'||
+       !/^\d{4}-\d{2}-\d{2}$/.test(row.day)||!Number.isFinite(Date.parse(row.day))||
+       new Date(row.day).toISOString().slice(0,10)!==row.day)return null;
+    const id=String(i+1),data={entity,invoice,cents:row.cents};
+    payments.push({...data,id,kind:'payment',state:'confirmed'});
+    if(row.cancelled)offsets.push({...data,id:'undo-'+id,source:id,kind:'correction',state:'local'});
+  }
+  if(offsets.length!==summary.reversed||
+     offsets.reduce((sum,o)=>sum+o.cents,0)!==Math.round(summary.reversed_amount*100))return null;
+  try{
+    const {rows,netCents}=previewMovements({entity,invoice,events:[...payments,...offsets]});
+    return {rows:rows.map(row=>({amount:row.amountCents/100,
+      day:entries[Number(row.source??row.id)-1].day,number:row.source??row.id})),net:netCents/100};
+  }catch{return null;}
+}
 
 const count=n=>Number.isSafeInteger(n)&&n>0;
 const amount=n=>Number.isFinite(n)&&n>0&&Number.isSafeInteger(Math.round(n*100));

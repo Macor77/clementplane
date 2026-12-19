@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { transmissionLabel } from '../../services/billing/providers/brevo-fixture.mjs';
-import {deliveryStatus} from '../../services/billing/delivery-status.mjs';
+import {correctionPreview,deliveryStatus} from '../../services/billing/delivery-status.mjs';
+import {displayDate,money} from '../../services/billing/display.mjs';
 import { rpc } from './client';
 import { useOperation } from './useOperation';
 import ManualHandoff from './ManualHandoff';
@@ -80,6 +81,7 @@ function DocumentDelivery({entity,documentId,command,write,client,invoiceEmail,i
   if(!delivery)return null;
   const {plan,state,xml}=delivery;
   const status=stale?null:deliveryStatus(delivery);
+  const correction=follow&&status?correctionPreview(delivery,entity,documentId):null;
   function refresh(){
     op.run(async()=>{
       generation.current++;
@@ -123,6 +125,18 @@ function DocumentDelivery({entity,documentId,command,write,client,invoiceEmail,i
     {status&&<div role="status" className={'bill-receipt bill-receipt-'+status.tone}>
       <strong>{status.title}</strong><p>{status.detail}</p>
     </div>}
+    {correction&&<details className="bill-correction">
+      <summary>Détail de la correction simulée</summary>
+      <p>Chaque versement est compté séparément. La correction retire uniquement le versement annulé.</p>
+      <dl>
+        {correction.rows.map(row=><div key={row.number+'-'+Math.sign(row.amount)}>
+          <dt>{row.amount<0?'Correction simulée du versement':'Versement'} n° {row.number} du {displayDate(row.day)}</dt>
+          <dd>{row.amount<0?'−':'+'}{money(Math.abs(row.amount))}</dd>
+        </div>)}
+        <div><dt>Net après correction simulée</dt><dd>{money(correction.net)}</dd></div>
+      </dl>
+      <small>Aucun envoi à la plateforme et aucun remboursement bancaire.</small>
+    </details>}
     {delivery.events?.length>0&&<div className="bill-events"><h4>Historique de transmission</h4>
       <ol>{[...delivery.events].reverse().map((event,index)=><li key={index}>
         <time dateTime={event.at}>{new Date(event.at).toLocaleString('fr-FR',{

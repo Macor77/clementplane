@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {deliveryStatus} from '../../services/billing/delivery-status.mjs';
+import {correctionPreview,deliveryStatus} from '../../services/billing/delivery-status.mjs';
 import {transmissionLabel} from '../../services/billing/providers/brevo-fixture.mjs';
 
 test('distingue la simulation locale, la réponse perdue et le refus immédiat',()=>{
@@ -22,6 +22,33 @@ test('la réception du dépôt ne prouve ni validation, ni paiement',()=>{
 });
 
 const timeline=(...codes)=>({sandbox:'submitted',events:codes.map(code=>({provider:'superpdp-sandbox',code}))});
+
+test('simulation de correction ciblée, versements distincts puis annulation du seul premier versement',()=>{
+  const day='2026-12-17';
+  const record={...timeline('fr:200','fr:201','fr:202','fr:203','fr:212','fr:212'),
+    payment_check:'correction',history_complete:true,payment_summary:{reversed:1,reversed_amount:75},
+    payment_projection:[{day,cents:7500,cancelled:true},{day,cents:4500,cancelled:false}]};
+  const preview=correctionPreview(record,'company','invoice');
+  assert.deepEqual(preview,{net:45,rows:[
+    {number:'1',day,amount:75},{number:'2',day,amount:45},{number:'1',day,amount:-75}]});
+  assert.equal(deliveryStatus(record).title,'Encaissement à vérifier');
+  assert.deepEqual(correctionPreview(record,'company','invoice'),preview);
+});
+
+test('aucune estimation si le rapprochement ou le montant annulé est incertain',()=>{
+  const record={...timeline('api:validated','fr:212'),payment_check:'correction',history_complete:true,
+    payment_summary:{reversed:1,reversed_amount:75},
+    payment_projection:[{day:'2026-12-17',cents:7500,cancelled:true}]};
+  assert.equal(correctionPreview(record,'company','invoice').net,0);
+  for(const change of [{history_complete:false},{payment_check:'ambiguous'},{payment_check:'mismatch'},
+    {payment_summary:{reversed:1,reversed_amount:45}},{payment_projection:null},
+    timeline('fr:212'),timeline('api:validated','fr:212','fr:213'),
+    timeline('api:validated','fr:212','fr:212'),timeline('api:validated','fr:212','ppf:refused'),
+    ...[{cents:0},{cents:7500.1},{cancelled:false},{day:'2026-02-31'}].map(patch=>
+      ({payment_projection:[{...record.payment_projection[0],...patch}]}))]){
+    assert.equal(correctionPreview({...record,...change},'company','invoice'),null);
+  }
+});
 
 test('un historique incomplet reste visible sans masquer un refus ou un rejet déjà lu',()=>{
   const partial=(...codes)=>deliveryStatus({...timeline(...codes),history_complete:false});

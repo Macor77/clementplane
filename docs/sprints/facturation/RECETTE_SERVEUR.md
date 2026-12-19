@@ -161,4 +161,13 @@ Le formulaire joint le solde consulté à chaque paiement et annulation. Sous ve
 
 Le rapprochement partiel exige des montants, dates et taux complets et une correspondance unique pour tous les éléments d’un côté. Aucun montant déduit d’un retour incomplet, contradictoire ou dupliqué n’est proposé. Les signaux supplémentaires sont à vérifier. Les empreintes restent hors du navigateur.
 
-L’[opération de déclaration](https://www.superpdp.tech/openapi/#superpdp/tag/invoice_events/POST/v1.beta/invoice_events) décrit le montant négatif pour un remboursement d’acompte. Le cas testé ici concerne une erreur de saisie sur une facture de services. Aucune déclaration négative, seconde déclaration externe, relance ni correction fournisseur n’est lancée par ces essais. La procédure de régularisation et les règles de cumul restent à confirmer avec SUPER PDP.
+L’[opération de déclaration](https://www.superpdp.tech/openapi/#superpdp/tag/invoice_events/POST/v1.beta/invoice_events) décrit le montant négatif pour un remboursement d’acompte. Le cas testé ici concerne une erreur de saisie sur une facture de services. Aucune déclaration négative, seconde déclaration externe, relance ni correction fournisseur n’est lancée par ces essais. La [réponse du support du 18 décembre](DONNEES_ET_CONTRATS.md#encaissements--réponse-du-support-du-18-décembre-2026) a ensuite confirmé un montant par versement et le principe du montant négatif pour cette correction. Les détails de mise en œuvre et la validation chez le prestataire restent ouverts.
+
+
+## Détail de la correction simulée · 19 décembre 2026
+
+Le [suivi sur la facture](../../../src/billing/Delivery.jsx) propose une explication repliable après une annulation locale lorsque chaque règlement initial correspond à un retour distinct et vérifié. Exemple sur une facture fictive de 300 € TTC avec deux versements de 75 € et 45 €. La correction du premier donne trois lignes de +75 €, +45 € et −75 €. Le montant net est de 45 € et le solde de la facture reste de 255 €. Une seconde annulation des 45 € donne un net nul.
+
+Le [rapprochement](../../../supabase/operations/billing/040_sandbox_receipts.sql) vérifie que le journal est complet et que les dates, montants et ventilations de TVA des versements sont concordants et uniques, indépendamment de l’ordre des retours. Un cumul de 120 € à la place des deux versements, une date différente, un retour manquant, un doublon ou une pièce rectificative empêchent cette projection. Les empreintes et les références techniques des paiements restent sur le serveur. Le contrôle final de l’écran écarte aussi les codes inattendus et les réponses périmées.
+
+Le statut reste « Encaissement à vérifier ». Le détail n’effectue aucune écriture, aucun envoi de statut et aucun remboursement. Le lanceur isolé et les droits des comptes de recette sont inchangés. Avant un essai externe, obtenir un exemple de ventilation, de datation et de rattachement à la déclaration initiale.

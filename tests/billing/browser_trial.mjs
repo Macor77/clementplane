@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { chromium, expect } from '@playwright/test';
 import { transferFixtures } from '../../services/billing/portable.mjs';
+import {testCreditDraft} from './credit_trial.mjs';
 import {testGroupedSessions} from './grouped_sessions.mjs';
 import {testSessions} from './session_trial.mjs';
 import {testIssuers} from './issuer_trial.mjs';
@@ -406,6 +407,10 @@ try {
   await expect(page.locator('.bill-lines')).toContainText('Chelles (77)');
   await expect(page.locator('.bill-paper')).toContainText('FR49 0000 0000 0000 0000 0000 001');
   await expect(page.locator('.bill-paper')).not.toContainText('Missions à facturer');
+  const readyPdf=page.getByText('PDF archivé · Copie vérifiée',{exact:true});
+  await expect(readyPdf).toBeVisible({timeout:15000});
+  await testCreditDraft(page);
+  await expect(readyPdf).toBeVisible();
   await page.locator('.bill-paper').evaluate(el=>el.scrollIntoView({block:'start'}));
   await capture(page,'facture-mobile.png');
   const download=page.waitForEvent('download');await page.getByRole('button',{name:'Télécharger le PDF'}).click();
@@ -527,6 +532,7 @@ try {
   await expect(page.getByRole('button',{name:'Télécharger preuve-test.pdf'})).toBeVisible();
   await page.getByRole('button',{name:'Voir la facture et le PDF'}).click();
   await expect(page.locator('.bill-paper')).toContainText('TEST-1');
+  await expect(page.getByRole('button',{name:'Préparer un avoir'})).toHaveCount(0);
   // No route replacement. A separate local operator records a return while
   // the trainer's invoice is open. The browser has only the owner's session.
   assert.equal(simulatedHistory,undefined);
@@ -653,6 +659,7 @@ try {
   await expect(page.locator('.bill-receipt p')).toContainText('75,00');
   await expect(page.locator('.bill-receipt p')).toContainText('Aucune correction externe envoyée');
   const correction=page.locator('.bill-correction');
+  await expect(readyPdf).toBeVisible();
   const beforeDetails=financialReads.length;
   await correction.locator('summary').press('Enter');
   await expect(correction.locator('dd')).toHaveText([/\+75,00/,/\+45,00/,/−75,00/,/^45,00/]);
@@ -691,6 +698,13 @@ try {
   await expect(review.locator('.bill-series-estimate')).toContainText('TEST-2');
   await page.getByRole('button',{name:'Confirmer l’émission fictive'}).click({timeout:8000});
   await expect(page.locator('.bill-paper')).toContainText('TEST-2');
+  await expect(page.getByRole('button',{name:'Préparer un avoir'})).toHaveCount(0);
+  await expect(readyPdf).toBeVisible({timeout:15000});
+  const creditFile=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Télécharger le PDF'}).click();
+  const creditPdf=await readFile(await (await creditFile).path());
+  assert.ok(!creditPdf.equals(pdfBytes));
+  assert.ok((await PDFDocument.load(creditPdf)).getPageCount()>=1);
   console.log('PASS numérotation · premier numéro, absence de série, panne, autre entreprise, reprise et avoir suivant sans réservation.');
   await expect(page.locator('.bill-paper')).toContainText('TEST-1');
   await page.getByRole('button',{name:'Simuler la transmission'}).click();
@@ -720,7 +734,11 @@ try {
   assert.equal(finalBundle.actions.filter(a=>a.kind==='reminder').length,1);
   assert.equal(finalBundle.transmission_events.length,7);
   assert.equal(finalBundle.sandbox_attempts.length,1);
-  assert.equal(finalBundle.recovery_index_version,2);
+  assert.equal(finalBundle.recovery_index_version,3);
+  assert.equal(finalBundle.pdf_copies.length,2);
+  const stored=new Map(finalBundle.pdf_copies.map(p=>[p.document_id,Buffer.from(p.base64,'base64')]));
+  assert.ok(stored.get(byKind('invoice').id).equals(pdfBytes));
+  assert.ok(stored.get(byKind('credit').id).equals(creditPdf));
   assert.equal(finalBundle.recovery_index.counts.evidence,1);
   assert.equal(Object.keys(finalBundle.recovery_index.payments).length,4);
   for(const damage of [
@@ -745,8 +763,10 @@ try {
   const copies=[];
   await transferFixtures(finalBundle,finalBundle.entity.id,(entry,bytes)=>{
     if(entry.format==='xml')copies.push(bytes.toString());
+    if(entry.format==='pdf')assert.ok(stored.get(entry.documentId).equals(bytes));
   });
   assert.deepEqual(copies.sort(),[creditXml,xmlBytes.toString()].sort());
+  console.log('PASS PDF archivés · facture et avoir identiques entre serveur, téléchargements, export paginé et restitution.');
   console.log('PASS correction · annulations de 75 € puis 45 €, retour à 300 €, avoir intégral relié, solde nul, relances bloquées, deux originaux exportés.');
   await page.goto(base+'/formateur/facturation');
   await expect(page.locator('.billing')).toContainText('TEST-1');
@@ -771,6 +791,7 @@ try {
   await page.getByRole('button',{name:'Émettre en simulation'}).click();
   await page.getByRole('button',{name:'Confirmer l’émission fictive'}).click({timeout:8000});
   await expect(page.locator('.bill-paper')).toContainText('TEST-3');
+  await expect(readyPdf).toBeVisible({timeout:15000});
   const manualSection=page.getByRole('region',{name:'Choix de transmission'});
   const autoCount=financialReads.filter(p=>p==='/rpc/prepare_delivery').length;
   await expect(manualSection).toContainText('À transmettre');
@@ -929,6 +950,7 @@ try {
   await expect(recipientSummary).toContainText('000000010_FORMATION');
   await confirmIssue.click({timeout:8000});
   await expect(page.locator('.bill-paper')).toContainText('TEST-4');
+  await expect(readyPdf).toBeVisible({timeout:15000});
   await expect(page.locator('.bill-paper')).toContainText(correctedBuyer);
   console.log('PASS deux onglets · fiche client corrigée, premier essai bloqué, service conservé, un seul numéro attribué.');
   assert.ok(directoryReads.every(s=>/^00000[0-9]{4}$/.test(s)));

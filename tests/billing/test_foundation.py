@@ -2107,7 +2107,7 @@ class BillingTest(unittest.TestCase):
         self.assertNotEqual(target.port,self.pg.port)
         # Reconstruct the fixture roles separately. The backup has no role passwords.
         with target.connect() as conn:
-            conn.execute("create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; create role billing_writer nologin noinherit nobypassrls; create role billing_report_worker nologin noinherit nobypassrls;")
+            conn.execute("create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; create role billing_writer nologin noinherit nobypassrls; create role billing_report_worker nologin noinherit nobypassrls; create role billing_pdf_worker nologin noinherit nobypassrls;")
         archive=target.base/"restored.dump"
         archive.write_bytes(vault.restore("cluster","snapshot"))
         target.tool("pg_restore","--exit-on-error","--single-transaction","-d","postgres",archive)

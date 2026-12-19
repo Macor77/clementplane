@@ -5,12 +5,14 @@ import hmac
 import json
 import os
 import subprocess
+import sys
+from threading import Event, Thread
 import time
 from uuid import uuid4
 
 from psycopg.types.json import Jsonb
 
-from cluster import ROOT
+from cluster import ROOT, Cluster
 from test_gateway import GatewayTest
 
 
@@ -48,12 +50,63 @@ def provider_return(fixture,second):
             raise AssertionError("Incomplete history")
 
 
+def restore_pdf_copies(fixture):
+    """Compare the exact application files, without installing a PDF worker on the target."""
+    from datetime import date
+    from services.billing.fixture_vault import FixtureVault
+
+    def originals(cluster):
+        with cluster.connect(role="authenticated", user=fixture.owner) as conn:
+            rows = conn.execute("""select number,billing_api.document_pdf(entity_id,id)
+                from billing.documents where entity_id=%s and status='issued'
+                and snapshot->'pdf_archive'='1'::jsonb""",(fixture.entity,)).fetchall()
+        copies = {}
+        for number, row in rows:
+            pdf = base64.b64decode(row["base64"])
+            if row["state"]!="ready" or row["number"]!=number or hashlib.sha256(pdf).hexdigest()!=row["sha256"]:
+                raise AssertionError("Unexpected archived PDF")
+            copies[number] = pdf
+        return copies
+
+    before = originals(fixture.pg)
+    if not {"TEST-1","TEST-2","TEST-3","TEST-4"}.issubset(before):
+        raise AssertionError("Missing PDF before recovery")
+    vault = FixtureVault(":memory:", os.urandom(32))
+    target = Cluster()
+    try:
+        source = fixture.pg.base/"pdf-trial.dump"
+        fixture.pg.tool("pg_dump","-Fc","-f",source,"postgres")
+        vault.archive("cluster","billing",date.today(),source.read_bytes())
+        source.unlink()
+        target.start()
+        with target.connect() as conn:
+            conn.execute("""create role anon nologin; create role authenticated nologin;
+                create role service_role nologin bypassrls;
+                create role billing_writer nologin noinherit nobypassrls;
+                create role billing_report_worker nologin noinherit nobypassrls;
+                create role billing_pdf_worker nologin noinherit nobypassrls;""")
+        restored = target.base/"restored.dump"
+        restored.write_bytes(vault.restore("cluster","billing"))
+        target.tool("pg_restore","--exit-on-error","--single-transaction","-d","postgres",restored)
+        if originals(target)!=before:
+            raise AssertionError("PDF bytes changed during restore")
+        print("PASS restauration sur un autre serveur · PDF de facture et d’avoir conservés sans nouvelle génération.")
+    finally:
+        target.close()
+        vault.close()
+
+
 def run():
+    sys.path.insert(0,str(ROOT))
+    from services.billing.pdf_worker import run_local_worker
+    stop = Event()
+    renderer = None
     try:
         GatewayTest.setUpClass()
         fixture=GatewayTest
         mission,assignment,org,example,second=[str(uuid4()) for _ in range(5)]
         with fixture.pg.connect() as conn:
+            conn.execute("insert into billing.pdf_issuers values (%s)", (fixture.entity,))
             conn.execute("update billing.entities set routing_address=siren,recovery_notice='Indemnité de test',penalty_notice='Pénalités de test',discount_notice='Sans escompte',french_services=true,reform_group='large_eti',tax_basis='cash' where id=%s",(fixture.entity,))
             conn.execute("update billing.customers set fiscal_verified=true,siren='000000001',routing_address='000000001' where entity_id=%s",(fixture.entity,))
             conn.execute("""insert into billing.fixture_recipient_entries(entity_id,siren,address,active)
@@ -90,6 +143,8 @@ def run():
                    BILLING_TRIAL_GATEWAY=fixture.base,BILLING_TRIAL_OWNER=fixture.owner,BILLING_TRIAL_TOKEN=token,
                    BILLING_TRIAL_OTHER=fixture.other,BILLING_TRIAL_OTHER_TOKEN=local_session(fixture.other),
                    BILLING_TRIAL_OTHER_TRAINER=other_trainer,BILLING_TRIAL_TRAINER=trainer,BILLING_TRIAL_MISSION=mission,BILLING_TRIAL_ASSIGNMENT=assignment,BILLING_TRIAL_SITE=str(directory))
+        renderer = Thread(target=run_local_worker, args=(fixture.pg.connect, [fixture.entity], stop, 0.3), daemon=True)
+        renderer.start()
         with subprocess.Popen(["node","tests/billing/browser_trial.mjs"],cwd=ROOT,env=env,
                               stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as client:
             try:
@@ -159,7 +214,15 @@ def run():
             finally:
                 if client.poll() is None:
                     client.terminate()
+        stop.set()
+        renderer.join(timeout=35)
+        if renderer.is_alive():
+            raise AssertionError("Renderer still active")
+        restore_pdf_copies(fixture)
     finally:
+        stop.set()
+        if renderer is not None and renderer.is_alive():
+            renderer.join(timeout=35)
         GatewayTest.doClassCleanups()
 
 

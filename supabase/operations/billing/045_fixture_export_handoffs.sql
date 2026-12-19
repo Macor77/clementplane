@@ -73,11 +73,26 @@ begin
     'sandbox_links',coalesce((select jsonb_agg(l order by l.document_id)
       from billing.sandbox_links l where l.entity_id=p_entity),'[]'),
     'exports',coalesce((select jsonb_agg(to_jsonb(x)-'session_digest' order by x.requested_at,x.id) from billing.export_log x where x.entity_id=p_entity),'[]'),
+    'pdf_expected',(select count(*) from billing.documents d
+      where d.entity_id=p_entity and d.status='issued' and d.snapshot->'pdf_archive'='1'::jsonb),
+    'pdf_copies',coalesce((select jsonb_agg(jsonb_build_object('entity_id',p.entity_id,'document_id',p.document_id,
+      'source_sha256',encode(p.source_sha256,'hex'),'sha256',encode(p.sha256,'hex'),
+      'base64',case when p_paged then billing.part_descriptor(p.document_id,p.content)
+      else to_jsonb(encode(p.content,'base64')) end) order by p.document_id)
+      from billing.pdf_copies p join billing.archives a on a.entity_id=p.entity_id and a.document_id=p.document_id
+      and a.format='snapshot-json-v1' and a.sha256=p.source_sha256 where p.entity_id=p_entity),'[]'),
     'archives',coalesce((select jsonb_agg(jsonb_build_object('document_id',a.document_id,'format',a.format,
       'sha256',encode(a.sha256,'hex'),'base64',case when p_paged then billing.part_descriptor(a.document_id,a.content)
       else to_jsonb(encode(a.content,'base64')) end) order by a.document_id,a.format)
       from billing.archives a where a.entity_id=p_entity),'[]'))
     into strict bundle from billing.entities e where e.id=p_entity;
+  -- Count in the same statement so that a concurrent issuance cannot make
+  -- a partially prepared bundle look complete.
+  if (bundle->>'pdf_expected')::int<>jsonb_array_length(bundle->'pdf_copies') then
+    raise exception 'BILLING_PDF_PENDING';
+  end if;
+  if (bundle->>'pdf_expected')::int=0 then bundle:=bundle-'pdf_copies'; end if;
+  bundle:=bundle-'pdf_expected';
   -- Bind each original to its document independently of the array order.
   -- Derive this inventory from the same snapshot. The receipt for the
   -- encrypted copy is still required to authenticate the entire export.
@@ -99,6 +114,12 @@ begin
         jsonb_build_array(a->'document_id',a->'kind',a->'data'->'amount',a->'data'->'payment_id',a->'data'->'date'))
         from jsonb_array_elements(bundle->'actions') a where a->>'kind' in ('payment','reverse')),'{}'::jsonb)
   ));
+  if bundle ? 'pdf_copies' then
+    bundle:=jsonb_set(bundle,'{recovery_index_version}','3');
+    bundle:=jsonb_set(bundle,'{recovery_index,pdf_copies}',(
+      select jsonb_object_agg(p->>'document_id',jsonb_build_array(p->'source_sha256',p->'sha256'))
+      from jsonb_array_elements(bundle->'pdf_copies') p));
+  end if;
   if p_paged then return jsonb_build_object('entity_id',p_entity,'export_id',ticket,'bundle',bundle); end if;
   return bundle;
 end $$;

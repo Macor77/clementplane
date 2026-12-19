@@ -173,9 +173,25 @@ Recueillir auprès des participants les difficultés, erreurs et besoins non cou
 
 ## Contrôle de restitution
 
+### PDF conservés à l’émission · 19 décembre 2026
+
+Cette évolution concerne les émetteurs fictifs explicitement inscrits dans `billing.pdf_issuers` avant émission. Dans ce cas seulement, une nouvelle pièce porte `pdf_archive = 1`. Le [script de recette 032](../../../supabase/operations/billing/032_pdf_copies.sql) met le travail en attente dans la même transaction que l’archivage du JSON. Le navigateur ne fournit jamais les octets à conserver.
+
+Le [processus de rendu](../../../services/billing/pdf_worker.py) lit la source figée sur le serveur local, en vérifie l’empreinte et confie la génération à Node avec les dépendances du projet. Il contrôle la lisibilité du PDF et conserve les octets une seule fois. La réservation expire au bout de deux minutes. En cas d’échec de rendu, le délai de reprise passe de quinze secondes à une heure au maximum. Une ancienne réservation ne peut pas remplacer la copie. Le propriétaire ou un autre membre autorisé peut consulter la pièce tant que son accès est actif. Seul le propriétaire avec second facteur peut récupérer un export complet.
+
+| Contrôle | Preuve et portée |
+| --- | --- |
+| [Lecture d’une pièce](../../../tests/billing/read-pdf.test.mjs) | Vérification de l’émetteur, de l’identifiant, du numéro et de l’empreinte avant téléchargement. En cas de coupure ou de copie incohérente, l’écran propose de réessayer. |
+| [Accès et reprise](../../../tests/billing/test_pdf_worker.py) | Processus privé, expiration de la réservation, copie immuable, blocage du courriel simulé et de l’export en attente de PDF. |
+| [Restitution](../../../tests/billing/browser_trial.py) | Comparaison des PDF de facture et d’avoir sur le parcours Chromium, puis sauvegarde chiffrée et relecture depuis une seconde base PostgreSQL sans processus de rendu. |
+| [Export paginé](../../../tests/billing/export-pages.test.mjs) et [coffre](../../../tests/billing/test_pdf_vault.py) | L’inventaire v3 associe à chaque pièce marquée l’empreinte du JSON et celle du PDF. La suppression d’une copie ou sa permutation avec une autre bloque la restitution. |
+| Volume complémentaire local | 1 000 PDF de simulation, un brouillon et un justificatif de 1 Mio sur PostgreSQL embarqué sans extension bancaire. 97 appels après l’inventaire, contrôle final compris. Comparaison des octets de chaque PDF après restauration et transfert. |
+
+**En cas de panne**, conserver l’instantané, contrôler les travaux en attente et les échecs de rendu, corriger la cause et relancer le processus pour les seuls émetteurs de recette autorisés. Ne pas émettre une seconde facture. Un PDF attendu mais absent bloque le téléchargement de ce PDF et l’export complet. L’ancienne impression depuis le navigateur reste distincte. Un document non marqué conserve son rendu reconstitué. Les copies figées sont limitées à 8 Mio par pièce. Les polices, le traitement des caractères non représentables, le stockage indépendant protégé, les délais de reprise et la conservation des originaux réellement transmis restent à valider avant ouverture.
+
 ### Export du propriétaire par lots · 19 décembre 2026
 
-Depuis les paramètres, le [téléchargement](../../../src/billing/OwnerExport.jsx) conserve un seul fichier JSON avec l’inventaire de version 2. Le [serveur de recette](../../../supabase/operations/billing/049_export_pages.sql) prépare en une seule lecture les historiques et l’inventaire. Pour les documents, archives, justificatifs et XML automatiques ou manuels, il indique leur taille et leur empreinte. Les contenus sont lus par lots successifs de 32 fragments au maximum et de 512 Kio au total avant encodage par réponse. Aucun fichier temporaire n’est stocké sur le serveur. Le journal conserve une seule demande et son empreinte de session, absente des copies.
+Depuis les paramètres, le [téléchargement](../../../src/billing/OwnerExport.jsx) conserve un seul fichier JSON avec l’inventaire de version 3 s’il contient des PDF figés, sinon de version 2. Le [serveur de recette](../../../supabase/operations/billing/049_export_pages.sql) prépare en une seule lecture les historiques et l’inventaire. Pour les documents, archives, justificatifs et XML automatiques ou manuels, il indique leur taille et leur empreinte. Les contenus sont lus par lots successifs de 32 fragments au maximum et de 512 Kio au total avant encodage par réponse. Aucun fichier temporaire n’est stocké sur le serveur. Le journal conserve une seule demande et son empreinte de session, absente des copies.
 
 Chaque lot et l’ultime contrôle exigent le même émetteur, le même propriétaire habilité dans le pilote, une session identique et un second facteur vérifié. La demande peut être relue pendant une heure en recette. Le [lecteur](../../../services/billing/export-pages.mjs) contrôle la correspondance des fragments et les empreintes des contenus avant le téléchargement. Un brouillon modifié entre l’inventaire et sa lecture interrompt la préparation. Une page peut être redemandée. Depuis l’interface, le formateur relance un nouvel export en cas de coupure.
 
@@ -189,7 +205,7 @@ Les historiques et l’inventaire initial restent regroupés en mémoire. La tai
 
 ### Préparer toutes les copies avant restitution · 19 décembre 2026
 
-L’[outil de restitution](../../../services/billing/portable.mjs) vérifie que chaque PDF et chaque courriel simulé peuvent être préparés avant de créer le dossier ou de remettre le premier fichier à un autre outil. Le message indique le rang de la pièce et le point à vérifier, sans imprimer le nom du client ni son adresse. Les rendus sont calculés une première fois pour le contrôle puis recréés un par un pour la copie. Le lot JSON reste en mémoire.
+L’[outil de restitution](../../../services/billing/portable.mjs) vérifie que chaque PDF et chaque courriel simulé peuvent être préparés avant de créer le dossier ou de remettre le premier fichier à un autre outil. Le message indique le rang de la pièce et le point à vérifier, sans imprimer le nom du client ni son adresse. Les PDF figés sont repris tels quels. Pour les anciennes pièces, le rendu est calculé une première fois pour le contrôle puis recréé un document à la fois pour la copie. Le lot JSON reste en mémoire.
 
 Les [essais de restitution](../../../tests/billing/portable_trial.mjs) couvrent le dernier PDF avec un caractère non pris en charge par la police et le dernier courriel sans autorisation exploitable. Ces erreurs laissent le dossier de destination absent et le destinataire sans fichier. Une panne de disque pendant la copie exige toujours une reprise et une vérification du reçu. Ce contrôle ne remplace ni la prise en charge complète des caractères ni la conservation du PDF effectivement remis.
 

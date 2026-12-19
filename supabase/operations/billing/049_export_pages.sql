@@ -46,6 +46,9 @@ begin
       when 'documents' then
         select convert_to(to_jsonb(d)::text,'UTF8') into payload from billing.documents d
           where d.entity_id=p_entity and d.id=target and d.discarded_at is null;
+      when 'pdf_copies' then
+        select p.content into payload from billing.pdf_copies p
+          where p.entity_id=p_entity and p.document_id=target;
       when 'archives' then
         select a.content into payload from billing.archives a
           where a.entity_id=p_entity and a.document_id=target and a.format='snapshot-json-v1';

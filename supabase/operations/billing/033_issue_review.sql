@@ -89,7 +89,7 @@ begin
     status='issued' and customer_id=p_customer) then raise exception 'BILLING_ORIGINAL_UNAVAILABLE'; end if;
   begin
     total:=billing.priced_lines(p_content->'lines');
-    if jsonb_array_length(coalesce(p_content->'deposits','[]'))>0 then
+    if (p_original is not null and p_kind in ('credit','correction')) or jsonb_array_length(coalesce(p_content->'deposits','[]'))>0 then
       total:=billing.preview_document(p_entity,p_customer,p_kind,p_original,p_content);
     end if;
     net:=(total->>'net')::numeric;
@@ -262,6 +262,9 @@ begin
     'terms',coalesce(nullif(btrim(d.content->>'terms'),''),buyer.payment_terms,seller.default_terms),
     'reference',d.content->>'reference','notes',d.content->>'notes','service_date',(d.content->>'service_date')::date,
     'due_date',due_on,'amounts',total,'notices',seller.notices,'missions',coalesce(d.content->'missions','[]'));
+  if exists(select from billing.pdf_issuers where entity_id=p_entity) then
+    frozen:=frozen||jsonb_build_object('pdf_archive',1);
+  end if;
   if billing.fixture_route_match(seller,buyer) then
     frozen:=frozen||jsonb_build_object('sandbox_route_verified',true);
   elsif buyer.category='business' and buyer.country='FR' and from_directory then

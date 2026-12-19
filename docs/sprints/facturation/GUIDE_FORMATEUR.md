@@ -20,7 +20,7 @@ Vérifie la TVA et l’échéance. Choisis **Enregistrer le brouillon** avant de
 2. Choisis **Émettre en simulation**. Complète les champs signalés si nécessaire. Si tu vois **Exemple public**, choisis un client fictif du pilote pour poursuivre.
 3. Le numéro affiché est une estimation. Choisis **Confirmer l’émission fictive** pour figer la facture et lui attribuer son numéro définitif dans la simulation.
 
-Dans **Factures**, sélectionne le numéro de la facture pour consulter le PDF.
+Dans **Factures**, sélectionne le numéro de la facture pour consulter le PDF. Quand « PDF archivé · Copie vérifiée » apparaît, **Télécharger le PDF** récupère le fichier conservé lors de la simulation. **Imprimer le détail** imprime la page affichée. Les anciens PDF reconstitués sont signalés. Si le fichier est indisponible, choisis **Réessayer le PDF**. Inutile de créer une autre facture.
 
 ## Suis les règlements
 
@@ -34,7 +34,11 @@ Si tu as saisi un règlement par erreur, choisis **Annuler un encaissement**. V�
 
 ## Crée un avoir
 
-Pour essayer un avoir intégral, pars d’une facture sans règlement. Ouvre **Nouvelle facture**, sélectionne le même client, puis **Avoir** dans **Type de pièce**. Choisis le numéro dans **Pièce d’origine**. Reprends les lignes et les prix en positif, vérifie la TVA et simule l’émission. Vérifie ensuite le solde de la facture d’origine.
+Ouvre une facture d’essai sans acompte, sans paiement et sans avoir, puis choisis **Préparer un avoir**. Les lignes, les dates, les prix, les remises et les taux de TVA sont repris. Pour essayer un avoir partiel, adapte les lignes. Le montant se saisit en positif.
+
+Vérifie le client et le numéro d’origine, puis prévisualise. Tu peux conserver le brouillon ou abandonner sans modifier la facture. Seule la confirmation de l’émission fictive déduit l’avoir du solde. Sur une facture de 300 € sans règlement, un avoir de 300 € ramène le solde à zéro.
+
+Si le raccourci n’apparaît pas, passe par **Nouvelle facture**, sélectionne le même client puis **Avoir** dans **Type de pièce**. Choisis la **Pièce d’origine**. Tiens compte des avoirs déjà émis pour chaque taux de TVA. Un avoir ne déclenche aucun remboursement.
 
 ## Exporte tes données
 

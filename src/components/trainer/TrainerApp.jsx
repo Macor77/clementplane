@@ -85,7 +85,7 @@ function TrainerShell() {
     signOut,
   } = useAuth();
 
-  const { scope: pilot, paused } = usePilotAccess(session, trainerProfile.id, location.pathname);
+  const { scope: pilot, paused, privacy } = usePilotAccess(session, trainerProfile.id, location.pathname);
   const displayName =
     [profile?.first_name, profile?.last_name]
       .filter(Boolean)
@@ -169,7 +169,7 @@ function TrainerShell() {
         <GoogleCalendarInvitation />
         <Routes>
           {billingEnabled && <Route path="/formateur/facturation/*" element={
-            <PilotScreen scope={pilot} paused={paused} denied={<Navigate replace to="/formateur/planning" />}>
+            <PilotScreen scope={pilot} paused={paused} privacy={privacy} denied={<Navigate replace to="/formateur/planning" />}>
               <Suspense fallback={<span role="status">Chargement…</span>}>
                 <BillingPage />
               </Suspense>

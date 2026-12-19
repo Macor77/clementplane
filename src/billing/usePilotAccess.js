@@ -1,4 +1,4 @@
-import {createContext, useContext, useEffect, useState} from 'react';
+import {createContext, useContext, useEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {supabase} from '../lib/supabaseClient';
 import {billingEnabled} from './config';
@@ -27,11 +27,15 @@ export function usePilotAccess(session,trainerId,pathname){
   const accountId=session?.user?.id,expiresAt=billingEnabled?pilotDeadline(session):0;
   const [paused,setPaused]=useState(false);
   const [scope,setScope]=useState(undefined);
+  const [locked,setLocked]=useState(false),[revealing,setRevealing]=useState(false);
+  const controls=useRef(null),blurred=useRef(false);
   const billingRoute=/^\/formateur\/facturation(?:\/|$)/.test(pathname);
   const eligible=!!(billingEnabled&&accountId&&trainerId&&expiresAt);
   useEffect(()=>{
     if(!eligible)return;
-    let active=true,suspended=false,current=null;
+    let active=true,suspended=false,current=null,printing=false;
+    if(!billingRoute)blurred.current=false;
+    const background=()=>document.visibilityState!=='visible'||blurred.current;
     const valid=()=>active&&!suspended&&navigator.onLine!==false&&Date.now()<expiresAt;
     function cancel(){
       if(!current)return;
@@ -42,13 +46,17 @@ export function usePilotAccess(session,trainerId,pathname){
     function deny(){
       cancel();
       setScope(null);
+      setRevealing(false);
       setPaused(false);
     }
-    async function refresh(){
+    async function refresh(unlock=false){
+      // A poll or focus event must never release the voluntary mask.
+      if(current?.unlock&&!unlock)return;
       if(!valid()){if(active&&!suspended)deny();return;}
       cancel();
-      if(document.visibilityState!=='visible'){setPaused(true);return;}
-      const request={controller:new AbortController()};
+      if(background()){setPaused(true);return;}
+      setRevealing(unlock);
+      const request={controller:new AbortController(),unlock};
       current=request;
       request.timer=setTimeout(()=>{if(current===request)deny();},6000);
       let next=null;
@@ -62,35 +70,66 @@ export function usePilotAccess(session,trainerId,pathname){
       clearTimeout(request.timer);
       current=null;
       if(!valid()){deny();return;}
-      if(document.visibilityState!=='visible'){setPaused(true);return;}
+      setRevealing(false);
+      if(background()){setPaused(true);return;}
+      if(next&&request.unlock)setLocked(false);
       setScope(next);
       setPaused(false);
     }
     function visible(){
-      if(document.visibilityState==='visible')refresh();
+      if(!background())refresh();
+    }
+    function focus(){
+      blurred.current=false;
+      visible();
+    }
+    function cover(manual=false){
+      cancel();
+      window.dispatchEvent(new Event('cp-billing-masked'));
+      flushSync(()=>{
+        setRevealing(false);
+        if(manual)setLocked(true);
+        else setPaused(true);
+      });
+    }
+    function blur(event){
+      // No capture: moving between form controls must not cover the page.
+      // An embedded preview can receive focus without leaving the app.
+      if(!billingRoute||event.target!==window||printing||
+         !(navigator.maxTouchPoints>0||window.matchMedia('(pointer: coarse)').matches)||
+         document.activeElement?.matches('iframe,object,embed'))return;
+      blurred.current=true;
+      cover();
     }
     function visibility(){
-      if(document.visibilityState==='visible'){refresh();return;}
-      // Keep unsaved input only in the mounted form. Hide it before the
-      // next frame and require a new grant before making it interactive.
-      cancel();
-      flushSync(()=>setPaused(true));
+      if(document.visibilityState!=='visible'){cover();return;}
+      if(document.hasFocus())blurred.current=false;
+      visible();
     }
+    const beforePrint=()=>{printing=true;};
+    const afterPrint=()=>{printing=false;};
+    controls.current={
+      mask:()=>cover(true),
+      reveal:()=>{if(!background())refresh(true);},
+    };
     function hide(){
       suspended=true;
       cancel();
       // Remove the page and its loaded data before a back/forward cache snapshot.
-      flushSync(()=>setScope(undefined));
+      flushSync(()=>{setRevealing(false);setScope(undefined);});
     }
     function show(event){
-      if(event.persisted||suspended){suspended=false;refresh();}
+      if(event.persisted||suspended){suspended=false;visibility();}
     }
     refresh();
     const poll=setInterval(visible,30000);
     const expiry=setTimeout(deny,Math.max(0,expiresAt-Date.now()));
     window.addEventListener('offline',deny);
-    window.addEventListener('online',refresh);
-    window.addEventListener('focus',visible);
+    window.addEventListener('online',visible);
+    window.addEventListener('focus',focus);
+    window.addEventListener('blur',blur);
+    window.addEventListener('beforeprint',beforePrint);
+    window.addEventListener('afterprint',afterPrint);
     window.addEventListener('pagehide',hide);
     window.addEventListener('pageshow',show);
     document.addEventListener('visibilitychange',visibility);
@@ -100,13 +139,18 @@ export function usePilotAccess(session,trainerId,pathname){
       clearTimeout(expiry);
       clearInterval(poll);
       window.removeEventListener('offline',deny);
-      window.removeEventListener('online',refresh);
-      window.removeEventListener('focus',visible);
+      controls.current=null;
+      window.removeEventListener('online',visible);
+      window.removeEventListener('focus',focus);
+      window.removeEventListener('blur',blur);
+      window.removeEventListener('beforeprint',beforePrint);
+      window.removeEventListener('afterprint',afterPrint);
       window.removeEventListener('pagehide',hide);
       window.removeEventListener('pageshow',show);
       document.removeEventListener('visibilitychange',visibility);
     };
   },[eligible,accountId,trainerId,expiresAt,billingRoute]);
   const current=eligible&&Date.now()<expiresAt;
-  return {scope:current?scope:null,paused:current&&paused};
+  return {scope:current?scope:null,paused:current&&paused,
+    privacy:{locked,revealing,mask:()=>controls.current?.mask(),reveal:()=>controls.current?.reveal()}};
 }

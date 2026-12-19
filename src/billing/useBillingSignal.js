@@ -21,12 +21,14 @@ export function useBillingSignal(screen){
     const visibility=()=>{if(document.visibilityState!=='visible')pause();};
     document.addEventListener('visibilitychange',visibility);
     window.addEventListener('pagehide',pause);
+    window.addEventListener('cp-billing-masked',pause);
     window.addEventListener('offline',pause);
     return ()=>{
       live.current=null;
       pause();
       document.removeEventListener('visibilitychange',visibility);
       window.removeEventListener('pagehide',pause);
+      window.removeEventListener('cp-billing-masked',pause);
       window.removeEventListener('offline',pause);
     };
   },[instance]);

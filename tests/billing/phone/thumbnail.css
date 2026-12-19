@@ -1,0 +1,15 @@
+.stage{min-height:180px;display:block}
+.stage>p{margin-top:42px}
+.stage .amount{font-size:30px;line-height:1.15;padding:6px 0 0;letter-spacing:-.7px}
+.stage .pair{margin-bottom:14px}
+.stage:has(.bill-privacy){display:flex;flex-direction:column;align-items:stretch;gap:15px}
+.bill-privacy{order:1}
+.bill-privacy button{display:flex;align-items:center;justify-content:center;gap:8px}
+.bill-covered{display:grid;min-height:140px;text-align:center;align-content:center;gap:18px}
+.bill-covered p{color:#174166;font-weight:650;font-size:19px}
+.bill-covered button{background:white;color:var(--blue);border-color:#b6c8df}
+.bill-covered button:disabled{opacity:.6}
+.answers h3{margin-top:12px}
+pre{margin:12px 0;padding:14px;font:500 14px/1.6 system-ui,sans-serif;color:var(--ink);background:#eff4fa;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
+dl dd{text-align:right}
+dl dt{min-width:100px}

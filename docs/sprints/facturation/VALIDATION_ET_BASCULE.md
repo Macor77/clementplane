@@ -138,6 +138,18 @@ La commande `node tests/billing/phone/build.mjs /chemin/libre/Clementplane-Test-
 
 Le contrôle Chromium avec service worker observe aussi les demandes d’autorisation, les abonnements, les notifications, les pastilles et les raccourcis du compte hors pilote. Les appels aux fonctions de notification sont interceptés avant exécution. Le test ne demande aucune autorisation au système. Sur un appareil réel, compléter le protocole précédent, notamment pour l’écran verrouillé.
 
+### Miniature des applications récentes · 19 décembre 2026
+
+**Observation sur appareil.** Le premier fichier local a été essayé sur téléphone. Le brouillon a été masqué puis retrouvé, la session fictive a expiré et le changement de compte a bloqué l’export simulé. La personne a signalé un tarif visible dans le sélecteur d’applications. Cette observation concerne la miniature du navigateur, distincte de l’affichage de la page. Les données de l’exercice sont fictives. L’application installée reste à tester.
+
+**Mesures dans la branche de recette.** Sur un appareil tactile, le départ de la fenêtre peut être signalé avant le passage en arrière-plan. Le module masque alors l’écran, interrompt les actions locales en cours et attend une nouvelle lecture des habilitations. Un changement de champ, l’impression et le déplacement vers l’aperçu intégré sont traités séparément. Le changement de visibilité reste pris en compte. Un signal de la page ne permet pas de dater la capture du système.
+
+**Commande volontaire.** Avant de changer d’application, toucher « Masquer » et attendre l’écran « Facturation masquée ». Le retour sur la fenêtre et les contrôles en arrière-plan ne lèvent pas ce masque. « Réafficher » déclenche un contrôle des droits. En cas de refus, la vue et le brouillon en mémoire sont retirés. Ce masque temporaire vaut pour l’onglet en cours. Il ne remplace ni la déconnexion ni le verrouillage de l’appareil. Il ne protège pas un PDF ouvert dans un autre onglet ou déjà téléchargé.
+
+**Contre-essai V2.** Construire le fichier dédié avec `node tests/billing/phone/build.mjs /chemin/libre/Clementplane-Miniature-V2.html thumbnail`. Sur le même téléphone et dans le même navigateur, observer successivement la miniature en quittant la fiche sans intervention, puis après un masquage volontaire. Laisser le masque en place pendant la seconde observation. Si le navigateur ne détecte pas le changement, utiliser « J’ai regardé la miniature ». Le bilan distingue le signal reçu par la page de l’observation sur l’appareil. Une miniature encore lisible ou impossible à observer reste un point ouvert. Aucun résultat n’est transmis.
+
+**Limites.** La [documentation du cycle de vie de Chrome](https://developer.chrome.com/docs/web-platform/page-lifecycle-api) distingue la perte de focus et le passage en arrière-plan. Le [réglage Android de la capture dans les applications récentes](https://developer.android.com/reference/android/app/Activity#setRecentsScreenshotEnabled(boolean)) appartient à l’activité native. Le navigateur peut afficher une image antérieure. Le test Chromium couvre le comportement de la page, sans garantie sur la miniature Android.
+
 ### Décision après le pilote
 
 Recueillir auprès des participants les difficultés, erreurs et besoins non couverts sur le parcours mission, facture, paiement, correction et export. Vérifier aussi l’absence d’impact pour les autres comptes. Faire le bilan avec Vincent et maintenir le périmètre fermé jusqu’à sa décision explicite d’élargir, poursuivre ou suspendre le pilote. Aucune généralisation automatique.

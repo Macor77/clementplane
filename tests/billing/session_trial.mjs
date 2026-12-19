@@ -20,6 +20,7 @@ export async function testSessions({browser,base,api,gateway,owner,other}){
   const module=page.locator('.billing');
   const marker='Brouillon privé après la veille';
   const input=page.getByLabel('Désignation',{exact:true});
+  const rate=page.getByLabel('Prix unitaire HT (€)',{exact:true});
   const exportButton=page.getByRole('button',{name:'Exporter les données de l’entreprise'});
   let waitForGrant,waitForExport,waitForRenewal,secondChecks=0;
   function barrier(){
@@ -37,6 +38,57 @@ export async function testSessions({browser,base,api,gateway,owner,other}){
       else delete document.visibilityState;
       document.dispatchEvent(new Event('visibilitychange'));
     },value);
+  }
+  async function checkPrivacyMask(){
+    const hide=page.getByRole('button',{name:'Masquer',exact:true});
+    const reveal=page.getByRole('button',{name:'Réafficher',exact:true});
+    const focusWindow=()=>page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    const checkDraft=async()=>{
+      await expect(rate).toBeVisible();
+      await expect(rate).toHaveValue('280');
+      await expect(input).toHaveValue(marker);
+      await expect(hide).toBeVisible();
+    };
+    const masked=async()=>{
+      await expect(page.locator('[data-pilot-paused]')).toHaveAttribute('inert','');
+      await expect(rate).toBeHidden();
+      await expect(input).toBeHidden();
+    };
+    async function checkResume(trigger){
+      waitForGrant=barrier();
+      await trigger();
+      await waitForGrant.started();
+      await masked();
+      waitForGrant.done();waitForGrant=null;
+      await checkDraft();
+    }
+
+    // A field blur is normal during editing and must not hide the form.
+    await input.focus();
+    await rate.focus();
+    await expect(rate).toBeFocused();
+    await rate.fill('280');
+    await checkDraft();
+    // Inspect the same event turn, before visibilitychange and without a
+    // polling delay. The OS thumbnail itself is outside the browser's view.
+    const instant=await rate.evaluate(field=>{
+      window.dispatchEvent(new Event('blur'));
+      return {page:document.visibilityState,retained:field.isConnected,
+        visible:field.checkVisibility({opacityProperty:true,visibilityProperty:true})};
+    });
+    assert.deepEqual(instant,{page:'visible',retained:true,visible:false});
+    await masked();
+    await checkResume(focusWindow);
+
+    await hide.click();
+    await masked();
+    await visibility('hidden');
+    await visibility('visible');
+    await focusWindow();
+    await expect(reveal).toBeEnabled();
+    await masked();
+    await checkResume(()=>reveal.click());
+    console.log('PASS confidentialité mobile · champs utilisables, perte de focus simulée avant la veille, masquage manuel maintenu au retour et saisie retrouvée après vérification.');
   }
   async function change(value,event='SIGNED_IN'){
     await page.evaluate(({key,value,event})=>{
@@ -70,10 +122,11 @@ export async function testSessions({browser,base,api,gateway,owner,other}){
           if(gate)secondChecks++;
           else secondReads.push(path);
         }
+        // Hold only requests that started after the barrier was armed.
+        const hold=gate?waitForGrant:path==='/rpc/export_entity'?waitForExport:null;
         const response=await route.fetch({url:gateway.origin+path+url.search});
         if(!response.ok())problems.push(path+' '+response.status());
         if(gate&&actor===other&&JSON.stringify(await response.json())!=='[]')problems.push('autre compte');
-        const hold=gate?waitForGrant:path==='/rpc/export_entity'?waitForExport:null;
         if(hold){hold.arrive();await hold.resume;}
         return route.fulfill({response});
       }
@@ -107,6 +160,7 @@ export async function testSessions({browser,base,api,gateway,owner,other}){
     await expect(input).toBeVisible();
     await expect(input).toHaveValue(marker);
     console.log('PASS veille simulée · formulaire masqué pendant le contrôle, saisie retrouvée avec les mêmes droits.');
+    await checkPrivacyMask();
 
     // A shortened local lifetime may deny an otherwise valid signed token.
     await visibility('hidden');
@@ -118,15 +172,36 @@ export async function testSessions({browser,base,api,gateway,owner,other}){
     await closed();
     waitForRenewal.done();waitForRenewal=null;
     await expect(page.locator('.tn-bottom a[href="/formateur/facturation"]')).toBeVisible();
+    // If rights were withdrawn while masked, an explicit reveal still
+    // needs a fresh grant. Force the next permission response to be empty.
+    await page.goto(base+'/formateur/facturation');
+    await expect(module).toContainText('TEST-1');
+    await page.getByRole('button',{name:'Masquer',exact:true}).click();
+    await expect(module).toBeHidden();
+    await page.route(url=>url.pathname.endsWith('/pilot_access'),route=>route.fulfill({json:[]}),{times:1});
+    await page.getByRole('button',{name:'Réafficher',exact:true}).click();
+    await closed();
+    console.log('PASS réaffichage · aucune facture restituée après retrait simulé du droit.');
     // A real history entry must not re-open the old user's financial page.
     await page.goto(base+'/formateur/facturation');
     await expect(module).toContainText('TEST-1');
     await page.goto(base+'/formateur/facturation/parametres');
     await expect(exportButton).toBeVisible();
     waitForExport=barrier();
+    const cancellation=()=>page.waitForEvent('requestfailed',{predicate:r=>r.url().endsWith('/rpc/export_entity'),timeout:8000});
     await exportButton.click();
     await waitForExport.started();
-    const cancelled=page.waitForEvent('requestfailed',{predicate:r=>r.url().endsWith('/rpc/export_entity'),timeout:8000});
+    const maskedExport=cancellation();
+    await page.getByRole('button',{name:'Masquer',exact:true}).click();
+    await maskedExport;
+    waitForExport.done();waitForExport=null;
+    await page.getByRole('button',{name:'Réafficher',exact:true}).click();
+    await expect(exportButton).toBeVisible();
+    assert.deepEqual(downloads,[]);
+    waitForExport=barrier();
+    await exportButton.click();
+    await waitForExport.started();
+    const cancelled=cancellation();
     await change(session(other));
     await Promise.all([closed(),cancelled]);
     await expect.poll(()=>secondChecks).toBeGreaterThan(0);

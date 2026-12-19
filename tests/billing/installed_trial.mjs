@@ -4,6 +4,40 @@ import {expect} from '@playwright/test';
 
 const pilotAsset=/^\/assets\/(?:BillingPage|InvoiceFaq|invoice-layout|pdf)-[^/]+\.(?:css|js)$/;
 const privatePath=/^\/(?:__billing|formateur\/facturation|rest\/v1|auth\/v1)(?:\/|$)/;
+const financialNotice=/factur|relance|encaissement|impayé|TEST-\d/i;
+
+// Trap calls before the page scripts run. Record API names only, never
+// notification contents. No native permission request, subscription or badge.
+async function observeNotices(context,unexpected){
+  await context.exposeBinding('__unexpectedNotice',(_,name)=>unexpected.push(name));
+  await context.addInitScript(()=>{
+    const block=name=>()=>{
+      void window.__unexpectedNotice(name);
+      throw new DOMException('Fonction bloquée en recette.','NotAllowedError');
+    };
+    if(window.Notification){
+      Notification.requestPermission=block('Notification.requestPermission');
+      window.Notification=new Proxy(Notification,{construct:block('new Notification')});
+    }
+    if(window.PushManager)PushManager.prototype.subscribe=block('PushManager.subscribe');
+    if(window.ServiceWorkerRegistration)
+      ServiceWorkerRegistration.prototype.showNotification=block('registration.showNotification');
+    if(navigator.setAppBadge)navigator.setAppBadge=block('navigator.setAppBadge');
+    window.__noticeGuardReady=true;
+  });
+}
+
+async function checkNotices(page){
+  assert.equal(await page.evaluate(()=>window.__noticeGuardReady),true);
+  await expect(page).not.toHaveTitle(financialNotice);
+  const notices=page.locator('[role="alert"],[role="status"],[aria-live],.tn-bottom');
+  await expect(notices.filter({hasText:financialNotice})).toHaveCount(0);
+  const count=await page.evaluate(async()=>{
+    const registration=await navigator.serviceWorker.ready;
+    return (await registration.getNotifications()).length;
+  });
+  assert.equal(count,0,'Aucune notification persistante pour le compte hors pilote');
+}
 
 // Run the built service worker in a new mobile browser profile. This is not
 // an OS-level installation. No token from the authorised browser is reused.
@@ -21,6 +55,7 @@ export async function testInstalled({browser,base,api}){
   const unexpected=[];
   let checks=0,offline=false;
   try{
+    await observeNotices(context,unexpected);
     await context.addInitScript(({token,user,expires})=>{
       localStorage.setItem('sb-127-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',
         token_type:'bearer',expires_in:600,expires_at:expires,user}));
@@ -61,12 +96,22 @@ export async function testInstalled({browser,base,api}){
     // Wait for installation to finish writing the entire precache before reloading.
     await expect.poll(()=>page.evaluate(async()=> (await navigator.serviceWorker.getRegistration())?.active?.state),
       {timeout:30000}).toBe('activated');
+    await checkNotices(page);
+    // Page scripts do not instrument the worker. Check its actual generated
+    // entry point for notification handling and the installed app shortcuts.
+    const worker=await context.request.get(base+'/sw.js',{maxRedirects:0});
+    assert.equal(worker.status(),200);
+    assert.doesNotMatch(await worker.text(),/\b(?:showNotification|pushManager|onpush|setAppBadge)\b|addEventListener\(\s*['"]push['"]/);
+    const manifest=await context.request.get(base+'/manifest.webmanifest',{maxRedirects:0});
+    assert.equal(manifest.status(),200);
+    assert.doesNotMatch(JSON.stringify(await manifest.json()),financialNotice);
     const before=checks;
     const shell=await page.reload();
     assert.equal(shell.fromServiceWorker(),true,'Le véritable worker doit servir la navigation Agenda.');
     await hidden();
     await expect.poll(()=>checks).toBeGreaterThan(before);
     assert.equal(await page.evaluate(()=>navigator.serviceWorker.controller?.scriptURL),base+'/sw.js');
+    await checkNotices(page);
 
     async function checkCaches(){
       const entries=await page.evaluate(async()=>{
@@ -90,6 +135,7 @@ export async function testInstalled({browser,base,api}){
     assert.equal(reopened.fromServiceWorker(),true,'Agenda disponible hors ligne sous forme de coquille');
     await expect(page.locator('.pwa-notice--offline')).toBeVisible();
     await expect(page.locator('.billing,a[href^="/formateur/facturation"]')).toHaveCount(0);
+    await checkNotices(page);
     // A cold navigation to a financial URL must not receive the cached SPA.
     for(const url of [base+'/formateur/facturation?piece=temoin',privateURL]){
       const other=await context.newPage();
@@ -98,6 +144,7 @@ export async function testInstalled({browser,base,api}){
     }
     await checkCaches();
     assert.deepEqual(unexpected,[]);
+    console.log('PASS notifications · hors pilote, aucune demande de permission, souscription push, notification ou pastille sur les parcours testés.');
     console.log('PASS PWA · worker actif, compte hors pilote, aucun module financier préchargé, agenda hors ligne et liens de facturation refusés.');
   }finally{await context.close();}
 }

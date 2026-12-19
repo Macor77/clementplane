@@ -112,6 +112,32 @@ L’interruption d’une action ne prouve pas l’annulation d’une écriture d
 
 **Dépendances et données personnelles.** Les corrections concernent l’outillage de test et de compilation. Les paquets de production verrouillés restent inchangés. Le remplacement de `glob` est limité à `workbox-build`. Contrôler la compilation et le contenu du cache à toute évolution de cet outil. Le masquage conserve la saisie uniquement en mémoire pendant la vérification. Aucun nouveau destinataire de données, traceur, envoi ou stockage métier persistant n’est introduit par ce lot.
 
+### Préparer les quatre ou cinq places · 19 décembre 2026
+
+**Avant toute ouverture.** Vincent choisit les personnes, les entreprises et les droits attendus pour chacune. Conserver cette liste séparément du code, des journaux, de la démo et des données de test. Vérifier les comptes par identifiant stable. Le nom, le courriel ou l’appartenance à un organisme ne suffisent pas à identifier un profil formateur.
+
+Le [contrôle de départ](../../../tests/billing/pilot_roster.py) s’exécute uniquement sur la base de recette jetable. Il compare en lecture seule un instantané de la base à quatre ou cinq fiches d’approbation indépendantes. Chaque fiche associe une place, un compte, un profil formateur et les couples entreprise / rôle validés. Plusieurs entreprises peuvent occuper une seule place pour le même formateur. Les habilitations auprès d’un OF sont exclues de ce calcul.
+
+| Point contrôlé | Si le contrôle échoue |
+| --- | --- |
+| Interrupteur général présent et fermé, toutes les places désactivées | Vérifier l’état du pilote et interrompre la préparation. |
+| Quatre ou cinq places et autant de comptes et de profils distincts | Rechercher la place manquante, inattendue ou en double. |
+| Chaque compte correspond à la place et au seul profil attendu | Faire corriger l’affectation ou le rattachement avant de rejouer le contrôle. |
+| Les entreprises et rôles correspondent exactement à la décision | Vérifier aussi les droits supplémentaires et les autres entreprises du même compte. |
+| Connexion à la base jetable vérifiée, transaction en lecture seule | Ne déduire aucun accord d’une erreur ou d’une réponse incomplète. |
+
+Le résultat contient seulement un indicateur de conformité et des codes d’écart, accompagnés si besoin du numéro de place. Il ne modifie aucun droit et ne vaut pas autorisation. Toute modification après la lecture exige une nouvelle comparaison. Dans l’environnement cible, prévoir la vérification finale au moment de la bascule. Aucun raccordement de cet outil à la production.
+
+**Répétition de l’arrêt.** Les [scénarios de test](../../../tests/billing/test_pilot_roster.py) séparent l’inspection de l’opération simulée. Suspendre d’abord un seul compte. Un autre pilote de la même entreprise conserve son accès autorisé. Suspendre ensuite tous les accès. À la réouverture fictive, le premier compte reste suspendu jusqu’à sa réactivation individuelle. Comparer la facture et le dernier numéro avant et après. Une suspension individuelle reste possible à tout moment, y compris si elle réduit le nombre de participants actifs en dessous de quatre.
+
+### Essai autonome sur un téléphone
+
+Télécharger le fichier de test et l’ouvrir dans un navigateur qui exécute JavaScript. Le premier exercice demande de choisir un tarif fictif puis d’ouvrir le sélecteur d’applications. Seule la personne qui manipule l’appareil peut dire si le montant reste visible dans la miniature. Le deuxième exercice raccourcit le délai d’expiration. Le troisième simule une réponse d’export tardive au moment du passage à un profil hors pilote. Il ne génère aucun document. Le bilan reste dans la page et sa copie nécessite une action volontaire.
+
+La commande `node tests/billing/phone/build.mjs /chemin/libre/Clementplane-Test-Mobile.html` construit un fichier autonome après installation des dépendances de test. Le chemin doit être neuf. L’écran de protection, le contrôle d’accès côté interface, le champ de saisie et le contrôle des actions proviennent du module. Seuls des profils de démonstration et des réponses locales prédéfinies sont utilisés. La page n’appelle aucun service distant. L’état hors ligne du navigateur bloque l’exercice comme dans le module. Cet essai ne valide ni une connexion Supabase réelle, ni l’installation sur l’écran d’accueil, ni une livraison de notifications à distance.
+
+Le contrôle Chromium avec service worker observe aussi les demandes d’autorisation, les abonnements, les notifications, les pastilles et les raccourcis du compte hors pilote. Les appels aux fonctions de notification sont interceptés avant exécution. Le test ne demande aucune autorisation au système. Sur un appareil réel, compléter le protocole précédent, notamment pour l’écran verrouillé.
+
 ### Décision après le pilote
 
 Recueillir auprès des participants les difficultés, erreurs et besoins non couverts sur le parcours mission, facture, paiement, correction et export. Vérifier aussi l’absence d’impact pour les autres comptes. Faire le bilan avec Vincent et maintenir le périmètre fermé jusqu’à sa décision explicite d’élargir, poursuivre ou suspendre le pilote. Aucune généralisation automatique.

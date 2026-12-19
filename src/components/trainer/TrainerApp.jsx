@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { billingEnabled } from '../../billing/config';
+import PilotScreen from '../../billing/PilotScreen';
 import { PilotScope, usePilotAccess } from '../../billing/usePilotAccess';
 import RetainedActivityReport from '../../pages/trainer/RetainedActivityReport';
 import TrainerActivity from '../../pages/trainer/TrainerActivity';
@@ -168,16 +169,11 @@ function TrainerShell() {
         <GoogleCalendarInvitation />
         <Routes>
           {billingEnabled && <Route path="/formateur/facturation/*" element={
-            pilot === undefined ? <span role="status">Chargement…</span> :
-              pilot ? <>
-                {paused && <p role="status">Vérification de ton accès à la facturation…</p>}
-                <div data-pilot-paused={paused ? '' : undefined} inert={paused || undefined}
-                  style={{ display: paused ? 'none' : 'contents' }}>
-                  <Suspense fallback={<span role="status">Chargement…</span>}>
-                    <BillingPage key={pilot} />
-                  </Suspense>
-                </div>
-              </> : <Navigate replace to="/formateur/planning" />
+            <PilotScreen scope={pilot} paused={paused} denied={<Navigate replace to="/formateur/planning" />}>
+              <Suspense fallback={<span role="status">Chargement…</span>}>
+                <BillingPage />
+              </Suspense>
+            </PilotScreen>
           } />}
           {dossierEnabled && <Route path="/formateur/dossier" element={<Dossier key={location.pathname + location.search} />} />}
           <Route path="/formateur/bilans" element={<TrainerReports />} />

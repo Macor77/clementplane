@@ -94,7 +94,7 @@ def run():
                               stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as client:
             try:
                 requested=0
-                toggles=["OFF","ON","OFF","ON"]
+                toggles=["OFF","ON","OFF","ON","OFF","ON"]
                 directory_switches=["OFF","ON"]
                 for line in client.stdout:
                     if line.startswith("FIXTURE_DIRECTORY_"):

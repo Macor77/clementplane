@@ -1,9 +1,27 @@
+import { useLayoutEffect, useRef } from 'react';
+
 // The manual mask survives focus, polling and session refresh in this tab.
 // An access denial always unmounts the protected form.
 export default function PilotScreen({scope,paused,privacy,denied,children}){
+  const container=useRef(null),position=useRef(null);
+  const covered=paused||privacy?.locked;
+  useLayoutEffect(()=>{
+    // Capture before the form collapses. Never scroll another account,
+    // a different invoice or a remounted page to the old position.
+    if(!scope){position.current=null;return;}
+    if(covered)return;
+    const saved=position.current;
+    position.current=null;
+    if(saved&&saved.node===container.current&&saved.url===window.location.href)
+      window.scrollTo({top:saved.y,left:saved.x,behavior:'instant'});
+    function remember(){
+      position.current={node:container.current,url:window.location.href,x:window.scrollX,y:window.scrollY};
+    }
+    window.addEventListener('cp-billing-masked',remember);
+    return ()=>window.removeEventListener('cp-billing-masked',remember);
+  },[scope,covered]);
   if(scope===undefined)return <span role="status">Chargement…</span>;
   if(!scope)return denied;
-  const covered=paused||privacy?.locked;
   return <>
     {privacy&&!covered&&<div className="bill-privacy">
       <button type="button" onClick={privacy.mask} title="Masquer avant de changer d’application">
@@ -17,7 +35,7 @@ export default function PilotScreen({scope,paused,privacy,denied,children}){
       <p role="status">{privacy.revealing?'Vérification de ton accès…':'Facturation masquée'}</p>
       <button type="button" disabled={paused||privacy.revealing} onClick={privacy.reveal}>Réafficher</button>
     </section>:paused&&<p role="status">Vérification de ton accès à la facturation…</p>}
-    <div key={scope} data-pilot-paused={covered?'':undefined} inert={covered||undefined}
+    <div ref={container} key={scope} data-pilot-paused={covered?'':undefined} inert={covered||undefined}
       style={{display:covered?'none':'contents'}}>
       {children}
     </div>

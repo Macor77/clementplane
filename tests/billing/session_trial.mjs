@@ -3,7 +3,7 @@ import {expect} from '@playwright/test';
 
 // Two signed local sessions. Broadcast the SDK's cross-tab event and update
 // its storage, without resetting the tab or reloading the application.
-export async function testSessions({browser,base,api,gateway,owner,other}){
+export async function testSessions({browser,base,api,gateway,owner,other,operator}){
   assert.equal(base,'http://127.0.0.1:4279');
   assert.equal(api,'http://127.0.0.1:55321');
   assert.equal(gateway.hostname,'127.0.0.1');
@@ -80,6 +80,8 @@ export async function testSessions({browser,base,api,gateway,owner,other}){
     await masked();
     await checkResume(focusWindow);
 
+    const offset=await page.evaluate(()=>{window.scrollTo(0,1040);return window.scrollY;});
+    assert.ok(offset>200,'Un formulaire assez long pour tester la reprise');
     await hide.click();
     await masked();
     await visibility('hidden');
@@ -88,7 +90,8 @@ export async function testSessions({browser,base,api,gateway,owner,other}){
     await expect(reveal).toBeEnabled();
     await masked();
     await checkResume(()=>reveal.click());
-    console.log('PASS confidentialité mobile · champs utilisables, perte de focus simulée avant la veille, masquage manuel maintenu au retour et saisie retrouvée après vérification.');
+    await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBe(offset);
+    console.log('PASS confidentialité mobile · champs utilisables, perte de focus simulée avant la veille, masque manuel maintenu, saisie et position retrouvées après vérification.');
   }
   async function change(value,event='SIGNED_IN'){
     await page.evaluate(({key,value,event})=>{
@@ -173,15 +176,16 @@ export async function testSessions({browser,base,api,gateway,owner,other}){
     waitForRenewal.done();waitForRenewal=null;
     await expect(page.locator('.tn-bottom a[href="/formateur/facturation"]')).toBeVisible();
     // If rights were withdrawn while masked, an explicit reveal still
-    // needs a fresh grant. Force the next permission response to be empty.
+    // needs a fresh grant. Keep the local seat revoked through the redirect.
     await page.goto(base+'/formateur/facturation');
     await expect(module).toContainText('TEST-1');
     await page.getByRole('button',{name:'Masquer',exact:true}).click();
     await expect(module).toBeHidden();
-    await page.route(url=>url.pathname.endsWith('/pilot_access'),route=>route.fulfill({json:[]}),{times:1});
+    await operator('FIXTURE_PILOT_OFF');
     await page.getByRole('button',{name:'Réafficher',exact:true}).click();
     await closed();
-    console.log('PASS réaffichage · aucune facture restituée après retrait simulé du droit.');
+    await operator('FIXTURE_PILOT_ON');
+    console.log('PASS réaffichage · aucune facture restituée après retrait du droit en recette.');
     // A real history entry must not re-open the old user's financial page.
     await page.goto(base+'/formateur/facturation');
     await expect(module).toContainText('TEST-1');
@@ -214,11 +218,15 @@ export async function testSessions({browser,base,api,gateway,owner,other}){
     await page.goto(base+'/formateur/facturation/clients?piece=temoin');
     await closed();
     await expect.poll(()=>secondChecks).toBeGreaterThan(before);
-    assert.deepEqual(secondReads,[]);
-    assert.deepEqual(downloads,[]);
-    assert.deepEqual(problems,[]);
-    console.log('PASS sessions mobiles · expiration, renouvellement, export interrompu au changement de compte, historique et lien direct refusés au compte hors pilote sans lecture financière.');
   }finally{
-    waitForGrant?.done();waitForExport?.done();waitForRenewal?.done();await context.close();
+    waitForGrant?.done();waitForExport?.done();waitForRenewal?.done();
+    // A redirect to the agenda may still be reading the new account's
+    // grant. Finish its route handler before disposing its APIResponse.
+    try{await context.unrouteAll({behavior:'wait'});}
+    finally{await context.close();}
   }
+  assert.deepEqual(secondReads,[]);
+  assert.deepEqual(downloads,[]);
+  assert.deepEqual(problems,[]);
+  console.log('PASS sessions mobiles · expiration, renouvellement, export interrompu au changement de compte, historique et lien direct refusés au compte hors pilote sans lecture financière.');
 }

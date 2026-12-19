@@ -937,7 +937,7 @@ try {
   await hiddenBilling();
   console.log('PASS pilote privé · retrait en session, réactivation, déconnexion réseau, retour arrière simulé sans facture résiduelle.');
   await testDemo(browser);
-  await testSessions({browser,base,api,gateway,
+  await testSessions({browser,base,api,gateway,operator,
     owner:{id:user.id,trainer:e.BILLING_TRIAL_TRAINER,token:e.BILLING_TRIAL_TOKEN,name:'Camille'},
     other:{id:e.BILLING_TRIAL_OTHER,trainer:e.BILLING_TRIAL_OTHER_TRAINER,token:e.BILLING_TRIAL_OTHER_TOKEN,name:'Lou'}});
   await testInstalled({browser,base,api});

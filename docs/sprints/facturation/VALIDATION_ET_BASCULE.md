@@ -82,11 +82,35 @@ La [recette du 17 décembre 2026](https://github.com/Macor77/clementplane/action
 | Interruption en session | Sur une facture affichée, le retrait de la place puis le retour du focus ramènent au planning. Une panne de lecture et une réponse destinée à un autre profil n’ouvrent aucun écran financier. Un retour depuis le cache de navigation a été simulé avec le service indisponible. |
 | Contrôles restant à faire | Vérifier le changement de compte sur le même appareil, l’expiration de session, les notifications, l’application installée et la navigation arrière réelle sur téléphone. Valider le circuit d’habilitation des participants avant la première ouverture. |
 
-Le [contrôle complémentaire sur la version f7ec903](https://github.com/Macor77/clementplane/actions/runs/50072170186) confirme les 149 tests et le parcours Chromium. La page de facturation est chargée à la demande après autorisation. La coupure réseau retire le module, la reconnexion relit les droits. Le test navigateur bloque les service workers et ne couvre donc pas le préchargement de l’application installée. La compilation conserve un avertissement de taille du fichier JavaScript principal.
+Le [contrôle complémentaire sur la version f7ec903](https://github.com/Macor77/clementplane/actions/runs/50072170186) confirme les 149 tests et le parcours Chromium. La page de facturation est chargée à la demande après autorisation. La coupure réseau retire le module, la reconnexion relit les droits. Ce test du 17 décembre bloquait les service workers. Le contrôle complémentaire du 19 décembre utilise un profil distinct avec le service worker actif. La compilation conserve un avertissement de taille du fichier JavaScript principal.
 
 Le [retour de SUPER PDP](DONNEES_ET_CONTRATS.md#réponse-du-support-super-pdp-du-17-décembre-2026) introduit un parcours de rattachement individuel de chaque entreprise à une application unique. Le tester sur données fictives avant de proposer la transmission aux participants. La sélection des comptes et la souscription au service du fournisseur sont deux décisions séparées.
 
 Aucun déploiement, ajout d’un formateur réel ou élargissement de la liste n’a été réalisé. Cette recette ne vaut pas accord de mise en production.
+
+### Téléphone partagé et reprise après veille · 19 décembre 2026
+
+La [recette complète sur d36e2ca](https://github.com/Macor77/clementplane/actions/runs/50455280946) a réussi. Le décompte de 652 tests regroupe 453 tests généraux, 127 tests Node de facturation, 7 contrôles de portabilité et 65 tests Python. Les parcours Chromium s’y ajoutent. La compilation du module en recette conserve les avertissements de taille et d’import du client Supabase. L’installation propre des dépendances signale zéro vulnérabilité connue à la date du contrôle, contre dix alertes modérées sur les outils de développement auparavant.
+
+**Périmètre.** Les tests utilisent des comptes fictifs, un serveur accessible sur la boucle locale et les seules données de la recette. Le pilote reste fermé. Le serveur vérifie la sélection de chaque compte et ses droits sur chaque entreprise.
+
+| Situation à reproduire | Ce qui doit se passer | Vérification |
+| --- | --- | --- |
+| Mettre en veille pendant la saisie d’un brouillon | L’écran financier est masqué et inutilisable. Au réveil, attendre « Vérification de ton accès à la facturation… ». La saisie revient uniquement si la session, les entreprises et les droits restent les mêmes. | Visibilité simulée avec réponse retenue, puis libérée. Aucune sauvegarde automatique de ce texte. |
+| Laisser expirer la session | L’échéance la plus proche entre la session locale et le jeton prévaut. Le formulaire quitte l’écran. Un renouvellement rétablit l’accès après vérification. | Limite locale raccourcie et renouvellement simulé. Le serveur reste responsable de l’authentification. |
+| Passer au compte non retenu pendant un export | L’export en attente ne déclenche aucun téléchargement. Le second compte revient au planning. Le bouton Retour et un lien direct ne doivent ni afficher le dossier ni déclencher de lecture financière. | Deux identités de la base de test, événement inter-onglets, réponse de l’export retardée et historique du navigateur. |
+| Ouvrir l’agenda hors connexion | L’interface de l’agenda reste disponible. La liste des missions peut nécessiter le réseau. Les liens vers la facturation sont exclus de la page de secours. | Profil mobile distinct avec service worker actif. Contrôle du cache et des ressources téléchargées par un compte non retenu. |
+
+L’interruption d’une action ne prouve pas l’annulation d’une écriture déjà reçue par le serveur. À la reconnexion, vérifier l’état enregistré avant de recommencer. Un fichier précédemment téléchargé reste sur l’appareil. Les essais ne couvrent pas les captures d’écran que le système d’exploitation peut conserver.
+
+**Séance sur téléphone physique à préparer.** Utiliser une recette dédiée et deux comptes fictifs, un sélectionné et un hors pilote. La démo HTML autonome ne reproduit ni la connexion ni les droits de l’application. La prévisualisation locale utilisée en intégration continue n’est pas publiée. Ne pas exposer son serveur sur Internet ni y injecter les identifiants de production.
+
+1. Noter le modèle, la version du système, le navigateur, le mode installé ou onglet et la version de recette. Commencer sans documents ni contacts réels.
+2. Sur le premier compte, saisir une désignation reconnaissable sans enregistrer. Passer par le sélecteur d’applications, verrouiller l’appareil, revenir à l’application puis contrôler la saisie. Refaire le test après retrait du droit et vérifier l’absence de contenu dans l’aperçu système et à la reprise.
+3. Revenir au compte autorisé, lancer l’export fictif puis changer de compte pendant la préparation. Contrôler le dossier des téléchargements et vérifier Retour, le lien direct, le démarrage après arrêt complet et l’absence de notifications financières.
+4. Activer le mode avion, rouvrir l’application, reprendre la connexion et vérifier le planning. Contrôler de nouveau les menus et les raccourcis des deux comptes. Consigner le résultat par appareil et effacer les fichiers de test.
+
+**Dépendances et données personnelles.** Les corrections concernent l’outillage de test et de compilation. Les paquets de production verrouillés restent inchangés. Le remplacement de `glob` est limité à `workbox-build`. Contrôler la compilation et le contenu du cache à toute évolution de cet outil. Le masquage conserve la saisie uniquement en mémoire pendant la vérification. Aucun nouveau destinataire de données, traceur, envoi ou stockage métier persistant n’est introduit par ce lot.
 
 ### Décision après le pilote
 

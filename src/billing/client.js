@@ -31,6 +31,7 @@ const errors = {
   BILLING_MISSION_DRAFT_EXISTS: 'Un brouillon existe déjà pour cette session. Retrouve-le depuis sa fiche mission.',
   BILLING_CONTACT_LINKED: 'Ce contact est déjà relié à une fiche client. Rouvre-la depuis Mes contacts.',
   BILLING_REVISION_CONFLICT: 'Une autre modification a été enregistrée. Recharge la pièce avant de réessayer.',
+  BILLING_INVALID_MISSIONS: 'Vérifie les sessions et leurs lignes dans « Missions à facturer ».',
   BILLING_MISSION_UNAVAILABLE: 'Mission indisponible pour cette entreprise. Vérifie la fiche mission, son affectation et les factures ou brouillons déjà liés.',
   BILLING_CREDIT_LIMIT: 'Le montant de l’avoir dépasse le montant encore disponible sur la pièce d’origine.',
   BILLING_CREDIT_ORIGINAL_FIRST: 'Émets d’abord un avoir intégral sur la facture à remplacer.',

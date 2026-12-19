@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { chromium, expect } from '@playwright/test';
 import { transferFixtures } from '../../services/billing/portable.mjs';
+import {testGroupedSessions} from './grouped_sessions.mjs';
 import {testSessions} from './session_trial.mjs';
 import {testIssuers} from './issuer_trial.mjs';
 import {testPhone} from './phone/trial.mjs';
@@ -350,8 +351,7 @@ try {
   await expect(page.getByLabel('Date de prestation',{exact:true})).toHaveValue('2026-12-10');
   await expect(page.getByLabel('Client final',{exact:true})).toHaveValue('Mission fictive');
   await page.getByLabel('Prix unitaire HT (€)').fill('250');
-  await page.getByRole('button',{name:'Enregistrer le brouillon'}).click();
-  await expect(page.getByRole('status').filter({hasText:'Brouillon enregistré'})).toBeVisible();
+  await testGroupedSessions(page,mission.id,e.BILLING_TRIAL_ASSIGNMENT);
   await page.getByRole('button',{name:'Prévisualiser'}).click();
   await expect(page.getByRole('article').filter({hasText:'250'})).toBeVisible();
   await page.getByRole('button',{name:'Fermer l’aperçu'}).click();
@@ -583,6 +583,7 @@ try {
   assert.ok(!financialReads.includes('/rpc/export_entity'));
   assert.doesNotMatch(JSON.stringify(bundle),/session_digest|session_id/);
   console.log('PASS export par lots · dossier assemblé sous une seule référence et dernier contrôle avant téléchargement.');
+  assert.deepEqual(bundle.missions.map(m=>[m.mission_id,m.allocation]),[[mission.id,'final']]);
   assert.equal(bundle.documents.filter(d=>d.status==='issued').length,1);assert.equal(bundle.evidence.length,1);
   const archived=new Map();
   await transferFixtures(bundle,bundle.entity.id,(entry,bytes)=>archived.set(entry.format,bytes));

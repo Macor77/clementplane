@@ -7,7 +7,10 @@
 Dans ton espace formateur, ouvre **Facturation** ou **Factures** sur téléphone. Si tu gères plusieurs entreprises, choisis l’**Entreprise émettrice** et vérifie son SIREN. Les rubriques Factures, Clients et Paramètres conservent ce choix.
 
 - **Depuis une mission**, ouvre sa fiche et choisis **Facturer la prestation**. Vérifie le client proposé, les dates et le tarif.
+- **Pour regrouper des sessions**, coche les missions du même client dans **Missions à facturer**, puis choisis **Ajouter les sessions sélectionnées**. Si tu retires une session, sa ligne disparaît aussi. Enregistre le brouillon pour libérer la session. Les frais ajoutés à part restent sur la facture.
 - **Pour une saisie manuelle**, choisis **Nouvelle facture**. Sélectionne un client fictif et passe directement au **Contenu de la facture**. Renseigne la désignation, la date de prestation, la quantité et le prix unitaire HT.
+
+Sur un ancien brouillon, une liste peut te demander la ligne qui correspond à chaque session. Vérifie les dates et les prix. Si tu choisis **Retirer le lien seul**, le montant de la ligne reste dans le total. Supprime aussi cette ligne si tu ne veux pas la facturer.
 
 Vérifie la TVA et l’échéance. Choisis **Enregistrer le brouillon** avant de quitter. Pour le retrouver, ouvre **Factures**, sélectionne **Toutes les périodes** puis **Brouillons** et choisis **Reprendre**.
 

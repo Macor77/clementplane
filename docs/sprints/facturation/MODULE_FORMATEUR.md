@@ -10,6 +10,20 @@ Depuis une mission personnelle ou une mission d’OF, seules les entreprises qui
 
 Le [contrôle serveur](../../../tests/billing/test_mission_issuer.py) distingue chaque formateur affecté à la même mission et vérifie aussi les demandes concurrentes. Le [parcours navigateur](../../../tests/billing/issuer_trial.mjs) utilise deux homonymes avec des SIREN fictifs distincts et retire les droits sur la seconde entreprise après la sauvegarde. Ces essais se déroulent sur une base de recette reconstruite, exclusivement avec des données fictives.
 
+## Retirer une session sur une facture groupée · 19 décembre 2026
+
+Le bloc **Missions à facturer** indique le numéro de ligne de chaque session ajoutée. Retirer une session depuis ce bloc ou depuis sa ligne supprime les deux dans le formulaire. Le brouillon enregistré en base reste inchangé tant que le serveur n’a pas confirmé la modification. Les autres sessions conservent leurs données, y compris si plusieurs désignations sont identiques ou si le tarif a été modifié. Les lignes libres et les frais peuvent être supprimés séparément.
+
+Les [liens internes](../../../services/billing/mission-lines.mjs) utilisent le champ numérique `line_number` à partir de 1. La suppression renumérote les liens suivants. Le numéro de ligne ne modifie ni le compteur de l’entreprise ni les champs imprimés. Un passage temporaire sur Avoir ou Facture rectificative puis un retour sur Facture avant enregistrement préserve les liens. L’enregistrement d’un avoir ou d’une rectification ne réserve aucune session.
+
+Le format historique sans aucun numéro de ligne reste accepté par les scripts de recette. L’écran demande une association explicite pour chaque lien ancien avant enregistrement ou émission. Le formateur peut aussi détacher un lien ancien sans supprimer une ligne. Une fois les numéros renseignés, le serveur refuse un mélange des deux formats, une même ligne affectée deux fois ou un numéro inexistant, à la sauvegarde et à l’émission.
+
+| Épreuve | Vérification |
+| --- | --- |
+| [Formulaire](../../../tests/billing/grouped_sessions.mjs) | Ajouter une mission d’OF à une mission personnelle, rendre les libellés identiques, changer un tarif, enregistrer et rouvrir. Retirer la deuxième depuis chacune des deux sections et vérifier la ligne restante. |
+| [Émission](../../../tests/billing/test_mission_issuer.py) | Retirer la première mission du brouillon, émettre la seconde et vérifier que la première reste facturable. Les liens invalides ne doivent ni réserver de mission ni consommer de numéro. |
+| [Calcul local](../../../tests/billing/mission-lines.test.mjs) | Contrôler les frais, les acomptes, les champs saisis sans désignation et les choix sur ancien brouillon. |
+
 ## Vérifier sa numérotation · 19 décembre 2026
 
 Dans **Paramètres de facturation → Identité**, le propriétaire retrouve le dernier numéro utilisé, sa date et le prochain numéro prévu pour l’entreprise sélectionnée. Pour une première facture, la rubrique indique « Aucun » comme dernier numéro. Le formateur ne peut pas modifier le compteur.

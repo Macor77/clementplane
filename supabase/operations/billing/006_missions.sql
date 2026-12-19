@@ -88,18 +88,30 @@ language sql stable security definer set search_path='' as $$
            and om.origin=s.origin and om.mission_id=s.id and om.entity_id<>p_entity);
 $$;
 
-create function billing.validate_sources(p_entity uuid,p_sources jsonb,p_post boolean,p_document uuid,p_kind text) returns void
+create function billing.validate_sources(p_entity uuid,p_sources jsonb,p_post boolean,p_document uuid,p_kind text,
+  p_lines jsonb default null) returns void
 language plpgsql security definer set search_path='' as $$
 declare item jsonb; source record; source_id uuid;
 begin
   if not billing.permitted(p_entity,true) then raise insufficient_privilege using message='BILLING_ACCESS_DENIED'; end if;
-  if jsonb_typeof(p_sources) is distinct from 'array' or jsonb_array_length(p_sources)>100 then raise exception 'BILLING_INVALID_MISSIONS'; end if;
+  if jsonb_typeof(p_sources) is distinct from 'array' then raise exception 'BILLING_INVALID_MISSIONS'; end if;
+  if jsonb_array_length(p_sources)>100 then raise exception 'BILLING_INVALID_MISSIONS'; end if;
+  -- Legacy drafts have no line numbers. Once present, every link must point
+  -- to a different line. JSONB equality avoids coercing strings or rounding.
+  if exists(select from jsonb_array_elements(p_sources) m where m ? 'line_number') then
+    if jsonb_typeof(p_lines) is distinct from 'array' then raise exception 'BILLING_INVALID_MISSIONS'; end if;
+    if (select count(distinct l.n) from jsonb_array_elements(p_sources) m
+        join jsonb_array_elements(p_lines) with ordinality l(item_line,n)
+          on m->'line_number'=to_jsonb(l.n)
+        where jsonb_typeof(l.item_line)='object') <> jsonb_array_length(p_sources)
+      then raise exception 'BILLING_INVALID_MISSIONS'; end if;
+  end if;
   if (select count(*)<>count(distinct (v->>'origin',(v->>'id')::uuid)) from jsonb_array_elements(p_sources) v)
     then raise exception 'BILLING_DUPLICATE_MISSION'; end if;
   for item in select value from jsonb_array_elements(p_sources) order by value->>'origin',(value->>'id')::uuid loop
     source_id := (item->>'id')::uuid;
     if source_id is null or coalesce(item->>'allocation','') not in ('partial','final')
-      or item - array['origin','id','allocation'] <> '{}' or p_kind in ('credit','correction')
+      or item - array['origin','id','allocation','line_number'] <> '{}' or p_kind in ('credit','correction')
       or (p_kind='deposit' and item->>'allocation'<>'partial') then raise exception 'BILLING_INVALID_MISSIONS'; end if;
     perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text||(item->>'origin')||source_id::text,0));
     select * into source from billing.sources(p_entity,source_id) s where s.origin=item->>'origin';
@@ -145,10 +157,10 @@ returns table(origin text,mission_id uuid,title text,customer_name text,unit tex
 language sql stable security invoker set search_path='' as $$select * from billing.sources(p_entity,p_only)$$;
 create function billing_api.mark_external(p_entity uuid,p_command uuid,p_origin text,p_mission uuid,p_reference text)
 returns uuid language sql security invoker set search_path='' as $$select billing.external_mission(p_entity,p_command,p_origin,p_mission,p_reference)$$;
-revoke all on function billing.sources(uuid,uuid),billing.validate_sources(uuid,jsonb,boolean,uuid,text),
+revoke all on function billing.sources(uuid,uuid),billing.validate_sources(uuid,jsonb,boolean,uuid,text,jsonb),
   billing.external_mission(uuid,uuid,text,uuid,text),billing_api.mission_options(uuid,uuid),billing_api.mark_external(uuid,uuid,text,uuid,text)
   from public,anon,authenticated,service_role;
 grant execute on function billing.sources(uuid,uuid),billing.external_mission(uuid,uuid,text,uuid,text),
   billing_api.mission_options(uuid,uuid),billing_api.mark_external(uuid,uuid,text,uuid,text) to authenticated;
-grant execute on function billing.validate_sources(uuid,jsonb,boolean,uuid,text) to billing_writer;
+grant execute on function billing.validate_sources(uuid,jsonb,boolean,uuid,text,jsonb) to billing_writer;
 commit;

@@ -158,7 +158,7 @@ begin
     select from billing.documents where entity_id=p_entity and id=p_original and status='issued'
       and customer_id=p_customer and kind in ('invoice','deposit','correction')
   ) then raise exception 'BILLING_ORIGINAL_UNAVAILABLE'; end if;
-  perform billing.validate_sources(p_entity,coalesce(p_content->'missions','[]'),false,p_document,p_kind);
+  perform billing.validate_sources(p_entity,coalesce(p_content->'missions','[]'),false,p_document,p_kind,p_content->'lines');
   if p_revision=0 then
     insert into billing.documents(entity_id,id,customer_id,kind,original_id,revision,content)
       values(p_entity,p_document,p_customer,p_kind,p_original,1,p_content)
@@ -195,6 +195,7 @@ begin
   select * into strict buyer from billing.customers where entity_id=p_entity and id=d.customer_id for share;
   if billing.directory_example_only(buyer,d.content) then raise exception 'BILLING_DIRECTORY_EXAMPLE_ONLY'; end if;
   if d.kind in ('credit','correction') and d.original_id is null then raise exception 'BILLING_ORIGINAL_UNAVAILABLE'; end if;
+  perform billing.validate_sources(p_entity,coalesce(d.content->'missions','[]'),true,p_document,d.kind,d.content->'lines');
   total := billing.priced_lines(d.content->'lines');
   if total->'lines'->0 ? 'service_dates' then
     -- Derive the electronic document period from the validated line dates, including discontinuous sessions.
@@ -203,7 +204,6 @@ begin
       into d.content from jsonb_array_elements(total->'lines') l cross join lateral jsonb_array_elements_text(l->'service_dates') v;
   end if;
   total := billing.adjust_totals(d,total);
-  perform billing.validate_sources(p_entity,coalesce(d.content->'missions','[]'),true,p_document,d.kind);
   select * into strict seller from billing.entities where id=p_entity;
   if d.content ? 'buyer_revision' and d.content->'buyer_revision' is distinct from to_jsonb(buyer.revision) then
     raise exception 'BILLING_BUYER_CHANGED';

@@ -184,3 +184,9 @@
 .bill-directory-option input[type="radio"] {width:1.15rem;min-height:1.15rem;height:1.15rem;flex:none;margin:0;accent-color:#155470}
 .bill-directory-option span {min-width:0}
 .bill-directory-list {list-style:none;padding:0}
+
+.bill-linked-sessions .bill-row {padding:.6rem 0;border-top:1px solid #c7d7e2;align-items:flex-end;overflow-wrap:anywhere}
+.bill-linked-sessions .bill-field {flex:1 1 200px;margin:0}
+.bill-linked-sessions button,.billing .bill-line>button {white-space:normal;max-width:100%;overflow-wrap:anywhere}
+.bill-linked-sessions [role=alert] {line-height:1.45;color:#824100}
+@media (max-width:540px){.bill-linked-sessions .bill-field,.bill-linked-sessions button {flex-basis:100%}}

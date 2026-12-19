@@ -69,6 +69,62 @@ class MissionIssuerTest(unittest.TestCase):
         with self.assertRaisesRegex(psycopg.Error, "BILLING_MISSION_UNAVAILABLE"), conn.transaction():
             self.external(conn, entity, mission)
 
+    def test_removing_a_grouped_line_releases_only_its_mission(self):
+        f, doc = self.f, uuid4()
+        first = dict(origin="personal", id=str(self.personal), allocation="final", line_number=1)
+        second = dict(origin="organization", id=str(self.shared), allocation="final", line_number=2)
+        # Identical labels must not confuse the two sessions.
+        lines = [dict(f.content["lines"][0], unit_price=price) for price in ("100", "200")]
+        with f.as_user() as conn:
+            f.save(conn, doc, content=dict(f.content, lines=lines, missions=[first, second]))
+            self.options(conn, self.a, self.personal, "available", doc)
+            self.options(conn, self.a, self.shared, "available", doc)
+            remaining = dict(second, line_number=1)
+            f.save(conn, doc, revision=1, content=dict(f.content, lines=lines[1:], missions=[remaining]))
+            self.options(conn, self.a, self.personal, "available")
+            self.options(conn, self.a, self.shared, "available", doc)
+            f.issue(conn, doc, revision=2)
+            snapshot = value(conn, "select snapshot from billing.documents where id=%s", (doc,))
+            self.assertEqual(snapshot["missions"], [remaining])
+            self.assertEqual([line["unit_price"] for line in snapshot["amounts"]["lines"]], ["200"])
+            self.options(conn, self.a, self.shared, "final")
+            self.options(conn, self.a, self.personal, "available")
+            self.options(conn, self.b, self.personal, "available")
+            self.save(conn, self.a, uuid4(), self.personal)
+
+    def test_invalid_mission_line_links_are_rejected_before_reservation(self):
+        f = self.f
+        first = dict(origin="personal", id=str(self.personal), allocation="final", line_number=1)
+        second = dict(origin="organization", id=str(self.shared), allocation="final")
+        lines = f.content["lines"] * 2
+        invalid = [dict(f.content, lines=lines, missions=[first, second])]
+        for bad in (None, False, "2", 0, -1, 1, 1.5, 3, 10**30, [], {}):
+            invalid.append(dict(f.content, lines=lines, missions=[first, dict(second, line_number=bad)]))
+        invalid.extend(dict(f.content, lines=bad, missions=[first]) for bad in (None, {}, [], [None], [""]))
+        invalid.append({"missions": [first]})
+        with f.as_user() as conn:
+            for content in invalid:
+                with self.subTest(content=content), self.assertRaisesRegex(psycopg.Error, "BILLING_INVALID_MISSIONS"), conn.transaction():
+                    f.save(conn, uuid4(), content=content)
+            self.options(conn, self.a, self.personal, "available")
+            self.options(conn, self.a, self.shared, "available")
+
+    def test_issue_rechecks_stored_line_numbers_before_posting(self):
+        f, doc = self.f, uuid4()
+        link = dict(origin="personal", id=str(self.personal), allocation="partial", line_number=2)
+        with f.as_user() as conn:
+            f.save(conn, doc, content=dict(f.content, lines=f.content["lines"] * 2, missions=[link]))
+        # Simulate an inconsistent stored draft in the disposable fixture.
+        with self.pg.connect() as conn:
+            conn.execute("update billing.documents set content=content #- '{lines,1}' where id=%s", (doc,))
+        with f.as_user() as conn:
+            with self.assertRaisesRegex(psycopg.Error, "BILLING_INVALID_MISSIONS"), conn.transaction():
+                f.issue(conn, doc)
+            self.options(conn, self.a, self.personal, "available")
+            self.assertIsNone(value(conn, "select number from billing.documents where id=%s", (doc,)))
+        with self.pg.connect() as conn:
+            self.assertEqual(value(conn, "select last_value from billing.series where entity_id=%s", (self.a,)), 9999)
+
     def test_final_draft_releases_on_detach_or_discard(self):
         with self.f.as_user() as conn:
             for mission in (self.personal, self.shared):

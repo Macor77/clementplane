@@ -263,6 +263,7 @@ begin
     'reference',d.content->>'reference','notes',d.content->>'notes','service_date',(d.content->>'service_date')::date,
     'due_date',due_on,'amounts',total,'notices',seller.notices,'missions',coalesce(d.content->'missions','[]'));
   if exists(select from billing.pdf_issuers where entity_id=p_entity) then
+    perform billing.check_pdf_print(frozen);
     frozen:=frozen||jsonb_build_object('pdf_archive',1);
   end if;
   if billing.fixture_route_match(seller,buyer) then

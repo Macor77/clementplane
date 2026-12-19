@@ -196,7 +196,7 @@ export default function InvoiceEditor({entity,data,document:existing,credit,sour
     try {await command('issue_simulation',{p_entity:entity,p_document:id,p_revision:saved.revision});}
     catch(error){
       if(error.billingCode==='BILLING_BUYER_CHANGED')return recheckRecipient();
-      if(error.billingCode?.startsWith('BILLING_SERIES_'))setReview(null);
+      if(error.billingCode?.startsWith('BILLING_SERIES_')||error.billingCode?.startsWith('BILLING_PDF_'))setReview(null);
       if(error.billingCode!=='BILLING_MISSING_MENTIONS')throw error;
       setReview(null);lookup.retry();await reload();
       throw error;

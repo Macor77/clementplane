@@ -34,7 +34,7 @@ docker run --rm --network none --user postgres --entrypoint python3 \
   -m unittest discover -s tests/billing -v
 ```
 
-La construction télécharge les outils de validation publics et vérifie leur SHA-256. Les essais financiers du conteneur utilisent uniquement le loopback. La CI ajoute le parcours navigateur, déconnecté de tous les domaines tiers. Pour le lancer hors Docker, suivre [la recette du module formateur](MODULE_FORMATEUR.md). Pour la réversibilité, utiliser un répertoire privé neuf et **l’export fictif du propriétaire** :
+La construction télécharge les outils de validation publics et vérifie leur SHA-256. En cas de limitation temporaire, le téléchargement peut reprendre jusqu’à trois fois, en respectant le délai indiqué par le serveur. Une empreinte incorrecte ou une indisponibilité persistante fait échouer la validation. Les essais financiers du conteneur utilisent uniquement le loopback. La CI ajoute le parcours navigateur, déconnecté de tous les domaines tiers. Pour le lancer hors Docker, suivre [la recette du module formateur](MODULE_FORMATEUR.md). Pour la réversibilité, utiliser un répertoire privé neuf et **l’export fictif du propriétaire** :
 
 ```sh
 node services/billing/portable.mjs export-recette.json UUID-entreprise répertoire-privé
@@ -176,6 +176,8 @@ Recueillir auprès des participants les difficultés, erreurs et besoins non cou
 ### PDF conservés à l’émission · 19 décembre 2026
 
 Cette évolution concerne les émetteurs fictifs explicitement inscrits dans `billing.pdf_issuers` avant émission. Dans ce cas seulement, une nouvelle pièce porte `pdf_archive = 1`. Le [script de recette 032](../../../supabase/operations/billing/032_pdf_copies.sql) met le travail en attente dans la même transaction que l’archivage du JSON. Le navigateur ne fournit jamais les octets à conserver.
+
+Avant l’attribution d’un numéro, le serveur vérifie les caractères des coordonnées, des lignes et des mentions imprimées pour les émetteurs inscrits. Il utilise le jeu de caractères de la police de recette, après normalisation des accents. Si le texte ne peut pas être imprimé, le brouillon reste modifiable. Ne pas altérer un nom officiel pour contourner ce contrôle. Un rendu qui couvre les caractères concernés reste à prévoir.
 
 Le [processus de rendu](../../../services/billing/pdf_worker.py) lit la source figée sur le serveur local, en vérifie l’empreinte et confie la génération à Node avec les dépendances du projet. Il contrôle la lisibilité du PDF et conserve les octets une seule fois. La réservation expire au bout de deux minutes. En cas d’échec de rendu, le délai de reprise passe de quinze secondes à une heure au maximum. Une ancienne réservation ne peut pas remplacer la copie. Le propriétaire ou un autre membre autorisé peut consulter la pièce tant que son accès est actif. Seul le propriétaire avec second facteur peut récupérer un export complet.
 

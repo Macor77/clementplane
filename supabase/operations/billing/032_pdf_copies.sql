@@ -39,6 +39,37 @@ grant select on billing.pdf_copies,billing.pdf_issuers to billing_writer;
 create trigger preserve_pdf before update or delete on billing.pdf_copies
   for each row execute function billing.guard_history();
 
+-- Keep the printed text representable with the fixture's Helvetica / WinAnsi.
+-- As in invoice-layout.mjs, accept normalized accents and whitespace. Do not
+-- transcribe, replace or discard characters in a legal name on the user's behalf.
+create function billing.pdf_text_supported(p_text text) returns boolean
+language sql immutable security invoker set search_path='' as $$
+  select pg_catalog.normalize(coalesce(p_text,''),'NFC') collate "C"
+    !~ U&'[^\0009-\000D\0020-\007E\00A0-\00FFŒœŠšŸŽžƒˆ˜–—‘’‚“”„†‡•…‰‹›€™\1680\2000-\200A\2028\2029\202F\205F\3000\FEFF]'
+$$;
+create function billing.check_pdf_print(s jsonb) returns void
+language plpgsql immutable security invoker set search_path='' as $$
+begin
+  if not billing.pdf_text_supported(concat_ws(' ',s#>>'{seller,name}',s#>>'{seller,address}',
+      s#>>'{seller,vat_number}',((s#>'{seller,print_identity}')-'logo')::text,
+      s#>>'{buyer,name}',s#>>'{buyer,address}',s#>>'{buyer,office}',s#>>'{buyer,vat_number}',
+      s#>>'{buyer,country}',s->>'ship_to')) then
+    raise exception 'BILLING_PDF_PARTY_TEXT';
+  end if;
+  if exists(select from jsonb_array_elements(s#>'{amounts,lines}') l
+      where not billing.pdf_text_supported(concat_ws(' ',l->>'label',l->>'unit',l->>'final_client',l->>'city'))) then
+    raise exception 'BILLING_PDF_LINE_TEXT';
+  end if;
+  if not billing.pdf_text_supported(concat_ws(' ',s->>'reference',s->>'terms',s->>'discount_notice',
+      s->>'penalty_notice',s->>'recovery_notice',s->>'notices',s->>'notes',
+      case when s->>'service_framework'='other' then s->>'framework_label' end)) then
+    raise exception 'BILLING_PDF_NOTE_TEXT';
+  end if;
+end $$;
+revoke all on function billing.pdf_text_supported(text),billing.check_pdf_print(jsonb)
+  from public,anon,authenticated,service_role;
+grant execute on function billing.pdf_text_supported(text),billing.check_pdf_print(jsonb) to billing_writer;
+
 -- A missing renderer never makes a marked document silently become a legacy one.
 create function billing.queue_pdf() returns trigger
 language plpgsql security definer set search_path='' as $$

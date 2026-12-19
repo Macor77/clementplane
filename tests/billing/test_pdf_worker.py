@@ -69,6 +69,23 @@ class PdfWorkerTest(unittest.TestCase):
         claims = dict(sub=str(self.f.owner), aal="aal2", session_id=str(uuid4()))
         conn.execute("select set_config('request.jwt.claims',%s,true)", (json.dumps(claims),))
 
+    def test_unprintable_draft_does_not_consume_a_number_or_block_other_copies(self):
+        f, doc = self.f, uuid4()
+        with f.as_user() as conn:
+            for revision,(suffix,patch) in enumerate((
+                    ("PARTY", {"buyer_name":"Exemple Łódź"}),
+                    ("LINE", {"lines":[dict(f.content["lines"][0],label="Atelier 🎒")]}),
+                    ("NOTE", {"notes":"Règlement 試"}))):
+                f.save(conn,doc,revision=revision,content=dict(f.content,**patch))
+                with self.assertRaisesRegex(psycopg.Error,"BILLING_PDF_"+suffix+"_TEXT"), conn.transaction():
+                    f.issue(conn,doc,revision=revision+1)
+                self.assertIsNone(value(conn,"select number from billing.documents where id=%s",(doc,)))
+                self.assertEqual(value(conn,"select last_value from billing.series where entity_id=%s",(self.entity,)),10000)
+            f.save(conn,doc,revision=3,content=dict(f.content,notes="Œuvre · Cafe\u0301 — 30\u202f€"))
+            self.assertEqual(f.issue(conn,doc,revision=4)["number"],"TEST-10001")
+        with self.pg.connect() as conn:
+            self.assertEqual(value(conn,"select count(*) from billing.pdf_jobs where entity_id=%s",(self.entity,)),2)
+
     def test_expired_lease_cannot_replace_the_new_run(self):
         first = self.reserve()
         self.assertEqual((first["entity"], first["document"]), (str(self.entity), str(self.doc)))

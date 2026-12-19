@@ -14,7 +14,7 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
     user:{id:actor.id,email:'session@example.invalid',aud:'authenticated',role:'authenticated'}});
   const key='sb-127-auth-token';
   const page=await context.newPage();
-  const problems=[],downloads=[],secondReads=[];
+  const problems=[],downloads=[],secondReads=[],exportCalls=[];
   page.on('download',()=>downloads.push('download'));
   page.on('pageerror',err=>problems.push(err.name));
   const module=page.locator('.billing');
@@ -97,6 +97,20 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
     await expect(page.locator('.billing,a[href^="/formateur/facturation"]')).toHaveCount(0);
     await expect(page.locator('body')).not.toContainText(/TEST-1|Atelier fictif|Brouillon privé/);
   };
+  async function interruptExport(interrupt){
+    // Each intentional click starts a new export. Hold only its first
+    // nonempty page and match the cancellation to that exact request.
+    const hold=barrier();
+    waitForExport=hold;
+    try{
+      await exportButton.click();
+      await hold.started();
+      const cancelled=page.waitForEvent('requestfailed',{predicate:req=>req===hold.request,timeout:8000});
+      await Promise.all([cancelled,interrupt()]);
+    }finally{
+      hold.done();waitForExport=null;
+    }
+  }
   try{
     await context.addInitScript(({key,value})=>{
       if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(value));
@@ -113,7 +127,18 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
         const gate=path==='/pilot_access';
         if(actor===other&&!gate)secondReads.push(path);
         // Hold only requests that started after the barrier was armed.
-        const hold=gate?waitForGrant:path==='/rpc/export_entity'?waitForExport:null;
+        let hold=gate?waitForGrant:null;
+        if(path.startsWith('/rpc/export_')){
+          const items=path==='/rpc/export_page'?req.postDataJSON()?.p_items:null;
+          const nonempty=Array.isArray(items)&&items.length>0;
+          // A second page, a final check with p_items=[] or a legacy
+          // export after interruption must all fail the trace assertion.
+          exportCalls.push(nonempty?'items':path);
+          if(nonempty&&actor===owner&&waitForExport&&!waitForExport.request){
+            hold=waitForExport;
+            hold.request=req;
+          }
+        }
         const response=await route.fetch({url:gateway.origin+path+url.search});
         if(!response.ok())problems.push(path+' '+response.status());
         if(gate&&actor===other&&JSON.stringify(await response.json())!=='[]')problems.push('autre compte');
@@ -194,28 +219,35 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
     await expect(module).toContainText('TEST-1');
     await page.goto(base+'/formateur/facturation/parametres');
     await expect(exportButton).toBeVisible();
-    waitForExport=barrier();
-    const cancellation=()=>page.waitForEvent('requestfailed',{predicate:r=>r.url().endsWith('/rpc/export_entity'),timeout:8000});
-    await exportButton.click();
-    await waitForExport.started();
-    const suspendedExport=cancellation();
-    await visibility('hidden');
-    await suspendedExport;
+    const exportPanel=page.getByRole('region',{name:'Export de l’entreprise'});
+    await interruptExport(async()=>{
+      await expect(exportButton).toBeDisabled();
+      await expect(exportPanel.getByRole('progressbar')).toBeVisible();
+      for(const width of [320,390,768,1440]){
+        await page.setViewportSize({width,height:844});
+        assert.ok(await exportPanel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'export '+width);
+      }
+      await page.setViewportSize({width:390,height:844});
+      await exportPanel.getByRole('button',{name:'Annuler l’export'}).click();
+    });
+    await expect(exportPanel).toContainText('Export annulé.');
+    await expect(exportButton).toBeEnabled();
+    assert.deepEqual(exportCalls.splice(0),['/rpc/export_begin','items']);
+    assert.deepEqual(downloads,[]);
+    console.log('PASS annulation volontaire de l’export · quatre largeurs, aucun fichier partiel.');
+    await interruptExport(()=>visibility('hidden'));
     await expect(exportButton).toBeHidden();
-    waitForExport.done();waitForExport=null;
     await visibility('visible');
     await expect(exportButton).toBeVisible();
     await expect(exportButton).toBeEnabled();
     await noManualStep();
+    assert.deepEqual(exportCalls,['/rpc/export_begin','items']);
     assert.deepEqual(downloads,[]);
-    waitForExport=barrier();
-    await exportButton.click();
-    await waitForExport.started();
-    const cancelled=cancellation();
-    await change(session(other));
-    await Promise.all([closed(),cancelled]);
-    await expect.poll(()=>secondChecks).toBeGreaterThan(0);
-    waitForExport.done();waitForExport=null;
+    await interruptExport(async()=>{
+      await change(session(other));
+      await closed();
+      await expect.poll(()=>secondChecks).toBeGreaterThan(0);
+    });
     const historyChecks=secondChecks;
     await page.goBack();
     await closed();
@@ -227,14 +259,16 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
     // Let the final agenda navigation and its own access check finish.
     await page.waitForLoadState('networkidle',{timeout:8000});
   }finally{
-    waitForGrant?.done();waitForExport?.done();waitForRenewal?.done();
+    waitForGrant?.done();waitForRenewal?.done();
     // A redirect to the agenda may still be reading the new account's
     // grant. Finish its route handler before disposing its APIResponse.
     try{await context.unrouteAll({behavior:'wait'});}
     finally{await context.close();}
   }
   assert.deepEqual(secondReads,[]);
+  assert.deepEqual(exportCalls,['/rpc/export_begin','items','/rpc/export_begin','items']);
   assert.deepEqual(downloads,[]);
   assert.deepEqual(problems,[]);
+  console.log('PASS export mobile · première page interrompue en veille puis au changement de compte, sans lot supplémentaire ni téléchargement.');
   console.log('PASS sessions mobiles · expiration, renouvellement, export interrompu au changement de compte, historique et lien direct refusés au compte hors pilote sans lecture financière.');
 }

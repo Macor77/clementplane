@@ -3,6 +3,8 @@ import { readAllRows } from '../services/readAllRows';
 import { billingEnabled } from './config';
 
 const errors = {
+  BILLING_EXPORT_CHANGED:'Une pièce a changé pendant la préparation. Relance l’export pour inclure la dernière version.',
+  BILLING_EXPORT_PAGE:'Le dossier est incomplet. Relance l’export.',
   BILLING_SERIES_REQUIRED:'La numérotation de cette entreprise reste à configurer avant la première émission.',
   BILLING_SERIES_CHRONOLOGY:'La dernière pièce porte une date future. Fais vérifier la date de reprise.',
   BILLING_SERIES_EXHAUSTED:'La série a atteint sa limite. Fais vérifier la numérotation avant de poursuivre.',

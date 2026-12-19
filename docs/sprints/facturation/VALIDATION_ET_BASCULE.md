@@ -152,6 +152,14 @@ Lors des essais historiques du fichier autonome dans Chrome sur Android, un mont
 | Continuité | [Scénarios serveur](../../../tests/billing/test_series.py) sur la largeur, l’archive, l’export, le rejeu et les conflits externes | Rapprocher les pièces émises ailleurs et examiner les formats particuliers. |
 | Accès et assistance | [Aperçu de la série](MODULE_FORMATEUR.md#vérifier-sa-numérotation--19-décembre-2026), quatre largeurs de navigateur et reprise après indisponibilité | Aucun accès réel créé. Prévoir le traitement des écarts sans réécriture des pièces. |
 
+### Contrôler le groupe complet · 19 décembre 2026
+
+Le [contrôle commun](../../../tests/billing/pilot_readiness.py) fonctionne sur la base de recette jetable. Avec `check_readiness(cluster, approved, plans)`, l’opérateur fournit les quatre ou cinq places attendues et une fiche de numérotation par entreprise distincte. Préparer ces fiches séparément à partir des informations confirmées par chaque émetteur.
+
+Une seule transaction en lecture seule rapproche les profils, les droits et les séries déjà initialisées. Une entreprise partagée compte une seule fois. Un même profil peut gérer deux entreprises. Les places en lecture seule sont signalées. Une société oubliée, un plan inattendu ou répété, ou une numérotation seulement préparée empêchent un résultat favorable.
+
+Les écarts sont repérés par numéro de place, position dans la liste de plans ou rang de l’entreprise. Ce dernier suit la première apparition de chaque entreprise dans les places triées puis dans les droits fournis pour cette place. Le bilan ne contient ni nom, ni identifiant de compte, ni numéro de facture. Il ne crée aucune série et n’active personne. Le [scénario de répétition](../../../tests/billing/test_pilot_readiness.py) inclut une modification concurrente et la suspension après émission fictive. Toute modification ultérieure impose de reprendre le contrôle.
+
 ### Décision après le pilote
 
 Recueillir auprès des participants les difficultés, erreurs et besoins non couverts sur le parcours mission, facture, paiement, correction et export. Vérifier aussi l’absence d’impact pour les autres comptes. Faire le bilan avec Vincent et maintenir le périmètre fermé jusqu’à sa décision explicite d’élargir, poursuivre ou suspendre le pilote. Aucune généralisation automatique.
@@ -159,11 +167,25 @@ Recueillir auprès des participants les difficultés, erreurs et besoins non cou
 ## Bascule et retour arrière proposés
 
 1. **Préproduction distincte.** Rejouer les migrations candidates sur une copie de schéma dépourvue de données réelles. Tester les contrats, volumes, SSO/MFA, cache, accès privés et restauration. Faire signer le procès-verbal de recette et désigner le responsable des incidents.
-2. **Avant décision.** Recueillir le dernier numéro et la date de chaque émetteur pilote, rapprocher les factures externes et prouver l’export. Faire valider les mandats, canaux et réglages par entreprise. Préparer une courte notice formateur sur le brouillon, l’émission, l’avoir et la relance manuelle.
+2. **Avant décision.** Recueillir le dernier numéro et la date de chaque émetteur pilote, rapprocher les factures externes et prouver l’export. Faire valider les mandats, canaux et réglages par entreprise. Relire le [guide du formateur](GUIDE_FORMATEUR.md) avant toute diffusion.
 3. **Après décision explicite de Vincent uniquement.** Préparer une campagne séparée avec sauvegarde vérifiée, liste validée des 4 ou 5 comptes formateurs et de leurs entreprises autorisées, périmètre validé et moyen d’arrêt. Un responsable active chaque capacité au moment convenu. Les identifiants de recette restent séparés.
 4. **En cas d’incident.** Fermer d’abord les nouvelles émissions et transmissions, préserver les pièces/numéros, arrêter les envois en attente et rapprocher les accusés. Maintenir l’accès contrôlé aux originaux. Restaurer dans un environnement séparé, puis comparer séries et journaux avant toute reprise. Une pièce déjà transmise se régularise par le circuit comptable approprié. Informer Vincent et les seuls émetteurs concernés selon le plan d’incident. Aucun message d’ouverture ou d’incident n’a été envoyé pendant la recette.
 
 ## Contrôle de restitution
+
+### Export du propriétaire par lots · 19 décembre 2026
+
+Depuis les paramètres, le [téléchargement](../../../src/billing/OwnerExport.jsx) conserve un seul fichier JSON avec l’inventaire de version 2. Le [serveur de recette](../../../supabase/operations/billing/049_export_pages.sql) prépare en une seule lecture les historiques et l’inventaire. Pour les documents, archives, justificatifs et XML automatiques ou manuels, il indique leur taille et leur empreinte. Les contenus sont lus par lots successifs de 32 fragments au maximum et de 512 Kio au total avant encodage par réponse. Aucun fichier temporaire n’est stocké sur le serveur. Le journal conserve une seule demande et son empreinte de session, absente des copies.
+
+Chaque lot et l’ultime contrôle exigent le même émetteur, le même propriétaire habilité dans le pilote, une session identique et un second facteur vérifié. La demande peut être relue pendant une heure en recette. Le [lecteur](../../../services/billing/export-pages.mjs) contrôle la correspondance des fragments et les empreintes des contenus avant le téléchargement. Un brouillon modifié entre l’inventaire et sa lecture interrompt la préparation. Une page peut être redemandée. Depuis l’interface, le formateur relance un nouvel export en cas de coupure.
+
+| Épreuve | Environnement et portée |
+| --- | --- |
+| 1 000 pièces, un brouillon et un justificatif de 1 Mio | Essai local complémentaire avec PostgreSQL embarqué sans extension bancaire, collecteur JavaScript, coffre Python et restitution des PDF. Les 65 lots de contenu sont suivis du contrôle final. |
+| 120 pièces avec justificatif et deux circuits XML | [Test PostgreSQL](../../../tests/billing/test_export_pages.py) avec relecture d’une plage après perte de réponse et comparaison au dossier complet. |
+| Interruption sans fichier partiel | [Tests du collecteur](../../../tests/billing/export-pages.test.mjs) et [parcours Chromium](../../../tests/billing/session_trial.mjs) en cas d’annulation, de veille et de changement de compte. |
+
+Les historiques et l’inventaire initial restent regroupés en mémoire. La taille du fichier final et la mémoire disponible sur téléphone restent à mesurer sur les appareils visés avant une ouverture à de gros volumes.
 
 ### Continuité des numéros · 19 décembre 2026
 
@@ -177,7 +199,7 @@ Le [premier essai de restitution](https://github.com/Macor77/clementplane/action
 
 - L’export complet peut inclure des coordonnées bancaires, des justificatifs, des brouillons et des historiques. Le coffre de recette vérifie son inventaire avant chiffrement et après restauration. Sa clé, son reçu et la copie doivent être conservés séparément. La copie de la base complète reste nécessaire pour reconstruire le service.
 - Le lot de portabilité contient, pour les pièces émises, les instantanés JSON, les PDF reconstitués et les XML disponibles ou les enveloppes de courriel simulées. Il exclut les justificatifs privés et les journaux bruts. Il reste confidentiel. Le PDF régénéré ne prouve pas à lui seul quels octets ont été remis au destinataire.
-- Pour chaque export récent, la base fournit aussi un inventaire de contrôle de version 1. Il indique l’entreprise, les volumes, les empreintes des fichiers par pièce et les liens entre paiements et annulations. Une permutation de deux XML avec leurs empreintes ou une collection manquante bloque le transfert avant la première copie. Les anciens exports sans cet inventaire restent lisibles avec des contrôles réduits. Un inventaire modifié avec les données ne remplace pas un reçu indépendant.
+- Pour chaque export récent, la base fournit un inventaire de contrôle de version 2 qui inclut les dépôts manuels. Les inventaires de version 1 restent lisibles. Il indique l’entreprise, les volumes, les empreintes des fichiers par pièce et les liens entre paiements et annulations. Une permutation de deux XML avec leurs empreintes ou une collection manquante bloque le transfert avant la première copie. Les anciens exports sans cet inventaire restent lisibles avec des contrôles réduits. Un inventaire modifié avec les données ne remplace pas un reçu indépendant.
 
 ### Marche à suivre pour une répétition hors ligne
 
@@ -200,7 +222,7 @@ node services/billing/portable.mjs --verify UUID-entreprise répertoire-copié r
 | Interruption de la purge fictive | Une erreur volontaire avant validation annule à la fois la suppression et le reçu. Après réouverture, la reprise ne produit qu’un reçu. La copie de la seconde entreprise reste gelée et lisible. |
 | Contrôle de volume local complémentaire | 1 000 pièces synthétiques simples, soit 3 000 fichiers hors manifeste et identifiant de lot. Le retrait du dernier XML est détecté. La reprise produit le même reçu. Un PDF altéré est refusé. Cet essai ne mesure pas un transfert réseau ni un export SQL de cette taille. |
 
-L’outil traite encore un export JSON complet en mémoire. La pagination du côté serveur, les volumes avec pièces jointes réelles, un support indépendant protégé contre la réécriture, la récupération après perte de clé et le transfert chez un autre prestataire restent à éprouver. Aucun mécanisme de purge en production. Voir les [conditions et la procédure de départ](DONNEES_ET_CONTRATS.md#super-pdp-et-sortie-dune-entreprise).
+Le lecteur hors ligne traite encore un export JSON complet en mémoire. Les volumes avec pièces jointes réelles, un support indépendant protégé contre la réécriture, la récupération après perte de clé et le transfert chez un autre prestataire restent à éprouver. Aucun mécanisme de purge en production. Voir les [conditions et la procédure de départ](DONNEES_ET_CONTRATS.md#super-pdp-et-sortie-dune-entreprise).
 
 ## Rattachement du propriétaire au prestataire
 

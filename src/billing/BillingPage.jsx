@@ -13,6 +13,7 @@ import InvoiceList from './InvoiceList';
 import {initialList} from '../../services/billing/invoice-list.mjs';
 import DocumentPreview from './DocumentPreview';
 import Delivery from './Delivery';
+import OwnerExport from './OwnerExport';
 
 function Workspace({entity,permission}) {
   const location=useLocation(),navigate=useNavigate();
@@ -60,13 +61,7 @@ function Workspace({entity,permission}) {
   const write=permission!=='reader';
   if(tab==='clients')return <Parties key={search} contactId={query.get('contact')} customerId={query.get('client')} {...{entity,data,command,reload,write}}/>;
   if(tab==='parametres')return <><Parties settings owner={permission==='owner'} {...{entity,data,command,reload}}/>
-    {permission==='owner'&&<button onClick={()=>op.run(async()=>{
-      const signal=screenSignal();
-      const bundle=await rpc('export_entity',{p_entity:entity},signal);
-      checkBillingAction(signal);
-      const link=document.createElement('a');
-      const url=URL.createObjectURL(new Blob([JSON.stringify(bundle)],{type:'application/json'}));link.href=url;link.download='Facturation-recette.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
-    })}>Exporter les données de l’entreprise</button>}{op.feedback}</>;
+    {permission==='owner'&&<OwnerExport entity={entity} screenSignal={screenSignal}/>}</>;
   if(tab==='paiements')return <Navigate replace to={'/formateur/facturation'+search}/>;
   const sourceId=query.get('mission'),source=data.missions.find(m=>m.mission_id===sourceId&&m.origin===query.get('origine'));
   if(piece&&piece!=='new'&&record?.id!==piece)return <p role="status">Chargement de la pièce…</p>;

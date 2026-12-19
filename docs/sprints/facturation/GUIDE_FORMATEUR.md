@@ -1,0 +1,38 @@
+# Ta première facture d’essai dans Clementplane
+
+**Version d’essai · Envois désactivés.** Utilise uniquement des missions, des clients et des coordonnées fictifs. Aucune facture ni relance n’est transmise. Continue à utiliser ton outil habituel pour ta facturation réelle.
+
+## Prépare ton brouillon
+
+Dans ton espace formateur, ouvre **Facturation** ou **Factures** sur téléphone. Si tu gères plusieurs entreprises, vérifie l’**Entreprise émettrice**.
+
+- **Depuis une mission**, ouvre sa fiche et choisis **Facturer la prestation**. Vérifie le client proposé, les dates et le tarif.
+- **Pour une saisie manuelle**, choisis **Nouvelle facture**. Sélectionne un client fictif et passe directement au **Contenu de la facture**. Renseigne la désignation, la date de prestation, la quantité et le prix unitaire HT.
+
+Vérifie la TVA et l’échéance. Choisis **Enregistrer le brouillon** avant de quitter. Pour le retrouver, ouvre **Factures**, sélectionne **Toutes les périodes** puis **Brouillons** et choisis **Reprendre**.
+
+## Simule l’émission
+
+1. Choisis **Prévisualiser**. Vérifie le client et le montant, puis choisis **Fermer l’aperçu**.
+2. Choisis **Émettre en simulation**. Complète les champs signalés si nécessaire. Si tu vois **Exemple public**, choisis un client fictif du pilote pour poursuivre.
+3. Le numéro affiché est une estimation. Choisis **Confirmer l’émission fictive** pour figer la facture et lui attribuer son numéro définitif dans la simulation.
+
+Dans **Factures**, sélectionne le numéro de la facture pour consulter le PDF.
+
+## Suis les règlements
+
+Sur la ligne d’une facture émise, choisis **Suivi**.
+
+- Choisis **Enregistrer un paiement**, puis indique la date, le montant et le mode de règlement. Vérifie le solde avant de choisir **Enregistrer**. Pour une facture de 300 € TTC, un paiement de 75 € laisse 225 € à payer.
+- S’il reste un solde, tu peux **Relancer le client** manuellement. Vérifie l’adresse fictive, personnalise le message et choisis **Simuler l’envoi maintenant**. La relance figure dans l’historique.
+- Pour **Signaler un litige ou un impayé**, choisis la nature du problème et confirme le signalement. Les relances de cette facture sont suspendues jusqu’à la fin du suivi.
+
+## Crée un avoir
+
+Pour essayer un avoir intégral, pars d’une facture sans règlement. Ouvre **Nouvelle facture**, sélectionne le même client, puis **Avoir** dans **Type de pièce**. Choisis le numéro dans **Pièce d’origine**. Reprends les lignes et les prix en positif, vérifie la TVA et simule l’émission. Vérifie ensuite le solde de la facture d’origine.
+
+## Exporte tes données
+
+Si tu es propriétaire de l’entreprise, valide la connexion en deux étapes. Dans **Paramètres de facturation**, choisis **Exporter les données de l’entreprise** pour télécharger le fichier.
+
+Garde la page ouverte pendant la préparation. Tu peux choisir **Annuler l’export**. En cas d’interruption, relance l’export depuis les paramètres. Ce fichier peut contenir des coordonnées bancaires. Conserve-le dans un espace privé.

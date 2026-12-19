@@ -48,6 +48,7 @@ try {
   let reservedXml,blockedExternal=0;
   let directoryUnavailable=false;
   const directoryReads=[];
+  const exportPages=[];
   let gateMode='normal';
   let seriesMode='normal';
   let simulatedHistory,historyComplete,paymentCheck;
@@ -65,6 +66,12 @@ try {
         if(gateMode==='wrongProfile')return route.fulfill({json:[{account_id:user.id,trainer_id:'autre',
           entity_id:'autre',permission:'owner'}]});
       }else financialReads.push(path);
+      if(path==='/rpc/export_page'){
+        const {p_items,p_export,p_entity}=req.postDataJSON();
+        assert.equal(p_entity,e.BILLING_TRIAL_ENTITY);
+        assert.ok(p_items.length<=32&&p_items.reduce((n,x)=>n+x.length,0)<=524288);
+        exportPages.push({ticket:p_export,count:p_items.length});
+      }
       if(path==='/rpc/series_preview'){
         assert.deepEqual(req.postDataJSON(),{p_entity:e.BILLING_TRIAL_ENTITY});
         if(seriesMode==='offline')return route.fulfill({status:503,json:{message:'Interruption de test'}});
@@ -568,6 +575,12 @@ try {
   await expect(seriesBox.locator('dd').last()).toHaveText('TEST-2');
   const bundleDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Exporter les données de l’entreprise'}).click();
   const bundle=JSON.parse(await readFile(await (await bundleDownload).path(),'utf8'));
+  assert.ok(exportPages.length>=2&&exportPages[0].count>0);
+  assert.equal(exportPages.at(-1).count,0);
+  assert.ok(exportPages.every(p=>p.ticket===bundle.exports.at(-1).id));
+  assert.ok(!financialReads.includes('/rpc/export_entity'));
+  assert.doesNotMatch(JSON.stringify(bundle),/session_digest|session_id/);
+  console.log('PASS export par lots · dossier assemblé sous une seule référence et dernier contrôle avant téléchargement.');
   assert.equal(bundle.documents.filter(d=>d.status==='issued').length,1);assert.equal(bundle.evidence.length,1);
   const archived=new Map();
   await transferFixtures(bundle,bundle.entity.id,(entry,bytes)=>archived.set(entry.format,bytes));

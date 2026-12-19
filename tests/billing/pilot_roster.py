@@ -40,8 +40,8 @@ def _blocked(reason):
     return {"ready": False, "issues": [reason]}
 
 
-def check_roster(cluster, approved):
-    """Check four or five disabled seats. Return issue codes and seat numbers only."""
+def _review_roster(cluster, approved, *, finish=None):
+    """Optionally include other checks in this same verified read-only snapshot."""
     if type(cluster) is not Cluster or not cluster.started:
         return _blocked("fixture_required")
     if not isinstance(approved, (list, tuple)) or len(approved) not in (4, 5):
@@ -59,13 +59,15 @@ def check_roster(cluster, approved):
         # snapshot avoids mixing states from different operator changes.
         with cluster.connect() as conn:
             conn.execute("set transaction isolation level repeatable read, read only")
-            local = conn.execute("""
+            local, today = conn.execute("""
                 select current_setting('transaction_read_only') = 'on'
+                   and current_setting('transaction_isolation') = 'repeatable read'
                    and current_setting('data_directory') = %s
                    and current_user = 'fixture_owner' and current_database() = 'postgres'
-                   and inet_server_addr() = '127.0.0.1'::inet and inet_server_port() = %s
+                   and inet_server_addr() = '127.0.0.1'::inet and inet_server_port() = %s,
+                   (transaction_timestamp() at time zone 'Europe/Paris')::date
             """, (str((cluster.base / "data").resolve()), cluster.port)).fetchone()
-            if local != (True,):
+            if local is not True:
                 return _blocked("fixture_required")
             if conn.execute("select enabled from billing.pilot_control").fetchall() != [(False,)]:
                 issues.append("control_not_closed")
@@ -93,7 +95,14 @@ def check_roster(cluster, approved):
                 """, (seat.account,)).fetchall()
                 if set(grants) != set(seat.grants):
                     issues.append(f"grants_mismatch:{slot}")
+            if finish is not None:
+                return finish(conn, today, expected, issues)
     except psycopg.Error:
         # Never pass query diagnostics, identifiers or connection details to a report.
         return _blocked("check_unavailable")
     return {"ready": not issues, "issues": issues}
+
+
+def check_roster(cluster, approved):
+    """Check four or five disabled seats. Return issue codes and seat numbers only."""
+    return _review_roster(cluster, approved)

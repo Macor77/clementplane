@@ -107,6 +107,8 @@
 .bill-series dd {margin-top:.15rem;}
 .bill-series-estimate {border-top:1px solid #c8d8e0;padding-top:.7rem;display:flex;flex-wrap:wrap;gap:.2rem .6rem;}
 .bill-series-estimate strong {min-width:0;}
+.bill-export {margin-top:1rem;overflow-wrap:anywhere;}
+.bill-export progress {display:block;width:min(100%,26rem);margin:.5rem 0 1rem;accent-color:#145574;}
 .bill-review h3 {margin-top:0;}
 .bill-review ul {list-style:none;padding:0;margin:0;}
 .bill-review li {display:flex;align-items:center;justify-content:space-between;gap:.8rem;border-top:1px solid #c8d8e0;padding:.65rem 0;}

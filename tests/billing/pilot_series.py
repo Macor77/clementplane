@@ -65,6 +65,51 @@ def _blocked(reason):
     return {"ready": False, "status": "blocked", "issues": [reason]}
 
 
+def _series_status(conn, plan, last, *, lock=False):
+    """Validate an opening in the caller's verified snapshot. Never insert here."""
+    if isinstance(last, str):
+        return _blocked(last)
+    if lock:
+        # Keep the pilot closed and serialize starts, including an empty series table.
+        conn.execute("lock table billing.pilot_control, billing.pilot_seats, billing.memberships, "
+                     "billing.mission_postings in share mode")
+        conn.execute("lock table billing.series in share row exclusive mode")
+    if (conn.execute("select enabled from billing.pilot_control").fetchall() != [(False,)]
+            or conn.execute("select 1 from billing.pilot_seats where enabled").fetchone()):
+        return _blocked("pilot_not_closed")
+    if not conn.execute("""
+        select 1 from billing.entities e where id=%s and siren=%s and kind='trainer'
+          and exists (select from billing.memberships m join billing.pilot_seats p using (user_id)
+                      where m.entity_id=e.id and m.permission='owner')
+    """ + (" for update" if lock else ""), (plan.entity, plan.siren)).fetchone():
+        return _blocked("issuer_mismatch")
+    if conn.execute("select 1 from billing.documents where entity_id=%s and status='issued'",
+                    (plan.entity,)).fetchone():
+        return _blocked("already_issued")
+    # Compare the independently approved number with the actual issuance formatter.
+    number = conn.execute("select billing.series_number(%s,%s::bigint,%s::integer)",
+                          (plan.prefix, last + 1, plan.min_digits)).fetchone()[0]
+    if number != plan.expected_next:
+        return _blocked("format_mismatch")
+    if conn.execute("select billing.external_series_conflict(%s,%s,%s::bigint,%s::integer)",
+                    (plan.entity, plan.prefix, last, plan.min_digits)).fetchone()[0]:
+        return _blocked("external_conflict")
+    existing = conn.execute("""
+        select prefix, last_value, last_issue_date, min_digits from billing.series where entity_id=%s
+    """, (plan.entity,)).fetchone()
+    starts = conn.execute("""
+        select details from billing.access_history where entity_id=%s and change='series.INSERT'
+    """, (plan.entity,)).fetchall()
+    opening = (plan.prefix, last, plan.last_issue_date, plan.min_digits)
+    if existing is not None or starts:
+        approval = {"prefix": plan.prefix, "min_digits": plan.min_digits, "last_value": last,
+                    "date": plan.last_issue_date.isoformat() if plan.last_issue_date else None}
+        if existing != opening or starts != [(approval,)]:
+            return _blocked("series_conflict")
+        return {"ready": True, "status": "already_initialized", "issues": []}
+    return {"ready": True, "status": "ready", "issues": []}
+
+
 def _review(cluster, plan, *, write):
     if type(cluster) is not Cluster or not cluster.started:
         return _blocked("fixture_required")
@@ -82,52 +127,14 @@ def _review(cluster, plan, *, write):
             if not local:
                 return _blocked("fixture_required")
             last = _opening(plan, today)
-            if isinstance(last, str):
-                return _blocked(last)
-            if write:
-                # Keep the pilot closed and serialize starts, including an empty series table.
-                conn.execute("lock table billing.pilot_control, billing.pilot_seats, billing.memberships, "
-                             "billing.mission_postings in share mode")
-                conn.execute("lock table billing.series in share row exclusive mode")
-            if (conn.execute("select enabled from billing.pilot_control").fetchall() != [(False,)]
-                    or conn.execute("select 1 from billing.pilot_seats where enabled").fetchone()):
-                return _blocked("pilot_not_closed")
-            if not conn.execute("""
-                select 1 from billing.entities e where id=%s and siren=%s and kind='trainer'
-                  and exists (select from billing.memberships m join billing.pilot_seats p using (user_id)
-                              where m.entity_id=e.id and m.permission='owner')
-            """ + (" for update" if write else ""), (plan.entity, plan.siren)).fetchone():
-                return _blocked("issuer_mismatch")
-            if conn.execute("select 1 from billing.documents where entity_id=%s and status='issued'",
-                            (plan.entity,)).fetchone():
-                return _blocked("already_issued")
-            # Compare the independently approved number with the actual issuance formatter.
-            number = conn.execute("select billing.series_number(%s,%s::bigint,%s::integer)",
-                                  (plan.prefix, last + 1, plan.min_digits)).fetchone()[0]
-            if number != plan.expected_next:
-                return _blocked("format_mismatch")
-            if conn.execute("select billing.external_series_conflict(%s,%s,%s::bigint,%s::integer)",
-                            (plan.entity, plan.prefix, last, plan.min_digits)).fetchone()[0]:
-                return _blocked("external_conflict")
-            existing = conn.execute("""
-                select prefix, last_value, last_issue_date, min_digits from billing.series where entity_id=%s
-            """, (plan.entity,)).fetchone()
-            starts = conn.execute("""
-                select details from billing.access_history where entity_id=%s and change='series.INSERT'
-            """, (plan.entity,)).fetchall()
-            opening = (plan.prefix, last, plan.last_issue_date, plan.min_digits)
-            if existing is not None or starts:
-                approval = {"prefix": plan.prefix, "min_digits": plan.min_digits, "last_value": last,
-                            "date": plan.last_issue_date.isoformat() if plan.last_issue_date else None}
-                if existing != opening or starts != [(approval,)]:
-                    return _blocked("series_conflict")
-                return {"ready": True, "status": "already_initialized", "issues": []}
-            if write:
+            result = _series_status(conn, plan, last, lock=write)
+            if write and result["status"] == "ready":
                 conn.execute("""
                     insert into billing.series(entity_id,prefix,last_value,last_issue_date,min_digits)
                     values (%s,%s,%s,%s,%s)
-                """, (plan.entity, *opening))
-            return {"ready": True, "status": "initialized" if write else "ready", "issues": []}
+                """, (plan.entity, plan.prefix, last, plan.last_issue_date, plan.min_digits))
+                result["status"] = "initialized"
+            return result
     except psycopg.Error:
         return _blocked("check_unavailable")
 

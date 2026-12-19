@@ -1,3 +1,7 @@
+// Injected into the classic script in pilot_demo.html by buildDemo().
+// The host supplies these bindings and uses the functions listed below.
+/* global amount, btn, cents, contacts, current:writable, directoryTools, due, esc, get, ico, item, jobs, linked, listTools, modal, move, movementTools, page, paid, people, picked:writable, pop, sim, tag, unbilled, user, withoutDraft */
+/* exported current, boot, dashboard, draftCards, filterList, followUp, issue, movement, movements, saveInvoice, serviceBlocked, trackingAction */
 // Exercices locaux séparés par profil, sans persistance.
 const demoDay='2026-12-18';
 const frenchDay=day=>day.split('-').reverse().join('/');

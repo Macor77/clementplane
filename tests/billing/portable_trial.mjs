@@ -181,6 +181,37 @@ test('avant de transférer une série, refuser un rejet déplacé ou un original
   }
 });
 
+for(const kind of ['PDF','e-mail']){
+  test(`une erreur de préparation du dernier ${kind} ne remet aucun fichier et ne crée pas de dossier`,async()=>{
+    const bundle=indexedSeries(),entity=bundle.entity.id,doc=bundle.documents[1];
+    doc.snapshot.print_layout=2;
+    doc.snapshot.buyer={...doc.snapshot.buyer,name:kind==='PDF'?'Client Łódź':'Client fictif',email:'client@example.invalid'};
+    doc.snapshot.fiscal={email_consent:kind==='PDF'};
+    const bytes=Buffer.from(JSON.stringify(doc.snapshot));
+    const sha256=createHash('sha256').update(bytes).digest('hex');
+    Object.assign(bundle.archives[1],{base64:bytes.toString('base64'),sha256});
+    bundle.recovery_index.archives[doc.id]=sha256;
+    bundle.dispatches.push({document:doc.id,plan:{channel:'email'},event_codes:{},sha256:null});
+    bundle.recovery_index.dispatches[doc.id]=['email',null];
+    bundle.recovery_index.counts.dispatches=1;
+
+    const check=error=>{
+      assert.match(error.message,/pièce 2 du lot/);
+      assert.ok(error.message.includes(kind));
+      assert.doesNotMatch(error.message,/Client|Ł|client@example|WinAnsi|BILLING_|FA-/);
+      return true;
+    };
+    const sent=[];
+    await assert.rejects(transferFixtures(bundle,entity,entry=>sent.push(entry)),check);
+    assert.deepEqual(sent,[]);
+    const parent=await mkdtemp(join(tmpdir(),'billing-preflight-'));
+    try {
+      await assert.rejects(exportDirectory(bundle,entity,join(parent,'lot')),check);
+      assert.deepEqual(await readdir(parent),[]);
+    } finally {await rm(parent,{recursive:true,force:true});}
+  });
+}
+
 test('restitue le même PDF et son enveloppe e-mail avec manifeste, détecte un changement de pièce',async()=>{
   const party={name:'Atelier fictif',address:'Rue du test',siren:'000000001',email:'client@example.invalid'};
   const snapshot={simulation:true,number:'T1',kind:'invoice',issued_at:'2026-12-10T10:00:00Z',seller:party,buyer:party,

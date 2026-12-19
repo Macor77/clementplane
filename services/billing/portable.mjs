@@ -178,9 +178,36 @@ function checkSources(bundle,expectedEntity){
   return sources;
 }
 
+async function prepareCopies({snapshot,plan},position){
+  let pdf;
+  try {
+    pdf=Buffer.from(await renderInvoicePdf(snapshot));
+  } catch(error) {
+    const reason=error?.message?.startsWith('WinAnsi cannot encode')
+      ? 'La police ne prend pas en charge certains caractères.'
+      : 'Vérifie le contenu et le logo dans l’aperçu.';
+    throw Error(`Impossible de créer le PDF de la pièce ${position} du lot. ${reason}`);
+  }
+  if(!plan)return {pdf};
+  try {
+    const envelope=prepareInvoiceMail({snapshot,plan,pdfBase64:pdf.toString('base64'),sender:{email:'recette@example.invalid'}});
+    return {pdf,mail:Buffer.from(JSON.stringify(envelope))};
+  } catch {
+    throw Error(`Impossible de préparer l’e-mail de la pièce ${position} du lot. Vérifie les destinataires et l’accord d’envoi.`);
+  }
+}
+
+// Exercise the actual renderers before handing anything to the adapter or
+// creating a directory. Rebuild one document at a time to bound memory.
+async function preflight(sources){
+  for(const [index,source] of sources.entries())await prepareCopies(source,index+1);
+}
+
 /** Rehearse a provider exit using an owner export. The new adapter receives verified bytes. */
 export async function transferFixtures(bundle,expectedEntity,accept) {
-  return transferSources(checkSources(bundle,expectedEntity),expectedEntity,accept);
+  const sources=checkSources(bundle,expectedEntity);
+  await preflight(sources);
+  return transferSources(sources,expectedEntity,accept);
 }
 
 async function transferSources(sources,expectedEntity,accept){
@@ -189,15 +216,14 @@ async function transferSources(sources,expectedEntity,accept){
     const item={documentId,format,sha256:hash(bytes)};
     await accept(item,bytes);entries.push(item);
   }
-  for(const {id,json,snapshot,xml,plan,handoff} of sources){
+  for(const [index,source] of sources.entries()){
+    const {id,json,xml,handoff}=source;
+    const {pdf,mail}=await prepareCopies(source,index+1);
     await copy(id,'json',json);
-    const pdf=Buffer.from(await renderInvoicePdf(snapshot));await copy(id,'pdf',pdf);
+    await copy(id,'pdf',pdf);
     if(xml)await copy(id,'xml',xml);
     if(handoff)await copy(id,'handoff.json',Buffer.from(JSON.stringify(handoff)));
-    if(plan){
-      const mail=prepareInvoiceMail({snapshot,plan,pdfBase64:pdf.toString('base64'),sender:{email:'recette@example.invalid'}});
-      await copy(id,'mail.json',Buffer.from(JSON.stringify(mail)));
-    }
+    if(mail)await copy(id,'mail.json',mail);
   }
   return {entity:expectedEntity,documents:entries};
 }
@@ -259,6 +285,7 @@ export async function verifyDirectory(dir,entity,receipt){
 export async function exportDirectory(bundle,entity,dir) {
   const sources=checkSources(bundle,entity);
   const source=hash(JSON.stringify(bundle));
+  await preflight(sources);
   await mkdir(dir,{recursive:true,mode:0o700});
   const files=await privateContents(dir);
   if(files.length&&!files.includes(bindingFile))throw Error('Choisis un dossier privé vide pour ce lot');

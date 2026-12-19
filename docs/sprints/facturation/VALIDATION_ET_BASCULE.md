@@ -187,6 +187,12 @@ Chaque lot et l’ultime contrôle exigent le même émetteur, le même proprié
 
 Les historiques et l’inventaire initial restent regroupés en mémoire. La taille du fichier final et la mémoire disponible sur téléphone restent à mesurer sur les appareils visés avant une ouverture à de gros volumes.
 
+### Préparer toutes les copies avant restitution · 19 décembre 2026
+
+L’[outil de restitution](../../../services/billing/portable.mjs) vérifie que chaque PDF et chaque courriel simulé peuvent être préparés avant de créer le dossier ou de remettre le premier fichier à un autre outil. Le message indique le rang de la pièce et le point à vérifier, sans imprimer le nom du client ni son adresse. Les rendus sont calculés une première fois pour le contrôle puis recréés un par un pour la copie. Le lot JSON reste en mémoire.
+
+Les [essais de restitution](../../../tests/billing/portable_trial.mjs) couvrent le dernier PDF avec un caractère non pris en charge par la police et le dernier courriel sans autorisation exploitable. Ces erreurs laissent le dossier de destination absent et le destinataire sans fichier. Une panne de disque pendant la copie exige toujours une reprise et une vérification du reçu. Ce contrôle ne remplace ni la prise en charge complète des caractères ni la conservation du PDF effectivement remis.
+
 ### Continuité des numéros · 19 décembre 2026
 
 Le [coffre de recette](../../../services/billing/fixture_vault.py) et le [lecteur de transfert](../../../services/billing/portable.mjs) vérifient les copies avec inventaire avant le scellement ou la première remise de fichier. Ils rapprochent l’entrée initiale du journal, le préfixe, la largeur du compteur, les numéros et dates des pièces figées puis le dernier numéro et sa date. L’ordre des documents dans le fichier est sans effet. Une lacune, un doublon, une date qui recule ou un brouillon doté d’un numéro suspendent l’opération.

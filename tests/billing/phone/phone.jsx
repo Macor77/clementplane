@@ -11,7 +11,7 @@ const now=()=>Math.floor(Date.now()/1000);
 const showing=()=>document.visibilityState==='visible';
 const present=()=>document.querySelector('[data-draft]');
 const cash=()=>document.querySelector('[data-draft] select');
-const results=['Brouillon masqué et retrouvé','Aperçu du téléphone','Session expirée','Export interrompu au changement de compte'];
+const results=['Reprise du brouillon','Session expirée','Export interrompu au changement de compte'];
 const ok='Vérifié',skip='Non testé',failed='À vérifier';
 const permissionLabel='Accès fermé';
 function Draft({step,prepare,begin,started,onSelect}){
@@ -36,7 +36,7 @@ function Session({actor,end,step,advance}){
 }
 function Test({step,save}){
   const [actor,setActor]=useState('camille'),[end,deadline]=useState(()=>now()+900);
-  const [selected,select]=useState(false),[round,returned]=useState(null);
+  const [selected,select]=useState(false);
   const [started,start]=useState(false),[outcome,setOutcome]=useState(null);
   const run=useRef(true);
   useEffect(()=>{
@@ -44,26 +44,27 @@ function Test({step,save}){
     return ()=>{run.current=false;};
   },[]);
   useEffect(()=>{
-    if(step!==0||!selected||round!==null)return;
-    let before,masked=false,waiting=false;
+    if(step!==0||!selected||outcome!==null)return;
+    let before,check;
     const visibility=()=>{
+      clearInterval(check);
       if(!showing()){
         before=readNumber();
+        return;
+      }
+      if(before===undefined)return;
+      // Only count a real return to the draft after a fresh access check.
+      check=setInterval(()=>{
+        if(readNumber()<=before)return;
         const field=cash();
-        masked=!!field&&field.value==='280'&&!field.getClientRects().length&&
-          !!field.closest('[data-pilot-paused][inert]');
-        waiting=false;
-      }else if(before!==undefined)waiting=true;
+        if(!field||!field.getClientRects().length)return;
+        clearInterval(check);
+        setOutcome(field.value==='280');
+      },80);
     };
     document.addEventListener('visibilitychange',visibility);
-    const check=setInterval(()=>{
-      if(!waiting||!showing()||readNumber()<=before)return;
-      const field=cash();
-      if(!field||!field.getClientRects().length)return;
-      returned(masked&&field.value==='280');
-    },80);
     return ()=>{clearInterval(check);document.removeEventListener('visibilitychange',visibility);};
-  },[selected,round,step]);
+  },[selected,outcome,step]);
   async function begin(){
     start(true);
     const expiration=now()+4;
@@ -86,13 +87,17 @@ function Test({step,save}){
     setOutcome(uninterrupted&&stopped&&readNumber()>n&&showing()&&navigator.onLine!==false&&
       !present()&&!!document.querySelector('.denied'));
   }
-  function onSelect(value){select(value==='280');returned(null);}
+  function onSelect(value){select(value==='280');setOutcome(null);}
   const instructions=[
-    !selected?'Choisis 280 € HT dans le brouillon fictif.':round===null?
-      'Ouvre le sélecteur d’applications. Regarde si le tarif apparaît dans la miniature. Passe à une autre application, puis reviens ici.':
-      'Le téléphone peut garder sa propre image de l’écran. Indique ce que tu as vu dans la miniature.',
+    selected?'Passe à une autre application, puis reviens ici. Ton brouillon doit retrouver le tarif choisi.':
+      'Choisis 280 € HT dans le brouillon fictif.',
     'Lance le test et reste ici quatre secondes. Le brouillon doit disparaître à la fin de la session fictive.',
     'Un export fictif démarre avec Camille. Le test bascule ensuite sur Lou, qui ne fait pas partie du pilote. Aucun fichier ne sera créé.'
+  ];
+  const confirmation=[
+    'Brouillon retrouvé avec le tarif choisi.',
+    'Brouillon fermé à l’expiration.',
+    'Export bloqué. Lou ne voit pas la facture.'
   ];
   return <>
     <h1>{titles[step]}</h1>
@@ -101,26 +106,20 @@ function Test({step,save}){
       <Session key={actor} {...{actor,end,step}} advance={{prepare,begin,started,onSelect}}/>
     </section>
     <div aria-live="polite">
-    {step===0&&selected&&round!==null&&<>
-      <p className={round?'ok':'fail'}>{round?'Saisie masquée puis retrouvée.':'Masquage ou reprise à vérifier.'}</p>
-      <h3>Le tarif était-il visible dans la miniature ?</h3>
-      <div className="choices">{[['Non, il était masqué','Masqué'],['Oui, il était visible','Visible'],['Impossible à voir','Non observé']].map(([label,v])=>
-        <button key={v} onClick={()=>save([round?ok:failed,v])}>{label}</button>)}</div>
-    </>}
-    {step!==0&&outcome!==null&&<>
-      <p className={outcome?'ok':'fail'}>{outcome?(step===1?'Brouillon fermé à l’expiration.':'Export bloqué. Lou ne voit pas la facture.'):'Résultat non confirmé. Refaire le test sans quitter cette page.'}</p>
-      <button onClick={()=>save([outcome?ok:failed])}>{step===1?'Continuer':'Voir le bilan'}</button>
+    {outcome!==null&&<>
+      <p className={outcome?'ok':'fail'}>{outcome?confirmation[step]:'Résultat à vérifier.'}</p>
+      <button onClick={()=>save(outcome?ok:failed)}>{step===2?'Voir le bilan':'Continuer'}</button>
     </>}
     </div>
-    {step===0&&selected&&round===null&&<p className="note">Si rien ne se passe au retour, passe cette étape. Elle apparaîtra comme non testée.</p>}
-    {outcome===null&&round===null&&!started&&<button className="link" onClick={()=>save(step===0?[skip,'Non observé']:[skip])}>Passer cette étape</button>}
+    {step===0&&selected&&outcome===null&&<p className="note">Si rien ne se passe au retour, passe cette étape. Elle apparaîtra comme non testée.</p>}
+    {outcome===null&&!started&&<button className="link" onClick={()=>save(skip)}>Passer cette étape</button>}
   </>;
 }
 
 function Summary({values,reset}){
   const [copied,confirm]=useState('');
   const report=['Clementplane · Test mobile · Simulation',...results.map((name,i)=>name+' — '+values[i])].join('\n');
-  const successful=values.every(v=>v===ok||v==='Masqué');
+  const successful=values.every(v=>v===ok);
   async function copy(){
     try{await navigator.clipboard.writeText(report);confirm('Bilan copié.');}
     catch{
@@ -129,10 +128,10 @@ function Summary({values,reset}){
     }
   }
   return <><h1>Bilan sur cet appareil</h1>
-    <p>{successful?'Les trois exercices sont réussis et la miniature masquait le tarif.':'Retrouve les points à vérifier et les étapes non testées ci-dessous.'}</p>
+    <p>{successful?'Les trois exercices sont réussis.':'Retrouve les points à vérifier et les étapes non testées ci-dessous.'}</p>
     <dl>{results.map((label,i)=><div key={i}><dt>{label}</dt>
-      <dd className={values[i]===ok||values[i]==='Masqué'?'good':'attention'}>{values[i]}</dd></div>)}</dl>
-    <p className="note">La miniature correspond à ton observation. Les autres résultats viennent du navigateur. Les comptes et le serveur sont simulés.</p>
+      <dd className={values[i]===ok?'good':'attention'}>{values[i]}</dd></div>)}</dl>
+    <p className="note">Ces contrôles utilisent des comptes fictifs et un serveur simulé.</p>
     <button onClick={copy}>Copier le bilan</button>
     {copied&&<p className="note" role="status">{copied}</p>}
     {copied!=='Bilan copié.'&&<textarea aria-label="Bilan à copier" readOnly rows="6" value={report}/>}
@@ -148,7 +147,7 @@ export default function App(){
     return ()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update);};
   },[]);
   useEffect(()=>{window.scrollTo(0,0);const title=document.querySelector('h1');if(title){title.tabIndex=-1;title.focus({preventScroll:true});}},[step,attempt]);
-  function next(entries){save([...values,...entries]);selectActor('camille');move(step+1);}
+  function next(result){save([...values,result]);selectActor('camille');move(step+1);}
   function reset(){selectActor('camille');save([]);move(0);restart(attempt+1);}
   return <main>
     <div className="progress"><b>{step<3?'EXERCICE '+(step+1)+' SUR 3':'FIN DU TEST'}</b>

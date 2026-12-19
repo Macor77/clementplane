@@ -1,6 +1,6 @@
 :root{color-scheme:light;--ink:#132a44;--sub:#506681;--blue:#1257bb;--muted:#e1e9f2;font:16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);background:#f1f5fa}
 *{box-sizing:border-box}
-body,h1,h2,h3,p,dd{margin:0}
+body,h1,h2,p,dd{margin:0}
 header,header div,.pair,.progress,.progress>div,dl div{display:flex;align-items:center;justify-content:space-between;gap:12px}
 header{background:#10263e;color:white;padding:calc(15px + env(safe-area-inset-top)) max(18px,calc((100vw - 600px)/2)) 15px}
 header div{gap:7px;letter-spacing:-.4px;font-size:19px}
@@ -19,7 +19,6 @@ p{color:var(--sub);font-size:16px}
 .pair{font-size:13px;font-weight:550;color:var(--sub);margin-bottom:20px;flex-wrap:wrap}
 .tag{color:#1555a5;background:#e1ecfd}
 h2{font-size:21px;letter-spacing:-.48px}
-h3{font-size:17px;margin:18px 0 12px;line-height:1.4}
 article p{font-size:14px}
 .amount{display:block;font-size:24px;letter-spacing:-.55px;padding:12px 0 18px}
 .bill-field{display:block;font-size:14px;font-weight:650;margin-top:18px}
@@ -30,9 +29,7 @@ button:disabled{cursor:wait;background:#dfeafa;color:#25496c}
 button:active{filter:brightness(.93)}
 button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #55a6fc;outline-offset:3px}
 .link{background:transparent;color:var(--blue);font-size:15px}
-.choices{display:grid;gap:10px}
-.choices button{color:var(--ink);background:white;border-color:#cddced;text-align:left;padding-left:16px}
-.choices button:hover,.link:hover{background:#edf4fe}
+.link:hover{background:#edf4fe}
 .ok,.denied,.good{color:#056557}
 .ok,.fail{font-size:15px;border-radius:12px;font-weight:600;background:#e6f8f1;margin:13px 0;padding:13px}
 .fail,.attention{color:#903808}

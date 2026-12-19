@@ -39,65 +39,49 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
       document.dispatchEvent(new Event('visibilitychange'));
     },value);
   }
-  async function checkPrivacyMask(){
-    const hide=page.getByRole('button',{name:'Masquer',exact:true});
-    const reveal=page.getByRole('button',{name:'Réafficher',exact:true});
-    const hint=page.locator('.bill-privacy-hint');
-    const focusWindow=()=>page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  async function noManualStep(){
+    await expect(page.locator('.bill-privacy,.bill-privacy-hint,.bill-covered')).toHaveCount(0);
+    await expect(page.getByRole('button',{name:/^(Masquer|Réafficher)$/i})).toHaveCount(0);
+    await expect(page.locator('body')).not.toContainText(/Facturation masquée|Avant de changer d’onglet ou d’appli/);
+  }
+  async function checkAutomaticResume(){
     const checkDraft=async()=>{
       await expect(rate).toBeVisible();
       await expect(rate).toHaveValue('280');
       await expect(input).toHaveValue(marker);
-      await expect(hide).toBeVisible();
-      await expect(hide).toHaveAccessibleDescription(/Avant de changer d’onglet ou d’appli/);
+      await expect(page.locator('[data-pilot-paused]')).toHaveCount(0);
+      await noManualStep();
     };
-    const masked=async()=>{
-      await expect(page.locator('[data-pilot-paused]')).toHaveAttribute('inert','');
-      await expect(hint).toHaveCount(0);
-      await expect(rate).toBeHidden();
-      await expect(input).toBeHidden();
-    };
-    async function checkResume(trigger){
-      waitForGrant=barrier();
-      await trigger();
-      await waitForGrant.started();
-      await masked();
-      waitForGrant.done();waitForGrant=null;
-      await checkDraft();
-    }
-
-    // A field blur is normal during editing and must not hide the form.
+    // Moving between fields or losing window focus while still visible
+    // must not interrupt editing or force an extra action.
     await input.focus();
     await rate.focus();
     await expect(rate).toBeFocused();
     await rate.fill('280');
     await checkDraft();
-    // Inspect the same event turn, before visibilitychange and without a
-    // polling delay. The OS thumbnail itself is outside the browser's view.
     const instant=await rate.evaluate(field=>{
       window.dispatchEvent(new Event('blur'));
       return {page:document.visibilityState,retained:field.isConnected,
         visible:field.checkVisibility({opacityProperty:true,visibilityProperty:true})};
     });
-    assert.deepEqual(instant,{page:'visible',retained:true,visible:false});
-    await masked();
-    await checkResume(focusWindow);
+    assert.deepEqual(instant,{page:'visible',retained:true,visible:true});
+    await checkDraft();
 
     const offset=await page.evaluate(()=>{window.scrollTo(0,1040);return window.scrollY;});
     assert.ok(offset>200,'Un formulaire assez long pour tester la reprise');
-    await expect(hint).not.toBeInViewport();
-    await expect(hide).toBeInViewport();
-    await hide.click();
-    await masked();
-    await expect(page.getByRole('status').filter({hasText:'Facturation masquée'})).toBeVisible();
     await visibility('hidden');
+    await expect(rate).toBeHidden();
+    waitForGrant=barrier();
     await visibility('visible');
-    await focusWindow();
-    await expect(reveal).toBeEnabled();
-    await masked();
-    await checkResume(()=>reveal.click());
+    await waitForGrant.started();
+    await expect(page.locator('[data-pilot-paused]')).toHaveAttribute('inert','');
+    await expect(rate).toBeHidden();
+    await expect(input).toBeHidden();
+    await noManualStep();
+    waitForGrant.done();waitForGrant=null;
+    await checkDraft();
     await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBe(offset);
-    console.log('PASS confidentialité mobile · champs utilisables, perte de focus simulée avant la veille, masque manuel maintenu, saisie et position retrouvées après vérification.');
+    console.log('PASS reprise automatique · aucun bouton de masquage, fenêtre inactive sans interruption, saisie et position retrouvées après vérification.');
   }
   async function change(value,event='SIGNED_IN'){
     await page.evaluate(({key,value,event})=>{
@@ -127,17 +111,18 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
       if(h['accept-profile']==='billing_api'||h['content-profile']==='billing_api'){
         if(h.authorization!=='Bearer '+actor.token){problems.push('session');return route.abort();}
         const gate=path==='/pilot_access';
-        if(actor===other){
-          if(gate)secondChecks++;
-          else secondReads.push(path);
-        }
+        if(actor===other&&!gate)secondReads.push(path);
         // Hold only requests that started after the barrier was armed.
         const hold=gate?waitForGrant:path==='/rpc/export_entity'?waitForExport:null;
         const response=await route.fetch({url:gateway.origin+path+url.search});
         if(!response.ok())problems.push(path+' '+response.status());
         if(gate&&actor===other&&JSON.stringify(await response.json())!=='[]')problems.push('autre compte');
         if(hold){hold.arrive();await hold.resume;}
-        return route.fulfill({response});
+        await route.fulfill({response});
+        // Only count a completed grant check, including the redirect to
+        // the agenda. A request still in flight cannot validate access.
+        if(actor===other&&gate)secondChecks++;
+        return;
       }
       if(path==='/auth/v1/token'&&waitForRenewal&&url.searchParams.get('grant_type')==='refresh_token'){
         waitForRenewal.arrive();
@@ -154,15 +139,11 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
     });
     await page.goto(base+'/formateur/facturation');
     await expect(module).toContainText('TEST-1');
-    const hint=page.locator('.bill-privacy-hint');
-    await expect(hint).toBeVisible();
     for(const width of [320,390,768,1440]){
       await page.setViewportSize({width,height:844});
-      assert.ok(await hint.evaluate(el=>{
-        const text=document.createRange();text.selectNodeContents(el);
-        const button=document.querySelector('.bill-privacy button').getBoundingClientRect();
-        return button.right<=innerWidth+1&&[...text.getClientRects()].every(r=>r.right<=button.left||r.bottom<=button.top);
-      }),'Aide au masquage et bouton distincts à '+width+' px');
+      await expect(module).toBeVisible();
+      await expect(page.getByRole('button',{name:'Nouvelle facture',exact:true})).toBeVisible();
+      await noManualStep();
     }
     await page.setViewportSize({width:390,height:844});
     await page.getByRole('button',{name:'Nouvelle facture',exact:true}).click();
@@ -180,7 +161,7 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
     await expect(input).toBeVisible();
     await expect(input).toHaveValue(marker);
     console.log('PASS veille simulée · formulaire masqué pendant le contrôle, saisie retrouvée avec les mêmes droits.');
-    await checkPrivacyMask();
+    await checkAutomaticResume();
 
     // A shortened local lifetime may deny an otherwise valid signed token.
     await visibility('hidden');
@@ -192,17 +173,22 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
     await closed();
     waitForRenewal.done();waitForRenewal=null;
     await expect(page.locator('.tn-bottom a[href="/formateur/facturation"]')).toBeVisible();
-    // If rights were withdrawn while masked, an explicit reveal still
-    // needs a fresh grant. Keep the local seat revoked through the redirect.
+    // Keep the seat revoked while returning from the background and
+    // through the subsequent redirect to the agenda.
     await page.goto(base+'/formateur/facturation');
     await expect(module).toContainText('TEST-1');
-    await page.getByRole('button',{name:'Masquer',exact:true}).click();
+    await visibility('hidden');
     await expect(module).toBeHidden();
     await operator('FIXTURE_PILOT_OFF');
-    await page.getByRole('button',{name:'Réafficher',exact:true}).click();
+    waitForGrant=barrier();
+    await visibility('visible');
+    await waitForGrant.started();
+    await expect(module).toBeHidden();
+    await noManualStep();
+    waitForGrant.done();waitForGrant=null;
     await closed();
     await operator('FIXTURE_PILOT_ON');
-    console.log('PASS réaffichage · aucune facture restituée après retrait du droit en recette.');
+    console.log('PASS réaffichage · aucune facture restituée après retrait du droit en arrière-plan.');
     // A real history entry must not re-open the old user's financial page.
     await page.goto(base+'/formateur/facturation');
     await expect(module).toContainText('TEST-1');
@@ -212,12 +198,15 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
     const cancellation=()=>page.waitForEvent('requestfailed',{predicate:r=>r.url().endsWith('/rpc/export_entity'),timeout:8000});
     await exportButton.click();
     await waitForExport.started();
-    const maskedExport=cancellation();
-    await page.getByRole('button',{name:'Masquer',exact:true}).click();
-    await maskedExport;
+    const suspendedExport=cancellation();
+    await visibility('hidden');
+    await suspendedExport;
+    await expect(exportButton).toBeHidden();
     waitForExport.done();waitForExport=null;
-    await page.getByRole('button',{name:'Réafficher',exact:true}).click();
+    await visibility('visible');
     await expect(exportButton).toBeVisible();
+    await expect(exportButton).toBeEnabled();
+    await noManualStep();
     assert.deepEqual(downloads,[]);
     waitForExport=barrier();
     await exportButton.click();
@@ -235,6 +224,8 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
     await page.goto(base+'/formateur/facturation/clients?piece=temoin');
     await closed();
     await expect.poll(()=>secondChecks).toBeGreaterThan(before);
+    // Let the final agenda navigation and its own access check finish.
+    await page.waitForLoadState('networkidle',{timeout:8000});
   }finally{
     waitForGrant?.done();waitForExport?.done();waitForRenewal?.done();
     // A redirect to the agenda may still be reading the new account's

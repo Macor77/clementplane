@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { chromium, expect } from '@playwright/test';
 import { transferFixtures } from '../../services/billing/portable.mjs';
 import {testSessions} from './session_trial.mjs';
-import {testPhone,testThumbnail} from './phone/trial.mjs';
+import {testPhone} from './phone/trial.mjs';
 import {testInstalled} from './installed_trial.mjs';
 import { testDemo } from './pilot_demo.mjs';
 import { PDFDocument } from 'pdf-lib';
@@ -942,7 +942,6 @@ try {
     other:{id:e.BILLING_TRIAL_OTHER,trainer:e.BILLING_TRIAL_OTHER_TRAINER,token:e.BILLING_TRIAL_OTHER_TOKEN,name:'Lou'}});
   await testInstalled({browser,base,api});
   await testPhone(browser);
-  await testThumbnail(browser);
 }catch(error){
   // A missing root or a closed tab must never mask the original assertion.
   if(debugPage&&!debugPage.isClosed()){

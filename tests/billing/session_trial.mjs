@@ -21,7 +21,7 @@ export async function testSessions({browser,base,api,gateway,owner,other}){
   const marker='Brouillon privé après la veille';
   const input=page.getByLabel('Désignation',{exact:true});
   const exportButton=page.getByRole('button',{name:'Exporter les données de l’entreprise'});
-  let waitForGrant,waitForExport,secondChecks=0;
+  let waitForGrant,waitForExport,waitForRenewal,secondChecks=0;
   function barrier(){
     let arrive,done;
     const pending=new Promise(resolve=>{arrive=resolve;});
@@ -77,6 +77,11 @@ export async function testSessions({browser,base,api,gateway,owner,other}){
         if(hold){hold.arrive();await hold.resume;}
         return route.fulfill({response});
       }
+      if(path==='/auth/v1/token'&&waitForRenewal&&url.searchParams.get('grant_type')==='refresh_token'){
+        waitForRenewal.arrive();
+        await waitForRenewal.resume;
+        return route.fulfill({json:session(owner)});
+      }
       let json=[];
       if(path.endsWith('/auth/v1/user'))json=session(actor).user;
       if(path==='/profiles')json={id:actor.id,first_name:actor.name,last_name:'Test',role:'trainer'};
@@ -105,12 +110,17 @@ export async function testSessions({browser,base,api,gateway,owner,other}){
 
     // A shortened local lifetime may deny an otherwise valid signed token.
     await visibility('hidden');
+    waitForRenewal=barrier();
     await change({...session(owner),expires_at:Math.floor(Date.now()/1000)-1},'TOKEN_REFRESHED');
     await expect(module).toHaveCount(0);
     await visibility('visible');
+    await waitForRenewal.started();
     await closed();
-    await change(session(owner),'TOKEN_REFRESHED');
+    waitForRenewal.done();waitForRenewal=null;
     await expect(page.locator('.tn-bottom a[href="/formateur/facturation"]')).toBeVisible();
+    // A real history entry must not re-open the old user's financial page.
+    await page.goto(base+'/formateur/facturation');
+    await expect(module).toContainText('TEST-1');
     await page.goto(base+'/formateur/facturation/parametres');
     await expect(exportButton).toBeVisible();
     waitForExport=barrier();
@@ -121,6 +131,10 @@ export async function testSessions({browser,base,api,gateway,owner,other}){
     await Promise.all([closed(),cancelled]);
     await expect.poll(()=>secondChecks).toBeGreaterThan(0);
     waitForExport.done();waitForExport=null;
+    const historyChecks=secondChecks;
+    await page.goBack();
+    await closed();
+    await expect.poll(()=>secondChecks).toBeGreaterThan(historyChecks);
     const before=secondChecks;
     await page.goto(base+'/formateur/facturation/clients?piece=temoin');
     await closed();
@@ -128,8 +142,8 @@ export async function testSessions({browser,base,api,gateway,owner,other}){
     assert.deepEqual(secondReads,[]);
     assert.deepEqual(downloads,[]);
     assert.deepEqual(problems,[]);
-    console.log('PASS sessions mobiles · expiration, renouvellement, export interrompu au changement de compte, seconde identité hors pilote sans lecture financière.');
+    console.log('PASS sessions mobiles · expiration, renouvellement, export interrompu au changement de compte, historique et lien direct refusés au compte hors pilote sans lecture financière.');
   }finally{
-    waitForGrant?.done();waitForExport?.done();await context.close();
+    waitForGrant?.done();waitForExport?.done();waitForRenewal?.done();await context.close();
   }
 }

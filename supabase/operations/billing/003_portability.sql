@@ -37,7 +37,8 @@ begin
     details := jsonb_build_object('before',old.permission,'after',new.permission);
   else
     entity := new.entity_id;
-    details := jsonb_build_object('last_value',new.last_value,'prefix',new.prefix,'date',new.last_issue_date);
+    details := jsonb_build_object('last_value',new.last_value,'prefix',new.prefix,
+      'min_digits',new.min_digits,'date',new.last_issue_date);
   end if;
   insert into billing.access_history(entity_id,subject_id,change,details,actor)
     values(entity,subject,tg_table_name||'.'||tg_op,details,coalesce(auth.uid()::text,session_user::text));

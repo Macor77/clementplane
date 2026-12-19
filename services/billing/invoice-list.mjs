@@ -102,3 +102,20 @@ export function selectInvoices(rows,{view,search,sort}) {
     return recent||byName.compare(b.d.number||'',a.d.number||'');
   });
 }
+
+// Preview only. PostgreSQL checks the displayed balance under the document
+// lock and validates the selected entry before recording a movement.
+function amountCents(value){
+  const m=/^(-?)([0-9]{1,14})(?:\.([0-9]{1,2}))?$/.exec(String(value));
+  if(!m)return null;
+  const n=Number(m[2])*100+Number((m[3]??'').padEnd(2,'0'));
+  return Number.isSafeInteger(n)?(m[1]?-n:n):null;
+}
+export function paymentProjection(balance,action,value){
+  if(action!=='payment'&&action!=='reverse')return null;
+  const paid=amountCents(balance.paid),remaining=amountCents(balance.remaining),amount=amountCents(value);
+  if(paid===null||remaining===null||amount===null||amount<=0||amount>(action==='payment'?remaining:paid))return null;
+  const change=action==='payment'?amount:-amount;
+  if(!Number.isSafeInteger(paid+change)||!Number.isSafeInteger(remaining-change))return null;
+  return {paid:(paid+change)/100,remaining:(remaining-change)/100};
+}

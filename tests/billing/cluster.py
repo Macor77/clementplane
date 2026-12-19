@@ -97,3 +97,11 @@ class Cluster:
             conn.execute("set clementplane.billing_fixture='on'")
             for path in sorted(DDL.glob("*.sql")):
                 conn.execute(path.read_text())
+
+
+def set_pilot(conn,*users):
+    """Populate only the disposable cluster with the fictional accounts of one test."""
+    conn.execute("delete from billing.pilot_seats")
+    conn.execute("insert into billing.pilot_control(enabled) values(true) on conflict(singleton) do update set enabled=true")
+    for slot,user in enumerate(users,1):
+        conn.execute("insert into billing.pilot_seats(slot,user_id,enabled) values(%s,%s,true)",(slot,user))

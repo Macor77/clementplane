@@ -1,11 +1,53 @@
-import { useEffect,useRef,useState } from 'react';
-import {focusBillingField} from './IssueReview';
+import { useCallback,useEffect,useRef,useState } from 'react';
+import {focusBillingField} from './invoiceReviewFields';
 import InvoiceIdentity from './InvoiceIdentity';
+import {useLocation} from 'react-router-dom';
 import BankSettings from './BankSettings';
+import FixtureConnection from './FixtureConnection';
+import {newCustomerHelp} from './superPdpHelp';
+import {isExample} from '../../services/billing/directory-view.mjs';
+import {recipientHint} from '../../services/billing/recipient-hint.mjs';
 import CustomerContacts from './CustomerContacts';
+import RecipientDirectory from './RecipientDirectory';
 import { Field } from './forms';
 import { useOperation } from './useOperation';
-import { formSaved,regimes } from './client';
+import { formSaved,regimes,readSeries } from './client';
+import {displayDate} from '../../services/billing/display.mjs';
+
+function SeriesDetails({entity}){
+  const [series,setSeries]=useState(null),[attempt,retry]=useState(0);
+  useEffect(()=>{
+    const controller=new AbortController();
+    readSeries(entity,controller.signal).then(result=>{
+      if(!controller.signal.aborted)setSeries(result);
+    }).catch(()=>{/* The settings panel was closed. */});
+    return ()=>controller.abort();
+  },[entity,attempt]);
+  return <section className="bill-series" aria-label="Numérotation des factures">
+    <h4>Numérotation des factures</h4>
+    {!series?<p role="status">Vérification en cours…</p>:series.problem?
+      <><p role="status">{series.problem}</p>
+        <button type="button" onClick={()=>{setSeries(null);retry(n=>n+1);}}>Vérifier à nouveau</button></>:
+      <><dl>
+        <div><dt>Dernier numéro utilisé</dt><dd>{series.last?
+          <>{series.last} <small>du {displayDate(series.date)}</small></>:'Aucun'}</dd></div>
+        <div><dt>Prochain numéro prévu</dt><dd>{series.next}</dd></div>
+      </dl><p>Les factures et les avoirs se suivent dans la même série. Un brouillon ne réserve aucun numéro.</p></>}
+  </section>;
+}
+
+function RecipientStatus({customer,editing=false}){
+  if(isExample(customer))return <small className="bill-recipient">Exemple public · Consultation et brouillons uniquement.</small>;
+  const hint=recipientHint(customer);
+  if(!hint)return null;
+  if(!editing)return <small className="bill-recipient" data-attention={hint.attention||undefined}>{hint.label}</small>;
+  return <div className="bill-help">
+    <strong>Où ira la facture ?</strong>
+    <p>{newCustomerHelp}</p>
+    <p className="bill-recipient" data-attention={hint.attention||undefined} role="status">{hint.detail}</p>
+    <small>En simulation, l’annuaire réel n’est pas consulté. Tu peux enregistrer la fiche et la compléter plus tard.</small>
+  </div>;
+}
 
 export function PartyForm({row,settings,entity,command,reload,done,defaults,initialName,contact,correction}) {
   const [values,set]=useState(()=>({
@@ -18,12 +60,25 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     category:row?.category||'business',terms:(settings?row?.default_terms:row?.payment_terms)||'',
     days:row?.terms_days??'',regime:row?.tax_regime||'standard',notices:row?.notices||'',
   }));
-  const [tab,setTab]=useState(correction?.tab||'identity'),[uploading,setUploading]=useState(false),op=useOperation();
+  const location=useLocation();
+  const [tab,setTab]=useState(correction?.tab||(settings&&location.hash==='#transmission'?'delivery':'identity')),[uploading,setUploading]=useState(false),op=useOperation();
   const form=useRef(null);
+  const addressEdited=useRef(false);
+  const fillSingle=useCallback((siren,address)=>{
+    if(addressEdited.current)return;
+    set(old=>old.siren===siren&&old.country==='FR'&&old.category==='business'&&!old.routing_address
+      ?{...old,routing_address:address}:old);
+  },[]);
   useEffect(()=>{if(correction)focusBillingField(form.current,correction);},[correction]);
-  const field=(key,label,props={})=><Field data-field={key} label={label} value={values[key]} onChange={v=>set(previous=>({
-    ...previous,[key]:v,...(key==='email'?{email_consent:false}:{})
-  }))} {...props}/>;
+  function changeField(key,value){
+    const differentBuyer=!settings&&['siren','category','country'].includes(key)&&values[key]!==value;
+    if(differentBuyer)addressEdited.current=false;
+    if(key==='routing_address')addressEdited.current=true;
+    set(previous=>({...previous,[key]:value,...(key==='email'?{email_consent:false}:{}),
+      ...(differentBuyer?{routing_address:'',fiscal_verified:false}:{})}));
+  }
+  const field=(key,label,props={})=><Field data-field={key} label={label} value={values[key]}
+    onChange={v=>changeField(key,v)} {...props}/>;
   const check=(key,label)=><label className="bill-check"><input data-field={key} type="checkbox" checked={values[key]}
     onChange={e=>set(previous=>({...previous,[key]:e.target.checked}))}/>{label}</label>;
   const panels=[['identity','Identité'],['document','Facture et logo'],['tax','TVA'],['payment','Règlement'],['delivery','Transmission']];
@@ -61,6 +116,10 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {!settings&&field('country','Pays (code ISO)',{pattern:'[A-Z]{2}',required:true})}
       {!settings&&field('category','Type de client',{options:[['business','Entreprise'],['public','Secteur public'],['individual','Particulier']]})}
       {field('vat_number','Numéro de TVA intracommunautaire')}
+      {!settings&&row&&(row.siren!==values.siren||row.country!==values.country||row.category!==values.category)&&
+        <p className="bill-help">L’identité ou le type du client a changé. Vérifie de nouveau son adresse électronique et sa situation fiscale avant d’enregistrer.</p>}
+      {!settings&&<RecipientDirectory entity={entity} customer={values} onSingle={fillSingle} busy={op.busy}/>}
+      {settings&&!correction&&tab==='identity'&&<SeriesDetails key={entity} entity={entity}/>}
     </>)}
     {settings&&section('document','Identité imprimée sur les factures',<InvoiceIdentity value={values.print_identity}
       onProcessing={setUploading} onChange={patch=>set(previous=>({...previous,print_identity:{...previous.print_identity,...patch}}))}/> )}
@@ -80,6 +139,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {field('reform_group','Catégorie de l’entreprise',{options:[['unknown','À vérifier'],['sme_micro','PME ou microentreprise'],['large_eti','Grande entreprise ou ETI']]})}
       {check('french_services','Mon activité est établie en France métropolitaine et ces opérations relèvent de la TVA française')}
     </>):<details className="bill-card"><summary>Transmission des factures</summary><div className="bill-settings-grid">
+      <RecipientStatus customer={values} editing/>
       {field('routing_address','Adresse de facturation électronique')}
       {check('fiscal_verified','J’ai vérifié la situation fiscale de ce client pour ces opérations')}
       {values.country!=='FR'&&check('foreign_french_vat','Service international relevant de la TVA française, hors autoliquidation et régime particulier')}
@@ -88,7 +148,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     </div></details>}
     {op.feedback}<div className="bill-tools"><button className="bill-primary" disabled={op.busy||uploading}>Enregistrer</button>
     {(!settings||correction)&&<button type="button" onClick={()=>done()}>{correction?'Revenir à la facture':'Annuler'}</button>}</div>
-  </form>{settings&&tab==='payment'&&<BankSettings entity={entity} command={command}/>}</>;
+  </form>{settings&&tab==='delivery'&&<FixtureConnection key={entity} entity={entity} company={row}/>}{settings&&tab==='payment'&&<BankSettings entity={entity} command={command}/>}</>;
 }
 
 export default function Parties({data,entity,command,reload,settings=false,owner,write=true,contactId,customerId}) {
@@ -107,6 +167,6 @@ export default function Parties({data,entity,command,reload,settings=false,owner
   return <><h2>Clients et contacts</h2>{write&&<button className="bill-primary" onClick={()=>setEditing('new')}>Nouveau client</button>}
     {data.directory.filter(c=>!c.customer_id).map(c=><article className="bill-card bill-row" key={c.contact_id}><div><strong>{c.organization_name}</strong><p>{c.email}</p></div>
       {write&&<button onClick={()=>setEditing('contact/'+c.contact_id)}>Compléter la facturation</button>}</article>)}
-    {data.customers.map(c=><article className="bill-card bill-row" key={c.id}><div><strong>{c.legal_name}</strong><p>{c.billing_email||c.address}</p></div>
+    {data.customers.map(c=><article className="bill-card bill-row" key={c.id}><div><strong>{c.legal_name}</strong><p>{c.billing_email||c.address}</p><RecipientStatus customer={c}/></div>
       {write&&<button onClick={()=>setEditing(c.id)}>Modifier</button>}</article>)}</>;
 }

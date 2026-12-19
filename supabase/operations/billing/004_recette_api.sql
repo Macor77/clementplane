@@ -10,7 +10,7 @@ revoke all on schema billing_api from public,anon,authenticated,service_role;
 grant usage on schema billing_api to authenticated;
 
 create view billing_api.my_entities with (security_invoker=true) as
-select e.id,e.legal_name,m.permission
+select e.id,e.legal_name,m.permission,e.siren
 from billing.entities e join billing.memberships m on m.entity_id=e.id and m.user_id=auth.uid();
 
 create view billing_api.invoice_list with (security_invoker=true) as

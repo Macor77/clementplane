@@ -1,5 +1,5 @@
 import SectionIcon from './SectionIcon';
-import { billingEnabled } from '../../billing/config';
+import { issuerQuery, usePilotScope } from '../../billing/usePilotAccess';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTrainerWorkspace } from '../../context/useTrainerWorkspace';
@@ -8,7 +8,7 @@ import { day, enabled } from '../../dossier/client';
 import { rememberTrainer, trainerStorage } from '../../utils/trainerNavigation';
 
 const base = '/formateur/';
-const sections = [
+const sectionsFor = billingEnabled => [
   { id: 'agenda', title: 'Agenda', tabs: [['Planning','planning'], ['Mes disponibilités','disponibilites?mode=visualiser']] },
   { id: 'missions', title: 'Missions', tabs: [['Propositions reçues','propositions','proposals'], ['Toutes mes missions','missions'], ['Bilans à compléter','bilans','reports'], ['Statistiques','statistiques']] },
   { id: 'of', title: 'Mes OF', tabs: [['Mes contacts','mes-of'], ...(enabled ? [['Partager mes documents','dossier?vue=partager']] : []), ['Partager mes disponibilités','partage-disponibilites'], ...(enabled ? [['Mes partages','dossier?vue=partages']] : [])] },
@@ -29,8 +29,12 @@ function activeTab(pathname, search) {
 }
 function useCurrentSection() {
   const { pathname, search } = useLocation();
+  const pilot = usePilotScope();
+  const sections = sectionsFor(Boolean(pilot));
   const tab = activeTab(pathname, search);
-  return { tab, section: sections.find(section => section.tabs.some(item => item[1] === tab)) || sections[0] };
+  const section = sections.find(item => item.tabs.some(link => link[1] === tab)) || sections[0];
+  const company = section.id === 'billing' ? issuerQuery(pilot,search) : '';
+  return { tab, sections, section, company };
 }
 function Counter({ count }) {
   return count > 0 ? <span className="tn-count" aria-label={count + ' à traiter'}>{count}</span> : null;
@@ -40,21 +44,21 @@ function useCounts() {
   return { proposals: pending.length, reports: pendingRows?.length, documents: documentCount };
 }
 export function TrainerMenu({ mobile = false }) {
-  const { section } = useCurrentSection();
+  const { section, sections, company } = useCurrentSection();
   const counts = useCounts();
   return <nav className={mobile ? 'tn-bottom' : 'tn-menu'} aria-label={mobile ? 'Navigation mobile formateur' : 'Navigation espace formateur'}>
-    {sections.map(item => <Link key={item.id} to={base + item.tabs[0][1]} aria-current={section.id === item.id ? 'page' : undefined}>
+    {sections.map(item => <Link key={item.id} to={base + item.tabs[0][1] + (item.id === 'billing' ? company : '')} aria-current={section.id === item.id ? 'page' : undefined}>
       <SectionIcon id={item.id} /><span>{mobile && item.mobile ? item.mobile : item.title}</span>
       <Counter count={item.id === 'missions' ? counts.proposals + (counts.reports || 0) : item.id === 'profil' ? counts.documents : 0} />
     </Link>)}
   </nav>;
 }
 export function TrainerTabs() {
-  const { tab, section } = useCurrentSection();
+  const { tab, section, company } = useCurrentSection();
   const counts = useCounts();
   if (section.tabs.length < 2) return null;
   return <nav className="tn-tabs" aria-label={'Rubriques ' + section.title}>{section.tabs.map(([label, slug, count]) =>
-    <Link key={slug} to={base + slug} aria-current={tab === slug ? 'page' : undefined}>{label}<Counter count={counts[count]} /></Link>)}</nav>;
+    <Link key={slug} to={base + slug + company} aria-current={tab === slug ? 'page' : undefined}>{label}<Counter count={counts[count]} /></Link>)}</nav>;
 }
 export function ProposalBanner() {
   const { pending, banner, dismissBanner } = useTrainerWorkspace();

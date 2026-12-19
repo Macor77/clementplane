@@ -2,7 +2,23 @@ import { supabase } from '../lib/supabaseClient';
 import { readAllRows } from '../services/readAllRows';
 import { billingEnabled } from './config';
 
+export function issuerLabel(company){
+  return company.legal_name+(company.siren?' · SIREN '+company.siren:'');
+}
+
 const errors = {
+  BILLING_EXPORT_CHANGED:'Une pièce a changé pendant la préparation. Relance l’export pour inclure la dernière version.',
+  BILLING_EXPORT_PAGE:'Le dossier est incomplet. Relance l’export.',
+  BILLING_SERIES_REQUIRED:'La numérotation de cette entreprise reste à configurer avant la première émission.',
+  BILLING_SERIES_CHRONOLOGY:'La dernière pièce porte une date future. Fais vérifier la date de reprise.',
+  BILLING_SERIES_EXHAUSTED:'La série a atteint sa limite. Fais vérifier la numérotation avant de poursuivre.',
+  BILLING_SERIES_EXTERNAL:'Une facture signalée dans un autre logiciel dépasse le dernier numéro connu. Fais vérifier la reprise de la série.',
+  BILLING_REFERENCE_ALREADY_ISSUED:'Cette référence existe déjà dans Clementplane pour ton entreprise. Vérifie le numéro de la facture externe.',
+  BILLING_DIRECTORY_EXAMPLE_ONLY:'Ce destinataire est réservé à la consultation et aux brouillons. Choisis un client fictif pour simuler l’émission.',
+  BILLING_RECIPIENT_INACTIVE:'Transmission bloquée. L’adresse de cette facture n’est plus active dans l’annuaire de test. Vérifie le service avec ton client. La facture reste inchangée.',
+  BILLING_CHANNEL_TAKEN:'Un autre dépôt a déjà été préparé ou enregistré. Recharge la facture et vérifie son suivi.',
+  BILLING_HANDOFF_DETAILS:'Vérifie la référence et la date du dépôt, comprise entre la date de la facture et aujourd’hui.',
+  BILLING_CONNECTION_CHANGED:'La demande a changé ou a expiré. Relis le statut avant de poursuivre.',
   BILLING_MISSING_MENTIONS:'La situation a changé. Vérifie les mentions avant l’émission.',
   BILLING_ORIGINAL_UNAVAILABLE:'Choisis la pièce d’origine de ce client.',
   BILLING_CUSTOMER_UNAVAILABLE:'Choisis le client à facturer.',
@@ -15,10 +31,22 @@ const errors = {
   BILLING_MISSION_DRAFT_EXISTS: 'Un brouillon existe déjà pour cette session. Retrouve-le depuis sa fiche mission.',
   BILLING_CONTACT_LINKED: 'Ce contact est déjà relié à une fiche client. Rouvre-la depuis Mes contacts.',
   BILLING_REVISION_CONFLICT: 'Une autre modification a été enregistrée. Recharge la pièce avant de réessayer.',
-  BILLING_MISSION_UNAVAILABLE: 'Cette mission est déjà facturée ou son affectation a changé.',
-  BILLING_CREDIT_LIMIT: 'Le montant de l’avoir dépasse le montant encore disponible sur la pièce d’origine.',
+  BILLING_INVALID_MISSIONS: 'Vérifie les sessions et leurs lignes dans « Missions à facturer ».',
+  BILLING_MISSION_UNAVAILABLE: 'Mission indisponible pour cette entreprise. Vérifie la fiche mission, son affectation et les factures ou brouillons déjà liés.',
+  BILLING_CREDIT_LIMIT: 'Le montant de l’avoir doit être positif et ne peut pas dépasser le montant encore disponible sur la pièce d’origine.',
+  BILLING_CREDIT_TAX_LIMIT: 'Vérifie le régime et le taux de TVA de chaque ligne. Les montants HT et la TVA de l’avoir doivent rester dans les montants disponibles à ce taux.',
+  BILLING_CREDIT_ROUNDING: 'Un écart de TVA subsiste après arrondi. Vérifie les avoirs déjà émis et le montant de chaque ligne.',
+  BILLING_CORRECTION_EXISTS: 'Cette facture a déjà été remplacée. Ouvre la facture rectificative pour poursuivre.',
+  BILLING_PDF_PARTY_TEXT: 'Le PDF ne peut pas afficher un caractère des coordonnées. Garde le brouillon et contacte l’assistance sans modifier les noms officiels.',
+  BILLING_PDF_LINE_TEXT: 'Le PDF ne peut pas afficher un caractère d’une ligne. Vérifie la désignation, l’unité, le client final et le lieu. Aucun numéro attribué.',
+  BILLING_PDF_NOTE_TEXT: 'Le PDF ne peut pas afficher un caractère dans la référence, les mentions ou les conditions. Aucun numéro attribué.',
+  BILLING_PDF_PENDING: 'Un PDF est encore en préparation. Réessaie dans un instant. Si le problème persiste, contacte l’assistance.',
   BILLING_CREDIT_ORIGINAL_FIRST: 'Émets d’abord un avoir intégral sur la facture à remplacer.',
+  BILLING_BALANCE_CHANGED: 'Le solde a changé depuis l’ouverture du formulaire. Recharge la facture et vérifie les règlements.',
+  BILLING_PAYMENT_REVERSED: 'Cet encaissement a déjà été annulé. Recharge la facture pour vérifier son historique.',
   BILLING_INVALID_PAYMENT: 'Vérifie le montant restant, le mode de paiement et la date réelle d’encaissement.',
+  BILLING_REMINDER_CHANGED: 'Le solde ou la dernière relance a changé. Recharge la facture et vérifie son historique.',
+  BILLING_INVALID_REMINDER: 'Vérifie le destinataire, le message et l’objet sur une seule ligne de 250 caractères maximum.',
   BILLING_REMINDER_SUSPENDED: 'La relance est suspendue ou la créance est soldée.',
   BILLING_SETTINGS_MFA_REQUIRED: 'Valide le second facteur pour modifier les paramètres de l’entreprise.',
   BILLING_OWNER_MFA_REQUIRED: 'Cette opération nécessite le compte propriétaire et un second facteur vérifié.',
@@ -40,41 +68,82 @@ function api() {
   if (!billingEnabled) throw new Error('La facturation est disponible dans la recette locale.');
   return supabase.schema('billing_api');
 }
-export async function rpc(name, args) {
-  const {data,error} = await api().rpc(name,args);
+export async function rpc(name, args, signal) {
+  signal?.throwIfAborted();
+  const request=api().rpc(name,args);
+  const {data,error} = await (signal?request.abortSignal(signal):request);
+  signal?.throwIfAborted();
   if (error) throw Object.assign(new Error(errors[error.message] || (error.code==='42501' ? 'Accès refusé pour cet émetteur.' :
     'Opération non confirmée. Vérifie les informations ou recharge la page avant de réessayer.')),{billingCode:error.message});
   return data;
 }
-export function rows(table,entity,order='id') {
-  return readAllRows(() => {
+const seriesMessages={
+  missing:errors.BILLING_SERIES_REQUIRED,
+  future:errors.BILLING_SERIES_CHRONOLOGY,
+  exhausted:errors.BILLING_SERIES_EXHAUSTED,
+  external:errors.BILLING_SERIES_EXTERNAL,
+};
+// Never infer a counter from a list of invoices or a client-side number.
+export async function readSeries(entity,signal){
+  const unavailable={problem:'Vérification de la numérotation indisponible. Réessaie dans un instant.'};
+  try{
+    const row=await rpc('series_preview',{p_entity:entity},signal);
+    if(row?.entity_id!==entity)return unavailable;
+    if(Object.hasOwn(seriesMessages,row.status))return {problem:seriesMessages[row.status]};
+    const number=value=>typeof value==='string'&&/^[A-Za-z0-9/-]{1,38}[0-9]$/.test(value);
+    const first=row.last_number===null&&row.last_date===null;
+    if(row.status!=='ready'||!number(row.next_number)||!first&&(
+      !number(row.last_number)||row.last_number===row.next_number||!/^\d{4}-\d{2}-\d{2}$/.test(row.last_date)
+    ))return unavailable;
+    return {next:row.next_number,last:row.last_number,date:row.last_date};
+  }catch{
+    signal?.throwIfAborted();
+    return unavailable;
+  }
+}
+function pages(build,signal) {
+  return readAllRows(()=>{
+    // A paginated read must not start another page after switching accounts.
+    signal?.throwIfAborted();
+    const request=build();
+    return signal?request.abortSignal(signal):request;
+  });
+}
+export function rows(table,entity,order='id',signal) {
+  return pages(() => {
     const query=api().from(table).select('*');
     if(entity) query.eq(table==='settings'?'id':'entity_id',entity);
     query.order(order);
     return order==='at'?query.order('id'):query;
-  });
+  },signal);
 }
 export function reportRows(entity,days) {
   return readAllRows(()=>api().from('report_contributions').select('*').eq('entity_id',entity).in('actual_date',days)
     .order('actual_date').order('kind').order('source_id'));
 }
-export async function workspace(entity) {
+export async function workspace(entity,signal) {
+  const list=(table,order)=>rows(table,entity,order,signal);
   const [settings,customers,documents,balances,missions,deposits,history,evidence,directory]=await Promise.all([
-    rows('settings',entity),rows('customers',entity),rows('invoice_list',entity),rows('balances',entity),
-    readAllRows(()=>api().rpc('mission_options_for_invoice',{p_entity:entity}).order('origin').order('mission_id')),
-    rows('available_deposits',entity),rows('history',entity,'at'),rows('evidence_list',entity),
-    readAllRows(()=>api().rpc('directory',{p_entity:entity}).order('organization_name').order('contact_id')),
+    list('settings'),list('customers'),list('invoice_list'),list('balances'),
+    pages(()=>api().rpc('mission_options_for_invoice',{p_entity:entity}).order('origin').order('mission_id'),signal),
+    list('available_deposits'),list('history','at'),list('evidence_list'),
+    pages(()=>api().rpc('directory',{p_entity:entity}).order('organization_name').order('contact_id'),signal),
   ]);
+  signal?.throwIfAborted();
   if(!settings[0]) throw new Error('Cet émetteur est indisponible.');
   return {settings:settings[0],customers,documents,balances,missions,deposits,history,evidence,directory};
 }
 export function commandClient() {
   // Keep the command key after an uncertain network response; only discard it on success.
   const pending = new Map();
-  return async (name,args) => {
+  return async (name,args,signal) => {
+    signal?.throwIfAborted();
     const key=JSON.stringify([name,args]);
     if(!pending.has(key)) pending.set(key,crypto.randomUUID());
+    // A write already sent may commit. Let it settle, but never act on its
+    // acknowledgement in another screen or start the next command there.
     const result=await rpc(name,{...args,p_command:pending.get(key)});
+    signal?.throwIfAborted();
     pending.delete(key);
     return result;
   };

@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { transmissionLabel } from '../../services/billing/providers/brevo-fixture.mjs';
+import {correctionPreview,deliveryStatus} from '../../services/billing/delivery-status.mjs';
+import {displayDate,money} from '../../services/billing/display.mjs';
 import { rpc } from './client';
 import { useOperation } from './useOperation';
+import ManualHandoff from './ManualHandoff';
 
 const labels = {
   platform:'Plateforme agréée',email:'E-mail direct',manual:'Accord ou adresse e-mail à vérifier',
@@ -23,8 +26,13 @@ const checks={
   scope:'Vérifie le régime de TVA de cette opération avant toute déclaration fiscale.',
   unavailable:'Le contrôle fiscal est indisponible. Recharge la page pour réessayer.',
 };
-export default function Delivery({entity,documentId,command,write,client,invoiceEmail,check}) {
+export default function Delivery(props) {
+  return <DocumentDelivery key={props.entity+'/'+props.documentId} {...props}/>;
+}
+
+function DocumentDelivery({entity,documentId,command,write,client,invoiceEmail,invoiceEndpoint,check}) {
   const [delivery,setDelivery]=useState(null),[error,setError]=useState(''),op=useOperation();
+  const [stale,setStale]=useState(false),generation=useRef(0);
   const [chosen,setChosen]=useState(''),[cc,setCc]=useState([]);
   const addresses=[...(client?.email_consent&&client.billing_email?[{email:client.billing_email,label:'Adresse de facturation'}]:[]),
     ...(client?.contacts||[]).filter(c=>c.invoice_mail&&c.email).map(c=>({email:c.email,label:[c.first,c.last,c.job].filter(Boolean).join(' ')}))];
@@ -41,15 +49,59 @@ export default function Delivery({entity,documentId,command,write,client,invoice
       .catch(e=>{if(active)setError(e.message);});
     return ()=>{active=false;};
   },[entity,documentId]);
+  const follow=delivery?.state==='simulated'&&delivery?.plan?.channel==='platform';
+  useEffect(()=>{
+    if(!follow||op.busy||error)return;
+    let active=true,reading=false;
+    const background=async()=>{
+      if(reading||document.visibilityState!=='visible'||navigator.onLine===false)return;
+      reading=true;
+      const version=generation.current;
+      try{
+        const result=await rpc('delivery',{p_entity:entity,p_document:documentId});
+        if(!active||version!==generation.current)return;
+        if(!result){setDelivery(null);setError('Cette pièce n’est plus accessible.');return;}
+        setDelivery(result);
+        setStale(false);
+      }catch{
+        if(active&&version===generation.current)setStale(true);
+      }finally{reading=false;}
+    };
+    const timer=setInterval(background,60000);
+    window.addEventListener('online',background);
+    document.addEventListener('visibilitychange',background);
+    return ()=>{
+      active=false;
+      clearInterval(timer);
+      window.removeEventListener('online',background);
+      document.removeEventListener('visibilitychange',background);
+    };
+  },[entity,documentId,follow,error,op.busy]);
   if(error)return <p role="alert">{error}</p>;
   if(!delivery)return null;
   const {plan,state,xml}=delivery;
+  const status=stale?null:deliveryStatus(delivery);
+  const correction=follow&&status?correctionPreview(delivery,entity,documentId):null;
+  function refresh(){
+    op.run(async()=>{
+      generation.current++;
+      let next;
+      try{next=await rpc('delivery',{p_entity:entity,p_document:documentId});}
+      catch(e){setStale(true);throw e;}
+      setStale(false);
+      if(!next){setDelivery(null);setError('Cette pièce n’est plus accessible.');return;}
+      setDelivery(next);
+    },'Suivi actualisé.');
+  }
   function download() {
     const url=URL.createObjectURL(new Blob([xml],{type:'application/xml'}));
     const a=document.createElement('a');a.href=url;a.download='Simulation-'+documentId+'.xml';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
   }
   return <section className="bill-card bill-delivery"><h3>Transmission</h3>
-    <p><strong>{labels[plan.channel]}</strong></p>{plan.channel==='platform'&&<p>La plateforme agréée de ton entreprise transmet la facture à celle de ton client. Tu peux ensuite suivre son traitement ici.</p>}<p>{reasons[plan.reason]}</p>
+    <p><strong>{labels[plan.channel]}</strong></p>{plan.channel==='platform'&&<>
+      {invoiceEndpoint&&<p className="bill-recipient-summary"><span>Adresse sur la facture · <strong>{invoiceEndpoint}</strong></span></p>}
+      <p>Cette simulation permet de suivre le dépôt et les contrôles de la plateforme.</p>
+    </>}<p>{reasons[plan.reason]}</p>
     {check&&plan.channel!=='review'&&<p role="status">{checks[check]}</p>}
     {plan.channel==='email'&&(state==='simulated'?<div><p>Destinataire · {plan.mail_to||invoiceEmail}</p>
       {plan.mail_cc?.length>0&&<p>En copie · {plan.mail_cc.join(', ')}</p>}</div>:write&&<fieldset className="bill-line"><legend>Destinataires de l’e-mail</legend>
@@ -60,10 +112,40 @@ export default function Delivery({entity,documentId,command,write,client,invoice
         onChange={e=>setCc(e.target.checked?[...cc,c.email]:cc.filter(x=>x!==c.email))}/>{[c.label,c.email].filter(Boolean).join(' · ')}</label>)}
       {!to&&<p>Complète les adresses autorisées dans la fiche client.</p>}</fieldset>)}
     {state==='simulated'?<p role="status">Transmission simulée · Aucun envoi</p>:
-      write&&['platform','email'].includes(plan.channel)&&<button disabled={op.busy||(plan.channel==='email'&&!to)} onClick={()=>op.run(async()=>{
-        const args={p_entity:entity,p_document:documentId};
-        setDelivery(await (plan.channel==='email'?command('prepare_recipients',{...args,p_to:to,p_cc:cc}):command('prepare_delivery',args)));
-      })}>Simuler la transmission</button>}
-    {xml&&<button onClick={download}>Télécharger le XML UBL</button>} {delivery.events?.length>0&&<ul>{delivery.events.map((event,index)=><li key={index}>
-      {new Date(event.at).toLocaleString('fr-FR')} · {transmissionLabel(event.provider,event.code)}</li>)}</ul>}{op.feedback}</section>;
+      plan.channel==='platform'?
+        <ManualHandoff key={entity+'/'+documentId} entity={entity} documentId={documentId} write={write} busy={op.busy}>
+          <button type="button" disabled={op.busy} onClick={()=>op.run(async()=>{
+            setDelivery(await command('prepare_delivery',{p_entity:entity,p_document:documentId}));
+          })}>Simuler la transmission</button>
+        </ManualHandoff>:
+        write&&plan.channel==='email'&&<button type="button" disabled={op.busy||!to} onClick={()=>op.run(async()=>{
+          setDelivery(await command('prepare_recipients',{p_entity:entity,p_document:documentId,p_to:to,p_cc:cc}));
+        })}>Simuler la transmission</button>}
+    {stale&&<p role="status">Suivi indisponible. L’historique affiché peut être incomplet. Actualise le suivi pour réessayer.</p>}
+    {status&&<div role="status" className={'bill-receipt bill-receipt-'+status.tone}>
+      <strong>{status.title}</strong><p>{status.detail}</p>
+    </div>}
+    {correction&&<details className="bill-correction">
+      <summary>Détail de la correction simulée</summary>
+      <p>Chaque versement est compté séparément. La correction retire uniquement le versement annulé.</p>
+      <dl>
+        {correction.rows.map(row=><div key={row.number+'-'+Math.sign(row.amount)}>
+          <dt>{row.amount<0?'Correction simulée du versement':'Versement'} n° {row.number} du {displayDate(row.day)}</dt>
+          <dd>{row.amount<0?'−':'+'}{money(Math.abs(row.amount))}</dd>
+        </div>)}
+        <div><dt>Net après correction simulée</dt><dd>{money(correction.net)}</dd></div>
+      </dl>
+      <small>Aucun envoi à la plateforme et aucun remboursement bancaire.</small>
+    </details>}
+    {delivery.events?.length>0&&<div className="bill-events"><h4>Historique de transmission</h4>
+      <ol>{[...delivery.events].reverse().map((event,index)=><li key={index}>
+        <time dateTime={event.at}>{new Date(event.at).toLocaleString('fr-FR',{
+          dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris',
+        })}</time> {transmissionLabel(event.provider,event.code)}</li>)}</ol>
+    </div>}
+    {state==='simulated'&&<div className="bill-tools">
+      {plan.channel==='platform'&&<button type="button" disabled={op.busy} onClick={refresh}>Actualiser le suivi</button>}
+      {xml&&<button type="button" onClick={download}>Télécharger le XML UBL</button>}
+    </div>}
+    {!stale&&op.feedback}</section>;
 }

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { usePilotScope } from '../billing/usePilotAccess';
 import { useLocation } from 'react-router-dom';
 
 import TutorialLibrary from '../components/tutorials/TutorialLibrary';
@@ -14,6 +15,10 @@ import {
 import { getTutorialsForAudience } from '../content/tutorialLibrary';
 
 import './DiscoverClementplane.css';
+
+const InvoiceFaq = lazy(() => import('../billing/InvoiceFaq'));
+const faqTerms = 'facturation électronique facture électronique plateforme agréée plateforme de dématérialisation SUPER PDP PA TVA exonération franchise formation attestation PDF XML UBL Factur-X e-reporting transmission émission réception calendrier 2026 2027 dépôt manuel paiements';
+const normalize = text => text.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 
 const CONTACT_EMAIL = 'contact@clementplane.fr';
 
@@ -40,6 +45,9 @@ export default function DiscoverClementplane({ audience }) {
   const [contactFeedback, setContactFeedback] = useState(null);
 
   const isTrainer = audience === 'trainer';
+  const pilot = usePilotScope();
+  const includeBilling = isTrainer && Boolean(pilot) &&
+    normalize(faqQuery).split(/\s+/).every(word => normalize(faqTerms).includes(word));
   const tutorials = getTutorialsForAudience(audience);
 
   const trackTutorialInteraction = (action, tutorial, stepIndex) => {
@@ -52,7 +60,7 @@ export default function DiscoverClementplane({ audience }) {
   };
 
   useEffect(() => {
-    if (location.hash !== '#contact' && !(audience === 'trainer' && ['#tutoriels','#transparence'].includes(location.hash))) return;
+    if (location.hash !== '#contact' && !(audience === 'trainer' && ['#tutoriels','#transparence','#faq'].includes(location.hash))) return;
 
     const frame = window.requestAnimationFrame(() => {
       document.getElementById(location.hash.slice(1))?.scrollIntoView({
@@ -183,11 +191,14 @@ export default function DiscoverClementplane({ audience }) {
             type="search"
             value={faqQuery}
             onChange={(event) => setFaqQuery(event.target.value)}
-            placeholder="Rechercher dans la FAQ…"
+            aria-label="Rechercher dans la FAQ" placeholder="Rechercher dans la FAQ…"
           />
         </label>
 
         <div className="discover-faq-list">
+          {includeBilling && <Suspense fallback={<span role="status">Ouverture du guide…</span>}>
+            <InvoiceFaq key={pilot}/>
+          </Suspense>}
           {filteredFaq.length > 0 ? (
             filteredFaq.map((item) => (
               <details className="discover-faq" key={item.question}>
@@ -198,7 +209,7 @@ export default function DiscoverClementplane({ audience }) {
                 <p>{item.answer}</p>
               </details>
             ))
-          ) : (
+          ) : includeBilling ? null : (
             <div className="discover-empty">Aucune réponse ne correspond à votre recherche.</div>
           )}
         </div>

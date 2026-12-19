@@ -45,10 +45,17 @@ create table billing.customers (
 create table billing.series (
   entity_id uuid primary key references billing.entities(id),
   prefix text not null check (prefix ~ '^[A-Za-z0-9/-]{1,24}$'),
-  last_value bigint not null check (last_value >= 0),
+  -- Keep the fixture counter exact in the numeric JSON export, even in JS.
+  last_value bigint not null check (last_value between 0 and 999999999999999),
   last_issue_date date,
+  min_digits smallint not null default 1 check (min_digits between 1 and 15),
   check (last_value = 0 or last_issue_date is not null)
 );
+-- The width is a minimum. A fixed-length lpad alone truncates 10000 to 1000.
+create function billing.series_number(prefix text,n bigint,width integer) returns text
+language sql immutable strict security invoker set search_path='' as $$
+  select prefix || lpad(n::text,greatest(width,length(n::text)),'0')
+$$;
 create table billing.documents (
   entity_id uuid not null references billing.entities(id),
   id uuid not null,
@@ -150,4 +157,5 @@ grant update (customer_id,kind,original_id,revision,content,status,issued_at,num
   on billing.documents to billing_writer;
 grant update (last_value,last_issue_date) on billing.series to billing_writer;
 grant execute on function billing.permitted(uuid,boolean) to authenticated,billing_writer;
+grant execute on function billing.series_number(text,bigint,integer) to billing_writer;
 commit;

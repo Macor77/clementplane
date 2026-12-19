@@ -13,11 +13,23 @@ function add(map,rate,base,tax=0n) {
 export function prepareReportingDay(rows,entity,date) {
   if(!entity||!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error('BILLING_REPORT_SCOPE');
   const taxes=new Map(),goods=new Map(),paid=new Map(),review=[],domestic=[],international=[],seen=new Set();
+  // A matched reversal cancels only its own receipt. Keep the correction for review.
+  const reversed=new Set();
+  const payments=new Map(rows.filter(r=>r.kind==='payment'&&!r.correction).map(r=>[r.source_id,r]));
+  for(const r of rows){
+    if(r.reversal_of==null)continue;
+    const source=payments.get(r.reversal_of);
+    if(!r.correction||r.kind!=='payment'||!source||!source.document_id||source.document_id!==r.document_id||
+       source.scope!==r.scope||reversed.has(r.reversal_of)||cents(source.amount)!==cents(r.amount))
+      throw new Error('BILLING_REPORT_REVERSAL');
+    reversed.add(r.reversal_of);
+  }
   for(const row of rows) {
     if(row.entity_id!==entity||row.actual_date!==date)throw new Error('BILLING_REPORT_SCOPE');
     const key=row.kind+'/'+row.source_id;
     if(seen.has(key))throw new Error('BILLING_REPORT_DUPLICATE');
     seen.add(key);
+    if(row.kind==='payment'&&reversed.has(row.source_id))continue;
     if(row.correction||row.scope==='review'||(row.kind==='payment'&&!row.allocation)){
       review.push(row.source_id);continue;
     }
@@ -54,7 +66,7 @@ export function prepareReportingDay(rows,entity,date) {
 // Issued documents and cash movements are immutable. Rebuild only affected days,
 // including the original receipt date for a reversal, independently of UI filters.
 export async function refreshReporting(entity,{documents,history},read,previous,active=()=>true) {
-  const versions=new Map(),receipts=new Map();
+  const versions=new Map(),receipts=new Map(),reversals=new Map();
   function addDay(day){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(day))throw new Error('BILLING_REPORT_SCOPE');
     versions.set(day,(versions.get(day)||0)+1);
@@ -69,7 +81,10 @@ export async function refreshReporting(entity,{documents,history},read,previous,
     }
   }
   for(const h of history){
-    if(h.entity_id===entity&&h.kind==='reverse')addDay(receipts.get(h.data.payment_id));
+    if(h.entity_id===entity&&h.kind==='reverse'){
+      addDay(receipts.get(h.data.payment_id));
+      reversals.set(h.id,h.data.payment_id);
+    }
   }
   const days=new Map(),changed=[];
   for(const [date,version] of versions){
@@ -86,7 +101,8 @@ export async function refreshReporting(entity,{documents,history},read,previous,
       grouped.get(row.actual_date).push(row);
     }
     for(const [date,entries] of grouped){
-      const report=prepareReportingDay(entries,entity,date);
+      const report=prepareReportingDay(entries.map(row=>row.kind==='payment'&&row.correction
+        ? {...row,reversal_of:reversals.get(row.source_id)} : row),entity,date);
       const review=new Set(report.review),checks=new Map();
       for(const row of entries){
         if(review.has(row.source_id)){

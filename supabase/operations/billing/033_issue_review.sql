@@ -17,14 +17,27 @@ create or replace view billing_api.invoice_list with (security_invoker=true) as
  from billing.documents d left join billing.customers c on (c.entity_id,c.id)=(d.entity_id,d.customer_id)
  where d.discarded_at is null;
 
+-- The public directory example is for reading and drafting only. Its address
+-- can remain on a draft or on the customer after the SIREN has been edited.
+create function billing.directory_example_only(c billing.customers,content jsonb)
+returns boolean language sql immutable security invoker set search_path='' as $$
+  select c.siren='853322915' or billing.valid_recipient_address('853322915',c.routing_address)
+    or coalesce(content#>>'{recipient_route,siren}','')='853322915'
+$$;
+revoke all on function billing.directory_example_only(billing.customers,jsonb) from public,anon,authenticated,service_role;
+grant execute on function billing.directory_example_only(billing.customers,jsonb) to authenticated,billing_writer;
+
 -- Both the review and the final transaction evaluate the same current party records.
 create function billing.mention_gaps(e billing.entities,c billing.customers,content jsonb,net numeric,issue_day date)
-returns jsonb language sql immutable set search_path='' as $$
+returns jsonb language sql stable set search_path='' as $$
   with operations as (
     select bool_or(l->>'regime'='standard') as taxed,bool_or(l->>'regime'='training_exempt') as training,
       bool_or(l->>'regime' in ('standard','franchise')) as in_scope from jsonb_array_elements(content->'lines') l
   ), context as (
-    select *,c.category='business' and c.country='FR' and c.fiscal_verified and e.french_services and in_scope and
+    select *,billing.fixture_recipient_address(e,c,content) as endpoint,
+      exists(select 1 from billing.fixture_recipient_entries r
+        where r.entity_id=e.id and r.siren=c.siren) as has_directory,
+      c.category='business' and c.country='FR' and c.fiscal_verified and e.french_services and in_scope and
       case e.reform_group when 'large_eti' then issue_day>=date '2026-09-01'
         when 'sme_micro' then issue_day>=date '2027-09-01' else false end as domestic_mandate
     from operations
@@ -41,7 +54,11 @@ returns jsonb language sql immutable set search_path='' as $$
       case when training and not e.training_certificate then 'issuer_certificate' end,
       case when domestic_mandate and coalesce(c.siren,'') !~ '^[0-9]{9}$' then 'buyer_siren' end,
       case when domestic_mandate and not training and btrim(coalesce(e.routing_address,''))='' then 'issuer_endpoint' end,
-      case when domestic_mandate and not training and (btrim(coalesce(c.routing_address,''))='' or not starts_with(c.routing_address,c.siren)) then 'buyer_endpoint' end,
+      case when content ? 'recipient_route' and endpoint is null then 'buyer_service'
+           when domestic_mandate and not training and
+             (btrim(coalesce(endpoint,''))='' or not coalesce(billing.fixture_route_match(e,c),starts_with(endpoint,c.siren)))
+             then case when has_directory and billing.fixture_route_match(e,c) is null then 'buyer_service' else 'buyer_endpoint' end
+      end,
       case when c.category='business' and btrim(coalesce(nullif(btrim(content->>'penalty_notice'),''),c.penalty_notice,e.penalty_notice,''))='' then 'penalty' end,
       case when c.category='business' and btrim(coalesce(nullif(btrim(content->>'discount_notice'),''),c.discount_notice,e.discount_notice,''))='' then 'discount' end,
       case when c.category='business' and btrim(coalesce(nullif(btrim(content->>'recovery_notice'),''),c.recovery_notice,e.recovery_notice,''))='' then 'recovery' end,
@@ -63,12 +80,16 @@ begin
   if p_customer is not null then
     select * into c from billing.customers where entity_id=p_entity and id=p_customer;
     if not found then raise exception 'BILLING_CUSTOMER_UNAVAILABLE'; end if;
+    if billing.directory_example_only(c,p_content) then raise exception 'BILLING_DIRECTORY_EXAMPLE_ONLY'; end if;
+    if p_content ? 'buyer_revision' and p_content->'buyer_revision' is distinct from to_jsonb(c.revision) then
+      raise exception 'BILLING_BUYER_CHANGED';
+    end if;
   end if;
   if p_original is not null and not exists(select from billing.documents where entity_id=p_entity and id=p_original and
     status='issued' and customer_id=p_customer) then raise exception 'BILLING_ORIGINAL_UNAVAILABLE'; end if;
   begin
     total:=billing.priced_lines(p_content->'lines');
-    if jsonb_array_length(coalesce(p_content->'deposits','[]'))>0 then
+    if (p_original is not null and p_kind in ('credit','correction')) or jsonb_array_length(coalesce(p_content->'deposits','[]'))>0 then
       total:=billing.preview_document(p_entity,p_customer,p_kind,p_original,p_content);
     end if;
     net:=(total->>'net')::numeric;
@@ -92,10 +113,36 @@ begin
   if response is not null then return response; end if;
   if p_document is null or p_revision is null or p_revision < 0
     or jsonb_typeof(p_content) is distinct from 'object' or octet_length(p_content::text)>262144
-    or p_content - array['lines','terms','reference','notes','due_date','service_date','missions','deposits','buyer_name','buyer_address','buyer_office','ship_to','billing_email','recovery_notice','penalty_notice','discount_notice','service_framework','framework_label','framework_profile','special_validation','service_start','due_auto','requires_order','requires_nda'] <> '{}' then
+    or p_content - array['lines','terms','reference','notes','due_date','service_date','missions','deposits','buyer_name','buyer_address','buyer_office','ship_to','billing_email','recovery_notice','penalty_notice','discount_notice','service_framework','framework_label','framework_profile','special_validation','service_start','due_auto','requires_order','requires_nda','recipient_route','buyer_revision'] <> '{}' then
     raise exception 'BILLING_INVALID_DRAFT';
   end if;
   if exists(select from jsonb_each(p_content) f where key in ('requires_order','requires_nda') and jsonb_typeof(value)<>'boolean') then raise exception 'BILLING_INVALID_DRAFT'; end if;
+  -- Old drafts remain readable. The editor stamps the revision seen by the
+  -- trainer, even when the only address was inherited from the customer.
+  if p_content ? 'buyer_revision' and (p_customer is null or jsonb_typeof(p_content->'buyer_revision')<>'number'
+      or p_content->>'buyer_revision' !~ '^[1-9][0-9]{0,9}$') then raise exception 'BILLING_INVALID_DRAFT'; end if;
+  if p_content ? 'recipient_route' then
+    if jsonb_typeof(p_content->'recipient_route')<>'object' or p_customer is null
+       or (p_content#>>'{recipient_route,customer_id}') is distinct from p_customer::text
+       or coalesce(p_content#>>'{recipient_route,siren}','') !~ '^(00000[0-9]{4}|853322915)$'
+       or billing.valid_recipient_address(p_content#>>'{recipient_route,siren}',p_content#>>'{recipient_route,address}') is not true
+       or (p_content->'recipient_route') is distinct from jsonb_build_object(
+         'customer_id',p_customer,'siren',p_content#>>'{recipient_route,siren}','address',p_content#>>'{recipient_route,address}')
+       then raise exception 'BILLING_INVALID_DRAFT'; end if;
+    if p_content#>>'{recipient_route,siren}'='853322915' then
+      -- Do not grant the exception to a different customer, taxpayer or sandbox pair.
+      perform 1 from billing.customers c
+        where c.entity_id=p_entity and c.id=p_customer and c.siren='853322915'
+          and c.category='business' and c.country='FR'
+          and not exists(select from billing.sandbox_routes r
+            where r.entity_id=c.entity_id and r.customer_id=c.id)
+        for share of c;
+      if not found then raise exception 'BILLING_INVALID_DRAFT'; end if;
+    elsif exists(select from billing.customers c
+      where c.entity_id=p_entity and c.id=p_customer and c.siren='853322915') then
+      raise exception 'BILLING_INVALID_DRAFT';
+    end if;
+  end if;
   if p_content ? 'buyer_office' and (jsonb_typeof(p_content->'buyer_office')<>'string' or length(p_content->>'buyer_office')>500)
     then raise exception 'BILLING_PRINT_ADDRESS'; end if;
   if p_content ? 'ship_to' then
@@ -111,7 +158,7 @@ begin
     select from billing.documents where entity_id=p_entity and id=p_original and status='issued'
       and customer_id=p_customer and kind in ('invoice','deposit','correction')
   ) then raise exception 'BILLING_ORIGINAL_UNAVAILABLE'; end if;
-  perform billing.validate_sources(p_entity,coalesce(p_content->'missions','[]'),false,p_document,p_kind);
+  perform billing.validate_sources(p_entity,coalesce(p_content->'missions','[]'),false,p_document,p_kind,p_content->'lines');
   if p_revision=0 then
     insert into billing.documents(entity_id,id,customer_id,kind,original_id,revision,content)
       values(p_entity,p_document,p_customer,p_kind,p_original,1,p_content)
@@ -133,7 +180,7 @@ create or replace function billing.issue_simulation(p_entity uuid,p_document uui
 language plpgsql security definer set search_path='' as $$
 declare
   d billing.documents%rowtype; seller billing.entities%rowtype; buyer billing.customers%rowtype;
-  missing jsonb;
+  missing jsonb; endpoint text; from_directory boolean;
   counter billing.series%rowtype; stamp timestamptz; issued_on date; due_on date; start_on date; total jsonb;
   reference text; original_number text; original_date date; frozen jsonb; response jsonb;
   digest bytea := sha256(convert_to(jsonb_build_array('issue',p_document,p_revision)::text,'UTF8'));
@@ -145,7 +192,10 @@ begin
     raise exception 'BILLING_REVISION_CONFLICT';
   end if;
   if d.customer_id is null then raise exception 'BILLING_CUSTOMER_UNAVAILABLE'; end if;
+  select * into strict buyer from billing.customers where entity_id=p_entity and id=d.customer_id for share;
+  if billing.directory_example_only(buyer,d.content) then raise exception 'BILLING_DIRECTORY_EXAMPLE_ONLY'; end if;
   if d.kind in ('credit','correction') and d.original_id is null then raise exception 'BILLING_ORIGINAL_UNAVAILABLE'; end if;
+  perform billing.validate_sources(p_entity,coalesce(d.content->'missions','[]'),true,p_document,d.kind,d.content->'lines');
   total := billing.priced_lines(d.content->'lines');
   if total->'lines'->0 ? 'service_dates' then
     -- Derive the electronic document period from the validated line dates, including discontinuous sessions.
@@ -154,9 +204,10 @@ begin
       into d.content from jsonb_array_elements(total->'lines') l cross join lateral jsonb_array_elements_text(l->'service_dates') v;
   end if;
   total := billing.adjust_totals(d,total);
-  perform billing.validate_sources(p_entity,coalesce(d.content->'missions','[]'),true,p_document,d.kind);
   select * into strict seller from billing.entities where id=p_entity;
-  select * into strict buyer from billing.customers where entity_id=p_entity and id=d.customer_id;
+  if d.content ? 'buyer_revision' and d.content->'buyer_revision' is distinct from to_jsonb(buyer.revision) then
+    raise exception 'BILLING_BUYER_CHANGED';
+  end if;
   if d.original_id is not null then
     select number,(snapshot->>'issued_on')::date into strict original_number,original_date from billing.documents where entity_id=p_entity and id=d.original_id and status='issued';
   end if;
@@ -165,6 +216,10 @@ begin
   stamp := clock_timestamp();
   issued_on := (stamp at time zone 'Europe/Paris')::date;
   if issued_on < counter.last_issue_date then raise exception 'BILLING_SERIES_CHRONOLOGY'; end if;
+  if counter.last_value>=999999999999999 then raise exception 'BILLING_SERIES_EXHAUSTED'; end if;
+  if billing.external_series_conflict(p_entity,counter.prefix,counter.last_value,counter.min_digits) then
+    raise exception 'BILLING_SERIES_EXTERNAL';
+  end if;
   due_on := case when d.content->'due_auto'='true'::jsonb then issued_on+coalesce(buyer.terms_days,seller.terms_days)
     else (d.content->>'due_date')::date end;
   start_on := nullif(d.content->>'service_start','')::date;
@@ -176,17 +231,23 @@ begin
     then raise exception 'BILLING_FRAMEWORK_REQUIRED'; end if;
   if coalesce(d.content->>'framework_profile','') not in ('','ordinary','subcontract','joint') then
     raise exception 'BILLING_FRAMEWORK_REVIEW'; end if;
-  reference := counter.prefix || (counter.last_value+1)::text;
+  reference := billing.series_number(counter.prefix,counter.last_value+1,counter.min_digits);
   if total->>'category' in ('mixed','goods') and d.content ? 'ship_to'
     and (not ((d.content->'ship_to') ?& array['street','city','postal','country'])
       or d.content->'ship_to'->>'country' !~ '^[A-Z]{2}$'
       or exists(select from jsonb_each_text(d.content->'ship_to') where btrim(value)='')) then
     raise exception 'BILLING_PRINT_ADDRESS'; end if;
+  -- Keep the source of a single inherited address too. If the last entry
+  -- disappears, the issued document must not fall back to a manual address.
+  select a.address,exists(select from billing.fixture_recipient_entries r
+    where r.entity_id=p_entity and r.siren=buyer.siren and r.address=a.address and r.active)
+    into endpoint,from_directory
+    from billing.fixture_recipient_address(seller,buyer,d.content) as a(address);
   frozen := jsonb_build_object('version',2,'print_layout',2,'simulation',true,'kind',d.kind,'number',reference,
     'issued_on',issued_on,'issued_at',stamp,'original_number',original_number,'original_date',original_date,
     'seller',jsonb_build_object('name',seller.legal_name,'print_identity',seller.print_identity,'siren',seller.siren,'address',seller.address,'vat_number',seller.vat_number,'routing_address',seller.routing_address),
     'ship_to',case when total->>'category' in ('goods','mixed') then d.content->'ship_to' end,
-    'buyer',jsonb_build_object('office',nullif(btrim(d.content->>'buyer_office'),''),'name',coalesce(nullif(btrim(d.content->>'buyer_name'),''),buyer.legal_name),'address',coalesce(nullif(btrim(d.content->>'buyer_address'),''),buyer.address),'email',coalesce(nullif(btrim(d.content->>'billing_email'),''),buyer.billing_email),'siren',buyer.siren,'vat_number',buyer.vat_number,'country',buyer.country,'category',buyer.category,'routing_address',buyer.routing_address),
+    'buyer',jsonb_build_object('office',nullif(btrim(d.content->>'buyer_office'),''),'name',coalesce(nullif(btrim(d.content->>'buyer_name'),''),buyer.legal_name),'address',coalesce(nullif(btrim(d.content->>'buyer_address'),''),buyer.address),'email',coalesce(nullif(btrim(d.content->>'billing_email'),''),buyer.billing_email),'siren',buyer.siren,'vat_number',buyer.vat_number,'country',buyer.country,'category',buyer.category,'routing_address',endpoint),
     'recovery_notice',case when buyer.category='individual' then null else coalesce(nullif(btrim(d.content->>'recovery_notice'),''),buyer.recovery_notice,seller.recovery_notice) end,
     'penalty_notice',coalesce(nullif(btrim(d.content->>'penalty_notice'),''),buyer.penalty_notice,seller.penalty_notice),
     'discount_notice',coalesce(nullif(btrim(d.content->>'discount_notice'),''),buyer.discount_notice,seller.discount_notice),
@@ -201,6 +262,15 @@ begin
     'terms',coalesce(nullif(btrim(d.content->>'terms'),''),buyer.payment_terms,seller.default_terms),
     'reference',d.content->>'reference','notes',d.content->>'notes','service_date',(d.content->>'service_date')::date,
     'due_date',due_on,'amounts',total,'notices',seller.notices,'missions',coalesce(d.content->'missions','[]'));
+  if exists(select from billing.pdf_issuers where entity_id=p_entity) then
+    perform billing.check_pdf_print(frozen);
+    frozen:=frozen||jsonb_build_object('pdf_archive',1);
+  end if;
+  if billing.fixture_route_match(seller,buyer) then
+    frozen:=frozen||jsonb_build_object('sandbox_route_verified',true);
+  elsif buyer.category='business' and buyer.country='FR' and from_directory then
+    frozen:=frozen||jsonb_build_object('recipient_directory_verified',true);
+  end if;
   missing:=billing.mention_gaps(seller,buyer,d.content,(total->>'net')::numeric,issued_on);
   if jsonb_array_length(missing)>0 then raise exception 'BILLING_MISSING_MENTIONS' using detail=missing::text; end if;
   if billing.delivery_plan(frozen)->>'reason'='framework_review' then raise exception 'BILLING_FRAMEWORK_REVIEW'; end if;

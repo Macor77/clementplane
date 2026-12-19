@@ -1,5 +1,7 @@
-import BillingPage from '../../billing/BillingPage';
+import { lazy, Suspense } from 'react';
 import { billingEnabled } from '../../billing/config';
+import PilotScreen from '../../billing/PilotScreen';
+import { PilotScope, usePilotAccess } from '../../billing/usePilotAccess';
 import RetainedActivityReport from '../../pages/trainer/RetainedActivityReport';
 import TrainerActivity from '../../pages/trainer/TrainerActivity';
 import PersonalMissionForm from '../../pages/trainer/PersonalMissionForm';
@@ -32,6 +34,7 @@ import { Dossier } from '../../dossier/Dossier';
 import { enabled as dossierEnabled } from '../../dossier/client';
 
 const ACTIVE_SPACE_KEY = 'timeforma_active_space';
+const BillingPage = lazy(() => import('../../billing/BillingPage'));
 
 function TrainerNavigationFooter({
   initials,
@@ -76,11 +79,13 @@ function TrainerShell() {
 
   const {
     profile,
+    session,
     trainerProfile,
     memberships,
     signOut,
   } = useAuth();
 
+  const { scope: pilot, paused } = usePilotAccess(session, trainerProfile.id, location.pathname);
   const displayName =
     [profile?.first_name, profile?.last_name]
       .filter(Boolean)
@@ -114,6 +119,7 @@ function TrainerShell() {
   };
 
   return (
+    <PilotScope.Provider value={paused ? undefined : pilot}>
     <div className="app-shell trainer-app">
       <aside className="app-sidebar">
         <div
@@ -162,7 +168,13 @@ function TrainerShell() {
         <TrainerTabs />
         <GoogleCalendarInvitation />
         <Routes>
-          {billingEnabled && <Route path="/formateur/facturation/*" element={<BillingPage />} />}
+          {billingEnabled && <Route path="/formateur/facturation/*" element={
+            <PilotScreen scope={pilot} paused={paused} denied={<Navigate replace to="/formateur/planning" />}>
+              <Suspense fallback={<span role="status">Chargement…</span>}>
+                <BillingPage />
+              </Suspense>
+            </PilotScreen>
+          } />}
           {dossierEnabled && <Route path="/formateur/dossier" element={<Dossier key={location.pathname + location.search} />} />}
           <Route path="/formateur/bilans" element={<TrainerReports />} />
           <Route path="/formateur/bilans/:id" element={<RetainedActivityReport />} />
@@ -234,6 +246,7 @@ function TrainerShell() {
       <QuickAdd key={location.key} />
       <TrainerMenu mobile />
     </div>
+    </PilotScope.Provider>
   );
 }
 

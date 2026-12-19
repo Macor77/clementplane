@@ -51,6 +51,7 @@ test('Préparation automatique par journée, encaissement antidaté et annulatio
   state=await refreshReporting(entity,data,read,state);
   assert.deepEqual(calls,[[issue],[day],[day]]);
   assert.equal(state.days.get(day).report.ready,false);
+  assert.equal(state.days.get(day).report.payment,null);
   assert.equal(state.checks.get('D1'),'correction');
   assert.equal(state.days.get(issue).report.ready,true);
 });
@@ -63,4 +64,16 @@ test('Le contrôle en arrière-plan isole les entreprises et rejette une mauvais
   const next=await refreshReporting('other',{...data,documents:[{entity_id:'other',status:'issued',issued_on:day}]},async()=>[],previous);
   assert.equal(next.days.get(day).report.transaction,null);
   assert.equal(await refreshReporting(entity,data,()=>assert.fail('lecture après démontage'),null,()=>false),null);
+});
+
+test('annulation liée à un paiement précis, sans perdre les autres encaissements',()=>{
+  const paid={...movement,document_id:'D1'};
+  const reversal={...paid,source_id:'R1',correction:true,reversal_of:'P1'};
+  const result=prepareReportingDay([reversal,paid,{...paid,source_id:'P2'}],entity,day);
+  assert.deepEqual(result.review,['R1']);
+  assert.deepEqual(result.payment.subtotals.map(s=>s.amount),['6.05','1.20']);
+  for(const rows of [[reversal],[paid,{...reversal,document_id:'D2'}],
+    [paid,{...reversal,amount:'1.00'}],[paid,reversal,{...reversal,source_id:'R2'}]]){
+    assert.throws(()=>prepareReportingDay(rows,entity,day),/BILLING_REPORT_REVERSAL/);
+  }
 });

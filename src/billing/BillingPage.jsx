@@ -3,6 +3,7 @@ import { Navigate,useLocation,useNavigate } from 'react-router-dom';
 import { commandClient,rows,rpc,workspace } from './client';
 import { Field } from './forms';
 import { useOperation } from './useOperation';
+import { checkBillingAction,useBillingSignal } from './useBillingSignal';
 import InvoiceEditor from './InvoiceEditor';
 import Parties from './Parties';
 import useReporting from './Reporting';
@@ -10,29 +11,51 @@ import Receivables from './Receivables';
 import './billing.css';
 import InvoiceList from './InvoiceList';
 import {initialList} from '../../services/billing/invoice-list.mjs';
+import {creditDraft} from '../../services/billing/credit-draft.mjs';
 import DocumentPreview from './DocumentPreview';
 import Delivery from './Delivery';
+import OwnerExport from './OwnerExport';
+import IssuerPicker from './IssuerPicker';
 
-function Workspace({entity,permission}) {
-  const {pathname,search,state}=useLocation(),navigate=useNavigate();
+function Workspace({entity,permission,multiple}) {
+  const location=useLocation(),navigate=useNavigate();
+  const {pathname,search,state}=location;
+  const screenSignal=useBillingSignal(location);
   const tab=pathname.split('/')[3]||'factures',query=new URLSearchParams(search),piece=query.get('piece');
   const [data,setData]=useState(null),[error,setError]=useState(''),[record,setRecord]=useState(null),[epoch,setEpoch]=useState(0);
   const reporting=useReporting(entity,data);
   const [filters,setFilters]=useState(initialList);
   const [external,setExternal]=useState(''),[reference,setReference]=useState('');
-  const op=useOperation(),command=useMemo(()=>commandClient(),[]);
-  const reload=useCallback(async()=>{const value=await workspace(entity);setData(value);},[entity]);
-  useEffect(()=>{let active=true;workspace(entity).then(d=>{if(active)setData(d);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[entity]);
+  const op=useOperation(),submit=useMemo(()=>commandClient(),[]);
+  const command=useCallback((name,args)=>submit(name,args,screenSignal()),[submit,screenSignal]);
+  const reload=useCallback(async()=>{
+    const signal=screenSignal();
+    const value=await workspace(entity,signal);
+    checkBillingAction(signal);
+    setData(value);
+  },[entity,screenSignal]);
   useEffect(()=>{
-    let active=true;setRecord(null);setError('');
-    if(piece&&piece!=='new')rpc('document',{p_entity:entity,p_document:piece}).then(d=>{if(active){if(d)setRecord(d);else setError('Pièce introuvable.');}}).catch(e=>{if(active)setError(e.message);});
-    return()=>{active=false;};
+    const controller=new AbortController(),{signal}=controller;
+    workspace(entity,signal).then(d=>{if(!signal.aborted)setData(d);})
+      .catch(e=>{if(!signal.aborted)setError(e.message);});
+    return ()=>controller.abort();
+  },[entity]);
+  useEffect(()=>{
+    const controller=new AbortController(),{signal}=controller;
+    setRecord(null);setError('');
+    if(piece&&piece!=='new')rpc('document',{p_entity:entity,p_document:piece},signal).then(d=>{
+      if(signal.aborted)return;
+      if(d)setRecord(d);else setError('Pièce introuvable.');
+    }).catch(e=>{if(!signal.aborted)setError(e.message);});
+    return ()=>controller.abort();
   },[piece,entity,epoch]);
-  const home=()=>navigate('/formateur/facturation');
+  const companyQuery=multiple?'?emetteur='+entity:'';
+  const home=()=>{screenSignal();navigate('/formateur/facturation'+companyQuery);};
   function locationFor(id,follow=false){
     return '/formateur/facturation?piece='+id+'&emetteur='+entity+(follow?'&suivi=1':'');
   }
   function openDocument(id,{saved=false,follow=false}={}){
+    screenSignal();
     setEpoch(n=>n+1);
     navigate(locationFor(id,follow),{replace:saved,state:{saved}});
   }
@@ -41,13 +64,20 @@ function Workspace({entity,permission}) {
   const write=permission!=='reader';
   if(tab==='clients')return <Parties key={search} contactId={query.get('contact')} customerId={query.get('client')} {...{entity,data,command,reload,write}}/>;
   if(tab==='parametres')return <><Parties settings owner={permission==='owner'} {...{entity,data,command,reload}}/>
-    {permission==='owner'&&<button onClick={()=>op.run(async()=>{
-      const bundle=await rpc('export_entity',{p_entity:entity});const link=document.createElement('a');
-      const url=URL.createObjectURL(new Blob([JSON.stringify(bundle)],{type:'application/json'}));link.href=url;link.download='Facturation-recette.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
-    })}>Exporter les données de l’entreprise</button>}{op.feedback}</>;
+    {permission==='owner'&&<OwnerExport entity={entity} screenSignal={screenSignal}/>}</>;
   if(tab==='paiements')return <Navigate replace to={'/formateur/facturation'+search}/>;
   const sourceId=query.get('mission'),source=data.missions.find(m=>m.mission_id===sourceId&&m.origin===query.get('origine'));
   if(piece&&piece!=='new'&&record?.id!==piece)return <p role="status">Chargement de la pièce…</p>;
+  const credit=write&&record?.id===piece?creditDraft(entity,record,data):null;
+  if(query.has('avoir')){
+    if(!credit||query.get('avoir')!=='1'||query.getAll('avoir').length!==1||
+       query.getAll('piece').length!==1||query.get('emetteur')!==entity||query.has('mission')||query.has('suivi')){
+      return <section className="bill-card"><p role="alert">La préparation de l’avoir est indisponible. Vérifie la facture et son solde.</p>
+        <button type="button" onClick={home}>Voir les factures</button></section>;
+    }
+    return <InvoiceEditor key={'avoir:'+piece} owner={permission==='owner'} credit={credit}
+      {...{entity,data,command,reload,openDocument,write}} back={()=>navigate(locationFor(piece),{replace:true})}/>;
+  }
   if(piece&&sourceId&&(!source||['external','final'].includes(source.billing_state)))return <p>Mission indisponible ou déjà facturée. <button onClick={home}>Voir les factures</button></p>;
   if(piece&&piece!=='new'&&record.status==='issued'){
     const balance=data.balances.find(b=>b.id===piece);
@@ -59,17 +89,22 @@ function Workspace({entity,permission}) {
         {balance&&<button type="button" onClick={()=>navigate(locationFor(piece,!follow),{replace:true})}>
           {follow?'Voir la facture et le PDF':'Suivi des paiements et relances'}
         </button>}
+        {!follow&&credit&&<button type="button" disabled={op.busy} onClick={()=>op.run(async()=>{
+          await reload();
+          navigate(locationFor(piece)+'&avoir=1');
+        })}>Préparer un avoir</button>}
       </div>
+      {op.feedback}
       {follow?<Receivables b={balance} buyer={record.snapshot.buyer.name} {...{entity,data,write,command,reload}}/>:<>
-        <DocumentPreview snapshot={record.snapshot}/>
-        <Delivery check={reporting?.failed?'unavailable':reporting?.checks.get(piece)} entity={entity} documentId={piece} client={client} invoiceEmail={record.snapshot.buyer.email} command={command} write={write}/>
+        <DocumentPreview snapshot={record.snapshot} entity={entity} documentId={piece}/>
+        <Delivery check={reporting?.failed?'unavailable':reporting?.checks.get(piece)} entity={entity} documentId={piece} client={client} invoiceEmail={record.snapshot.buyer.email} invoiceEndpoint={record.snapshot.buyer.routing_address} command={command} write={write}/>
       </>}
     </section>;
   }
-  if(piece)return <InvoiceEditor owner={permission==='owner'} saved={state?.saved} key={piece+':'+(record?.status||'')} document={record} {...{entity,data,source,command,reload,openDocument,write}} back={home}/>;
+  if(piece)return <InvoiceEditor owner={permission==='owner'} saved={state?.saved} key={piece==='new'?'new:'+(sourceId||''):piece+':'+record.status} document={piece==='new'?null:record} {...{entity,data,source,command,reload,openDocument,write}} back={home}/>;
   return <>{permission==='owner'&&(!data.settings.recovery_notice||!data.settings.penalty_notice||!data.settings.discount_notice)&&
     <section className="bill-card"><h3>Préparer mes conditions de facturation</h3><p>Renseigne ton délai de paiement et tes mentions pour les reprendre sur chaque facture.</p>
-      <button onClick={()=>navigate('/formateur/facturation/parametres')}>Régler mes conditions par défaut</button></section>}
+      <button onClick={()=>navigate('/formateur/facturation/parametres'+companyQuery)}>Régler mes conditions par défaut</button></section>}
     <InvoiceList {...{data,filters,setFilters,write}} open={openDocument}/>
     {write&&data.missions.length>0&&<details className="bill-card"><summary>Prestations facturées dans un autre logiciel</summary>
       <Field label="Mission" value={external} options={[['','Choisir une mission'],...data.missions.filter(m=>!['final','external'].includes(m.billing_state)).map(m=>[m.origin+'/'+m.mission_id,m.title+' · '+m.customer_name])]} onChange={setExternal}/>
@@ -82,16 +117,42 @@ function Workspace({entity,permission}) {
 }
 
 export default function BillingPage(){
-  const [entities,setEntities]=useState([]),[entity,select]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(true);
+  const [entities,setEntities]=useState([]),[error,setError]=useState(''),[loading,setLoading]=useState(true);
   const navigate=useNavigate();
-  const {search,pathname}=useLocation();
-  const isList=!new URLSearchParams(search).has('piece')&&!['clients','parametres'].includes(pathname.split('/')[3]);
-  const preferred=new URLSearchParams(search).get('emetteur');
-  useEffect(()=>{let active=true;rows('my_entities').then(d=>{if(active){setEntities(d);select(current=>d.find(e=>e.id===preferred)?.id||d.find(e=>e.id===current)?.id||d[0]?.id||'');}}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[preferred]);
+  const {search,pathname,hash}=useLocation();
+  const query=new URLSearchParams(search);
+  const isList=!query.has('piece')&&!['clients','parametres'].includes(pathname.split('/')[3]);
+  // Resolve the URL synchronously. An old link must never render a document
+  // in the workspace of a different company, even for one frame.
+  const requested=query.getAll('emetteur'),multiple=entities.length>1;
+  const current=requested.length===1?entities.find(e=>e.id===requested[0]):
+    !requested.length&&!multiple?entities[0]:undefined;
+  const invalid=!loading&&!error&&requested.length>0&&!current;
+  function choose(id){
+    // Keep an incoming contact/mission when making the initial choice.
+    // Switching companies leaves the previous document and its identifiers.
+    const next=current?new URLSearchParams():new URLSearchParams(search);
+    next.set('emetteur',id);
+    const path=current&&query.has('piece')?'/formateur/facturation':pathname;
+    navigate({pathname:path,search:next.toString(),hash:current?'':hash});
+  }
+  useEffect(()=>{
+    const controller=new AbortController(),{signal}=controller;
+    rows('my_entities',null,'id',signal).then(d=>{
+      if(signal.aborted)return;
+      setEntities(d);
+    }).catch(e=>{if(!signal.aborted)setError(e.message);})
+      .finally(()=>{if(!signal.aborted)setLoading(false);});
+    return ()=>controller.abort();
+  },[]);
   return <div className="billing">{isList?<p className="inv-demo">Recette fictive · Envois désactivés</p>:
     <header className="inv-page-header"><h1>Facturation</h1><p>Recette fictive · Envois désactivés</p></header>}
-    {error&&<p role="alert">{error}</p>}{loading?<p role="status">Chargement…</p>:!entity&&!error?<p>Aucune entreprise émettrice habilitée pour ce compte.</p>:null}
-    {entities.length>1&&<Field label="Entreprise émettrice" options={entities.map(e=>[e.id,e.legal_name])} value={entity} onChange={v=>{select(v);navigate('/formateur/facturation');}}/>}
-    {entity&&<Workspace key={entity} entity={entity} permission={entities.find(e=>e.id===entity).permission}/>}
+    {error?<p role="alert">{error}</p>:loading?<p role="status">Chargement…</p>:invalid?
+      <section className="bill-card"><p role="alert">Entreprise indisponible. Vérifie le lien ou tes droits d’accès.</p>
+        <button type="button" onClick={()=>navigate('/formateur/facturation',{replace:true})}>Retour à la facturation</button></section>:
+      !entities.length?<p>Aucune entreprise émettrice habilitée pour ce compte.</p>:<>
+        {multiple&&<IssuerPicker companies={entities} value={current?.id} onChange={choose}/>}
+        {current&&<Workspace key={current.id} entity={current.id} permission={current.permission} multiple={multiple}/>}
+      </>}
   </div>;
 }

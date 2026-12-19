@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialList,invoiceOverview,selectInvoices,issuePeriod} from '../../services/billing/invoice-list.mjs';
+import {paymentProjection,initialList,invoiceOverview,selectInvoices,issuePeriod} from '../../services/billing/invoice-list.mjs';
 
 const day='2026-12-12';
 const document=(id,extra={})=>({entity_id:'A',id,number:'F-'+id,status:'issued',kind:'invoice',customer_name:'École de Paris',issued_at:'2026-12-10T12:00:00Z',...extra});
@@ -82,4 +82,17 @@ test('Le tableau, les compteurs et les soldes suivent les pièces émises, même
   const single=issuePeriod({period:'custom',from:'2026-11-30',to:'2026-11-30'},day);
   assert.deepEqual(invoiceOverview(november,day,single).rows.map(r=>r.d.id),[2]);
   assert.equal(invoiceOverview(november,day,issuePeriod({period:'lastYear'},day)).totals.billed,0);
+});
+
+test('prévisualisation des saisies et corrections en centimes sur une facture de services',()=>{
+  const move=(remaining,amount,action='payment')=>paymentProjection({paid:300-remaining,remaining},action,amount);
+  assert.deepEqual(move(225,'45'),{paid:120,remaining:180});
+  assert.deepEqual(move(180,'75.00','reverse'),{paid:45,remaining:255});
+  assert.deepEqual(move(180,'45.00','reverse'),{paid:75,remaining:225});
+  assert.deepEqual(paymentProjection({paid:'0.10',remaining:'0.20'},'payment','0.20'),{paid:0.3,remaining:0});
+  assert.deepEqual(paymentProjection({paid:'0.30',remaining:'0.00'},'reverse','0.10'),{paid:0.2,remaining:0.1});
+  for(const amount of ['0','-1','1e1','0.001','225.01','',null,'9999999999999999999'])
+    assert.equal(move(225,amount),null);
+  assert.equal(move(180,121,'reverse'),null);
+  assert.equal(move(180,1,'reminder'),null);
 });

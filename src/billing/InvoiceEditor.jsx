@@ -49,15 +49,17 @@ function initialDraft(existing,setting,source,customer,missions) {
 function billingParty(row) {
   return {name:row.legal_name,address:row.address,siren:row.siren,vat_number:row.vat_number,country:row.country};
 }
-export default function InvoiceEditor({entity,data,document:existing,source,command,reload,openDocument,back,write,saved,owner}) {
-  const preferred=source?suggestedCustomer([source],data.customers,data.directory):null;
+export default function InvoiceEditor({entity,data,document:existing,credit,source,command,reload,openDocument,back,write,saved,owner}) {
+  const preferred=credit?data.customers.find(c=>c.id===credit.customer_id):
+    source?suggestedCustomer([source],data.customers,data.directory):null;
   const [id]=useState(()=>existing?.id||crypto.randomUUID());
   const reviewSignal=useBillingSignal(id);
   const [revision,setRevision]=useState(existing?.revision||0);
   const [customer,setCustomer]=useState(existing?.customer_id||preferred?.id||'');
-  const [kind,setKind]=useState(existing?.kind||'invoice'),[original,setOriginal]=useState(existing?.original_id||'');
+  const [kind,setKind]=useState(existing?.kind||(credit?'credit':'invoice'));
+  const [original,setOriginal]=useState(existing?.original_id||credit?.original_id||'');
   const setting=data.settings;
-  const [editing,setDraft]=useState(()=>initialDraft(existing,setting,source,preferred,data.missions));
+  const [editing,setDraft]=useState(()=>({...initialDraft(existing,setting,source,preferred,data.missions),...credit?.content}));
   // A temporary change of document type must not silently unlink the sessions.
   // Credits and replacements refer to the original document, never to its missions.
   const usesSessions=kind==='invoice'||kind==='deposit';
@@ -212,7 +214,11 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
     contact={contact} initialName={contact?.organization_name||(!customer?payerName:'')} done={row=>{if(row?.id){selectClient(row);setChoosingClient(false);}setCreatingClient(false);}}/>;
   if(preview)return <DocumentPreview snapshot={preview} onClose={()=>setPreview(null)}/>;
   return <form ref={form} noValidate onSubmit={e=>{e.preventDefault();if(choosingClient||unresolved||pendingSessions())return;op.run(async()=>{const result=await save();await reload();if(!existing)openDocument(result.id,{saved:true});},'Brouillon enregistré.');}}>
-    <div className="bill-tools"><h2>{revision?'Brouillon':'Nouvelle facture'}</h2></div>
+    <div className="bill-tools"><h2>{revision?'Brouillon':kind==='credit'?'Nouvel avoir':'Nouvelle facture'}</h2></div>
+    {credit&&kind==='credit'&&credit.original_id===original&&!revision&&<p className="bill-help">
+      Les lignes de la facture {originals.find(d=>d.id===original)?.number} sont reprises en totalité.
+      Vérifie les montants et le destinataire. La facture d’origine reste inchangée.
+    </p>}
     {saved&&revision===existing?.revision&&<p role="status">Brouillon enregistré.</p>}
     <fieldset disabled={!write||op.busy} className="bill-fields">
     {usesSessions&&<section className="bill-compose-assist" aria-label="Missions à facturer"><div className="bill-block-title"><h3>Missions à facturer</h3>

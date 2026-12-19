@@ -16,20 +16,57 @@ revoke all on billing.applied_deposits from public,anon,authenticated,service_ro
 grant select on billing.applied_deposits to authenticated,billing_writer;
 grant insert on billing.applied_deposits to billing_writer;
 create unique index billing_one_replacement on billing.documents(entity_id,original_id) where kind='correction' and status='issued';
+create index billing_issued_credits on billing.documents(entity_id,original_id) where kind='credit' and status='issued';
 create function billing.adjust_totals(d billing.documents,total jsonb,p_post boolean default true) returns jsonb
 language plpgsql security invoker set search_path='' as $$
 declare ref billing_api.balances%rowtype; acc jsonb:='[]'; dep record; ids jsonb:=coalesce(d.content->'deposits','[]');
-  band record; bands jsonb:=total->'vat_breakdown'; base numeric; band_tax numeric;
+  band record; bands jsonb:=total->'vat_breakdown'; base numeric; band_tax numeric; rate_pct numeric;
   net numeric:=(total->>'net')::numeric; tax numeric:=(total->>'tax')::numeric;
 begin
   if jsonb_typeof(ids) is distinct from 'array' or jsonb_array_length(ids)>50 then raise exception 'BILLING_INVALID_DEPOSITS'; end if;
   if d.original_id is not null then
+    -- Serialize partial credits and replacements against the same issued
+    -- original. Read the balances only after acquiring its lock.
     perform 1 from billing.documents where entity_id=d.entity_id and id=d.original_id for update;
-    select * into strict ref from billing_api.balances where entity_id=d.entity_id and id=d.original_id;
-    if d.kind='credit' and ((total->>'gross')::numeric>ref.gross-ref.applied or exists(
+    select * into ref from billing_api.balances where entity_id=d.entity_id and id=d.original_id and customer_id=d.customer_id;
+    if not found then raise exception 'BILLING_ORIGINAL_UNAVAILABLE'; end if;
+    if d.kind='credit' and ((total->>'gross')::numeric<=0 or (total->>'gross')::numeric>ref.gross-ref.applied or exists(
       select from billing.applied_deposits where entity_id=d.entity_id and deposit_id=d.original_id))
       then raise exception 'BILLING_CREDIT_LIMIT'; end if;
     if d.kind='correction' and ref.applied<>ref.gross then raise exception 'BILLING_CREDIT_ORIGINAL_FIRST'; end if;
+    if d.kind='correction' and exists(
+      select from billing.documents c where c.entity_id=d.entity_id and c.original_id=d.original_id
+        and c.kind='correction' and c.status='issued')
+      then raise exception 'BILLING_CORRECTION_EXISTS'; end if;
+    -- Use frozen amounts after deposits, independently of payments. Each
+    -- issued credit has its own rounding. Never recompute VAT on the sum
+    -- of several credits or move a cent between regimes to balance them.
+    for band in
+      with credits as (
+        select v.key,v.value from billing.documents c
+          cross join lateral jsonb_each(c.snapshot#>'{amounts,vat_breakdown}') v
+          where c.entity_id=d.entity_id and c.original_id=d.original_id
+            and c.kind='credit' and c.status='issued'
+        union all
+        select v.key,v.value from jsonb_each(bands) v where d.kind='credit'
+      )
+      select key,sum((value->>'net')::numeric) used_net,sum((value->>'tax')::numeric) used_tax
+        from credits group by key order by key
+    loop
+      base:=(ref.vat_breakdown->band.key->>'net')::numeric-band.used_net;
+      band_tax:=(ref.vat_breakdown->band.key->>'tax')::numeric-band.used_tax;
+      rate_pct:=(ref.vat_breakdown->band.key->>'rate')::numeric;
+      if base is null or band_tax is null or base<0 then raise exception 'BILLING_CREDIT_TAX_LIMIT'; end if;
+      if band_tax<0 then raise exception 'BILLING_CREDIT_TAX_LIMIT'; end if;
+      -- Keep the rest creditable, possibly in several pieces. At 20%,
+      -- each cent of VAT needs at least 3 cents of base (half a cent
+      -- rounds up). Above 50%, apply the converse bound to base minus
+      -- VAT, where a tie rounds down. Do not require a single last credit.
+      if (rate_pct>0 and rate_pct<50 and base<band_tax*ceil(50/rate_pct))
+        or (rate_pct>=50 and rate_pct<100 and base<(base-band_tax)*(floor(50/(100-rate_pct))+1))
+        or (base=0 and band_tax<>0)
+        then raise exception 'BILLING_CREDIT_ROUNDING'; end if;
+    end loop;
   end if;
   if (select count(*)<>count(distinct value) from jsonb_array_elements_text(ids)) then raise exception 'BILLING_INVALID_DEPOSITS'; end if;
   for dep in select value::uuid id from jsonb_array_elements_text(ids) order by value loop

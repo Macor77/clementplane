@@ -32,6 +32,16 @@ Avant de confirmer l’émission, le propriétaire ou l’éditeur voit le numé
 
 Si la vérification échoue, le formateur peut enregistrer son brouillon et réessayer. Une série manquante, une date future, un compteur arrivé à sa limite ou une référence externe incohérente nécessitent une [vérification de la reprise](RECETTE_SOCLE.md#reprise-de-numérotation). Seule la simulation locale est disponible.
 
+## Préparer un avoir depuis une facture · 19 décembre 2026
+
+Le [raccourci](../../../services/billing/credit-draft.mjs) ouvre un nouveau formulaire pour une facture ou une facture rectificative ordinaire en euros, entièrement à régler et dont la fiche client concorde avec l’original. Les prestations datées, les lignes de produits, le lieu, les remises et la référence client sont repris. Les liens de mission, identifiants de routage, coordonnées de paiement et totaux calculés ne sont pas copiés. Le client et la pièce d’origine sont à vérifier avant confirmation. Une ouverture, une prévisualisation ou un abandon ne crée ni avoir ni numéro.
+
+Une mission déjà facturée reste liée à la facture d’origine. Les cas avec acompte déduit, règlement même annulé, avoir antérieur ou données anciennes insuffisantes conservent la saisie manuelle. Le [parcours Chromium](../../../tests/billing/credit_trial.mjs) passe par la fiche, le rechargement, la modification et l’abandon.
+
+Le [contrôle de la base de recette](../../../supabase/operations/billing/007_adjustments.sql) est commun à l’aperçu, au contrôle avant émission et à l’émission. Il compare le TTC à la somme encore disponible et vérifie aussi la base HT et la TVA de chaque régime et taux après déduction des acomptes. Il additionne les montants arrondis des avoirs déjà émis. Un avoir ne doit pas laisser une TVA impossible à imputer sur la base restante. Le contrôle final verrouille la pièce d’origine. Une même facture ne peut pas donner lieu à deux factures de remplacement.
+
+Exemple de [test](../../../tests/billing/test_credit_limits.py) sur une facture de 100 € HT à 20 % et de 90 € HT à 10 %. Après un avoir de 90 € HT à 20 %, un second avoir de 15 € HT au même taux est refusé. Il reste seulement 10 € HT disponibles à 20 %. Ces contrôles internes doivent encore être validés avec les modèles de facture retenus pour le pilote.
+
 ## Parcours utilisables
 
 1. Dans **Facturation → Clients**, enregistrer les coordonnées légales, le pays, la catégorie de client, les coordonnées de facturation et, si nécessaire, les conditions propres au client. Les paramètres de l'entreprise restent réservés au propriétaire.

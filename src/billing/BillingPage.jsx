@@ -11,6 +11,7 @@ import Receivables from './Receivables';
 import './billing.css';
 import InvoiceList from './InvoiceList';
 import {initialList} from '../../services/billing/invoice-list.mjs';
+import {creditDraft} from '../../services/billing/credit-draft.mjs';
 import DocumentPreview from './DocumentPreview';
 import Delivery from './Delivery';
 import OwnerExport from './OwnerExport';
@@ -67,6 +68,16 @@ function Workspace({entity,permission,multiple}) {
   if(tab==='paiements')return <Navigate replace to={'/formateur/facturation'+search}/>;
   const sourceId=query.get('mission'),source=data.missions.find(m=>m.mission_id===sourceId&&m.origin===query.get('origine'));
   if(piece&&piece!=='new'&&record?.id!==piece)return <p role="status">Chargement de la pièce…</p>;
+  const credit=write&&record?.id===piece?creditDraft(entity,record,data):null;
+  if(query.has('avoir')){
+    if(!credit||query.get('avoir')!=='1'||query.getAll('avoir').length!==1||
+       query.getAll('piece').length!==1||query.get('emetteur')!==entity||query.has('mission')||query.has('suivi')){
+      return <section className="bill-card"><p role="alert">La préparation de l’avoir est indisponible. Vérifie la facture et son solde.</p>
+        <button type="button" onClick={home}>Voir les factures</button></section>;
+    }
+    return <InvoiceEditor key={'avoir:'+piece} owner={permission==='owner'} credit={credit}
+      {...{entity,data,command,reload,openDocument,write}} back={()=>navigate(locationFor(piece),{replace:true})}/>;
+  }
   if(piece&&sourceId&&(!source||['external','final'].includes(source.billing_state)))return <p>Mission indisponible ou déjà facturée. <button onClick={home}>Voir les factures</button></p>;
   if(piece&&piece!=='new'&&record.status==='issued'){
     const balance=data.balances.find(b=>b.id===piece);
@@ -78,14 +89,19 @@ function Workspace({entity,permission,multiple}) {
         {balance&&<button type="button" onClick={()=>navigate(locationFor(piece,!follow),{replace:true})}>
           {follow?'Voir la facture et le PDF':'Suivi des paiements et relances'}
         </button>}
+        {!follow&&credit&&<button type="button" disabled={op.busy} onClick={()=>op.run(async()=>{
+          await reload();
+          navigate(locationFor(piece)+'&avoir=1');
+        })}>Préparer un avoir</button>}
       </div>
+      {op.feedback}
       {follow?<Receivables b={balance} buyer={record.snapshot.buyer.name} {...{entity,data,write,command,reload}}/>:<>
-        <DocumentPreview snapshot={record.snapshot}/>
+        <DocumentPreview snapshot={record.snapshot} entity={entity} documentId={piece}/>
         <Delivery check={reporting?.failed?'unavailable':reporting?.checks.get(piece)} entity={entity} documentId={piece} client={client} invoiceEmail={record.snapshot.buyer.email} invoiceEndpoint={record.snapshot.buyer.routing_address} command={command} write={write}/>
       </>}
     </section>;
   }
-  if(piece)return <InvoiceEditor owner={permission==='owner'} saved={state?.saved} key={piece+':'+(record?.status||'')} document={record} {...{entity,data,source,command,reload,openDocument,write}} back={home}/>;
+  if(piece)return <InvoiceEditor owner={permission==='owner'} saved={state?.saved} key={piece==='new'?'new:'+(sourceId||''):piece+':'+record.status} document={piece==='new'?null:record} {...{entity,data,source,command,reload,openDocument,write}} back={home}/>;
   return <>{permission==='owner'&&(!data.settings.recovery_notice||!data.settings.penalty_notice||!data.settings.discount_notice)&&
     <section className="bill-card"><h3>Préparer mes conditions de facturation</h3><p>Renseigne ton délai de paiement et tes mentions pour les reprendre sur chaque facture.</p>
       <button onClick={()=>navigate('/formateur/facturation/parametres'+companyQuery)}>Régler mes conditions par défaut</button></section>}

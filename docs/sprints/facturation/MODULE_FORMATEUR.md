@@ -2,6 +2,14 @@
 
 Vincent a validé le 10 décembre 2026 la propriété des pièces par entreprise juridique, la série propre à chaque émetteur et la conservation des factures après fermeture du compte. Cette validation porte sur le développement isolé.
 
+## Choisir l’entreprise qui facture · 19 décembre 2026
+
+Quand plusieurs entreprises sont accessibles, le formateur en choisit une avant de consulter ses factures. Le SIREN permet de distinguer deux entreprises du même nom. Le choix reste dans le lien entre les rubriques Factures, Clients et Paramètres de facturation, y compris au rechargement. Un lien qui désigne une entreprise devenue inaccessible affiche « Entreprise indisponible ». Il faut alors revenir à la facturation. Une entreprise unique reste accessible directement.
+
+Depuis une mission personnelle ou une mission d’OF, seules les entreprises qui permettent de facturer sont proposées. Le brouillon de facture finale rattache la mission à son émetteur. La fiche de la mission permet de reprendre directement le brouillon. Une suppression du brouillon ou le retrait de la mission libère le choix tant qu’aucune pièce n’a été émise et qu’aucune référence externe n’a été enregistrée. Un simple brouillon d’acompte ou de facturation partielle ne réserve rien. Après une première émission partielle, la suite de la prestation conserve le même émetteur.
+
+Le [contrôle serveur](../../../tests/billing/test_mission_issuer.py) distingue chaque formateur affecté à la même mission et vérifie aussi les demandes concurrentes. Le [parcours navigateur](../../../tests/billing/issuer_trial.mjs) utilise deux homonymes avec des SIREN fictifs distincts et retire les droits sur la seconde entreprise après la sauvegarde. Ces essais se déroulent sur une base de recette reconstruite, exclusivement avec des données fictives.
+
 ## Vérifier sa numérotation · 19 décembre 2026
 
 Dans **Paramètres de facturation → Identité**, le propriétaire retrouve le dernier numéro utilisé, sa date et le prochain numéro prévu pour l’entreprise sélectionnée. Pour une première facture, la rubrique indique « Aucun » comme dernier numéro. Le formateur ne peut pas modifier le compteur.

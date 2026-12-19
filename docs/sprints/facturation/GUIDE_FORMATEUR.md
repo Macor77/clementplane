@@ -4,7 +4,7 @@
 
 ## Prépare ton brouillon
 
-Dans ton espace formateur, ouvre **Facturation** ou **Factures** sur téléphone. Si tu gères plusieurs entreprises, vérifie l’**Entreprise émettrice**.
+Dans ton espace formateur, ouvre **Facturation** ou **Factures** sur téléphone. Si tu gères plusieurs entreprises, choisis l’**Entreprise émettrice** et vérifie son SIREN. Les rubriques Factures, Clients et Paramètres conservent ce choix.
 
 - **Depuis une mission**, ouvre sa fiche et choisis **Facturer la prestation**. Vérifie le client proposé, les dates et le tarif.
 - **Pour une saisie manuelle**, choisis **Nouvelle facture**. Sélectionne un client fictif et passe directement au **Contenu de la facture**. Renseigne la désignation, la date de prestation, la quantité et le prix unitaire HT.

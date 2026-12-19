@@ -2,6 +2,10 @@ import { supabase } from '../lib/supabaseClient';
 import { readAllRows } from '../services/readAllRows';
 import { billingEnabled } from './config';
 
+export function issuerLabel(company){
+  return company.legal_name+(company.siren?' · SIREN '+company.siren:'');
+}
+
 const errors = {
   BILLING_EXPORT_CHANGED:'Une pièce a changé pendant la préparation. Relance l’export pour inclure la dernière version.',
   BILLING_EXPORT_PAGE:'Le dossier est incomplet. Relance l’export.',
@@ -27,7 +31,7 @@ const errors = {
   BILLING_MISSION_DRAFT_EXISTS: 'Un brouillon existe déjà pour cette session. Retrouve-le depuis sa fiche mission.',
   BILLING_CONTACT_LINKED: 'Ce contact est déjà relié à une fiche client. Rouvre-la depuis Mes contacts.',
   BILLING_REVISION_CONFLICT: 'Une autre modification a été enregistrée. Recharge la pièce avant de réessayer.',
-  BILLING_MISSION_UNAVAILABLE: 'Cette mission est déjà facturée ou son affectation a changé.',
+  BILLING_MISSION_UNAVAILABLE: 'Mission indisponible pour cette entreprise. Vérifie la fiche mission, son affectation et les factures ou brouillons déjà liés.',
   BILLING_CREDIT_LIMIT: 'Le montant de l’avoir dépasse le montant encore disponible sur la pièce d’origine.',
   BILLING_CREDIT_ORIGINAL_FIRST: 'Émets d’abord un avoir intégral sur la facture à remplacer.',
   BILLING_BALANCE_CHANGED: 'Le solde a changé depuis l’ouverture du formulaire. Recharge la facture et vérifie les règlements.',

@@ -12,11 +12,31 @@ create table billing.mission_postings (
   unique(entity_id,document_id,origin,mission_id)
 );
 create unique index billing_mission_final on billing.mission_postings(source_user,origin,mission_id) where allocation in ('external','final');
+create index billing_mission_issuer on billing.mission_postings(source_user,origin,mission_id,entity_id);
 alter table billing.mission_postings enable row level security;
 create policy read_missions on billing.mission_postings for select to authenticated,billing_writer using(billing.permitted(entity_id,false));
 create trigger preserve_mission before update or delete on billing.mission_postings for each row execute function billing.guard_history();
 revoke all on billing.mission_postings from public,anon,authenticated,service_role;
 grant select on billing.mission_postings to authenticated,billing_writer;
+
+-- Only final drafts hold a reservation. The same OF mission can have
+-- several assigned trainers, each with a separate choice of issuer.
+create table billing.open_missions (
+  source_user uuid not null, origin text not null, mission_id uuid not null,
+  entity_id uuid not null, document_id uuid not null,
+  primary key(source_user,origin,mission_id),
+  foreign key(entity_id,document_id) references billing.documents(entity_id,id)
+);
+create index billing_open_document on billing.open_missions(entity_id,document_id);
+alter table billing.open_missions enable row level security;
+create policy open_mission_read on billing.open_missions for select to authenticated
+  using (source_user=auth.uid() and billing.permitted(entity_id,true));
+revoke all on billing.open_missions from public,anon,authenticated,service_role;
+grant select(entity_id,origin,mission_id,document_id) on billing.open_missions to authenticated;
+grant select,insert,delete on billing.open_missions to billing_writer;
+create policy open_mission_write on billing.open_missions for all to billing_writer
+  using (billing.permitted(entity_id,true))
+  with check (source_user=auth.uid() and billing.permitted(entity_id,true));
 
 -- A known external invoice in the same format beyond the confirmed counter
 -- needs reconciliation. It can never advance the counter by itself.
@@ -57,9 +77,15 @@ language sql stable security definer set search_path='' as $$
     join public.missions m on m.id=mf.mission_id join public.organizations o on o.id=m.organization_id
     where p_only is null or m.id=p_only
   )
-  select s.*,coalesce((select pm.allocation from billing.mission_postings pm where pm.source_user=auth.uid()
+  select s.*,coalesce((select pm.allocation from billing.mission_postings pm where pm.entity_id=p_entity and pm.source_user=auth.uid()
     and pm.origin=s.origin and pm.mission_id=s.id order by (pm.allocation<>'partial') desc,pm.at desc limit 1),'available')
-  from sources s;
+  from sources s
+  -- Enforce the binding here as well as on writes, even when the original
+  -- issuer is no longer visible to the trainer. Never return the other ID.
+  where not exists (select from billing.mission_postings pm where pm.source_user=auth.uid()
+           and pm.origin=s.origin and pm.mission_id=s.id and pm.entity_id<>p_entity)
+    and not exists (select from billing.open_missions om where om.source_user=auth.uid()
+           and om.origin=s.origin and om.mission_id=s.id and om.entity_id<>p_entity);
 $$;
 
 create function billing.validate_sources(p_entity uuid,p_sources jsonb,p_post boolean,p_document uuid,p_kind text) returns void
@@ -68,9 +94,9 @@ declare item jsonb; source record; source_id uuid;
 begin
   if not billing.permitted(p_entity,true) then raise insufficient_privilege using message='BILLING_ACCESS_DENIED'; end if;
   if jsonb_typeof(p_sources) is distinct from 'array' or jsonb_array_length(p_sources)>100 then raise exception 'BILLING_INVALID_MISSIONS'; end if;
-  if (select count(*)<>count(distinct (v->>'origin',v->>'id')) from jsonb_array_elements(p_sources) v)
+  if (select count(*)<>count(distinct (v->>'origin',(v->>'id')::uuid)) from jsonb_array_elements(p_sources) v)
     then raise exception 'BILLING_DUPLICATE_MISSION'; end if;
-  for item in select value from jsonb_array_elements(p_sources) order by value->>'origin',value->>'id' loop
+  for item in select value from jsonb_array_elements(p_sources) order by value->>'origin',(value->>'id')::uuid loop
     source_id := (item->>'id')::uuid;
     if source_id is null or coalesce(item->>'allocation','') not in ('partial','final')
       or item - array['origin','id','allocation'] <> '{}' or p_kind in ('credit','correction')
@@ -78,6 +104,11 @@ begin
     perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text||(item->>'origin')||source_id::text,0));
     select * into source from billing.sources(p_entity,source_id) s where s.origin=item->>'origin';
     if not found or source.billing_state in ('final','external') then raise exception 'BILLING_MISSION_UNAVAILABLE'; end if;
+    -- Editing a shared document must not silently switch the original
+    -- trainer's OF assignment to a colleague with the same mission.
+    if exists (select from billing.open_missions om where om.entity_id=p_entity and om.document_id=p_document
+               and om.origin=source.origin and om.mission_id=source_id and om.source_user<>auth.uid())
+      then raise exception 'BILLING_MISSION_UNAVAILABLE'; end if;
     if p_post then
       insert into billing.mission_postings(entity_id,source_user,origin,mission_id,allocation,document_id)
         values(p_entity,auth.uid(),source.origin,source_id,item->>'allocation',p_document);

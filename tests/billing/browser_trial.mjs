@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { chromium, expect } from '@playwright/test';
 import { transferFixtures } from '../../services/billing/portable.mjs';
 import {testSessions} from './session_trial.mjs';
+import {testIssuers} from './issuer_trial.mjs';
 import {testPhone} from './phone/trial.mjs';
 import {testInstalled} from './installed_trial.mjs';
 import { testDemo } from './pilot_demo.mjs';
@@ -51,6 +52,7 @@ try {
   const exportPages=[];
   let gateMode='normal';
   let seriesMode='normal';
+  let multiIssuer=false;
   let simulatedHistory,historyComplete,paymentCheck;
   const deliveryRoutes=[];
   await context.route('**/*',async route=>{
@@ -73,7 +75,7 @@ try {
         exportPages.push({ticket:p_export,count:p_items.length});
       }
       if(path==='/rpc/series_preview'){
-        assert.deepEqual(req.postDataJSON(),{p_entity:e.BILLING_TRIAL_ENTITY});
+        assert.deepEqual(req.postDataJSON(),{p_entity:multiIssuer?e.BILLING_TRIAL_SECOND:e.BILLING_TRIAL_ENTITY});
         if(seriesMode==='offline')return route.fulfill({status:503,json:{message:'Interruption de test'}});
         if(seriesMode==='foreign')return route.fulfill({json:{entity_id:'autre',status:'ready',
           last_number:null,last_date:null,next_number:'INTRUS-100'}});
@@ -996,6 +998,10 @@ try {
     other:{id:e.BILLING_TRIAL_OTHER,trainer:e.BILLING_TRIAL_OTHER_TRAINER,token:e.BILLING_TRIAL_OTHER_TOKEN,name:'Lou'}});
   await testInstalled({browser,base,api});
   await testPhone(browser);
+  await operator('FIXTURE_ISSUERS_ON');
+  multiIssuer=true;gateMode='normal';
+  await testIssuers({page,base,first:e.BILLING_TRIAL_ENTITY,second:e.BILLING_TRIAL_SECOND,
+    assignment:e.BILLING_TRIAL_ASSIGNMENT,operator,financialReads});
 }catch(error){
   // A missing root or a closed tab must never mask the original assertion.
   if(debugPage&&!debugPage.isClosed()){

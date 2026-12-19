@@ -9,6 +9,15 @@ import {pilotDeadline} from './pilotSession';
 export const PilotScope = createContext(null);
 export const usePilotScope = () => useContext(PilotScope);
 
+// Keep only the authorized issuer, never a document or customer from another tab.
+export function issuerQuery(scope,search){
+  if(!scope)return '';
+  const ids=new URLSearchParams(search).getAll('emetteur');
+  if(ids.length!==1)return '';
+  const grants=JSON.parse(scope);
+  return grants.length>1&&grants.some(([id])=>id===ids[0])?'?emetteur='+encodeURIComponent(ids[0]):'';
+}
+
 function readScope(rows,accountId,trainerId){
   if(!Array.isArray(rows)||!rows.length)return null;
   const ids=new Set();

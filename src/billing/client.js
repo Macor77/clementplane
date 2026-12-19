@@ -3,6 +3,11 @@ import { readAllRows } from '../services/readAllRows';
 import { billingEnabled } from './config';
 
 const errors = {
+  BILLING_SERIES_REQUIRED:'La numérotation de cette entreprise reste à configurer avant la première émission.',
+  BILLING_SERIES_CHRONOLOGY:'La dernière pièce porte une date future. Fais vérifier la date de reprise.',
+  BILLING_SERIES_EXHAUSTED:'La série a atteint sa limite. Fais vérifier la numérotation avant de poursuivre.',
+  BILLING_SERIES_EXTERNAL:'Une facture signalée dans un autre logiciel dépasse le dernier numéro connu. Fais vérifier la reprise de la série.',
+  BILLING_REFERENCE_ALREADY_ISSUED:'Cette référence existe déjà dans Clementplane pour ton entreprise. Vérifie le numéro de la facture externe.',
   BILLING_DIRECTORY_EXAMPLE_ONLY:'Ce destinataire est réservé à la consultation et aux brouillons. Choisis un client fictif pour simuler l’émission.',
   BILLING_RECIPIENT_INACTIVE:'Transmission bloquée. L’adresse de cette facture n’est plus active dans l’annuaire de test. Vérifie le service avec ton client. La facture reste inchangée.',
   BILLING_CHANNEL_TAKEN:'Un autre dépôt a déjà été préparé ou enregistré. Recharge la facture et vérifie son suivi.',
@@ -57,6 +62,30 @@ export async function rpc(name, args, signal) {
   if (error) throw Object.assign(new Error(errors[error.message] || (error.code==='42501' ? 'Accès refusé pour cet émetteur.' :
     'Opération non confirmée. Vérifie les informations ou recharge la page avant de réessayer.')),{billingCode:error.message});
   return data;
+}
+const seriesMessages={
+  missing:errors.BILLING_SERIES_REQUIRED,
+  future:errors.BILLING_SERIES_CHRONOLOGY,
+  exhausted:errors.BILLING_SERIES_EXHAUSTED,
+  external:errors.BILLING_SERIES_EXTERNAL,
+};
+// Never infer a counter from a list of invoices or a client-side number.
+export async function readSeries(entity,signal){
+  const unavailable={problem:'Vérification de la numérotation indisponible. Réessaie dans un instant.'};
+  try{
+    const row=await rpc('series_preview',{p_entity:entity},signal);
+    if(row?.entity_id!==entity)return unavailable;
+    if(Object.hasOwn(seriesMessages,row.status))return {problem:seriesMessages[row.status]};
+    const number=value=>typeof value==='string'&&/^[A-Za-z0-9/-]{1,38}[0-9]$/.test(value);
+    const first=row.last_number===null&&row.last_date===null;
+    if(row.status!=='ready'||!number(row.next_number)||!first&&(
+      !number(row.last_number)||row.last_number===row.next_number||!/^\d{4}-\d{2}-\d{2}$/.test(row.last_date)
+    ))return unavailable;
+    return {next:row.next_number,last:row.last_number,date:row.last_date};
+  }catch{
+    signal?.throwIfAborted();
+    return unavailable;
+  }
 }
 function pages(build,signal) {
   return readAllRows(()=>{

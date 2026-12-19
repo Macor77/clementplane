@@ -216,6 +216,10 @@ begin
   stamp := clock_timestamp();
   issued_on := (stamp at time zone 'Europe/Paris')::date;
   if issued_on < counter.last_issue_date then raise exception 'BILLING_SERIES_CHRONOLOGY'; end if;
+  if counter.last_value>=999999999999999 then raise exception 'BILLING_SERIES_EXHAUSTED'; end if;
+  if billing.external_series_conflict(p_entity,counter.prefix,counter.last_value,counter.min_digits) then
+    raise exception 'BILLING_SERIES_EXTERNAL';
+  end if;
   due_on := case when d.content->'due_auto'='true'::jsonb then issued_on+coalesce(buyer.terms_days,seller.terms_days)
     else (d.content->>'due_date')::date end;
   start_on := nullif(d.content->>'service_start','')::date;
@@ -227,7 +231,7 @@ begin
     then raise exception 'BILLING_FRAMEWORK_REQUIRED'; end if;
   if coalesce(d.content->>'framework_profile','') not in ('','ordinary','subcontract','joint') then
     raise exception 'BILLING_FRAMEWORK_REVIEW'; end if;
-  reference := counter.prefix || (counter.last_value+1)::text;
+  reference := billing.series_number(counter.prefix,counter.last_value+1,counter.min_digits);
   if total->>'category' in ('mixed','goods') and d.content ? 'ship_to'
     and (not ((d.content->'ship_to') ?& array['street','city','postal','country'])
       or d.content->'ship_to'->>'country' !~ '^[A-Z]{2}$'

@@ -2,6 +2,14 @@
 
 Vincent a validé le 10 décembre 2026 la propriété des pièces par entreprise juridique, la série propre à chaque émetteur et la conservation des factures après fermeture du compte. Cette validation porte sur le développement isolé.
 
+## Vérifier sa numérotation · 19 décembre 2026
+
+Dans **Paramètres de facturation → Identité**, le propriétaire retrouve le dernier numéro utilisé, sa date et le prochain numéro prévu pour l’entreprise sélectionnée. Pour une première facture, la rubrique indique « Aucun » comme dernier numéro. Le formateur ne peut pas modifier le compteur.
+
+Avant de confirmer l’émission, le propriétaire ou l’éditeur voit le numéro prévu. Un brouillon ne réserve rien. Si une autre pièce est émise entre-temps, la confirmation attribue le numéro disponible en tenant compte de cette émission. Les factures, acomptes, avoirs et rectifications suivent la même série.
+
+Si la vérification échoue, le formateur peut enregistrer son brouillon et réessayer. Une série manquante, une date future, un compteur arrivé à sa limite ou une référence externe incohérente nécessitent une [vérification de la reprise](RECETTE_SOCLE.md#reprise-de-numérotation). Seule la simulation locale est disponible.
+
 ## Parcours utilisables
 
 1. Dans **Facturation → Clients**, enregistrer les coordonnées légales, le pays, la catégorie de client, les coordonnées de facturation et, si nécessaire, les conditions propres au client. Les paramètres de l'entreprise restent réservés au propriétaire.

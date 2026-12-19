@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { Field } from './forms';
 import { useOperation } from './useOperation';
-import { formSaved, kinds, money, regimes, rpc, today } from './client';
+import { formSaved, kinds, money, readSeries, regimes, rpc, today } from './client';
+import {checkBillingAction,useBillingSignal} from './useBillingSignal';
 import { PartyForm } from './Parties';
 import BillingHelp from './BillingHelp';
 import {isExample} from '../../services/billing/directory-view.mjs';
@@ -55,6 +56,7 @@ function billingParty(row) {
 export default function InvoiceEditor({entity,data,document:existing,source,command,reload,openDocument,back,write,saved,owner}) {
   const preferred=source?suggestedCustomer([source],data.customers,data.directory):null;
   const [id]=useState(()=>existing?.id||crypto.randomUUID());
+  const reviewSignal=useBillingSignal(id);
   const [revision,setRevision]=useState(existing?.revision||0);
   const [customer,setCustomer]=useState(existing?.customer_id||preferred?.id||'');
   const [kind,setKind]=useState(existing?.kind||'invoice'),[original,setOriginal]=useState(existing?.original_id||'');
@@ -162,24 +164,30 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
   }
   async function checkForIssue(){
     if(reviewBlocked)return;
+    const signal=reviewSignal();
+    setReview(null);
     const items=lineItems(draft,{customer,kind,original,due,today:today()});
     let codes;
     try{
       codes=await rpc('review_invoice',{p_entity:entity,p_customer:customer||null,p_kind:kind,
-        p_original:original||null,p_content:content});
+        p_original:original||null,p_content:content},signal);
     }catch(error){
       if(error.billingCode==='BILLING_BUYER_CHANGED')return recheckRecipient();
       throw error;
     }
-    setReview({signature,items:[...items,...codes.map(legalItem)]});
+    const issues=[...items,...codes.map(legalItem)];
+    const series=issues.length?null:await readSeries(entity,signal);
+    checkBillingAction(signal);
+    setReview({signature,items:issues,series});
     requestAnimationFrame(()=>panel.current?.focus());
   }
   async function issue(){
-    if(reviewBlocked||pendingSessions()||!review||review.signature!==signature||review.items.length)return;
+    if(reviewBlocked||pendingSessions()||!review?.series?.next||review.signature!==signature||review.items.length)return;
     const saved=await save();
     try {await command('issue_simulation',{p_entity:entity,p_document:id,p_revision:saved.revision});}
     catch(error){
       if(error.billingCode==='BILLING_BUYER_CHANGED')return recheckRecipient();
+      if(error.billingCode?.startsWith('BILLING_SERIES_'))setReview(null);
       if(error.billingCode!=='BILLING_MISSING_MENTIONS')throw error;
       setReview(null);lookup.retry();await reload();
       throw error;
@@ -293,7 +301,7 @@ export default function InvoiceEditor({entity,data,document:existing,source,comm
       <button type="button" className="bill-danger" onClick={()=>setRemoving(true)}>Supprimer le brouillon</button>}</div>}
     {cancel&&<section className="bill-card" role="group" aria-label="Annuler les modifications"><p>Quitter et abandonner les modifications non enregistrées ?</p>
       <button type="button" onClick={()=>setCancel(false)}>Continuer la saisie</button><button type="button" onClick={leave}>Quitter sans enregistrer</button></section>}
-    {review&&!reviewBlocked&&<IssueReview panel={panel}
+    {review&&!reviewBlocked&&<IssueReview panel={panel} series={review.series}
       client={client} printedName={draft.buyer_name?.trim()} endpoint={route?.address||confirmedEndpoint} issues={review.items} stale={review.signature!==signature}
       owner={owner} busy={op.busy} onFix={correct} onCheck={()=>{if(!pendingSessions())op.run(checkForIssue);}}
       onClose={()=>setReview(null)} onConfirm={()=>op.run(issue)}/>}

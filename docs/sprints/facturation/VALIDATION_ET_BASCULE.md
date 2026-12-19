@@ -144,6 +144,14 @@ Le pilote ne comporte plus de commande pour masquer ou réafficher la facturatio
 
 Lors des essais historiques du fichier autonome dans Chrome sur Android, un montant fictif restait lisible dans les aperçus du navigateur et du système. La confidentialité de ces miniatures n’est pas garantie. La vérification des droits porte sur l’accès aux données dans l’application. Le test spécifique des miniatures est retiré du parcours du pilote.
 
+### Numérotation avant le pilote · 19 décembre 2026
+
+| Exigence | Contrôle en environnement isolé | Avant toute ouverture réelle |
+| --- | --- | --- |
+| Première pièce ou reprise | [Plan opérateur](RECETTE_SOCLE.md#reprise-de-numérotation), historique de la série, essais concurrents sur entreprise fictive | Vérifier les justificatifs et le prochain numéro avec chaque émetteur. |
+| Continuité | [Scénarios serveur](../../../tests/billing/test_series.py) sur la largeur, l’archive, l’export, le rejeu et les conflits externes | Rapprocher les pièces émises ailleurs et examiner les formats particuliers. |
+| Accès et assistance | [Aperçu de la série](MODULE_FORMATEUR.md#vérifier-sa-numérotation--19-décembre-2026), quatre largeurs de navigateur et reprise après indisponibilité | Aucun accès réel créé. Prévoir le traitement des écarts sans réécriture des pièces. |
+
 ### Décision après le pilote
 
 Recueillir auprès des participants les difficultés, erreurs et besoins non couverts sur le parcours mission, facture, paiement, correction et export. Vérifier aussi l’absence d’impact pour les autres comptes. Faire le bilan avec Vincent et maintenir le périmètre fermé jusqu’à sa décision explicite d’élargir, poursuivre ou suspendre le pilote. Aucune généralisation automatique.

@@ -18,6 +18,25 @@ create trigger preserve_mission before update or delete on billing.mission_posti
 revoke all on billing.mission_postings from public,anon,authenticated,service_role;
 grant select on billing.mission_postings to authenticated,billing_writer;
 
+-- A known external invoice in the same format beyond the confirmed counter
+-- needs reconciliation. It can never advance the counter by itself.
+create index billing_external_refs on billing.mission_postings(entity_id) where allocation='external';
+create function billing.external_series_conflict(p_entity uuid,p_prefix text,p_last bigint,p_digits integer)
+returns boolean language sql stable security invoker set search_path='' as $$
+  select exists (
+    select from billing.mission_postings m
+      cross join lateral (select btrim(m.reference) as ref) r
+      cross join lateral (select substring(r.ref from length(p_prefix)+1) as suffix) n
+    where m.entity_id=p_entity and m.allocation='external' and starts_with(r.ref,p_prefix)
+      and case when n.suffix ~ '^[0-9]{1,15}$' then
+        n.suffix::bigint>p_last and r.ref=billing.series_number(p_prefix,n.suffix::bigint,p_digits)
+      else false end
+  )
+$$;
+revoke all on function billing.external_series_conflict(uuid,text,bigint,integer)
+  from public,anon,authenticated,service_role;
+grant execute on function billing.external_series_conflict(uuid,text,bigint,integer) to billing_writer;
+
 -- This read projections needs assignment records that are not general client grants.
 -- Keep it private and independent of the OF's visibility into the source mission.
 create function billing.sources(p_entity uuid,p_only uuid default null)
@@ -81,6 +100,11 @@ begin
   end if;
   select s.billing_state into state from billing.sources(p_entity,p_mission) s where s.origin=p_origin;
   if not found or state in ('external','final') then raise exception 'BILLING_MISSION_UNAVAILABLE'; end if;
+  -- Same ordering as issue_simulation: lock the mission first, then its series.
+  perform 1 from billing.series where entity_id=p_entity for update;
+  if exists(select from billing.documents where entity_id=p_entity and number=btrim(p_reference)) then
+    raise exception 'BILLING_REFERENCE_ALREADY_ISSUED';
+  end if;
   insert into billing.mission_postings(entity_id,id,source_user,origin,mission_id,allocation,reference)
     values(p_entity,p_command,auth.uid(),p_origin,p_mission,'external',p_reference);
   return p_command;

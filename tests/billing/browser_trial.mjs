@@ -49,6 +49,7 @@ try {
   let directoryUnavailable=false;
   const directoryReads=[];
   let gateMode='normal';
+  let seriesMode='normal';
   let simulatedHistory,historyComplete,paymentCheck;
   const deliveryRoutes=[];
   await context.route('**/*',async route=>{
@@ -64,6 +65,14 @@ try {
         if(gateMode==='wrongProfile')return route.fulfill({json:[{account_id:user.id,trainer_id:'autre',
           entity_id:'autre',permission:'owner'}]});
       }else financialReads.push(path);
+      if(path==='/rpc/series_preview'){
+        assert.deepEqual(req.postDataJSON(),{p_entity:e.BILLING_TRIAL_ENTITY});
+        if(seriesMode==='offline')return route.fulfill({status:503,json:{message:'Interruption de test'}});
+        if(seriesMode==='foreign')return route.fulfill({json:{entity_id:'autre',status:'ready',
+          last_number:null,last_date:null,next_number:'INTRUS-100'}});
+        if(seriesMode==='missing')return route.fulfill({json:{entity_id:e.BILLING_TRIAL_ENTITY,
+          status:'missing',last_number:null,last_date:null,next_number:null}});
+      }
       if(path==='/rpc/fixture_recipient_directory'){
         const request=req.postDataJSON();
         assert.deepEqual(Object.keys(request).sort(),['p_entity','p_siren']);
@@ -168,6 +177,15 @@ try {
   await expect(menu.getByRole('link')).toHaveCount(5);
   assert.deepEqual((await menu.getByRole('link').allTextContents()).map(t=>t.replace(/\d/g,'').trim()),['Agenda','Missions','Mes OF','Profil','Factures']);
   const transmission=page.getByRole('button',{name:'Transmission',exact:true});
+  const seriesBox=page.getByRole('region',{name:'Numérotation des factures'});
+  await expect(seriesBox).toContainText('Aucun');
+  await expect(seriesBox).toContainText('TEST-1');
+  await expect(seriesBox.locator('input,select')).toHaveCount(0);
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await seriesBox.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'numérotation '+width);
+  }
+  await page.setViewportSize({width:390,height:844});
   const connection=page.getByRole('region',{name:'Rattachement à SUPER PDP'});
   const choose=label=>connection.getByRole('button',{name:label,exact:true}).click();
   await transmission.click();
@@ -342,6 +360,7 @@ try {
   const saveDraft=page.getByRole('button',{name:'Enregistrer le brouillon'});
   const recipientSummary=review.getByRole('group',{name:'Destinataire de la facture'});
   await expect(recipientSummary).toContainText('Client fictif');
+  await expect(review.locator('.bill-series-estimate')).toContainText('TEST-1');
   const beforeSwitch=financialReads.filter(p=>p==='/rpc/issue_simulation').length;
   await page.getByRole('button',{name:'Choisir un autre client'}).click();
   await expect(review).toHaveCount(0);
@@ -352,7 +371,25 @@ try {
   await expect(page.getByLabel('Client',{exact:true})).toHaveValue('');
   await page.getByRole('button',{name:'Conserver Client fictif'}).click();
   await expect(confirmIssue).toHaveCount(0);
+  seriesMode='missing';
   await checkIssue.click();
+  await expect(review).toContainText('reste à configurer');
+  await expect(confirmIssue).toHaveCount(0);
+  await expect(saveDraft).toBeEnabled();
+  const refreshSeries=review.getByRole('button',{name:'Vérifier à nouveau'});
+  for(const failure of ['offline','foreign']){
+    seriesMode=failure;
+    const response=page.waitForResponse(r=>r.url().endsWith('/rpc/series_preview'));
+    await refreshSeries.click();
+    await response;
+    await expect(review).toContainText('numérotation indisponible');
+    await expect(review).not.toContainText('INTRUS-100');
+    await expect(confirmIssue).toHaveCount(0);
+    await expect(reference).toHaveValue('BC-RECETTE');
+  }
+  seriesMode='normal';
+  await refreshSeries.click();
+  await expect(review.locator('.bill-series-estimate')).toContainText('TEST-1');
   await expect(recipientSummary).toContainText('Client fictif');
   assert.equal(financialReads.filter(p=>p==='/rpc/issue_simulation').length,beforeSwitch);
   await confirmIssue.click();
@@ -527,6 +564,8 @@ try {
   await expect(page.getByLabel('Désignation',{exact:true})).toHaveValue('Atelier OF fictif');
   await expect(page.getByLabel('Prix unitaire HT (€)')).toHaveValue('180');
   await page.goto(base+'/formateur/facturation/parametres');
+  await expect(seriesBox.locator('dd').first()).toContainText('TEST-1');
+  await expect(seriesBox.locator('dd').last()).toHaveText('TEST-2');
   const bundleDownload=page.waitForEvent('download');await page.getByRole('button',{name:'Exporter les données de l’entreprise'}).click();
   const bundle=JSON.parse(await readFile(await (await bundleDownload).path(),'utf8'));
   assert.equal(bundle.documents.filter(d=>d.status==='issued').length,1);assert.equal(bundle.evidence.length,1);
@@ -620,8 +659,10 @@ try {
   await page.getByLabel('Prix unitaire HT (€)').fill('250');
   await page.getByLabel('Date de prestation',{exact:true}).fill('2026-12-10');
   await page.getByRole('button',{name:'Émettre en simulation'}).click();
+  await expect(review.locator('.bill-series-estimate')).toContainText('TEST-2');
   await page.getByRole('button',{name:'Confirmer l’émission fictive'}).click({timeout:8000});
   await expect(page.locator('.bill-paper')).toContainText('TEST-2');
+  console.log('PASS numérotation · premier numéro, absence de série, panne, autre entreprise, reprise et avoir suivant sans réservation.');
   await expect(page.locator('.bill-paper')).toContainText('TEST-1');
   await page.getByRole('button',{name:'Simuler la transmission'}).click();
   const creditDownload=page.waitForEvent('download');

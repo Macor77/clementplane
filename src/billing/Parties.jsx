@@ -11,7 +11,30 @@ import CustomerContacts from './CustomerContacts';
 import RecipientDirectory from './RecipientDirectory';
 import { Field } from './forms';
 import { useOperation } from './useOperation';
-import { formSaved,regimes } from './client';
+import { formSaved,regimes,readSeries } from './client';
+import {displayDate} from '../../services/billing/display.mjs';
+
+function SeriesDetails({entity}){
+  const [series,setSeries]=useState(null),[attempt,retry]=useState(0);
+  useEffect(()=>{
+    const controller=new AbortController();
+    readSeries(entity,controller.signal).then(result=>{
+      if(!controller.signal.aborted)setSeries(result);
+    }).catch(()=>{/* The settings panel was closed. */});
+    return ()=>controller.abort();
+  },[entity,attempt]);
+  return <section className="bill-series" aria-label="Numérotation des factures">
+    <h4>Numérotation des factures</h4>
+    {!series?<p role="status">Vérification en cours…</p>:series.problem?
+      <><p role="status">{series.problem}</p>
+        <button type="button" onClick={()=>{setSeries(null);retry(n=>n+1);}}>Vérifier à nouveau</button></>:
+      <><dl>
+        <div><dt>Dernier numéro utilisé</dt><dd>{series.last?
+          <>{series.last} <small>du {displayDate(series.date)}</small></>:'Aucun'}</dd></div>
+        <div><dt>Prochain numéro prévu</dt><dd>{series.next}</dd></div>
+      </dl><p>Les factures et les avoirs se suivent dans la même série. Un brouillon ne réserve aucun numéro.</p></>}
+  </section>;
+}
 
 function RecipientStatus({customer,editing=false}){
   if(isExample(customer))return <small className="bill-recipient">Exemple public · Consultation et brouillons uniquement.</small>;
@@ -96,6 +119,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {!settings&&row&&(row.siren!==values.siren||row.country!==values.country||row.category!==values.category)&&
         <p className="bill-help">L’identité ou le type du client a changé. Vérifie de nouveau son adresse électronique et sa situation fiscale avant d’enregistrer.</p>}
       {!settings&&<RecipientDirectory entity={entity} customer={values} onSingle={fillSingle} busy={op.busy}/>}
+      {settings&&!correction&&tab==='identity'&&<SeriesDetails key={entity} entity={entity}/>}
     </>)}
     {settings&&section('document','Identité imprimée sur les factures',<InvoiceIdentity value={values.print_identity}
       onProcessing={setUploading} onChange={patch=>set(previous=>({...previous,print_identity:{...previous.print_identity,...patch}}))}/> )}

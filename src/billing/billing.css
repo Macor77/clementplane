@@ -99,6 +99,14 @@
 
 .bill-review {margin:1rem 0 1.5rem;padding:1rem;border:1px solid #aac5d5;border-left:4px solid #255573;border-radius:8px;background:#f2f7fa;}
 .bill-recipient-summary {display:grid;gap:.3rem;overflow-wrap:anywhere;line-height:1.45;}
+.bill-series {grid-column:1/-1;min-width:0;border-top:1px solid #d5e0e9;padding-top:1rem;margin-top:.35rem;}
+.bill-series h4,.bill-series p,.bill-series dl,.bill-series dd {margin:0;}
+.bill-series dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.75rem;margin:.75rem 0;}
+.bill-series dt,.bill-series small,.bill-series p {font-size:.92em;color:#435c71;font-weight:400;}
+.bill-series dd,.bill-series-estimate strong {font-variant-numeric:tabular-nums;font-weight:700;overflow-wrap:anywhere;}
+.bill-series dd {margin-top:.15rem;}
+.bill-series-estimate {border-top:1px solid #c8d8e0;padding-top:.7rem;display:flex;flex-wrap:wrap;gap:.2rem .6rem;}
+.bill-series-estimate strong {min-width:0;}
 .bill-review h3 {margin-top:0;}
 .bill-review ul {list-style:none;padding:0;margin:0;}
 .bill-review li {display:flex;align-items:center;justify-content:space-between;gap:.8rem;border-top:1px solid #c8d8e0;padding:.65rem 0;}

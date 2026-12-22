@@ -1,8 +1,14 @@
 ## 22 décembre 2026 · Revalidation après réinitialisation ou retrait
 
-Correctif en préparation hors production. La demande suit l’engagement concerné. Une nouvelle proposition exige sa propre acceptation. Les réponses déjà enregistrées sont conservées et chaque autre formateur garde sa demande tant que la mission reste ouverte.
+La demande suit l’engagement concerné. Une nouvelle proposition exige sa propre acceptation. Les réponses déjà enregistrées sont conservées et chaque autre formateur garde sa demande tant que la mission reste ouverte.
 
 La migration ciblée `20261222073500_close_obsolete_revalidations.sql` précède la mise à jour de la fiche. Elle ne modifie aucun dossier existant lors de son installation. Vérifier les demandes en attente sans engagement correspondant et traiter séparément chaque anomalie confirmée. Pour revenir en arrière, restaurer la version précédente de l’interface et de `get_my_pending_mission_change`, puis retirer le déclencheur et sa fonction. Ne pas rouvrir les demandes déjà clôturées.
+
+## 22 décembre 2026 · Notifications de réponse à une proposition
+
+La migration ciblée `20261222075500_skip_organization_response_notifications.sql` ne met plus en file les réponses saisies au nom du formateur par un membre actif de l’OF de la mission. Les réponses publiques ou connectées du formateur restent notifiées, même s’il détient les deux rôles. La confirmation d’affectation au formateur reste indépendante. L’historique et les tâches déjà en file sont conservés.
+
+Le contrôle s’effectue dans `notification_private.enqueue_response`. Aucun changement du service d’envoi, des données collectées ou des droits d’accès. Les tests de `tests/notifications/outbox.test.js` utilisent les fonctions de réponse et d’historique sur une base isolée. Pour revenir en arrière, restaurer uniquement la définition de cette fonction depuis `20261022061649_mission_response_outbox.sql`, sans recréer la table ni rejouer les réponses.
 
 ## 3 décembre 2026 · V1.9.0 en production
 

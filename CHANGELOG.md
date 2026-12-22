@@ -1,4 +1,6 @@
-## 22 décembre 2026 · Correctif en préparation
+## 22 décembre 2026 · Réponses aux propositions et revalidation des horaires
+
+Quand un organisme saisit lui-même une acceptation ou un refus, la réponse reste visible dans l’historique sans déclencher d’e-mail de réponse à l’organisme. Le formateur qui répond depuis son espace ou par le lien reçu continue de déclencher la notification habituelle.
 
 Après un changement d’horaires, retirer un formateur ou réinitialiser son suivi clôture sa demande de revalidation en attente. L’ancienne demande ne bloque plus la nouvelle proposition. Sur la fiche mission, la ligne du formateur donne accès à la confirmation d’un accord reçu hors de Clementplane. Choisir un canal de contact conserve sa trace dans l’historique. L’accord et l’affectation restent deux décisions explicites.
 

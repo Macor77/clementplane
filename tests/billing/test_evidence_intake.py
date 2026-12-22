@@ -1,4 +1,5 @@
 """Private trial with real Auth, PostgREST, PostgreSQL, ClamAV and file parser."""
+import ast
 import base64
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
@@ -12,7 +13,7 @@ from uuid import uuid4
 
 import psycopg
 
-from cluster import Cluster
+from cluster import Cluster, ROOT
 from evidence_lab import worker_connection
 from phone_backend import _auth, _request, _rest, _service_roles, start
 from services.billing.evidence import EvidenceGateway, MAX, Refusal, validate_response
@@ -65,8 +66,13 @@ class EvidenceContractTest(unittest.TestCase):
                 validate_response(status, mime, body, "application/pdf", b"%PDF-document")
 
 
-@unittest.skipUnless(os.environ.get("BILLING_TEST_CLAMD") and os.environ.get("BILLING_TEST_GOTRUE")
-                     and os.environ.get("BILLING_TEST_POSTGREST"), "Configurer les services locaux de recette")
+LOCAL_SERVICES = all(os.environ.get(key) for key in
+                     ("BILLING_TEST_CLAMD", "BILLING_TEST_GOTRUE", "BILLING_TEST_POSTGREST"))
+if "BILLING_TEST_CLAM_DEFINITIONS" in os.environ and not LOCAL_SERVICES:
+    raise RuntimeError("Official checks require local ClamAV, GoTrue and PostgREST")
+
+
+@unittest.skipUnless(LOCAL_SERVICES, "Configurer les services locaux de recette")
 class EvidenceIntakeTest(unittest.TestCase):
     def test_outage_restart_replay_and_restoration(self):
         from scan_lab import MARKER, ScannerLab
@@ -112,18 +118,32 @@ class EvidenceIntakeTest(unittest.TestCase):
                     conn.execute("select bytes from billing.evidence")
                 self.assertEqual(av.verdicts, [])
 
-                # Undated test signature, stale and future dates, then downtime.
-                for age in (None, timedelta(hours=49), timedelta(hours=-1)):
-                    av.age = age
-                    self.assertEqual(send(payload), (503, {"message": "BILLING_EVIDENCE_UNAVAILABLE"}))
-                self.assertEqual(av.verdicts, [])
-                av.age = timedelta(hours=1)
+                if not av.official:
+                    # The local rule has no date. Exercise stale and future dates too.
+                    for age in (None, timedelta(hours=49), timedelta(hours=-1)):
+                        av.age = age
+                        self.assertEqual(send(payload), (503, {"message": "BILLING_EVIDENCE_UNAVAILABLE"}))
+                    self.assertEqual(av.verdicts, [])
+                    av.age = timedelta(hours=1)
                 av.stop()
                 self.assertEqual(send(payload)[0], 503)
                 self.assertEqual(count(), 0)
                 av.start()
-                self.assertEqual(send(attachment(doc, clean + MARKER)),
-                                 (422, {"message": "BILLING_EVIDENCE_REFUSED"}))
+                if av.official:
+                    # Reuse the harmless EICAR reference without importing the
+                    # dossier test suite. Its plain text has no valid PDF header,
+                    # so exercise the scanner directly and check the verdict.
+                    source = ROOT / "services/dossier/tests/acceptance.py"
+                    tree = ast.parse(source.read_text(encoding="utf-8"))
+                    [marker] = [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant)
+                                and isinstance(node.value, bytes) and b"EICAR-STANDARD-" in node.value]
+                    with self.assertRaises(Refusal) as refusal:
+                        av.scan(marker, "application/pdf")
+                    self.assertEqual(refusal.exception.status, 422)
+                    self.assertIn(b"eicar", av.verdicts[-1].lower())
+                else:
+                    self.assertEqual(send(attachment(doc, clean + MARKER)),
+                                     (422, {"message": "BILLING_EVIDENCE_REFUSED"}))
                 self.assertTrue(av.verdicts[-1].endswith(b" FOUND"))
                 self.assertEqual(send(attachment(doc, b"%PDF-incomplete", "application/pdf", "test.pdf"))[0], 422)
                 self.assertEqual(av.verdicts[-1], b"stream: OK")

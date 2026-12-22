@@ -1,8 +1,8 @@
-"""One real, isolated clamd with a harmless local recognition rule.
+"""One isolated clamd using local test rules or supplied official CVDs.
 
-There are NO production definitions here. The custom NDB has no built-in
-timestamp. Only the VERSION date is scripted, independently of the real
-INSTREAM verdict and of the real document parser.
+The default test NDB has no timestamp. Only its VERSION date is scripted.
+With official definitions neither the rules nor the clock are simulated.
+This lab never downloads updates or uses a running scanner.
 """
 import asyncio
 from contextlib import ExitStack
@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import time
@@ -35,15 +36,37 @@ class ScannerLab:
         self.verdicts = []
         self.age = None
         self.local_tcp = os.environ.get("BILLING_TEST_CLAMD_LOOPBACK") == "1"
+        self.definitions = os.environ.get("BILLING_TEST_CLAM_DEFINITIONS")
+        self.official = self.definitions is not None
+        if self.official and not os.environ.get("BILLING_TEST_CLAMD"):
+            raise RuntimeError("Official checks require a local BILLING_TEST_CLAMD executable")
+
+    def install_definitions(self, db):
+        if not self.official:
+            (db / "trial.ndb").write_text("Clementplane.Recette:0:*:" + MARKER.hex() + "\n")
+            return
+        folder = Path(self.definitions)
+        if not folder.is_absolute() or not folder.is_dir():
+            raise RuntimeError("Expected an absolute directory of official ClamAV databases")
+        for name in ("daily.cvd", "main.cvd", "bytecode.cvd"):
+            source = folder / name
+            if source.is_symlink() or not source.is_file() or source.stat().st_size <= 512:
+                raise RuntimeError(f"Missing or incomplete ClamAV database: {name}")
+            with source.open("rb") as stream:
+                if not stream.read(512).startswith(b"ClamAV-VDB:"):
+                    raise RuntimeError(f"Invalid CVD header: {name}")
+            shutil.copyfile(source, db / name)
 
     def __enter__(self):
         try:
             self.folder = Path(self.stack.enter_context(TemporaryDirectory(prefix="cp-av-")))
             db = self.folder / "db"
             db.mkdir()
-            (db / "trial.ndb").write_text("Clementplane.Recette:0:*:" + MARKER.hex() + "\n")
+            self.install_definitions(db)
             path = self.folder / "av.sock"
             config = (ROOT / "services/dossier/clamd.conf").read_text()
+            if self.official:
+                config += "\nOfficialDatabaseOnly yes\n"
             config = config.replace("/var/lib/clamav", str(db)).replace("TemporaryDirectory /tmp",
                                                                        f"TemporaryDirectory {self.folder}")
             if self.local_tcp:
@@ -77,7 +100,8 @@ class ScannerLab:
 
             async def date_fixture(command, data=b""):
                 response = await real(command, data)
-                if command == b"VERSION" and self.age is not None and response.startswith(b"ClamAV "):
+                if (not self.official and command == b"VERSION" and self.age is not None
+                        and response.startswith(b"ClamAV ")):
                     stamp = datetime.now(timezone.utc) - self.age
                     return response.split(b"/", 1)[0] + b"/1/" + stamp.strftime("%a %b %d %H:%M:%S %Y").encode()
                 if command == b"INSTREAM":
@@ -130,11 +154,16 @@ class ScannerLab:
         self.process = subprocess.Popen([os.environ["BILLING_TEST_CLAMD"], "-F", "-c", self.config],
                                         cwd=self.folder, env=env, stdin=subprocess.DEVNULL,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(120):
+        for _ in range(1200 if self.official else 120):
             if self.process.poll() is not None:
                 break
             try:
                 if asyncio.run(asyncio.wait_for(scanner.clamd(b"PING"), 2)) == b"PONG":
+                    if self.official:
+                        try:
+                            asyncio.run(scanner.check_signatures())
+                        except (ValueError, OSError) as exc:
+                            raise RuntimeError("Official ClamAV signatures not current or unreadable") from exc
                     return
             except OSError:
                 pass

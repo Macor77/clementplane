@@ -15,7 +15,21 @@
 
 ### Portée de l’essai antivirus
 
-Le [banc isolé](../../../tests/billing/scan_lab.py) lance un vrai moteur ClamAV et le validateur des dossiers. Il crée une seule règle reconnaissant un texte inoffensif. La date de mise à jour est simulée pour exercer les différentes décisions de fraîcheur. Un témoin reconnu est refusé et un PDF incomplet est également rejeté bien que le moteur ne le signale pas. Cet essai ne mesure pas la couverture des signatures publiques.
+Le [banc isolé](../../../tests/billing/scan_lab.py) lance un moteur ClamAV et le validateur des dossiers. La recette standard de GitHub crée une seule règle reconnaissant un texte inoffensif. Elle simule la date de mise à jour pour vérifier les refus. Un témoin reconnu est refusé et un PDF incomplet est également rejeté bien que le moteur ne le signale pas.
+
+Un second essai local a utilisé ClamAV 1.4.3 avec les bases officielles `main` 63, `bytecode` 339 et `daily` 28219 du 22 décembre 2026 à 06 h 27 UTC. Le scanner a détecté le témoin inoffensif EICAR, présenté directement au validateur privé, et renvoyé un refus HTTP 422. Le parcours de dépôt avec comptes fictifs a vérifié la panne, la reprise, la révocation en cours d’analyse, le double clic, la restauration et la relecture des trois originaux. Cet essai ponctuel ne vérifie pas la mise à jour automatique du futur service hébergé.
+
+Pour refaire cet essai depuis la racine du dépôt, préparer les dépendances de la [recette serveur](../../../.github/workflows/billing-foundation.yml) avec `npm ci --ignore-scripts` et `docker build --tag billing-test tests/billing`. Placer les copies officielles à jour de `daily.cvd`, `main.cvd` et `bytecode.cvd` dans un dossier de recette accessible en lecture au compte du conteneur. Adapter le chemin local. La commande de test fonctionne sans accès à Internet.
+
+```sh
+docker run --rm --network none --user postgres --entrypoint python3 \
+  -v "$PWD:/checkout:ro" -w /checkout \
+  --mount type=bind,src=/chemin/absolu/definitions,dst=/definitions,readonly \
+  -e BILLING_TEST_CLAM_DEFINITIONS=/definitions billing-test \
+  -m unittest discover -s tests/billing -p test_evidence_intake.py -v
+```
+
+Les trois tests doivent réussir, sans test ignoré. Ce mode utilise une copie temporaire des trois bases, active `OfficialDatabaseOnly` et conserve la date réelle du moteur. Une base absente ou illisible fait échouer la recette. Une date future ou de plus de 48 heures bloque le dépôt. Sur un poste déjà équipé des services locaux de recette, définir la même variable avec un chemin absolu avant le lancement de Python. La boucle locale avec `BILLING_TEST_CLAMD_LOOPBACK=1` est réservée aux postes de test qui interdisent les sockets Unix.
 
 La machine locale utilise la boucle réseau privée et des ports temporaires. Le conteneur serveur de la CI utilise les sockets Unix sans réseau externe. Le scénario Chromium injecte les refus pour tester les messages et la conservation du fichier sélectionné. Quand ClamAV est disponible en local, le dépôt final passe par le scanner. La tâche mobile de CI limite son double de test au PDF exact déjà généré par la recette pour cette entreprise. La tâche serveur exerce séparément l’analyse des trois formats.
 

@@ -148,10 +148,11 @@ def run():
                    BILLING_TRIAL_GATEWAY=fixture.base,BILLING_TRIAL_OWNER=fixture.owner,BILLING_TRIAL_TOKEN=token,
                    BILLING_TRIAL_OTHER=fixture.other,BILLING_TRIAL_OTHER_TOKEN=local_session(fixture.other),
                    BILLING_TRIAL_OTHER_TRAINER=other_trainer,BILLING_TRIAL_TRAINER=trainer,BILLING_TRIAL_MISSION=mission,BILLING_TRIAL_ASSIGNMENT=assignment,BILLING_TRIAL_SITE=str(directory))
-        if os.environ.get("BILLING_TEST_CLAMD"):
+        if os.environ.get("BILLING_TEST_CLAMD") or "BILLING_TEST_CLAM_DEFINITIONS" in os.environ:
             from scan_lab import ScannerLab
             lab = resources.enter_context(ScannerLab())
-            lab.age = timedelta(hours=1)
+            if not lab.official:
+                lab.age = timedelta(hours=1)
             scan = lab.scan
         else:
             # Browser-only fixture, no general upload acceptance. Tests of real

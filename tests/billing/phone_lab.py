@@ -220,10 +220,11 @@ def serve(port):
         with phone_backend.start() as backend, ExitStack() as stack:
             server.backend = backend
             server.intake = None
-            if os.environ.get("BILLING_TEST_CLAMD"):
+            if os.environ.get("BILLING_TEST_CLAMD") or "BILLING_TEST_CLAM_DEFINITIONS" in os.environ:
                 from scan_lab import ScannerLab
                 lab = stack.enter_context(ScannerLab())
-                lab.age = timedelta(hours=1)
+                if not lab.official:
+                    lab.age = timedelta(hours=1)
                 server.intake = EvidenceGateway(backend.rest, worker_connection(backend._pg), lab.scan)
             thread = Thread(target=server.serve_forever, daemon=True)
             thread.start()
@@ -261,7 +262,7 @@ def interactive(usb):
             print("Dans Chrome sur le téléphone, ouvre " + server.origin + "/connexion")
             print("Vérifie le bandeau « Essai local · Données fictives ». Utilise les boutons Alex et Sam.")
             if server.intake:
-                print("Justificatifs fictifs uniquement. ClamAV utilise une seule signature de test.")
+                print("Justificatifs fictifs uniquement. Le scanner de recette est actif.")
             else:
                 print("Dépôt des justificatifs fermé sur ce poste. Scanner de recette absent.")
             reconnect = "[u] Reconnecter le téléphone   " if cable else ""

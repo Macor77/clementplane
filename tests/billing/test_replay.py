@@ -140,12 +140,16 @@ def execute(conn, path):
 
 
 def install(conn):
+    install_core(conn)
+    install_billing(conn)
+
+
+def install_core(conn):
     # The historic version "20260811" precedes all its longer same-day
     # versions. Sorting paths instead would break availability history.
     paths = sorted((ROOT / "supabase/migrations").glob("*.sql"), key=lambda p: p.name.split("_", 1)[0])
     versions = [path.name.split("_", 1)[0] for path in paths]
-    candidates = sorted(DDL.glob("*.sql"))
-    if not paths or len(set(versions)) != len(paths) or not all(v.isdigit() for v in versions) or not candidates:
+    if not paths or len(set(versions)) != len(paths) or not all(v.isdigit() for v in versions):
         raise RuntimeError("Invalid migration inventory")
     for path in paths:
         execute(conn, path)
@@ -156,26 +160,40 @@ def install(conn):
     """)
     # The notification worker reads the delivery log via an invoker RPC.
     conn.execute("grant select on public.email_logs to service_role")
+
+
+def install_billing(conn):
+    candidates = sorted(DDL.glob("*.sql"))
+    if not candidates:
+        raise RuntimeError("Missing billing candidates")
     conn.execute("set clementplane.billing_fixture='on'; set createrole_self_grant='inherit,set'")
     for path in candidates:
         execute(conn, path)
     conn.execute("reset createrole_self_grant; reset clementplane.billing_fixture")
 
 
+def snapshot(source, *without_rows):
+    """Single consistent snapshot of a disposable cluster, never a cleartext dump file."""
+    exclusions = ["--exclude-table-data=" + table for table in without_rows]
+    return subprocess.run([source.bin / "pg_dump", "-Fc", *exclusions, "postgres"],
+                          env=source.env, capture_output=True, check=True, timeout=60).stdout
+
+
 def restore(source, target, *, exclude_billing_data=False):
     """Keep billing DDL even when the synthetic records travel separately."""
-    dump = source.base / "source.dump"
-    options = ["--exclude-table-data=billing.*"] if exclude_billing_data else []
-    source.tool("pg_dump", *options, "-Fc", "-f", dump, "postgres")
     vault = FixtureVault(source.base / "replay.sqlite", os.urandom(32))
     try:
-        vault.archive("cluster", "snapshot", date.today(), dump.read_bytes())
-        dump.unlink()
-        archive = target.base / "restored.dump"
-        archive.write_bytes(vault.restore("cluster", "snapshot"))
+        exclusions = ("billing.*",) if exclude_billing_data else ()
+        vault.archive("cluster", "snapshot", date.today(), snapshot(source, *exclusions))
+        password, _ = restore_snapshot(target, vault.restore("cluster", "snapshot"))
+        return operator(target, password)
     finally:
         vault.close()
-    password, _ = platform_roles(target)
+
+
+def restore_snapshot(target, payload):
+    """Load a trusted rehearsal snapshot only, with freshly generated service credentials."""
+    password, auth_password = platform_roles(target)
     with target.connect() as conn:
         conn.execute("""
             create role dossier_runtime nologin noinherit;
@@ -187,11 +205,11 @@ def restore(source, target, *, exclude_billing_data=False):
             grant billing_writer, billing_report_worker, billing_pdf_worker to postgres;
         """)
     try:
-        target.tool("pg_restore", "--exit-on-error", "--single-transaction", "-d", "postgres", archive)
-    except subprocess.CalledProcessError as error:
-        raise RuntimeError("Could not restore the full rehearsal database") from error
-    archive.unlink()
-    return operator(target, password)
+        subprocess.run([target.bin / "pg_restore", "--exit-on-error", "--single-transaction", "-d", "postgres"],
+                       env=target.env, input=payload, capture_output=True, check=True, timeout=60)
+    except subprocess.CalledProcessError:
+        raise RuntimeError("Could not restore the full rehearsal database") from None
+    return password, auth_password
 
 
 @unittest.skipUnless(os.environ.get("BILLING_TEST_GOTRUE"), "Configurer le binaire GoTrue de recette")

@@ -4,7 +4,9 @@
 
 **Complément du 22 décembre 2026.** [Reprise locale et sur une branche Supabase vierge](PREPRODUCTION.md). Le contrôle inclut l’original, les deux missions, le solde, le numéro suivant et une suspension individuelle puis collective. [Deux comptes fictifs](ESSAI_TELEPHONE.md) permettent désormais de tester une vraie connexion en local. Le déploiement et les accès des formateurs restent fermés.
 
-**Campagne locale du 22 décembre après reprise.** 453 tests Vitest, 206 tests Node et 135 tests serveur réussis. En complément, 39 scénarios Chromium, 4 parcours de lecture après restauration et 28 contrôles du [banc de connexion](ESSAI_TELEPHONE.md) à 390 et 1 440 px. Une déconnexion volontaire depuis les paramètres mobiles ou la barre latérale oublie l’écran quitté. Une facture expressément demandée hors session retrouve son titulaire après connexion. L’export attend une double authentification puis une nouvelle action du propriétaire. La saisie du délai est conservée pendant ce contrôle. L’affichage du QR code est vérifié dans Chromium, le calcul du code de test utilise la clé de l’inscription temporaire. Aucun scan physique ni essai sur appareil installé n’est compté ici.
+**Campagne locale du 22 décembre après reprise.** Les 804 tests ont réussi, dont 453 tests Vitest, 210 tests Node et 141 tests serveur. La campagne couvre désormais l’installation sur une base vide, la reconnexion après perte du serveur, la continuité de quatre à cinq entreprises et le suivi d’une annulation sans envoi à SUPER PDP. La compilation et l’audit des dépendances ont réussi. Deux avertissements ESLint préexistants subsistent sur le planning et la recherche de formateurs, ainsi qu’un avertissement de taille à la compilation.
+
+**Contrôles complémentaires.** 39 scénarios Chromium, 4 parcours de lecture après restauration et 28 contrôles du [banc de connexion](ESSAI_TELEPHONE.md) à 390 et 1 440 px. Une déconnexion volontaire depuis les paramètres mobiles ou la barre latérale oublie l’écran quitté. Une facture expressément demandée hors session retrouve son titulaire après connexion. L’export attend une double authentification puis une nouvelle action du propriétaire. La saisie du délai est conservée pendant ce contrôle. L’affichage du QR code est vérifié dans Chromium, le calcul du code de test utilise la clé de l’inscription temporaire. Aucun scan physique ni essai sur appareil installé n’est compté ici.
 
 **Bilan local initial.** 26 scénarios Python (base, API, MFA, restauration et conservation), 13 tests Node de contrat et de portabilité, 453 tests Vitest et 8 scénarios Chromium existants réussis, en plus du parcours mobile de facturation. Compilation réussie. ESLint dénombre deux avertissements préexistants dans la recherche de formateurs et la disponibilité du planning.
 
@@ -163,6 +165,20 @@ Le [contrôle commun](../../../tests/billing/pilot_readiness.py) fonctionne sur 
 Une seule transaction en lecture seule rapproche les profils, les droits et les séries déjà initialisées. Une entreprise partagée compte une seule fois. Un même profil peut gérer deux entreprises. Les places en lecture seule sont signalées. Une société oubliée, un plan inattendu ou répété, ou une numérotation seulement préparée empêchent un résultat favorable.
 
 Les écarts sont repérés par numéro de place, position dans la liste de plans ou rang de l’entreprise. Ce dernier suit la première apparition de chaque entreprise dans les places triées puis dans les droits fournis pour cette place. Le bilan ne contient ni nom, ni identifiant de compte, ni numéro de facture. Il ne crée aucune série et n’active personne. Le [scénario de répétition](../../../tests/billing/test_pilot_readiness.py) inclut une modification concurrente et la suspension après émission fictive. Toute modification ultérieure impose de reprendre le contrôle.
+
+### Reprendre un groupe après les premières émissions · 22 décembre 2026
+
+Le contrôle de première ouverture refuse toujours les séries déjà utilisées. Pour une reprise, conserver avant l’arrêt un inventaire indépendant validé par entreprise, les originaux exportés et le prochain numéro attendu. Conserver les identifiants des entreprises, des comptes et des séries. Ne jamais réinitialiser une série existante.
+
+Dans le [contrôle de continuité](../../../tests/billing/pilot_continuity.py), fournir à `check_continuity(cluster, approved, plans)` un `ContinuityPlan` par entreprise. Il associe le plan initial, la suite ordonnée des références de documents avec leurs numéros et empreintes, et le prochain numéro attendu. Le contrôle compare les places suspendues, droits, archives, dates et compteurs dans une seule transaction en lecture seule. Un écart bloque la validation. Le contrôle n’active personne et ne produit aucun nouvel export. Toute évolution après la vérification impose de la refaire.
+
+Le [scénario local](../../../tests/billing/test_pilot_continuity.py) passe de quatre à cinq entreprises fictives. Les quatre premières conservent leurs brouillons, paiements et pièces. La cinquième commence sa propre série. Le même numéro QA-0001 peut exister dans ces entreprises distinctes. La sixième place est refusée. La suspension collective préserve un retrait individuel. Après reprise, les cinq séries atteignent QA-0002 avec dix archives et cinq paiements au total. Le prochain numéro de chacune est QA-0003.
+
+```sh
+python3 -m unittest discover -s tests/billing -p 'test_pilot*.py' -v
+```
+
+Cette répétition concerne l’élargissement des droits sur les mêmes données. Les données fictives de recette restent séparées du futur pilote réel.
 
 ### Décision après le pilote
 

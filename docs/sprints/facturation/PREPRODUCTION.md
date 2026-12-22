@@ -1,5 +1,25 @@
 # Vérifier l’isolement de la facturation avant le pilote
 
+## Installation à vide et perte du serveur local · 22 décembre 2026
+
+Le [banc de connexion](ESSAI_TELEPHONE.md) prépare désormais automatiquement une base locale vierge avec PostgreSQL 17 et Auth. Cet essai complète les deux essais hébergés ci-dessous. Le démarrage automatique d’une branche Supabase neuve reste à valider sur la plateforme.
+
+1. Le [programme d’installation](../../../tests/billing/clean_start.py) reconstruit l’historique sur un premier serveur jetable avec les tables et types antérieurs au dépôt. Il extrait la structure de six schémas applicatifs, deux déclencheurs d’inscription et douze entrées de référence. Aucun compte, organisme ou dossier métier ne provient de ce serveur.
+2. Sur le second serveur, l’installation exige une application vide, des droits connus et un historique vide ou limité à la première migration vide `20260716180000`. L’essai reproduit aussi l’arrêt de la migration suivante sur la table `public.missions` absente. Aucun historique de déploiement n’est réécrit.
+3. La création s’exécute dans une transaction. Les droits par défaut sont neutralisés pendant la création puis rétablis dans leur état initial. Sans cette précaution, des droits retirés sur le calendrier et les annonces réapparaissaient. La comparaison de la structure et des droits explicites précède l’installation séparée des candidats de facturation. Une cible occupée est refusée. Une erreur injectée pendant la création annule celle-ci.
+4. L’[essai de perte du serveur](../../../tests/billing/test_account_recovery.py) sauvegarde les données fictives avec deux sessions actives, puis détruit le serveur source. La restauration refuse une clé erronée et une copie altérée. Les sessions, codes temporaires et jetons de renouvellement sont exclus. Les deux comptes peuvent se reconnecter, avec les mêmes identités et les mêmes droits. L’ancien lien d’export et les anciens jetons sont refusés.
+5. Le titulaire retrouve ses deux missions sur trois jours, la pièce QA-0001 de 480 € TTC, le prochain numéro QA-0002 et son second facteur. Après une nouvelle vérification, le contenu de l’original réexporté et son empreinte sont contrôlés. L’autre compte ne voit aucune de ces données.
+
+Dans l’environnement de [recette serveur](RECETTE_SERVEUR.md), avec GoTrue et PostgREST configurés, vérifier que les essais sont exécutés sans saut.
+
+```sh
+python3 -m unittest discover -s tests/billing -p test_clean_start.py -v
+python3 -m unittest discover -s tests/billing -p test_account_recovery.py -v
+python3 tests/billing/phone_lab.py --check
+```
+
+Le banc accepte exclusivement des serveurs locaux jetables. Une restauration hébergée avec les identités, les objets du stockage, les fonctions distantes, les secrets et les services tiers reste à éprouver séparément. Ces essais ne transfèrent aucune donnée d’un utilisateur réel.
+
 ## Deuxième essai Supabase · reprise des missions et de la facture · 22 décembre 2026
 
 **Résultat partiel.** La facture fictive QA-0001 et ses liens ont été restaurés sur une branche Supabase neuve. La suspension de l’accès puis son rétablissement ont laissé les pièces intactes. La branche de test a été supprimée et son absence vérifiée. Aucune inscription de formateur, bascule ou modification de la production.

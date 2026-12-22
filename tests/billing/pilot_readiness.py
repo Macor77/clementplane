@@ -1,11 +1,11 @@
-"""First-start rehearsal only. Never activate a seat or create a series."""
+"""Read-only pilot checks. Never activate a seat or create a series."""
 from uuid import UUID
 
 from pilot_roster import _review_roster
 from pilot_series import SeriesPlan, _opening, _series_status
 
 
-def check_readiness(cluster, approved, plans):
+def _review_plans(cluster, approved, plans, plan_type, verify):
     """Check all disabled seats and all distinct issuers in one read-only snapshot.
 
     Issuer ranks follow first appearance by slot, then approved grant order.
@@ -32,7 +32,7 @@ def check_readiness(cluster, approved, plans):
         if supplied is None:
             issues.append("invalid_plans")
         for position, plan in enumerate(supplied or (), 1):
-            if type(plan) is not SeriesPlan or type(plan.entity) is not UUID:
+            if type(plan) is not plan_type or type(plan.entity) is not UUID:
                 issues.append(f"invalid_entry:{position}")
             elif plan.entity not in issuers:
                 issues.append(f"unexpected_plan:{position}")
@@ -46,15 +46,23 @@ def check_readiness(cluster, approved, plans):
             elif len(matches) > 1:
                 issues.append(f"duplicate_plan:{rank}")
             else:
-                plan = matches[0]
-                result = _series_status(conn, plan, _opening(plan, today))
-                if result["status"] == "already_initialized":
-                    summary["verified_series"] += 1
-                elif result["status"] == "ready":
-                    # The operator could initialize this series but has not done so.
-                    issues.append(f"series_uninitialized:{rank}")
+                reasons = verify(conn, today, matches[0])
+                if reasons:
+                    issues.extend(f"{reason}:{rank}" for reason in reasons)
                 else:
-                    issues.extend(f"{reason}:{rank}" for reason in result["issues"])
+                    summary["verified_series"] += 1
         return {"ready": not issues, "issues": issues, "summary": summary}
 
     return _review_roster(cluster, approved, finish=finish)
+
+
+def check_readiness(cluster, approved, plans):
+    """First opening only. A series with issued documents must never pass here."""
+    def verify(conn, today, plan):
+        result = _series_status(conn, plan, _opening(plan, today))
+        if result["status"] == "ready":
+            # The operator could initialize this series but has not done so.
+            return ["series_uninitialized"]
+        return result["issues"]
+
+    return _review_plans(cluster, approved, plans, SeriesPlan, verify)

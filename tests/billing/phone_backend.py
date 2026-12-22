@@ -20,7 +20,8 @@ from psycopg import sql
 from cluster import Cluster, ROOT
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from test_replay import FIXTURES, bootstrap, execute, install
+from test_replay import bootstrap, execute
+from clean_start import install_on_blank
 
 
 def _port():
@@ -177,8 +178,7 @@ def start():
                     for name in ("alex", "sam")]
         with bootstrap(pg) as conn:
             conn.execute("set clementplane.replay='local'")
-            execute(conn, FIXTURES / "initial.sql")
-            install(conn)
+            install_on_blank(pg, conn)
             with pg.connect() as admin:
                 admin.execute(sql.SQL("alter role supabase_auth_admin password {}").format(sql.Literal(auth_password)))
                 admin.execute(sql.SQL("create role billing_phone_api login noinherit password {}").format(sql.Literal(rest_password)))

@@ -126,10 +126,15 @@
 .bill-receipt p {margin:.3rem 0 0;line-height:1.45;}
 .bill-receipt-attention {background:#fff5e3;border-color:#bc701b;color:#703707;}
 .bill-receipt-recorded {background:#eef8f3;border-color:#297356;color:#184d3a;}
+.bill-payment-gap dl {display:grid;gap:.45rem;margin:.75rem 0;}
+.bill-payment-gap dl>div,.bill-correction dl>div {display:grid;grid-template-columns:minmax(0,1fr) fit-content(56%);align-items:baseline;gap:.25rem .75rem;overflow-wrap:anywhere;}
+.bill-payment-gap dd {margin:0;font-weight:650;font-variant-numeric:tabular-nums;text-align:right;}
+.bill-payment-gap dl>div:last-child {border-top:1px solid #e4c697;padding-top:.45rem;font-weight:700;}
+.bill-payment-gap p {font-size:.94rem;}
 .bill-correction {margin:.75rem 0;overflow-wrap:anywhere;}
 .bill-correction summary {cursor:pointer;font-weight:650;color:#135178;padding:.6rem 0;}
-.bill-correction dl>div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem .75rem;padding:.6rem 0;border-bottom:1px solid #d5e0e9;}
-.bill-correction dd {margin:0;font-variant-numeric:tabular-nums;}
+.bill-correction dl>div {padding:.6rem 0;border-bottom:1px solid #d5e0e9;}
+.bill-correction dd {margin:0;text-align:right;font-variant-numeric:tabular-nums;}
 .bill-correction dl>div:last-child {font-weight:700;}
 .bill-events h4 {margin:1rem 0 .45rem;}
 .bill-events ol {list-style:none;margin:0;padding:0;}

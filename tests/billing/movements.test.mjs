@@ -27,3 +27,11 @@ test('Isolation et centimes entiers, correction bornée à son original',()=>{
   for(const change of [{invoice:'E'},{entity:'B'},{source:'x'},{cents:7400}])assert.throws(()=>check(a,{...c,...change}));
   for(const cents of [NaN,0,-1,125.5,Number.MAX_SAFE_INTEGER+1])assert.throws(()=>check({...a,cents}));
 });
+
+test('une annulation locale après transmission est signalée pour contrôle jusqu’au rapprochement',()=>{
+  assert.equal(check(a,b,c).needsReview,true);
+  assert.equal(check(a,b,c).rows.at(-1).review,true);
+  assert.equal(check(a,b,{...c,state:'unknown'}).needsReview,true);
+  assert.equal(check(a,b,{...c,state:'confirmed'}).needsReview,false);
+  assert.equal(check({...a,state:'local'},b,c).needsReview,false);
+});

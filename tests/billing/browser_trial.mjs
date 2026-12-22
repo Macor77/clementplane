@@ -481,10 +481,18 @@ try {
     }
     await page.setViewportSize({width:390,height:844});
   }
+  // A stale summary alone must never validate an isolated payment.
+  historyComplete=true;
+  paymentCheck='matched';
+  simulatedHistory=[{provider:'superpdp-sandbox',code:'fr:212',at:'2026-12-15T08:13:00Z'}];
+  await deliveryReads.click();
+  await expect(page.locator('.bill-receipt strong')).toHaveText('Encaissement à vérifier');
+  await expect(page.locator('.bill-payment-gap,.bill-correction')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Simuler la transmission'})).toHaveCount(0);
   simulatedHistory=undefined;
-  assert.equal(deliveryRoutes.filter(path=>path==='/rpc/delivery').length,examples.length);
+  assert.equal(deliveryRoutes.filter(path=>path==='/rpc/delivery').length,examples.length+1);
   assert.ok(!deliveryRoutes.some(path=>path.includes('prepare_delivery')||path.includes('prepare_recipients')));
-  console.log('PASS suivi fictif · '+examples.length+' historiques à 320, 390, 768 et 1440 px, '+examples.length+' actualisations sans dépôt.');
+  console.log('PASS suivi fictif · '+examples.length+' historiques à 320, 390, 768 et 1440 px, un signal isolé à vérifier et '+(examples.length+1)+' actualisations sans dépôt.');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile overflow');
   await expect(page.getByRole('link',{name:'Paiements et relances',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:/Retour aux factures/}).click();
@@ -679,8 +687,11 @@ try {
   await expect(page.locator('.inv-history')).toContainText('Règlement n° 2 · Enregistré');
   await viewInvoice.click();
   await expect(page.locator('.bill-receipt strong')).toHaveText('Encaissement à vérifier');
-  await expect(page.locator('.bill-receipt p')).toContainText('75,00');
-  await expect(page.locator('.bill-receipt p')).toContainText('Aucune correction externe envoyée');
+  const gap=page.locator('.bill-payment-gap');
+  await expect(gap.locator('dd')).toHaveText([/^120,00/,/^−75,00/,/^45,00/]);
+  await expect(gap).toContainText('Ne redépose pas la facture');
+  await expect(gap.locator('button,a')).toHaveCount(0);
+  await expect(page.locator('.bill-receipt p')).toContainText('Clementplane n’a envoyé aucune correction');
   const correction=page.locator('.bill-correction');
   await expect(readyPdf).toBeVisible();
   const beforeDetails=financialReads.length;
@@ -690,6 +701,11 @@ try {
   for(const width of [320,390,768,1440]){
     await page.setViewportSize({width,height:844});
     assert.ok(await correction.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'correction '+width);
+    assert.ok(await gap.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'écart '+width);
+    if(width===390||width===1440){
+      await gap.evaluate(el=>el.parentElement.scrollIntoView({block:'start'}));
+      await capture(page,'ecart-'+width+'.png');
+    }
   }
   assert.ok(!financialReads.slice(beforeDetails).some(name=>name.startsWith('/rpc/')&&name!=='/rpc/delivery'));
   console.log('PASS correction simulée · +75 €, +45 €, −75 €, net de 45 €, sans déclaration ni nouvelle écriture.');
@@ -705,7 +721,7 @@ try {
   await expect(page.getByText(/Solde 300/)).toBeVisible();
   await expect(undo).toHaveCount(0);
   await viewInvoice.click();
-  await expect(page.locator('.bill-receipt p')).toContainText('2 annulations locales pour 120,00');
+  await expect(gap.locator('dd')).toHaveText([/^120,00/,/^−120,00/,/^0,00/]);
   await correction.locator('summary').click();
   await expect(correction.locator('dd').last()).toHaveText(/^0,00/);
   await expect(page.locator('.bill-events li')).toHaveCount(7);

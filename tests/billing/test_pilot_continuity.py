@@ -1,0 +1,290 @@
+"""Grow a previously active pilot, keeping the four existing ledgers in place."""
+from dataclasses import replace
+from datetime import timedelta
+import json
+import unittest
+from unittest.mock import patch
+from uuid import UUID, uuid4
+
+import psycopg
+from psycopg.types.json import Jsonb
+
+from cluster import Cluster
+import pilot_continuity
+from pilot_continuity import ArchiveLine, ContinuityPlan, check_continuity
+from pilot_readiness import check_readiness
+from pilot_roster import Seat, check_roster
+from pilot_series import SeriesPlan, initialize_series
+from services.billing.fixture_vault import verify_export
+
+
+class PilotContinuityTest(unittest.TestCase):
+    def setUp(self):
+        self.pg = Cluster()
+        self.addCleanup(self.pg.close)
+        self.pg.start()
+        self.pg.install()
+        with self.pg.connect() as conn:
+            conn.execute("insert into billing.pilot_control default values")
+            self.day = conn.execute("select (now() at time zone 'Europe/Paris')::date").fetchone()[0]
+        # The same public-facing numbers and internal keys are valid in different
+        # companies. Every read, write and retry must include the issuer.
+        self.client, self.invoice, self.draft = uuid4(), uuid4(), uuid4()
+        self.payment, self.confirm = uuid4(), uuid4()
+        self.seats, self.plans = [], []
+
+    def prepare_owner(self, slot):
+        entity = uuid4()
+        seat = Seat(slot, uuid4(), uuid4(), ((entity, "owner"),))
+        plan = SeriesPlan(entity, str(slot).zfill(9), "first", "QA-", 4, "QA-0001", True)
+        with self.pg.connect() as conn:
+            conn.execute("insert into auth.users values (%s)", (seat.account,))
+            conn.execute("insert into public.trainers values (%s,%s)", (seat.trainer, seat.account))
+            conn.execute("""insert into billing.entities
+                (id,kind,siren,legal_name,address,default_terms,print_identity,vat_number,
+                 recovery_notice,discount_notice,penalty_notice)
+                values (%s,'trainer',%s,'Atelier test','Rue test','30 jours',
+                  '{"status":"ei","civil_name":"Alice Exemple"}',%s,
+                  'Indemnité de 40 €','Sans escompte','Taux BCE majoré de 10 points')""",
+                         (entity, plan.siren, "FR00" + plan.siren))
+            conn.execute("insert into billing.memberships values (%s,'trainer',%s,'owner')",
+                         (entity, seat.account))
+            conn.execute("insert into billing.customers values (%s,%s,'Client fictif','Rue test',null,null)",
+                         (entity, self.client))
+            conn.execute("insert into billing.pilot_seats(slot,user_id) values (%s,%s)", (slot, seat.account))
+        self.seats.append(seat)
+        self.plans.append(plan)
+        self.assertEqual(initialize_series(self.pg, plan)["status"], "initialized")
+
+    def set_seats(self, enabled, *slots):
+        with self.pg.connect() as conn:
+            count = conn.execute("update billing.pilot_seats set enabled=%s where slot=any(%s)",
+                                 (enabled, list(slots))).rowcount
+            self.assertEqual(count, len(slots))
+
+    def set_control(self, enabled):
+        with self.pg.connect() as conn:
+            self.assertEqual(conn.execute("update billing.pilot_control set enabled=%s", (enabled,)).rowcount, 1)
+
+    def pay(self, conn, slot):
+        data = {"amount": str(slot * 10), "method": "transfer", "date": str(self.day),
+                "expected_remaining": 120 * slot}
+        return conn.execute("select billing_api.record_action(%s,%s,%s,'payment',%s)",
+                            (self.plans[slot - 1].entity, self.invoice, self.payment, Jsonb(data))).fetchone()[0]
+
+    def issue_next(self, conn, slot):
+        return conn.execute("select billing_api.issue_simulation(%s,%s,%s,1)",
+                            (self.plans[slot - 1].entity, self.draft, self.confirm)).fetchone()[0]
+
+    def populate(self, slot):
+        seat, plan = self.seats[slot - 1], self.plans[slot - 1]
+        with self.pg.connect(role="authenticated", user=seat.account) as conn:
+            self.assertEqual(conn.execute("select * from billing_api.invoice_list").fetchall(), [])
+            for doc, label in ((self.invoice, "Formation"), (self.draft, "Complément")):
+                content = {"service_date": str(self.day), "due_date": str(self.day + timedelta(days=30)),
+                           "lines": [{"label": f"{label} {slot}", "unit": "jour", "quantity": "1",
+                                      "unit_price": str(100 * slot), "regime": "standard", "vat_rate": "20"}]}
+                conn.execute("select billing_api.save_draft(%s,%s,%s,0,%s,'invoice',null,%s)",
+                             (plan.entity, doc, uuid4(), self.client, Jsonb(content)))
+            result = conn.execute("select billing_api.issue_simulation(%s,%s,%s,1)",
+                                  (plan.entity, self.invoice, uuid4())).fetchone()[0]
+            self.assertEqual(result["number"], plan.expected_next)
+            self.assertEqual(self.pay(conn, slot), self.payment)
+
+    def ledger(self, slot):
+        """Unfiltered API lists must return exactly this account's records."""
+        seat, entity = self.seats[slot - 1], self.plans[slot - 1].entity
+        with self.pg.connect(role="authenticated", user=seat.account) as conn:
+            self.assertEqual(conn.execute("""select account_id,trainer_id,entity_id,permission
+                                            from billing_api.pilot_access""").fetchall(),
+                             [(seat.account, seat.trainer, entity, "owner")])
+            self.assertCountEqual(conn.execute("select entity_id,id,status,number from billing_api.invoice_list").fetchall(),
+                                  [(entity, self.invoice, "issued", "QA-0001"), (entity, self.draft, "draft", None)])
+            self.assertEqual(conn.execute("select entity_id,id,gross,paid,remaining from billing_api.balances").fetchall(),
+                             [(entity, self.invoice, 120 * slot, 10 * slot, 110 * slot)])
+            history = conn.execute("select entity_id,id,document_id,kind,at,data from billing_api.history").fetchall()
+            self.assertEqual([row[:4] for row in history], [(entity, self.payment, self.invoice, "payment")])
+            preview = conn.execute("select billing_api.series_preview(%s)", (entity,)).fetchone()[0]
+            self.assertEqual(preview["next_number"], "QA-0002")
+            docs = conn.execute("select billing_api.document(%s,%s),billing_api.document(%s,%s)",
+                                (entity, self.invoice, entity, self.draft)).fetchone()
+            self.assertEqual(docs[1]["content"]["lines"][0]["label"], f"Complément {slot}")
+            for rank, other in enumerate(self.plans, 1):
+                if other.entity != entity:
+                    self.deny_commands(conn, rank)
+        with self.pg.connect() as operator:
+            archive, = operator.execute("select content,sha256 from billing.archives where entity_id=%s",
+                                        (entity,)).fetchall()
+        return docs, archive, preview, history
+
+    def deny_commands(self, conn, slot):
+        entity = self.plans[slot - 1].entity
+        self.assertEqual(conn.execute("select billing_api.document(%s,%s),billing_api.document(%s,%s)",
+                                      (entity, self.invoice, entity, self.draft)).fetchone(), (None, None))
+        # Neither an already-processed request nor a fresh issuance may succeed.
+        for command in (self.pay, self.issue_next):
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+                command(conn, slot)
+
+    def record_inventory(self, slot, expected_next):
+        # Before the interruption, keep a separate, validated owner export.
+        # This write to the export log is outside the read-only review.
+        opening = self.plans[slot - 1]
+        with self.pg.connect(role="authenticated", user=self.seats[slot - 1].account) as conn:
+            bundle = conn.execute("select billing_api.export_entity(%s)", (opening.entity,)).fetchone()[0]
+        verify_export(bundle, opening.entity)
+        digests = bundle["recovery_index"]["archives"]
+        issued = [d for d in bundle["documents"] if d["status"] == "issued"]
+        lines = tuple(ArchiveLine(UUID(d["id"]), d["number"], digests[d["id"]])
+                      for d in sorted(issued, key=lambda row: (len(row["number"]), row["number"])))
+        return ContinuityPlan(opening, lines, expected_next)
+
+    def start_four(self):
+        for slot in range(1, 5):
+            self.prepare_owner(slot)
+        self.assertTrue(check_readiness(self.pg, self.seats, self.plans)["ready"])
+        self.set_seats(True, 1, 2, 3, 4)
+        self.set_control(True)
+        for slot in range(1, 5):
+            self.populate(slot)
+
+    def test_extend_after_first_issues_then_reopen_with_one_seat_still_disabled(self):
+        self.start_four()
+        original = [self.ledger(slot) for slot in range(1, 5)]
+        plans = [self.record_inventory(slot, "QA-0002") for slot in range(1, 5)]
+        self.assertFalse(check_continuity(self.pg, self.seats, plans)["ready"])
+
+        self.set_control(False)
+        self.set_seats(False, 1, 2, 3, 4)
+        self.assertTrue(check_continuity(self.pg, self.seats, plans)["ready"])
+        self.prepare_owner(5)
+        self.assertTrue(check_roster(self.pg, self.seats)["ready"])
+        self.assertEqual(check_continuity(self.pg, self.seats, plans)["issues"], ["missing_plan:5"])
+        plans.append(ContinuityPlan(self.plans[4], (), "QA-0001"))
+        result = check_continuity(self.pg, self.seats[::-1], plans[::-1])
+        self.assertTrue(result["ready"], result["issues"])
+        self.assertEqual(result["summary"]["verified_series"], 5)
+        with self.pg.connect() as conn:
+            self.assertEqual(conn.execute("select count(*) from billing.export_log").fetchone(), (4,))
+            self.assertEqual(conn.execute("select count(*) from billing.pilot_seats where enabled").fetchone(), (0,))
+            self.assertEqual(conn.execute("select enabled from billing.pilot_control").fetchall(), [(False,)])
+        # The initial opening check cannot be reused to reset a running series.
+        self.assertEqual(check_readiness(self.pg, self.seats, self.plans)["issues"],
+                         [f"already_issued:{slot}" for slot in range(1, 5)])
+        for plan in self.plans[:4]:
+            self.assertEqual(initialize_series(self.pg, plan)["issues"], ["already_issued"])
+        self.set_seats(True, 1, 2, 3, 4)
+        self.set_control(True)
+        self.assertEqual([self.ledger(slot) for slot in range(1, 5)], original)
+        with self.pg.connect(role="authenticated", user=self.seats[4].account) as fifth:
+            self.assertEqual(fifth.execute("select * from billing_api.pilot_access").fetchall(), [])
+            self.deny_commands(fifth, 1)
+            self.deny_commands(fifth, 5)
+        self.set_seats(True, 5)
+        self.populate(5)
+        original.append(self.ledger(5))
+
+        # Keep a READ COMMITTED session across both operator changes.
+        with self.pg.connect(role="authenticated", user=self.seats[0].account) as first:
+            self.assertEqual(first.execute("select count(*) from billing_api.invoice_list").fetchone(), (2,))
+            self.set_seats(False, 1)
+            self.deny_commands(first, 1)
+            self.assertEqual(self.ledger(5), original[4])
+            with self.pg.connect() as conn:
+                sixth = uuid4()
+                conn.execute("insert into auth.users values (%s)", (sixth,))
+                with self.assertRaises(psycopg.errors.CheckViolation), conn.transaction():
+                    conn.execute("insert into billing.pilot_seats values (6,%s,true)", (sixth,))
+            self.set_control(False)
+            for slot, seat in enumerate(self.seats, 1):
+                with self.pg.connect(role="authenticated", user=seat.account) as conn:
+                    self.assertEqual(conn.execute("select * from billing_api.balances").fetchall(), [])
+                    self.deny_commands(conn, slot)
+            self.set_control(True)
+            self.assertEqual(first.execute("select * from billing_api.history").fetchall(), [])
+            self.deny_commands(first, 1)
+            self.assertEqual(self.ledger(5), original[4])
+            self.set_seats(True, 1)
+            self.assertEqual(self.pay(first, 1), self.payment)
+
+        self.assertEqual([self.ledger(slot) for slot in range(1, 6)], original)
+        for slot, seat in enumerate(self.seats, 1):
+            with self.pg.connect(role="authenticated", user=seat.account) as conn:
+                result = self.issue_next(conn, slot)
+                self.assertEqual(result["number"], "QA-0002")
+                self.assertEqual(self.issue_next(conn, slot), result)
+                preview = conn.execute("select billing_api.series_preview(%s)", (self.plans[slot - 1].entity,)).fetchone()[0]
+                self.assertEqual(preview["next_number"], "QA-0003")
+        with self.pg.connect() as conn:
+            self.assertEqual(conn.execute("select count(*) from billing.archives").fetchone(), (10,))
+            self.assertEqual(conn.execute("select count(*) from billing.actions where kind='payment'").fetchone(), (5,))
+            self.assertEqual(conn.execute("select count(*) from billing.dispatches").fetchone(), (0,))
+
+    def test_reopening_requires_independent_archives_exact_roles_and_every_number(self):
+        self.start_four()
+        with self.pg.connect(role="authenticated", user=self.seats[0].account) as conn:
+            self.issue_next(conn, 1)
+        plans = [self.record_inventory(i, "QA-0003" if i == 1 else "QA-0002") for i in range(1, 5)]
+        self.set_control(False)
+        self.set_seats(False, 1, 2, 3, 4)
+        current = plans[0]
+        first, second = current.archives
+
+        def check(entries=plans):
+            return check_continuity(self.pg, self.seats, entries)
+
+        verify = pilot_continuity._verify
+        sessions = []
+
+        def observed(conn, today, plan):
+            sessions.append(conn)
+            self.assertEqual(conn.execute("show transaction_read_only").fetchone(), ("on",))
+            self.assertEqual(conn.execute("show transaction_isolation").fetchone(), ("repeatable read",))
+            return verify(conn, today, plan)
+
+        with patch("pilot_continuity._verify", side_effect=observed):
+            self.assertTrue(check()["ready"])
+        self.assertEqual(len(sessions), 4)
+        self.assertTrue(all(c is sessions[0] for c in sessions))
+        with patch("pilot_continuity._verify", side_effect=psycopg.Error(second.sha256)):
+            self.assertEqual(check(), {"ready": False, "issues": ["check_unavailable"]})
+        for change, code in [
+            (None, "invalid_entry"),
+            (replace(current, opening=None), "invalid_entry"),
+            (replace(current, archives=None), "invalid_inventory"),
+            (replace(current, archives=(None,)), "invalid_inventory"),
+            (replace(current, archives=(first, first)), "inventory_sequence"),
+            (replace(current, archives=(first, replace(second, number="QA-0003"))), "inventory_sequence"),
+            (replace(current, archives=(first, replace(second, number=first.number))), "inventory_sequence"),
+            (replace(current, archives=(first,)), "counter_mismatch"),
+            (replace(current, archives=(first, replace(second, document=uuid4()))), "archive_mismatch"),
+            (replace(current, archives=(plans[1].archives[0], second)), "archive_mismatch"),
+            (replace(current, expected_next="QA-0004"), "next_mismatch"),
+        ]:
+            with self.subTest(reason=code):
+                report = check([change, *plans[1:]])
+                self.assertFalse(report["ready"])
+                self.assertIn(f"{code}:1", report["issues"])
+                for private in (str(first.document), str(current.entity), current.opening.siren,
+                                first.number, second.number, second.sha256, current.expected_next):
+                    self.assertNotIn(private, json.dumps(report))
+        self.assertIn("duplicate_plan:1", check(plans + [current])["issues"])
+        self.assertFalse(check_continuity(None, self.seats, plans)["ready"])
+        with self.pg.connect() as conn:
+            conn.execute("update billing.series set last_value=last_value+1 where entity_id=%s", (current.entity,))
+            conn.execute("update public.trainers set id=%s where user_id=%s", (uuid4(), self.seats[1].account))
+            conn.execute("update billing.memberships set permission='reader' where user_id=%s", (self.seats[2].account,))
+            conn.execute("update billing.series set last_issue_date=last_issue_date-1 where entity_id=%s",
+                         (plans[3].entity,))
+        report = check()
+        self.assertFalse(report["ready"])
+        self.assertCountEqual(report["issues"], ["counter_mismatch:1", "profile_mismatch:2", "grants_mismatch:3",
+                                                "issuer_mismatch:3", "series_discontinuity:4"])
+        for seat in self.seats:
+            self.assertNotIn(str(seat.account), json.dumps(report))
+            self.assertNotIn(str(seat.trainer), json.dumps(report))
+        with self.pg.connect() as conn:
+            self.assertEqual(conn.execute("select last_value from billing.series where entity_id=%s",
+                                          (current.entity,)).fetchone(), (3,))
+            self.assertEqual(conn.execute("select count(*) from billing.pilot_seats where enabled").fetchone(), (0,))
+            self.assertEqual(conn.execute("select count(*) from billing.export_log").fetchone(), (4,))

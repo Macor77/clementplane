@@ -29,7 +29,7 @@ test('simulation de correction ciblée, versements distincts puis annulation du 
     payment_check:'correction',history_complete:true,payment_summary:{reversed:1,reversed_amount:75},
     payment_projection:[{day,cents:7500,cancelled:true},{day,cents:4500,cancelled:false}]};
   const preview=correctionPreview(record,'company','invoice');
-  assert.deepEqual(preview,{net:45,rows:[
+  assert.deepEqual(preview,{reported:120,adjustment:-75,net:45,rows:[
     {number:'1',day,amount:75},{number:'2',day,amount:45},{number:'1',day,amount:-75}]});
   assert.equal(deliveryStatus(record).title,'Encaissement à vérifier');
   assert.deepEqual(correctionPreview(record,'company','invoice'),preview);
@@ -101,7 +101,7 @@ test('le dépôt d’un fichier fiscal ne suffit ni à établir un rejet ni à s
 });
 
 test('la concordance n’est affichée que sur un historique complet et sans alerte prioritaire',()=>{
-  const check=(payment_check,...extra)=>deliveryStatus({...timeline('fr:203','fr:212',...extra),history_complete:true,payment_check});
+  const check=(payment_check,...extra)=>deliveryStatus({...timeline('api:validated','fr:212',...extra),history_complete:true,payment_check});
   assert.equal(check('matched').title,'Encaissements concordants');
   assert.equal(check('mismatch').title,'Écart d’encaissement');
   for(const value of ['missing','ambiguous','correction','unavailable','other',null]){
@@ -117,14 +117,14 @@ test('la concordance n’est affichée que sur un historique complet et sans ale
 });
 
 test('un écart partiel distingue les règlements sans retour, les retours sans saisie et une annulation',()=>{
-  const result=(payment_check,payment_summary,extra={})=>deliveryStatus({...timeline('fr:203','fr:212'),
+  const result=(payment_check,payment_summary,extra={})=>deliveryStatus({...timeline('api:validated','fr:212'),
     payment_check,payment_summary,history_complete:true,...extra});
   const pending={matched:1,pending:1,pending_amount:45};
   const item=result('mismatch',pending);
   assert.equal(item.title,'Rapprochement partiel');
   assert.match(item.detail,/45,00/);
-  assert.match(result('mismatch',{matched:2,unlinked:1},timeline('fr:203','fr:212','fr:212','fr:212')).detail,/sans règlement local/);
-  assert.match(result('matched',{matched:2},timeline('fr:203','fr:212','fr:212')).detail,/2 règlements/);
+  assert.match(result('mismatch',{matched:2,unlinked:1},timeline('api:validated','fr:212','fr:212','fr:212')).detail,/sans règlement local/);
+  assert.match(result('matched',{matched:2},timeline('api:validated','fr:212','fr:212')).detail,/2 règlements/);
   const correction=result('correction',{reversed:1,reversed_amount:75});
   assert.match(correction.detail,/75,00/);
   assert.match(correction.detail,/plateforme/);
@@ -168,4 +168,41 @@ test('les accusés fiscaux associés ne masquent ni ne multiplient les 75 + 45 �
   for(const data of [{reversed_amount:75.004},{matched:2}])
     assert.equal(correctionPreview({...delivery,...timeline(...trace),
       payment_summary:{...delivery.payment_summary,...data}},'A','D'),null);
+});
+
+test('un encaissement isolé ne confirme rien, même accompagné d’un total ou d’un accusé fiscal',()=>{
+  const base={history_complete:true,payment_check:'matched'};
+  for(const trail of [[],['api:uploaded'],['fr:203'],['fr:200','fr:201','fr:203'],
+    ['ppf:payment-received','ppf:payment-received-ack'],['api:validated','fr:999']]){
+    for(const payment_summary of [null,{matched:1}]){
+      const data={...timeline(...trail,'fr:212'),...base,payment_summary};
+      assert.equal(deliveryStatus(data).title,'Encaissement à vérifier');
+      data.events.push({provider:'brevo-fixture',code:'api:validated'});
+      assert.equal(deliveryStatus(data).tone,'attention');
+    }
+  }
+  for(const trail of [['fr:201','fr:203','fr:200','fr:202'],['api:validated']]){
+    const data={...timeline('fr:212',...trail),...base,payment_summary:{matched:1}};
+    assert.equal(deliveryStatus(data).title,'Encaissements concordants');
+    assert.equal(deliveryStatus({...data,payment_projection:[{cancelled:true}]}).tone,'attention');
+  }
+});
+
+test('la correction reste locale et la relecture ne multiplie pas le montant à contrôler',()=>{
+  const day='2026-12-17';
+  const delivery={...timeline('api:validated','fr:212','fr:212','fr:212','ppf:payment-received-ack'),
+    history_complete:true,payment_check:'correction',payment_summary:{reversed:2,reversed_amount:0.29},
+    payment_projection:[{day,cents:7,cancelled:true},{day,cents:17,cancelled:false},{day,cents:22,cancelled:true}]};
+  const source=structuredClone(delivery);
+  const preview=correctionPreview(delivery,'A','D');
+  assert.equal(preview.reported,0.46);
+  assert.equal(preview.adjustment,-0.29);
+  assert.equal(preview.net,0.17);
+  assert.equal(deliveryStatus(delivery).tone,'attention');
+  assert.deepEqual(correctionPreview(delivery,'A','D'),preview);
+  assert.deepEqual(delivery,source);
+  // A new signal, including a possible correction, must be reconciled first.
+  delivery.events.push({provider:'superpdp-sandbox',code:'fr:212'});
+  assert.equal(correctionPreview(delivery,'A','D'),null);
+  assert.equal(deliveryStatus(delivery).tone,'attention');
 });

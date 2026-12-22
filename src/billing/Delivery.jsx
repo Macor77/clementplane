@@ -123,17 +123,25 @@ function DocumentDelivery({entity,documentId,command,write,client,invoiceEmail,i
         })}>Simuler la transmission</button>}
     {stale&&<p role="status">Suivi indisponible. L’historique affiché peut être incomplet. Actualise le suivi pour réessayer.</p>}
     {status&&<div role="status" className={'bill-receipt bill-receipt-'+status.tone}>
-      <strong>{status.title}</strong><p>{status.detail}</p>
+      <strong>{status.title}</strong>
+      {correction?<div className="bill-payment-gap">
+        <dl aria-label="Comparaison des encaissements">
+          <div><dt>Signalé à la plateforme</dt><dd>{money(correction.reported)}</dd></div>
+          <div><dt>Annulation locale</dt><dd>−{money(-correction.adjustment)}</dd></div>
+          <div><dt>Encaissé ici</dt><dd>{money(correction.net)}</dd></div>
+        </dl>
+        <p>Compare les versements à ton relevé bancaire. Clementplane n’a envoyé aucune correction. Ne redépose pas la facture.</p>
+      </div>:<p>{status.detail}</p>}
     </div>}
     {correction&&<details className="bill-correction">
-      <summary>Détail de la correction simulée</summary>
-      <p>Chaque versement est compté séparément. La correction retire uniquement le versement annulé.</p>
+      <summary>Quels versements expliquent cet écart ?</summary>
+      <p>La date indiquée est celle du versement initial. L’annulation corrige uniquement le suivi dans Clementplane.</p>
       <dl>
         {correction.rows.map(row=><div key={row.number+'-'+Math.sign(row.amount)}>
-          <dt>{row.amount<0?'Correction simulée du versement':'Versement'} n° {row.number} du {displayDate(row.day)}</dt>
+          <dt>{row.amount<0?'Annulation du versement':'Versement'} n° {row.number} du {displayDate(row.day)}</dt>
           <dd>{row.amount<0?'−':'+'}{money(Math.abs(row.amount))}</dd>
         </div>)}
-        <div><dt>Net après correction simulée</dt><dd>{money(correction.net)}</dd></div>
+        <div><dt>Total conservé dans Clementplane</dt><dd>{money(correction.net)}</dd></div>
       </dl>
       <small>Aucun envoi à la plateforme et aucun remboursement bancaire.</small>
     </details>}

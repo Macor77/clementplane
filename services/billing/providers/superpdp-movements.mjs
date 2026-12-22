@@ -25,8 +25,10 @@ export function previewMovements({entity,invoice,events}){
         if(state!=='local')throw Error('Correction sans déclaration');
         continue;
       }
-      review=payment.state==='unknown';
-      if(review&&state==='confirmed')throw Error('Original à rapprocher');
+      if(payment.state==='unknown'&&state==='confirmed')throw Error('Original à rapprocher');
+      // Keep local or uncertain corrections under review. The calculation
+      // itself does not establish that the platform accepted a correction.
+      review=state!=='confirmed';
       value=-payment.cents;
     }else throw Error('Type invalide');
     net+=value;

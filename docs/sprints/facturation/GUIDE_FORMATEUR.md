@@ -36,7 +36,11 @@ Sur la ligne d’une facture émise, choisis **Suivi**.
 - S’il reste un solde, tu peux **Relancer le client** manuellement. Vérifie l’adresse fictive, personnalise le message et choisis **Simuler l’envoi maintenant**. La relance figure dans l’historique.
 - Pour **Signaler un litige ou un impayé**, choisis la nature du problème et confirme le signalement. Les relances de cette facture sont suspendues jusqu’à la fin du suivi.
 
-Si tu as saisi un règlement par erreur, choisis **Annuler un encaissement**. Vérifie le versement et le solde affiché avant de confirmer. Si le suivi de transmission retrouve chaque versement, tu peux consulter le **Détail de la correction simulée** sur la facture. Aucun remboursement ni envoi à la plateforme n’est déclenché.
+Si tu as saisi un règlement par erreur, choisis **Annuler un encaissement**. Vérifie le versement et le solde avant de confirmer. L’annulation corrige le suivi dans Clementplane. Elle ne rembourse pas le client et n’envoie aucune correction à la plateforme.
+
+Si la facture indique **Encaissement à vérifier**, compare les versements à ton relevé bancaire. Quand le détail est disponible, déplie **Quels versements expliquent cet écart ?** pour retrouver la ligne concernée. Ne redépose pas la facture.
+
+Exemple pour une facture de 300 €. Deux versements de 75 € et 45 € ont été signalés, soit 120 €. Après annulation des 75 € saisis par erreur, Clementplane conserve 45 € encaissés. Il reste 255 € à payer.
 
 ## Crée un avoir
 
@@ -48,6 +52,6 @@ Si le raccourci n’apparaît pas, passe par **Nouvelle facture**, sélectionne 
 
 ## Exporte tes données
 
-Si tu es propriétaire de l’entreprise, valide la connexion en deux étapes. Dans **Paramètres de facturation**, choisis **Exporter les données de l’entreprise** pour télécharger le fichier.
+Si tu es propriétaire de l’entreprise, ouvre **Paramètres de facturation** et choisis **Exporter les données de l’entreprise**. Si Clementplane demande une vérification en deux étapes, valide ton code puis choisis de nouveau **Exporter les données de l’entreprise** pour lancer le téléchargement.
 
 Garde la page ouverte pendant la préparation. Tu peux choisir **Annuler l’export**. En cas d’interruption, relance l’export depuis les paramètres. Ce fichier peut contenir des coordonnées bancaires. Conserve-le dans un espace privé.

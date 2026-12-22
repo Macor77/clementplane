@@ -388,3 +388,28 @@ test('les signaux fiscaux ne confirment ni ne dupliquent le versement témoin',a
     assert.equal(f.submissions.length,0);
   }
 });
+
+test('deux encaissements déjà déclarés et une éventuelle correction ne relancent jamais le versement témoin',async()=>{
+  for(const unknownCorrection of [false,true]){
+    const f=priorDeposit({page:({data})=>{
+      const first=data.at(-1);
+      const second=structuredClone(first);
+      second.id++;
+      second.details[0].reported_data[0].amount='45.00';
+      data.push(second);
+      // The correction format is unresolved. A further receipt with no
+      // usable detail must not be interpreted as permission to resend.
+      if(unknownCorrection)data.push({...first,id:second.id+1,details:undefined});
+      return Response.json({data,has_after:false});
+    }});
+    f.payments.push({invoice_id:10,status_code:'fr:212',details:[{reported_data:[
+      {date:'2026-12-17',amount:'75.00',value_percent:'20.0',currency_code:'EUR',type_code:'MEN'},
+    ]}]});
+    for(const mode of ['LIRE','REPRENDRE','REJET','REPRENDRE']){
+      assert.equal(await f.run(mode,existing),'VERIFIER_75');
+    }
+    assert.equal(f.payments.length,1);
+    assert.equal(f.locks.size+f.reports.length+f.submissions.length,0);
+    assert.ok(f.calls.every(([,method,,path])=>method==='GET'||path==='token'));
+  }
+});

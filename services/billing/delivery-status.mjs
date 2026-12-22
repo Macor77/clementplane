@@ -2,9 +2,16 @@ import {money} from './display.mjs';
 import {receiptCount,unpairedFiscalNotice} from './providers/superpdp-events.mjs';
 import {previewMovements} from './providers/superpdp-movements.mjs';
 
-const correctionCodes=new Set(['api:uploaded','api:validated','fr:200','fr:201','fr:202','fr:203',
+const paymentCodes=new Set(['api:uploaded','api:validated','fr:200','fr:201','fr:202','fr:203',
   'fr:204','fr:205','fr:211','fr:212','ppf:validated','ppf:validated-ack',
   'ppf:payment-received','ppf:payment-received-ack']);
+
+// Match the validation requirement of billing.sandbox_payment_review.
+// A receipt and its fiscal acknowledgements alone cannot establish validation.
+function validatedPaymentHistory(codes){
+  return (codes.has('api:validated')||['fr:200','fr:201','fr:202','fr:203'].every(code=>codes.has(code)))&&
+    [...codes].every(code=>paymentCodes.has(code));
+}
 
 // Only server-matched positive receipts can explain an offset. This
 // description is deliberately not a provider request or an acknowledgement.
@@ -14,24 +21,25 @@ export function correctionPreview(delivery,entity,invoice){
      delivery.sandbox!=='submitted'||!Array.isArray(entries)||!entries.length||
      !validReversal(summary)||!Array.isArray(events))return null;
   const codes=events.filter(e=>e.provider==='superpdp-sandbox').map(e=>e.code);
-  if(receiptCount(codes)!==entries.length||
-     (!codes.includes('api:validated')&&!['fr:200','fr:201','fr:202','fr:203'].every(code=>codes.includes(code)))||
-     codes.some(code=>!correctionCodes.has(code)))return null;
+  if(receiptCount(codes)!==entries.length||!validatedPaymentHistory(new Set(codes)))return null;
   const payments=[],offsets=[];
   for(const [i,row] of entries.entries()){
-    if(!count(row?.cents)||typeof row.cancelled!=='boolean'||typeof row.day!=='string'||
+    if(!count(row?.cents)||typeof row.cancelled!=='boolean'||typeof row.day!=='string'||row.day.startsWith('0000-')||
        !/^\d{4}-\d{2}-\d{2}$/.test(row.day)||!Number.isFinite(Date.parse(row.day))||
        new Date(row.day).toISOString().slice(0,10)!==row.day)return null;
     const id=String(i+1),data={entity,invoice,cents:row.cents};
     payments.push({...data,id,kind:'payment',state:'confirmed'});
     if(row.cancelled)offsets.push({...data,id:'undo-'+id,source:id,kind:'correction',state:'local'});
   }
-  if(offsets.length!==summary.reversed||
-     offsets.reduce((sum,o)=>sum+o.cents,0)!==Math.round(summary.reversed_amount*100))return null;
+  const cancelled=offsets.reduce((sum,o)=>sum+o.cents,0);
+  if(offsets.length!==summary.reversed||cancelled!==Math.round(summary.reversed_amount*100))return null;
   try{
     const {rows,netCents}=previewMovements({entity,invoice,events:[...payments,...offsets]});
-    return {rows:rows.map(row=>({amount:row.amountCents/100,
-      day:entries[Number(row.source??row.id)-1].day,number:row.source??row.id})),net:netCents/100};
+    // The projected rows are matched *positive* receipts. A reversal has
+    // only been recorded locally. Never net it into the reported amount.
+    return {reported:(netCents+cancelled)/100,adjustment:-cancelled/100,net:netCents/100,
+      rows:rows.map(row=>({amount:row.amountCents/100,
+        day:entries[Number(row.source??row.id)-1].day,number:row.source??row.id}))};
   }catch{return null;}
 }
 
@@ -69,7 +77,7 @@ function paymentDetail(check,summary,receipts){
 }
 
 /** Summarise only the technical progress of a simulated platform transmission. */
-export function deliveryStatus({sandbox,events=[],history_complete,payment_check,payment_summary}){
+export function deliveryStatus({sandbox,events=[],history_complete,payment_check,payment_summary,payment_projection}){
   if(!sandbox)return null;
   if(sandbox==='rejected'){
     return {tone:'attention',title:'Dépôt refusé',detail:'Vérifie la pièce avant toute correction. La facture reste enregistrée.'};
@@ -110,7 +118,8 @@ export function deliveryStatus({sandbox,events=[],history_complete,payment_check
     const receipts=receiptCount(history.map(event=>event.code));
     if(receipts===null)return {tone:'attention',title:'Encaissement à vérifier',
       detail:'Le nombre de signaux fiscaux dépasse celui des encaissements signalés. Vérifie le suivi avant toute nouvelle déclaration.'};
-    const detail=history_complete===true&&paymentDetail(payment_check,payment_summary,receipts);
+    const detail=history_complete===true&&validatedPaymentHistory(codes)&&
+      (payment_projection==null||payment_check==='correction')&&paymentDetail(payment_check,payment_summary,receipts);
     if(detail)return detail;
     if(payment_check==='mismatch'){
       return {tone:'attention',title:'Écart d’encaissement',detail:'Compare les montants, les dates et la TVA avec les règlements saisis. Le solde reste inchangé.'};

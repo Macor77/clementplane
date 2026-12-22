@@ -150,6 +150,108 @@ function acceptedOverview(documents = [], shares = []) {
   };
 }
 
+async function prepareShareNavigation(page, data) {
+  await fixture(page);
+  const writes = [];
+  await page.route(api + '**', route => {
+    const action = new URL(route.request().url()).pathname.split('/').pop();
+    if (action === 'overview') return route.fulfill({ json: data });
+    writes.push(action);
+    return route.abort();
+  });
+  return writes;
+}
+
+for (const width of [390, 1440]) {
+  test(`partages de documents · navigation, accès et dépôt · ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 870 });
+    const doc = { id: 'doc1', version_id: 'v1', title: 'Certificat SST', kind: 'diplome', expiry_mode: 'none' };
+    const data = acceptedOverview([doc], [
+      { id: 'access1', org_id: 'of1', label: 'Atlas Formation', state: 'active', docs: [doc.id] },
+      { id: 'access2', org_id: 'of2', label: 'Cap Horizon', state: 'revoked', docs: [doc.id] },
+    ]);
+    data.partners.push({ id: 'of1', name: 'Atlas Formation' });
+    const writes = await prepareShareNavigation(page, data);
+    await page.route('https://example.supabase.co/rest/v1/trainer_availability_contacts*', route =>
+      route.fulfill({ json: [{ id: 'contact1', organization_id: 'of1', organization_name: 'Atlas Formation' }] }));
+
+    const of = page.getByRole('navigation', { name: 'Rubriques Mes OF' });
+    const share = of.getByRole('link', { name: 'Partager mes documents' });
+    const tabs = page.getByRole('navigation', { name: 'Partages de documents' });
+    const manage = tabs.getByRole('link', { name: 'Gérer mes partages de documents', exact: true });
+    const add = tabs.getByRole('link', { name: 'Ajouter un partage de document', exact: true });
+    const profile = page.getByRole('link', { name: /Mon profil.*Mes documents/i });
+    const current = async active => {
+      await expect(page.getByRole('heading', { level: 1, name: 'Partager mes documents' })).toBeVisible();
+      await expect(share).toHaveAttribute('aria-current', 'page');
+      await expect(tabs.getByRole('link')).toHaveCount(2);
+      await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
+      await expect(active).toHaveAttribute('aria-current', 'page');
+      await expect(profile).toHaveAttribute('href', '/formateur/dossier');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    };
+    const openUpload = async () => {
+      await profile.click();
+      await expect(page).toHaveURL(/\/formateur\/dossier$/);
+      await expect(page.getByRole('navigation', { name: 'Rubriques Mon profil' })
+        .getByRole('link', { name: /Mes documents/ })).toHaveAttribute('aria-current', 'page');
+      await expect(tabs).toHaveCount(0);
+      await page.getByRole('button', { name: 'Déposer un document' }).click();
+      await expect(page.getByLabel(/Fichier PDF/)).toBeVisible();
+    };
+
+    await page.goto('/formateur/mes-of');
+    await expect(of.getByRole('link')).toHaveText(['Mes contacts', 'Partager mes documents', 'Partager mes disponibilités']);
+    await share.click();
+    await expect(page).toHaveURL(/\/formateur\/dossier\?vue=partages$/);
+    await current(manage);
+    await expect(page.getByText('Cap Horizon', { exact: true })).toBeVisible();
+    await page.screenshot({ path: `test-results/dossier-gestion-${width}.png`, fullPage: true });
+    await page.getByText('Gérer cet accès', { exact: true }).click();
+    for (const name of ['Enregistrer la durée', 'Renvoyer l’invitation', 'Révoquer']) {
+      await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+    }
+    await add.click();
+    await expect(page).toHaveURL(/\/formateur\/dossier\?vue=partager$/);
+    await current(add);
+    await expect(page.getByRole('checkbox', { name: doc.title })).toBeVisible();
+    await page.screenshot({ path: `test-results/dossier-ajout-${width}.png`, fullPage: true });
+    await manage.click();
+    await current(manage);
+    await openUpload();
+
+    await page.goto('/formateur/dossier?vue=partager');
+    await current(add);
+    const piece = page.getByRole('checkbox', { name: doc.title });
+    await piece.check();
+    page.once('dialog', dialog => dialog.dismiss());
+    await profile.click();
+    await expect(piece).toBeChecked();
+    await current(add);
+    page.once('dialog', dialog => dialog.accept());
+    await openUpload();
+    await page.goto('/formateur/dossier?vue=partages&contact=contact1');
+    await current(manage);
+    await expect(page.getByText('Gérer cet accès', { exact: true })).toBeVisible();
+    await expect(page.getByText('Cap Horizon', { exact: true })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Voir tous les destinataires' }).click();
+    await expect(page.getByText('Cap Horizon', { exact: true })).toBeVisible();
+    expect(writes).toEqual([]);
+  });
+}
+
+test('partages de documents · le dossier vide permet de déposer une première pièce', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 870 });
+  const writes = await prepareShareNavigation(page, acceptedOverview());
+  await page.goto('/formateur/dossier?vue=partages');
+  await page.getByRole('link', { name: 'Ajouter un partage de document', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Vérifier le partage' })).toHaveCount(0);
+  await page.getByRole('link', { name: /Mon profil.*Mes documents/i }).click();
+  await page.getByRole('button', { name: 'Déposer un document' }).click();
+  await expect(page.getByLabel(/Fichier PDF/)).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
 test('remplacer par la copie après aperçu conserve le brouillon, les notifications et la reprise', async ({ page }) => {
   await fixture(page);
   const preview = await jpegPreview(page);

@@ -110,3 +110,72 @@
   background: #10243c;
   border-radius: 10px;
 }
+
+.dos-sharing .tn-title {
+  flex-wrap: nowrap;
+}
+.dos-sharing .tn-title h1 {
+  margin: 0;
+  font-size: clamp(1.35rem, 3vw, 2rem);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.dos-sharing .activity-help-button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  margin-left: -8px;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.dos-sharing .dos-profile-hint {
+  margin: 6px 0 18px;
+  color: #40586b;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+.dos-profile-hint a {
+  display: inline-block;
+  color: #174f92;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+.dos-sharing-nav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 8px;
+}
+.dos-sharing-nav a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid #b8cce4;
+  border-radius: 10px;
+  color: #174f92;
+  background: #fff;
+  text-decoration: none;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.dos-sharing-nav svg { flex: none; }
+.dos-sharing-nav a:hover { background: #eff6ff; }
+.dos-sharing-nav a[aria-current] {
+  background: #19549c;
+  border-color: #19549c;
+  color: #fff;
+}
+.dos-sharing-nav a:focus-visible,
+.dos-profile-hint a:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 3px;
+}
+@media (max-width: 760px) {
+  .dos.dos-sharing { padding: 0.5rem 0; }
+  .dos-sharing-nav a { justify-content: flex-start; font-size: 0.875rem; }
+  .dos-sharing h2 { font-size: 1.2rem; }
+}

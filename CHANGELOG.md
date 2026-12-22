@@ -1,3 +1,7 @@
+## 22 décembre 2026 · Partager mes documents
+
+Dans « Mes OF », l’onglet « Partager mes documents » regroupe la gestion des accès existants et la création de partages. Les deux vues proposent un lien direct vers « Mon profil → Mes documents » pour ajouter ou mettre à jour les pièces du dossier.
+
 ## 22 décembre 2026 · Envoyer ses disponibilités par e-mail
 
 L’envoi depuis Clementplane tient dans un seul bloc. Choisissez les mois, les organismes et, si vous le souhaitez, ajoutez un commentaire. Le bouton « Partager mes disponibilités » ouvre le récapitulatif. Une fois l’envoi confirmé, le partage est terminé. La publication sur les réseaux sociaux et le téléchargement d’un PDF personnalisé se trouvent dans deux menus indépendants.

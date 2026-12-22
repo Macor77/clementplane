@@ -5890,14 +5890,97 @@ button.trainer-planning-day__number:disabled { cursor: default; }
   .trainer-planning-day { padding-top: 36px !important; }
 }
 
-.share-recipients summary, .share-directory > summary {
+.share-directory > summary {
   padding: 12px 0;
   min-height: 44px;
   cursor: pointer;
   font-weight: 700;
 }
-.share-recipients label { min-height: 44px; }
-.share-months { margin: 14px 0; padding: 0; border: 0; min-width: 0; }
+.share-recipients > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  list-style: none;
+  cursor: pointer;
+  border: 1px solid #2563eb;
+  border-radius: 12px;
+  background: #eff6ff;
+  color: var(--navy-900);
+  font-size: 16px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.share-recipients > summary::-webkit-details-marker { display: none; }
+.share-recipients > summary:hover, .share-recipients[open] > summary { background: #dbeafe; }
+.share-recipients > summary:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 3px;
+}
+.share-recipients__selection {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--slate-700);
+}
+.share-recipients__chevron {
+  border-radius: 50%;
+  background: #1d4ed8;
+  color: white;
+}
+.share-recipients[open] .share-recipients__chevron { transform: rotate(180deg); }
+.share-recipients__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.share-recipients__list label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--slate-300);
+  border-radius: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 600;
+}
+.share-recipients__list input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #1d4ed8;
+}
+.share-recipients__list label:has(:disabled) {
+  cursor: not-allowed;
+  background: #f8fafc;
+  color: #475569;
+}
+.share-recipients__list small { display: block; font-weight: 400; }
+.share-delivery-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.share-pdf-contact {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+}
+.share-pdf-contact select { min-width: min(180px, 100%); max-width: 100%; }
+.share-months { margin: 0 0 14px; padding: 0; border: 0; min-width: 0; }
 .share-months legend { margin-bottom: 6px; font-weight: 700; }
 .share-months > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .share-months label {
@@ -5911,5 +5994,14 @@ button.trainer-planning-day__number:disabled { cursor: default; }
   background: white;
   cursor: pointer;
 }
-.share-months .is-selected { background: #eaf3ff; border-color: #2563eb; }
-.share-months label:focus-within { outline: 2px solid #2563eb; }
+.share-months .is-selected, .share-recipients__list .is-selected { background: #eaf3ff; border-color: #2563eb; }
+.share-months label:focus-within, .share-recipients__list label:focus-within { outline: 2px solid #2563eb; }
+.share-months small { display: block; margin-top: 6px; color: #475569; }
+@media (max-width: 600px) {
+  .share-months > div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .share-months label { font-size: 14px; padding: 4px 8px; }
+  .share-months input { margin: 0; flex: none; }
+}

@@ -1,3 +1,7 @@
+## 22 décembre 2026 · Partage des disponibilités
+
+Dans l’espace formateur, choisissez d’abord les mois à partager. Ouvrez ensuite « Choisir mes OF » juste en dessous pour cocher les destinataires. Une fois le menu refermé, le nom de l’organisme ou le nombre d’OF sélectionnés reste visible.
+
 ## 22 décembre 2026 · Réponses aux propositions et revalidation des horaires
 
 Quand un organisme saisit lui-même une acceptation ou un refus, la réponse reste visible dans l’historique sans déclencher d’e-mail de réponse à l’organisme. Le formateur qui répond depuis son espace ou par le lien reçu continue de déclencher la notification habituelle.

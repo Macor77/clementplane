@@ -1,3 +1,7 @@
+## 22 décembre 2026 · Navigation des partages de documents
+
+Dans « Mes OF », « Partager mes documents » ouvre directement le formulaire de création. « Gérer mes partages de documents » donne accès aux destinataires existants. Les deux adresses historiques et le filtre par contact sont conservés. Le dépôt et la mise à jour des pièces restent dans le profil. Aucun changement des autorisations, des invitations ou du stockage.
+
 ## 22 décembre 2026 · Envoi principal et autres modes de partage
 
 L’envoi par e-mail se termine par une confirmation explicite. Les deux menus suivants sont fermés par défaut. Le PDF reprend les mois et le commentaire du formulaire avec son propre choix de destinataire. La publication publique garde son mois, ses compétences et son texte. Les tests simulent l’envoi et vérifient les téléchargements PDF et PNG sur mobile et ordinateur. Les services d’envoi et les règles de confidentialité restent inchangés.

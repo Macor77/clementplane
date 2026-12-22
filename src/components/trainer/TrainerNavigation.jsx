@@ -6,10 +6,15 @@ import { day, enabled } from '../../dossier/client';
 import { rememberTrainer, trainerStorage } from '../../utils/trainerNavigation';
 
 const base = '/formateur/';
+const documentSharingTab = 'dossier?vue=partager';
 const sections = [
   { id: 'agenda', title: 'Agenda', tabs: [['Planning','planning'], ['Mes disponibilités','disponibilites?mode=visualiser']] },
   { id: 'missions', title: 'Missions', tabs: [['Propositions reçues','propositions','proposals'], ['Toutes mes missions','missions'], ['Bilans à compléter','bilans','reports'], ['Statistiques','statistiques']] },
-  { id: 'of', title: 'Mes OF', tabs: [['Mes contacts','mes-of'], ...(enabled ? [['Partager mes documents','dossier?vue=partager']] : []), ['Partager mes disponibilités','partage-disponibilites'], ...(enabled ? [['Mes partages','dossier?vue=partages']] : [])] },
+  { id: 'of', title: 'Mes OF', tabs: [
+    ['Mes contacts', 'mes-of'],
+    ...(enabled ? [['Partager mes documents', documentSharingTab]] : []),
+    ['Partager mes disponibilités', 'partage-disponibilites'],
+  ] },
   { id: 'profil', title: 'Mon profil', mobile: 'Profil', tabs: [['Ma fiche','profil'], ...(enabled ? [['Mes documents','dossier','documents']] : [])] },
   { id: 'settings', title: 'Paramètres', tabs: [['Mon compte','parametres']] },
 ];
@@ -26,7 +31,7 @@ export function SectionIcon({ id }) {
 function activeTab(pathname, search) {
   const page = pathname.slice(base.length).replace(/\/$/, '');
   const view = new URLSearchParams(search).get('vue');
-  if (page === 'dossier' && ['partager','partages'].includes(view)) return 'dossier?vue=' + view;
+  if (page === 'dossier' && ['partager','partages'].includes(view)) return documentSharingTab;
   if (page.startsWith('missions/')) return 'missions';
   if (page.startsWith('bilans/')) return 'bilans';
   if (page === 'decouvrir') return 'parametres';

@@ -12,6 +12,33 @@ import AccountFactor from './AccountFactor';
 import { call, day, expiry, fmt, kinds, needsRenewal } from './client';
 import './dossier.css';
 
+function DocumentSharingNavigation({ view }) {
+  return (
+    <>
+      <p className="dos-profile-hint">
+        Pour ajouter ou mettre à jour tes documents, va dans{' '}
+        <Link to="/formateur/dossier">Mon profil → Mes documents</Link>.
+      </p>
+      <nav className="dos-sharing-nav" aria-label="Partages de documents">
+        <Link to="/formateur/dossier?vue=partager" aria-current={view === 'partager' ? 'page' : undefined}>
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          Ajouter un partage de document
+        </Link>
+        <Link to="/formateur/dossier?vue=partages" aria-current={view === 'partages' ? 'page' : undefined}>
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1" />
+          </svg>
+          Gérer mes partages de documents
+        </Link>
+      </nav>
+    </>
+  );
+}
+
 function AccessRow({ share, documents, done }) {
   const [end, setEnd] = useState(share.ends || '');
   const [error, setError] = useState('');
@@ -130,6 +157,7 @@ function AccessRow({ share, documents, done }) {
 export function Dossier() {
   const [params, setParams] = useSearchParams();
   const view = params.get('vue');
+  const isSharing = view === 'partager' || view === 'partages';
   const contactId = params.get('contact');
   const onlyRenewals = params.has('echeances');
   const { readOverview, invalidateDossier } = useTrainerWorkspace();
@@ -214,9 +242,16 @@ export function Dossier() {
      (contact.email && share.email?.toLowerCase() === contact.email.toLowerCase()))));
   const documents = (data?.documents || []).filter(doc => !onlyRenewals || needsRenewal(doc));
   return (
-    <article className="dos">
-      <div className="tn-title"><h1>{view === 'partager' ? 'Partager mes documents' : view === 'partages' ? 'Mes partages' : 'Mon dossier professionnel'}</h1>
-      <ActivityHelp title={view ? 'Autorisations de partage' : 'Échéances des documents'}>{view ? 'Choisis les pièces et le destinataire. Tu peux ensuite modifier la durée ou révoquer cet accès.' : 'Une pièce est à renouveler pendant les 30 jours qui précèdent son échéance et après son expiration.'}</ActivityHelp></div>
+    <article className={isSharing ? 'dos dos-sharing' : 'dos'}>
+      <div className="tn-title">
+        <h1>{isSharing ? 'Partager mes documents' : 'Mon dossier professionnel'}</h1>
+        <ActivityHelp title={isSharing ? 'Autorisations de partage' : 'Échéances des documents'}>
+          {isSharing
+            ? 'Choisis un destinataire et les documents à lui transmettre, puis confirme l’invitation. Dans « Gérer mes partages de documents », tu peux modifier la durée des accès ou les révoquer.'
+            : 'Une pièce est à renouveler pendant les 30 jours qui précèdent son échéance et après son expiration.'}
+        </ActivityHelp>
+      </div>
+      {isSharing && <DocumentSharingNavigation view={view} />}
       {error && (
         <div role="alert">
           {error} <button onClick={refresh}>Actualiser la liste</button>
@@ -340,10 +375,16 @@ export function Dossier() {
               <Link to="/formateur/dossier?vue=partages">Gérer mes partages</Link></div>
             </>}
             {view === 'partages' && <section>
-              <header><h2>{contact?.organization_name || 'Organismes destinataires'}</h2><Link to="/formateur/dossier?vue=partager">Nouveau partage</Link></header>
+              <header><h2>{contact?.organization_name || 'Organismes destinataires'}</h2></header>
               {contactError && <p role="alert">{contactError}</p>}
               {contactId && <Link to="/formateur/dossier?vue=partages">Voir tous les destinataires</Link>}
-              {!shares.length && <p>Aucun destinataire.</p>}
+              {!shares.length && !contactError && (
+                <p>{contactId
+                  ? contact ? 'Aucun document partagé avec cet OF.' : 'Chargement du destinataire…'
+                  : data.documents.length
+                    ? 'Aucun partage pour le moment. Choisis « Ajouter un partage de document » pour commencer.'
+                    : 'Dépose ton premier document dans ton profil pour pouvoir le partager.'}</p>
+              )}
               <ul className="dos-list">
                 {shares.map((s) => (
                   <AccessRow

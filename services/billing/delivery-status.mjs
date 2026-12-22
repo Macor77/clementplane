@@ -1,6 +1,10 @@
 import {money} from './display.mjs';
-import {unpairedFiscalNotice} from './providers/superpdp-events.mjs';
+import {receiptCount,unpairedFiscalNotice} from './providers/superpdp-events.mjs';
 import {previewMovements} from './providers/superpdp-movements.mjs';
+
+const correctionCodes=new Set(['api:uploaded','api:validated','fr:200','fr:201','fr:202','fr:203',
+  'fr:204','fr:205','fr:211','fr:212','ppf:validated','ppf:validated-ack',
+  'ppf:payment-received','ppf:payment-received-ack']);
 
 // Only server-matched positive receipts can explain an offset. This
 // description is deliberately not a provider request or an acknowledgement.
@@ -8,11 +12,11 @@ export function correctionPreview(delivery,entity,invoice){
   const {payment_projection:entries,payment_summary:summary,events}=delivery;
   if(delivery.payment_check!=='correction'||delivery.history_complete!==true||
      delivery.sandbox!=='submitted'||!Array.isArray(entries)||!entries.length||
-     !count(summary?.reversed)||!amount(summary.reversed_amount)||!Array.isArray(events))return null;
+     !validReversal(summary)||!Array.isArray(events))return null;
   const codes=events.filter(e=>e.provider==='superpdp-sandbox').map(e=>e.code);
-  if(codes.filter(code=>code==='fr:212').length!==entries.length||
+  if(receiptCount(codes)!==entries.length||
      (!codes.includes('api:validated')&&!['fr:200','fr:201','fr:202','fr:203'].every(code=>codes.includes(code)))||
-     codes.some(code=>!['api:uploaded','api:validated','fr:200','fr:201','fr:202','fr:203','fr:212'].includes(code)))return null;
+     codes.some(code=>!correctionCodes.has(code)))return null;
   const payments=[],offsets=[];
   for(const [i,row] of entries.entries()){
     if(!count(row?.cents)||typeof row.cancelled!=='boolean'||typeof row.day!=='string'||
@@ -32,26 +36,31 @@ export function correctionPreview(delivery,entity,invoice){
 }
 
 const count=n=>Number.isSafeInteger(n)&&n>0;
-const amount=n=>Number.isFinite(n)&&n>0&&Number.isSafeInteger(Math.round(n*100));
-function paymentDetail(check,summary){
+const amount=n=>Number.isFinite(n)&&n>0&&Number.isSafeInteger(Math.round(n*100))&&Math.round(n*100)/100===n;
+const validReversal=s=>count(s?.reversed)&&amount(s.reversed_amount)&&s.matched==null&&
+  s.pending==null&&s.pending_amount==null&&s.unlinked==null;
+function paymentDetail(check,summary,receipts){
+  // Older single-payment responses only contain the server's check.
+  if(check==='matched'&&receipts===1&&summary==null)summary={matched:1};
   if(!summary)return null;
   const {matched,pending,pending_amount,unlinked,reversed,reversed_amount}=summary;
-  if(check==='correction'&&count(reversed)&&amount(reversed_amount)){
+  if(check==='correction'&&validReversal(summary)){
     const label=reversed===1?'Une annulation locale de ':reversed+' annulations locales pour ';
     return {tone:'attention',title:'Encaissement à vérifier',
       detail:label+money(reversed_amount)+'. Vérifie les déclarations concernées sur la plateforme. Aucune correction externe envoyée.'};
   }
-  if(!count(matched))return null;
-  if(check==='matched'&&matched>1)
-    return {tone:'recorded',title:'Encaissements concordants',
-      detail:'Les '+matched+' règlements correspondent aux retours de la plateforme en montant, en date et en TVA. Le solde reste inchangé.'};
+  if(!count(matched)||reversed!=null||reversed_amount!=null)return null;
+  if(check==='matched'&&matched===receipts&&pending==null&&pending_amount==null&&unlinked==null)
+    return {tone:'recorded',title:'Encaissements concordants',detail:matched===1
+      ? 'Les montants, les dates et la répartition de TVA correspondent aux règlements saisis. Le solde reste inchangé.'
+      : 'Les '+matched+' règlements correspondent aux retours de la plateforme en montant, en date et en TVA. Le solde reste inchangé.'};
   if(check!=='mismatch')return null;
-  if(count(pending)&&amount(pending_amount)&&unlinked==null){
+  if(matched===receipts&&count(pending)&&Number.isSafeInteger(matched+pending)&&amount(pending_amount)&&unlinked==null){
     const text=matched===1?'1 règlement sur '+(matched+pending)+' correspond':matched+' règlements sur '+(matched+pending)+' correspondent';
     return {tone:'pending',title:'Rapprochement partiel',
       detail:text+' aux retours de la plateforme. Montant saisi sans retour correspondant · '+money(pending_amount)+'. Vérifie le suivi avant toute nouvelle déclaration.'};
   }
-  if(count(unlinked)&&pending==null){
+  if(count(unlinked)&&matched+unlinked===receipts&&pending==null&&pending_amount==null){
     const text=unlinked===1?'Un retour de la plateforme reste':unlinked+' retours de la plateforme restent';
     return {tone:'attention',title:'Retour à vérifier',
       detail:text+' sans règlement local correspondant. Vérifie le relevé bancaire. Aucun paiement ajouté automatiquement.'};
@@ -98,11 +107,11 @@ export function deliveryStatus({sandbox,events=[],history_complete,payment_check
     return {tone:'pending',title:'Suivi incomplet',detail:'Il reste des statuts à vérifier. Ne redépose pas la pièce. Le solde reste inchangé.'};
   }
   if(codes.has('fr:212')){
-    const detail=history_complete===true&&paymentDetail(payment_check,payment_summary);
+    const receipts=receiptCount(history.map(event=>event.code));
+    if(receipts===null)return {tone:'attention',title:'Encaissement à vérifier',
+      detail:'Le nombre de signaux fiscaux dépasse celui des encaissements signalés. Vérifie le suivi avant toute nouvelle déclaration.'};
+    const detail=history_complete===true&&paymentDetail(payment_check,payment_summary,receipts);
     if(detail)return detail;
-    if(history_complete===true && payment_check==='matched'){
-      return {tone:'recorded',title:'Encaissements concordants',detail:'Les montants, les dates et la répartition de TVA correspondent aux règlements saisis. Le solde reste inchangé.'};
-    }
     if(payment_check==='mismatch'){
       return {tone:'attention',title:'Écart d’encaissement',detail:'Compare les montants, les dates et la TVA avec les règlements saisis. Le solde reste inchangé.'};
     }

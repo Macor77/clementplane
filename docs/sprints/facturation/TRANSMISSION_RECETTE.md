@@ -107,6 +107,12 @@ Dans la démo autonome, choisir Camille, simuler le rattachement puis émettre l
 
 Sans rattachement, ouvrir le suivi de DEMO-002. Tester les périodes, la relance fictive, le signalement, la note interne, le justificatif fictif et la fin du suivi. Contrôler que les relances sont suspendues pendant le litige, que le solde de 300 € reste inchangé à la clôture et que les traces sont conservées jusqu’à la réinitialisation. Seuls les deux profils pilotes voient le module. La démo autonome illustre une mission par brouillon. Le module intégré reste la référence pour les factures regroupées et l’édition des originaux.
 
+### Contrôle du nombre de versements · 22 décembre 2026
+
+Le suivi vérifie que le nombre de règlements rapprochés côté serveur concorde avec le nombre d’événements d’encaissement « fr:212 ». Le signal fiscal et son accusé technique ne créent aucun règlement. Un décompte contradictoire, un surplus de signaux ou un montant avec une fraction de centime empêchent l’affichage d’une concordance. Le serveur conserve la responsabilité du rapprochement des montants, dates et taux de TVA.
+
+Les [tests d’affichage](../../../tests/billing/delivery-status.test.mjs) conservent le détail des deux versements de 75 € et 45 € puis de l’annulation de 75 €, y compris avec leurs accusés. Le net reste de 45 €, soit 255 € à régler sur une facture de 300 €. Le [test du pilote](../../../tests/billing/pilot.test.mjs) vérifie que les retours incohérents déclenchent un contrôle sans répéter la déclaration. Aucun correctif n’a été transmis à SUPER PDP.
+
 ## Annuaire du destinataire · 18 décembre 2026
 
 La [référence SUPER PDP 1.45.0.beta](https://www.superpdp.tech/openapi/#superpdp/tag/french_directory/GET/v1.beta/french_directory/entries) distingue la recherche des adresses françaises d’un client par numéro et la gestion des inscriptions de l’entreprise émettrice. Le lecteur serveur prépare uniquement la requête GET de recherche par SIREN. Il exige une vérification d’accès avant et après lecture et un transport fourni par le serveur. Il ne contient aucune clé et n’est pas branché à un compte externe. L’ouverture du pilote ne doit pas activer ce transport.

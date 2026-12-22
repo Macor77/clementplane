@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {matchOriginal,originalProof} from './superpdp-original.mjs';
 import {inspectSandboxCopy} from './superpdp-exchange.mjs';
+import {receiptCount} from './superpdp-events.mjs';
 import {paymentDigest} from './superpdp-sandbox.mjs';
 
 const day='2026-12-17';
@@ -146,6 +147,7 @@ const paymentResult=history=>{
   const codes=history.map(e=>e.code);
   if(codes.some(isRejection)||codes.some(c=>['fr:206','fr:207','fr:208','fr:210','ppf:refused','ppf:rejected'].includes(c)||
       /^ppf:.*-rejected$/.test(c)))return 'VERIFIER_FACTURE';
+  if(receiptCount(codes)===null)return 'VERIFIER_75';
   const received=history.filter(e=>e.code==='fr:212');
   if(received.length)return received.length===1&&received[0].paymentDigest===digest('fr:212|EUR|MEN|'+day+'|2000:7500')
     ?'OK_75':'VERIFIER_75';

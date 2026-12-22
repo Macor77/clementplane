@@ -1,12 +1,43 @@
 # Vérifier l’isolement de la facturation avant le pilote
 
+## Missions et restauration sur deux serveurs locaux · 22 décembre 2026
+
+**Résultat.** Le [test de reprise](../../../tests/billing/test_replay.py) exécute les fichiers historiques de la branche et les candidats de facturation dans PostgreSQL 17. Il restaure ensuite la base dans un autre serveur local vierge. Les identifiants de connexion des deux serveurs sont indépendants. Aucun compte de production n’a été importé.
+
+| Contrôle | Résultat observé |
+| --- | --- |
+| Départ à vide | Neuf tables et quatre types reconstruits dans un [socle réservé au test](../../../tests/billing/replay/initial.sql). Le premier des 128 fichiers reste vide. Les 127 suivants passent dans l’ordre des versions textuelles, puis les 41 scripts de facturation, sans substitution de SQL. La tentative de réinstallation du socle sur une base remplie échoue. |
+| Proposition et agenda | Un OF propose deux journées à un formateur. L’acceptation pose deux options au planning. La mission devient facturable après affectation. Le formateur ajoute une prestation personnelle pour le même payeur. |
+| Facturation | [Scénario à trois comptes](../../../tests/billing/replay/mission_invoice.sql). Les deux prestations de 280 € et 120 € donnent une seule facture fictive QA-0001 de 400 € HT, soit 480 € TTC. Délai client de 15 jours, dates des trois journées et liens conservés. Une répétition de la confirmation rend le même résultat. La réservation en double et une nouvelle facturation de la mission sont refusées. |
+| Sauvegarde et reprise | Annulation du premier exercice, deuxième passage avec conservation temporaire, sauvegarde logique complète via pg_dump, coffre de recette chiffré, puis pg_restore en une transaction sur le second serveur. Les rôles techniques sont recréés séparément. [Contrôles de reprise](../../../tests/billing/replay/verify_restored.sql) sur l’original, le solde de 480 €, les deux missions et le prochain numéro. Une émission supplémentaire obtient QA-0002. La notification en attente peut être réservée une seule fois. L’essai est annulé avant tout envoi. |
+| Droits et interface | L’OF conserve son affectation. L’autre formateur a sa propre série et ne peut pas lire la facture, même par identifiant. PostgREST 14.1 relit les données restaurées. Dans Chromium à 1 440 et 390 px, les deux comptes retrouvent chacun leur écran et leur prochain numéro. La déconnexion retire le jeton et ramène à la connexion. Les sessions du navigateur et les réponses Auth sont simulées. |
+
+### Comparaison au catalogue de référence
+
+Contrôle en lecture seule sur les définitions du schéma public, sans données métier. L’essai complémentaire inclut les deux migrations du 22 décembre relatives à la revalidation et à la notification des réponses saisies par l’OF, soit 130 fichiers historiques au total. Il réussit également. Les noms, types de base et possibilités de valeur nulle des 463 colonnes des 44 tables concordent, ainsi que les définitions comparées des 216 contraintes et des 27 déclencheurs applicatifs.
+
+Les 62 règles de filtrage existantes ont les mêmes opérations et expressions. Le candidat 019 ajoute une règle de lecture des contacts destinée au rôle interne de facturation. Les 120 fonctions publiques comparées concordent pour le corps, le mode de sécurité, la volatilité et les paramètres de fonction après harmonisation des fins de ligne et restitution de deux chemins de recherche configurés hors historique. Le contrôle ne certifie pas tous les droits, les index, les tâches hébergées ou les paramètres du projet.
+
+### Périmètre et reproduction
+
+Le banc utilise GoTrue 2.197.0 pour initialiser le schéma Auth, une vue de coffre vide, des droits de plateforme limités aux besoins de l’exercice et trois marqueurs exigés puis supprimés par l’ancien nettoyage de test. Chaque connexion est limitée à la machine locale. Les marqueurs proviennent des prédicats du fichier de nettoyage du dépôt. Aucun utilisateur Auth n’est créé pour ces marqueurs. Le candidat 014 réutilise pgcrypto dans le schéma extensions et refuse un emplacement inattendu. Le 019 retire le droit temporaire de création après changement de propriétaire.
+
+Le contrôle PostgreSQL et HTTP est inclus dans la suite serveur, exécutée en conteneur sans réseau externe. Pour l’isoler, reprendre la commande de [recette serveur](RECETTE_SERVEUR.md) avec le filtre suivant. Pour rejouer aussi les quatre contrôles Chromium, installer les dépendances du projet et le navigateur de test et définir BILLING_TEST_REPLAY_BROWSER à 1 sur un poste de recette équipé de PostgreSQL 17, GoTrue et PostgREST.
+
+```sh
+python3 -m unittest discover -s tests/billing -p test_replay.py -v
+BILLING_TEST_REPLAY_BROWSER=1 python3 -m unittest discover -s tests/billing -p test_replay.py -v
+```
+
+**Limite de la démonstration.** Le socle est arrêté par des gardes sur un serveur distant. L’historique de déploiement reste intact. Le provisionnement automatique d’une branche Supabase neuve exige encore un plan de départ compatible avec les rôles gérés, les migrations déjà enregistrées et les anciennes opérations de données. La restauration du service hébergé avec ses composants externes, la PWA sur téléphone physique et la correction d’encaissement auprès de SUPER PDP restent à éprouver séparément.
+
 ## Recette Supabase temporaire du 22 décembre 2026
 
 Essai avec les composants de facturation de `899da61` sur une branche Supabase neuve en Europe, sans copie des données de production. Les contrôles portent sur le module isolé, avec PostgreSQL 17.12 et GoTrue 2.200.0. Aucun raccordement de l’application de production, du prestataire de facturation ou d’un service d’envoi.
 
 ### Installation et limites
 
-Le service de base de données était disponible. Le rejeu automatique de l’historique de Clementplane a échoué sur l’absence de `public.missions`. Le premier fichier [create_missions](../../../supabase/migrations/20260716180000_create_missions.sql) est vide et le [suivant](../../../supabase/migrations/20260716183000_adjust_missions_schema.sql) modifie immédiatement cette table. L’historique des migrations existantes n’a pas été modifié. Avant un essai du parcours complet, reconstituer le schéma initial à partir d’une référence vérifiée, sans ligne de production, et démontrer le rejeu sur une base vierge.
+Le service de base de données était disponible. Le rejeu automatique de l’historique de Clementplane a échoué sur l’absence de `public.missions`. Le premier fichier [create_missions](../../../supabase/migrations/20260716180000_create_missions.sql) est vide et le [suivant](../../../supabase/migrations/20260716183000_adjust_missions_schema.sql) modifie immédiatement cette table. L’historique des migrations existantes n’a pas été modifié. Le banc local décrit plus haut a ensuite permis de valider le rejeu sur une base vide.
 
 La branche ne contenait alors aucun utilisateur, objet stocké ou table publique. Les 41 scripts métier jusqu’au 050 ont été assemblés pour ce seul essai. Les sept dépendances minimales des missions et profils ont été isolées dans un schéma privé. Les fonctions d’identité de Supabase sont appelées avec les droits de l’appelant via deux fonctions SQL privées. L’extension pgcrypto existante reste dans son schéma d’origine. Un schéma HTTP temporaire a limité les appels aux opérations testées et à quatre vues, avec les droits de l’appelant. La référence du projet et les secrets sont absents du dépôt. Ces adaptations ne constituent pas une migration de production.
 

@@ -68,7 +68,9 @@ begin
  values(p_entity,p_command,p_document,'draft_discarded',auth.uid(),digest,result);
  return result;
 end $$;
+grant create on schema billing to billing_writer;
 alter function billing.discard_draft(uuid,uuid,uuid,integer) owner to billing_writer;
+revoke create on schema billing from billing_writer;
 create function billing_api.discard_draft(p_entity uuid,p_document uuid,p_command uuid,p_revision integer)
 returns jsonb language sql security invoker set search_path='' as $$select billing.discard_draft(p_entity,p_document,p_command,p_revision)$$;
 revoke all on function billing.discard_draft(uuid,uuid,uuid,integer),billing_api.discard_draft(uuid,uuid,uuid,integer) from public,anon,authenticated,service_role;

@@ -62,14 +62,14 @@ class GatewayTest(unittest.TestCase):
         cls.start_gateway(binary,password)
 
     @classmethod
-    def start_gateway(cls,binary,password):
+    def start_gateway(cls,binary,password,*,include_public=False):
         with socket.socket() as sock:
             sock.bind(("127.0.0.1",0))
             port = sock.getsockname()[1]
         env = {k:v for k,v in os.environ.items() if not k.startswith(("PGRST_","PG"))}
         env.update(PGRST_APP_SETTINGS_BILLING_BANK_ACTIVE="1",PGRST_APP_SETTINGS_BILLING_BANK_V1=secrets.token_hex(32),
                    PGRST_DB_URI=f"postgres://billing_test_gateway:{password}@127.0.0.1:{cls.pg.port}/postgres",
-                   PGRST_DB_PRE_REQUEST="billing_api.private_response",PGRST_DB_ANON_ROLE="anon", PGRST_DB_SCHEMAS="billing_api", PGRST_JWT_SECRET=cls.secret,
+                   PGRST_DB_PRE_REQUEST="billing_api.private_response",PGRST_DB_ANON_ROLE="anon", PGRST_DB_SCHEMAS="billing_api,public" if include_public else "billing_api", PGRST_JWT_SECRET=cls.secret,
                    PGRST_SERVER_HOST="127.0.0.1", PGRST_SERVER_PORT=str(port), PGRST_DB_CHANNEL_ENABLED="false")
         cls.base = f"http://127.0.0.1:{port}"
         cls.http = build_opener(ProxyHandler({}))

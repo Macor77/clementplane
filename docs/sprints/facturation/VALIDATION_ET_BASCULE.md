@@ -2,7 +2,9 @@
 
 **Décision au 10 décembre 2026 : développement isolé autorisé. L’ouverture aux utilisateurs attend une décision de Vincent.** Les quatre PR se relisent dans l’ordre du [programme #39](https://github.com/Macor77/clementplane/issues/39), sur la branche issue du [cadrage #44](https://github.com/Macor77/clementplane/pull/44). Aucune migration de ces candidats ne figure dans les migrations de déploiement.
 
-**Bilan exécuté localement.** 26 scénarios Python (base, API, MFA, restauration et conservation), 13 tests Node de contrat et de portabilité, 453 tests Vitest et 8 scénarios Chromium existants réussis, en plus du parcours mobile de facturation. Compilation réussie. ESLint dénombre deux avertissements préexistants dans la recherche de formateurs et la disponibilité du planning.
+**Complément du 22 décembre 2026.** [Rejeu, mission groupée et restauration sur deux serveurs locaux](PREPRODUCTION.md). Le contrôle inclut les droits, la protection contre la double facturation et la continuité de la numérotation après reprise. Le déploiement et les accès des formateurs restent fermés.
+
+**Bilan local initial.** 26 scénarios Python (base, API, MFA, restauration et conservation), 13 tests Node de contrat et de portabilité, 453 tests Vitest et 8 scénarios Chromium existants réussis, en plus du parcours mobile de facturation. Compilation réussie. ESLint dénombre deux avertissements préexistants dans la recherche de formateurs et la disponibilité du planning.
 
 ## Ce que la recette a vérifié
 

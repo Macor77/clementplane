@@ -1,3 +1,12 @@
+// A fiscal filing and its technical acknowledgement describe the same
+// receipt. Neither supplies an amount, nor can either replace a fr:212.
+export function receiptCount(codes){
+  const count=code=>codes.filter(value=>value===code).length;
+  const receipts=count('fr:212');
+  if(count('ppf:payment-received')>receipts||count('ppf:payment-received-ack')>receipts)return null;
+  return receipts;
+}
+
 // A file sent to the PPF is not itself a decision about the invoice.
 // Check the complete history, not the order of the French and fiscal events.
 export function unpairedFiscalNotice(codes) {

@@ -372,3 +372,19 @@ test('le rejet du témoin erroné exclut toute remise, tout paiement et toute co
     assert.deepEqual(f.submissions,[documents.negative.number]);
   }
 });
+
+test('les signaux fiscaux ne confirment ni ne dupliquent le versement témoin',async()=>{
+  for(const extra of [null,'ppf:payment-received','ppf:payment-received-ack']){
+    const f=priorDeposit({page:({id,data})=>{
+      if(id===11&&data.at(-1).status_code==='fr:212'){
+        for(const code of ['ppf:payment-received','ppf:payment-received-ack',extra].filter(Boolean))
+          data.push({...data[0],id:data.at(-1).id+1,status_code:code});
+      }
+      return Response.json({data,has_after:false});
+    }});
+    for(const mode of ['REPRENDRE','LIRE','REPRENDRE'])
+      assert.equal(await f.run(mode,existing),extra?'VERIFIER_75':'OK_75');
+    assert.equal(f.payments.length,1);
+    assert.equal(f.submissions.length,0);
+  }
+});

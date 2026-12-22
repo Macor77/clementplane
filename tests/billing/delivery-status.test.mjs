@@ -123,8 +123,8 @@ test('un écart partiel distingue les règlements sans retour, les retours sans 
   const item=result('mismatch',pending);
   assert.equal(item.title,'Rapprochement partiel');
   assert.match(item.detail,/45,00/);
-  assert.match(result('mismatch',{matched:2,unlinked:1}).detail,/sans règlement local/);
-  assert.match(result('matched',{matched:2}).detail,/2 règlements/);
+  assert.match(result('mismatch',{matched:2,unlinked:1},timeline('fr:203','fr:212','fr:212','fr:212')).detail,/sans règlement local/);
+  assert.match(result('matched',{matched:2},timeline('fr:203','fr:212','fr:212')).detail,/2 règlements/);
   const correction=result('correction',{reversed:1,reversed_amount:75});
   assert.match(correction.detail,/75,00/);
   assert.match(correction.detail,/plateforme/);
@@ -134,4 +134,38 @@ test('un écart partiel distingue les règlements sans retour, les retours sans 
   for(const pending_amount of [-10,null,'75','NaN',Infinity]){
     assert.equal(result('mismatch',{...pending,pending_amount}).title,'Écart d’encaissement');
   }
+});
+
+test('un décompte contradictoire ne confirme aucun règlement supplémentaire',()=>{
+  const status=(payment_check,payment_summary,...codes)=>deliveryStatus({
+    ...timeline('api:validated','fr:212',...codes),payment_check,payment_summary,history_complete:true});
+  for(const [summary,...extra] of [
+    [{matched:2}],[{matched:1},'fr:212'],[undefined,'fr:212'],[{matched:'1'}],
+    [{matched:1,pending:1,pending_amount:45}],[{matched:1,reversed:1,reversed_amount:75}],
+    [{matched:2},'ppf:payment-received','ppf:payment-received-ack'],
+  ])assert.equal(status('matched',summary,...extra).title,'Encaissement à vérifier');
+  for(const summary of [{matched:2,pending:1,pending_amount:45},{matched:1,unlinked:1},
+    {matched:1,pending:1,pending_amount:45.004}])
+    assert.equal(status('mismatch',summary).title,'Écart d’encaissement');
+  assert.match(status('mismatch',{matched:1,pending:1,pending_amount:0.29}).detail,/0,29/);
+});
+
+test('les accusés fiscaux associés ne masquent ni ne multiplient les 75 + 45 − 75',()=>{
+  const day='2026-12-17';
+  const delivery={payment_check:'correction',history_complete:true,
+    payment_summary:{reversed:1,reversed_amount:75},
+    payment_projection:[{day,cents:7500,cancelled:true},{day,cents:4500,cancelled:false}]};
+  const trace=['fr:200','fr:201','fr:202','fr:203','fr:212','fr:212'];
+  const preview=(...extra)=>correctionPreview({...delivery,...timeline(...trace,...extra)},'A','D');
+  const expected=preview();
+  assert.equal(expected.net,45);
+  const fiscal=['ppf:payment-received','ppf:payment-received-ack'];
+  assert.deepEqual(preview(...fiscal,...fiscal),expected);
+  assert.deepEqual(preview('ppf:validated','ppf:validated-ack','fr:204','fr:205','fr:211',...fiscal),expected);
+  for(const code of ['ppf:payment-received-rejected','fr:213','fr:999','ppf:refused-ack','ppf:rejected'])
+    assert.equal(preview(...fiscal,code),null);
+  for(const code of fiscal)assert.equal(preview(...fiscal,...fiscal,code),null);
+  for(const data of [{reversed_amount:75.004},{matched:2}])
+    assert.equal(correctionPreview({...delivery,...timeline(...trace),
+      payment_summary:{...delivery.payment_summary,...data}},'A','D'),null);
 });

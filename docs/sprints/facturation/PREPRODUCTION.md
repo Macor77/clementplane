@@ -1,10 +1,37 @@
 # Vérifier l’isolement de la facturation avant le pilote
 
-## Résultat du 22 décembre 2026
+## Recette Supabase temporaire du 22 décembre 2026
+
+Essai avec les composants de facturation de `899da61` sur une branche Supabase neuve en Europe, sans copie des données de production. Les contrôles portent sur le module isolé, avec PostgreSQL 17.12 et GoTrue 2.200.0. Aucun raccordement de l’application de production, du prestataire de facturation ou d’un service d’envoi.
+
+### Installation et limites
+
+Le service de base de données était disponible. Le rejeu automatique de l’historique de Clementplane a échoué sur l’absence de `public.missions`. Le premier fichier [create_missions](../../../supabase/migrations/20260716180000_create_missions.sql) est vide et le [suivant](../../../supabase/migrations/20260716183000_adjust_missions_schema.sql) modifie immédiatement cette table. L’historique des migrations existantes n’a pas été modifié. Avant un essai du parcours complet, reconstituer le schéma initial à partir d’une référence vérifiée, sans ligne de production, et démontrer le rejeu sur une base vierge.
+
+La branche ne contenait alors aucun utilisateur, objet stocké ou table publique. Les 41 scripts métier jusqu’au 050 ont été assemblés pour ce seul essai. Les sept dépendances minimales des missions et profils ont été isolées dans un schéma privé. Les fonctions d’identité de Supabase sont appelées avec les droits de l’appelant via deux fonctions SQL privées. L’extension pgcrypto existante reste dans son schéma d’origine. Un schéma HTTP temporaire a limité les appels aux opérations testées et à quatre vues, avec les droits de l’appelant. La référence du projet et les secrets sont absents du dépôt. Ces adaptations ne constituent pas une migration de production.
+
+### Résultats
+
+| Épreuve | Observation |
+| --- | --- |
+| Règles métier en transaction | Quatre factures de 300 € sur la même série. Délais successifs de 0, 30, 5 puis 30 jours. Note de ligne et service destinataire préservés. Annulation de la transaction vérifiée après export. |
+| Connexions par mot de passe | Trois comptes fictifs, deux places actives. Les trois identités et seize lectures alternées ont été contrôlées via HTTPS avec les en-têtes de confidentialité. Le troisième compte, membre sans place, ne voit aucune ligne et ne peut pas écrire. |
+| Demandes simultanées | Deux enregistrements du même brouillon puis deux confirmations avec la même référence de commande. Chaque entreprise a reçu une seule facture QA-0001. Pour le 22 décembre, échéance le jour même avec zéro jour et le 21 janvier avec le délai par défaut de 30 jours. |
+| Transmission simulée | Deux préparations du même XML et une seule réservation. Contrôle du service COMPTA et de la note de ligne. Deux demandes par opération pour les règlements de 75 € et 45 €, puis l’annulation de 75 €. Net de 45 €, solde de 255 €. Aucun envoi au prestataire. |
+| Second facteur et archives | Export refusé avec un seul facteur, puis réussi après validation TOTP sur le compte de test. PDF généré par le moteur local depuis la tâche réservée sur le serveur, déposé sur Supabase, relu par le client et retrouvé à l’identique dans l’export paginé. Le XML a passé les contrôles XSD, CEN et FNFE configurés pour le test. |
+| Restauration | Deux lots issus du serveur, restaurés dans un second coffre local puis comparés. Le premier contient quatre instantanés avec PDF reconstruits. Le second contient le PDF archivé. Le lecteur refuse une copie altérée. La restauration d’une instance Supabase complète reste à tester. |
+| Révocation individuelle | À session inchangée, disparition des données et refus de l’écriture, du PDF et d’une page d’export déjà commencé. L’autre entreprise garde ses droits. À la réactivation, PDF inchangé et prochain numéro QA-0002. |
+| Suspension générale | Les trois sessions ont perdu l’accès en lecture et en écriture. Les deux pièces émises et le PDF conservé étaient toujours présents avant la fermeture. |
+
+Supabase a relevé un chevauchement de règles de lecture des coordonnées bancaires. Le script de recette 014 sépare maintenant insertion et mise à jour. Un essai avec deux IBAN fictifs a confirmé la création, le rejeu, la modification et l’isolement entre émetteurs. Après correction, le contrôle des problèmes de niveau avertissement ou supérieur n’a renvoyé aucun élément. Les huit tables signalées à titre informatif avec filtrage actif sans règle de lecture restent fermées aux utilisateurs ordinaires.
+
+**Fin de l’essai.** Le 22 décembre, de 11 h 44 à 11 h 59 à Paris. Les trois sessions ont été déconnectées. Le contrôle final a relevé zéro session, zéro compte étranger au test et zéro coordonnée bancaire enregistrée. Suppression confirmée par Supabase puis vérifiée dans la liste des branches. Aucun changement de la branche principale ou de la branche préexistante. Les essais suivants nécessitent une nouvelle cible. Les contrôles sur téléphone réel et la validation de la transmission avec SUPER PDP restent distincts.
+
+## Essais locaux du 22 décembre 2026
 
 Quatre tests réussis sur une base jetable PostgreSQL 17 avec les scripts jusqu’au 050. Trois utilisateurs fictifs se sont connectés par mot de passe à GoTrue 2.197.0. Les deux titulaires ont chacun enregistré un brouillon via PostgREST 14.1. La répétition de la demande a renvoyé la même révision sans créer de doublon. Le retrait de la deuxième place a pris effet sur la session toujours ouverte. Le deuxième titulaire ne pouvait plus consulter, modifier ni créer de brouillon. Le premier a conservé ses droits. Ces écritures sont réservées au test local jetable. Les lectures SQL directes, le refus d’une cible inconnue et les anomalies de réponse sont également testés.
 
-La construction des URL du projet hébergé et les anomalies de transport ont été simulées. Aucun projet distant n’a été raccordé. Le contrôle n’active ni la facturation sur un hôte externe ni les envois.
+Dans ces quatre tests locaux, la construction des URL et les anomalies de transport ont été simulées. Le contrôle en lecture seule du dépôt reste sans cible par défaut. La recette hébergée ci-dessus a réutilisé les contrôles d’identité et de vues avec un adaptateur HTTP temporaire.
 
 ## Rejouer sans accès externe
 

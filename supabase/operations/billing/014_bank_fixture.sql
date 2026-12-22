@@ -18,7 +18,9 @@ create table billing.bank_audit(
 alter table billing.bank_accounts enable row level security;
 alter table billing.bank_audit enable row level security;
 create policy read_bank on billing.bank_accounts for select to billing_writer,authenticated using(billing.permitted(entity_id,false));
-create policy write_bank on billing.bank_accounts for all to billing_writer using(billing.permitted(entity_id,true)) with check(billing.permitted(entity_id,true));
+-- A write policy for ALL would also participate in each SELECT.
+create policy insert_bank on billing.bank_accounts for insert to billing_writer with check(billing.permitted(entity_id,true));
+create policy update_bank on billing.bank_accounts for update to billing_writer using(billing.permitted(entity_id,true)) with check(billing.permitted(entity_id,true));
 create policy bank_audit_read on billing.bank_audit for select to billing_writer using(billing.permitted(entity_id,false));
 create policy bank_audit_write on billing.bank_audit for insert to billing_writer with check(billing.permitted(entity_id,true) and actor=auth.uid());
 create trigger preserve_bank_audit before update or delete on billing.bank_audit for each row execute function billing.guard_history();

@@ -1966,6 +1966,18 @@ class BillingTest(unittest.TestCase):
             with self.assertRaisesRegex(psycopg.Error,"COMMAND_CONFLICT"),conn.transaction():
                 dispatch("main@example.invalid",[])
 
+    def test_bank_select_has_one_policy_and_writes_stay_scoped(self):
+        with self.pg.connect() as conn:
+            rules = conn.execute("""select cmd from pg_policies
+                where schemaname='billing' and tablename='bank_accounts'
+                  and 'billing_writer'=any(roles) order by cmd""").fetchall()
+            self.assertEqual(rules, [('INSERT',), ('SELECT',), ('UPDATE',)])
+            self.assertFalse(value(conn, "select has_table_privilege('billing_writer','billing.bank_accounts','DELETE')"))
+        with self.as_user(self.reader) as conn:
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege), conn.transaction():
+                value(conn,"select billing_api.set_fixture_bank(%s,%s,0,'FR4900000000000000000000001')",
+                      (self.entity,uuid4()))
+
     def test_bank_key_rotation_and_scope(self):
         import secrets
         keys=[secrets.token_hex(32) for _ in range(2)]

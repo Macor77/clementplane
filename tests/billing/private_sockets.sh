@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # From the checkout root, after building billing-test. No Compose project,
-# TCP listener, cloud configuration, production mount or persistent volume.
+# published port, cloud configuration, production mount or persistent volume.
 set -euo pipefail
 image=$(docker image inspect --format '{{.Id}}' billing-test)
 tmp=$(mktemp -d /dev/shm/cp-intake-XXXXXXXXXXXX)

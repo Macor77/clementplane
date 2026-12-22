@@ -13,6 +13,7 @@ from phone_backend import _auth, _request, _rest, _service_roles
 from preview_restore import rehearsal
 from test_account_recovery import financial
 from test_evidence_intake import attachment, sign_in, LOCAL_SERVICES
+from test_pdf_disaster_recovery import enroll
 
 
 @unittest.skipUnless(LOCAL_SERVICES, "Configurer les services locaux de recette")
@@ -96,3 +97,41 @@ class PreviewRestoreTest(unittest.TestCase):
                 select (select count(*) from billing.pdf_jobs),(select count(*) from auth.sessions),
                        (select count(*) from billing.dispatches),(select count(*) from cp_rehearsal.email_logs)
                 """).fetchone(), (0,0,0,0))
+
+    def test_second_factor_and_suspension_mid_export(self):
+        image = self.copy
+        ids = image.files
+        scope = {"p_entity": ids["entity"]}
+        with fresh() as (target, conn), ExitStack() as stack:
+            self.install(conn, image.sql)
+            auth_password, rest_password = _service_roles(target)
+            jwt = secrets.token_urlsafe(48)
+            auth = _auth(stack, target, auth_password, jwt, signup=False)
+            owner, other = (sign_in(auth, account) for account in image.accounts)
+            api = _rest(stack, target, rest_password, jwt, owner, expected_numbers=())
+            conn.execute("update billing.pilot_control set enabled=true")
+            with self.assertRaisesRegex(RuntimeError, r"HTTP 403$"):
+                financial(api, owner, "/rpc/export_begin", scope)
+            owner = enroll(auth, owner)
+            ticket = financial(api, owner, "/rpc/export_begin", scope)
+            bundle = ticket["bundle"]
+            parts = []
+            for name, key, digest in (("archives", "document", "archive_sha256"),
+                                      ("pdf_copies", "document", "pdf_sha256"),
+                                      ("evidence", "evidence", "evidence_sha256")):
+                [ref] = [row["base64"] for row in bundle[name] if row["document_id"] == ids["document"]]
+                self.assertEqual((ref["id"], ref["sha256"]), (ids[key], ids[digest]))
+                parts.append({"section": name, "id": ids[key], "offset": 0, "length": ref["bytes"],
+                              "sha256": ids[digest]})
+            query = {**scope, "p_export": ticket["export_id"], "p_items": parts}
+            page = financial(api, owner, "/rpc/export_page", query)
+            self.assertEqual(len(page["items"]), len(parts))
+            for request, item in zip(parts, page["items"], strict=True):
+                self.assertEqual((item["id"], item["section"]), (request["id"], request["section"]))
+                self.assertEqual(sha256(base64.b64decode(item["base64"])).hexdigest(), request["sha256"])
+            with self.assertRaisesRegex(RuntimeError, r"HTTP 403$"):
+                financial(api, other, "/rpc/export_page", query)
+            conn.execute("update billing.pilot_control set enabled=false")
+            with self.assertRaisesRegex(RuntimeError, r"HTTP 403$"):
+                financial(api, owner, "/rpc/export_page", query)
+            self.assertEqual(conn.execute("select count(*) from billing.export_log").fetchone(), (1,))

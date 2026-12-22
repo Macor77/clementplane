@@ -1,3 +1,7 @@
+## 22 décembre 2026 · Envoi principal et autres modes de partage
+
+L’envoi par e-mail se termine par une confirmation explicite. Les deux menus suivants sont fermés par défaut. Le PDF reprend les mois et le commentaire du formulaire avec son propre choix de destinataire. La publication publique garde son mois, ses compétences et son texte. Les tests simulent l’envoi et vérifient les téléchargements PDF et PNG sur mobile et ordinateur. Les services d’envoi et les règles de confidentialité restent inchangés.
+
 ## 22 décembre 2026 · Choix des OF sous les mois à partager
 
 Le menu « Choisir mes OF » reste fermé à l’ouverture de la page. Sa flèche indique si la liste est dépliée. Le carnet et les derniers partages restent accessibles séparément. Les tests couvrent la sélection tactile et au clavier, la conservation des choix et le blocage des envois trop rapprochés. Les règles d’envoi et le PDF restent inchangés.

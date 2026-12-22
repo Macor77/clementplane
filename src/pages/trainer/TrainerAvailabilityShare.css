@@ -1,0 +1,240 @@
+.trainer-share-page .share-email { margin-top: 14px; }
+.share-email__intro {
+  margin: 0 0 16px;
+  color: #344054;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.share-email__intro strong { color: #1e3a8a; }
+.share-privacy { font-size: 13px; color: #475569; }
+.share-privacy summary {
+  width: fit-content;
+  padding: 9px 0;
+  color: #1e40af;
+  font-weight: 600;
+  cursor: pointer;
+}
+.share-privacy p { margin: 0 0 12px; line-height: 1.5; }
+.share-comment { margin-top: 6px; overflow-wrap: anywhere; }
+.share-comment__heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.share-comment__heading label { font-size: 15px; font-weight: 700; }
+.share-comment__heading span, .share-comment small,
+.share-alternatives small {
+  color: #526179;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.share-comment textarea,
+.share-field :is(input, select, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  color: #101828;
+  background: white;
+  padding: 9px 11px;
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.4;
+  resize: vertical;
+}
+.share-comment textarea { margin-bottom: 4px; font-size: 14px; }
+.share-comment__customize,
+.share-social__skills label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #344054;
+  cursor: pointer;
+}
+.share-comment__customize input, .share-social__skills input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: #1d4ed8;
+}
+.share-comment__individual {
+  display: block;
+  padding: 12px;
+  margin: 5px 0;
+  border-radius: 10px;
+  background: #f1f5f9;
+  font-size: 14px;
+  font-weight: 600;
+}
+.share-comment__individual textarea { margin-top: 5px; }
+.share-comment__individual small { display: block; text-align: right; }
+
+.share-email__finish { margin-top: 12px; text-align: center; }
+.share-email__finish .share-email__send {
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 14px;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 750;
+  border: 0;
+  border-radius: 11px;
+  background: #1d4ed8;
+  color: white;
+  box-shadow: 0 3px 7px #1d4ed82e;
+}
+.share-email__send svg { flex: none; }
+.share-email__finish .share-email__send:enabled:hover { background: #1e40af; }
+.share-email__finish .share-email__send:disabled {
+  background: #e1e9fa;
+  color: #455e87;
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
+}
+.share-email__finish p {
+  margin: 8px 0 0;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.share-confirm {
+  width: min(500px, calc(100vw - 32px));
+  max-width: 100%;
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: none;
+  padding: 0;
+  border-radius: 16px;
+  color: #344054;
+  box-shadow: 0 24px 70px #0f172a47;
+}
+.share-confirm::backdrop { background: #0f172a8c; }
+.share-confirm__body {
+  padding: 20px;
+  display: grid;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.share-confirm p, .share-confirm h2 { margin: 0; }
+.share-confirm .page-eyebrow { color: #1d4ed8; }
+.share-confirm h2 { color: #101828; line-height: 1.2; font-size: 22px; }
+.share-confirm__recap {
+  background: #f1f5f9;
+  border-radius: 10px;
+  padding: 12px;
+}
+.share-confirm__copy {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.share-confirm__copy input { margin: 0; width: 18px; height: 18px; flex: none; }
+.share-confirm small { color: #475569; font-size: 13px; }
+.share-confirm__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.share-confirm__actions button { flex: 1 1 auto; min-height: 46px; }
+.share-confirm__actions .button--primary { color: white; background: #1d4ed8; }
+.share-confirm__actions .button--primary:hover { background: #1e40af; }
+
+.share-alternatives { margin: 25px 0 18px; }
+.share-alternatives h2 { text-wrap: balance; margin: 0 0 12px; font-size: 18px; line-height: 1.4; }
+.share-alternatives__choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+.share-alternatives details {
+  min-width: 0;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+}
+.share-alternatives summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 14px 18px;
+  border-radius: inherit;
+  cursor: pointer;
+  list-style: none;
+  color: #1e3a8a;
+  font-size: 15px;
+  font-weight: 700;
+}
+.share-alternatives summary::-webkit-details-marker { display: none; }
+.share-alternatives summary:hover, .share-alternatives details[open] summary { background: #eff6ff; }
+.share-alternatives summary::after {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+.share-alternatives details[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.trainer-share-page :is(button, summary, select, textarea, input):focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 3px;
+}
+.share-alternatives__body {
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.share-alternatives__body p { margin: 0; }
+.share-alternatives__body .button { min-height: 44px; padding: 8px 12px; }
+.share-field { display: grid; gap: 5px; grid-template-columns: minmax(0, 1fr); font-weight: 700; color: #101828; }
+.share-social__skills { margin: 0; padding: 0; border: 0; min-width: 0; }
+.share-social__skills legend { padding: 0; font-weight: 700; color: #101828; }
+.share-social__skills label { display: inline-flex; margin-right: 14px; }
+.share-social__reset {
+  justify-self: start;
+  border: none;
+  color: #1d4ed8;
+  text-decoration: underline;
+  background: transparent;
+  cursor: pointer;
+  margin: -12px 0 -6px;
+  padding: 8px 0;
+  font: inherit;
+}
+.share-social__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-social__actions button { flex: 1 1 auto; }
+.trainer-share-page .share-feedback { color: #166534; font-weight: 600; }
+.trainer-share-page .share-feedback--error { color: #b42318; font-weight: 600; }
+
+@media (max-width: 960px) {
+  .share-alternatives__choices { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .share-alternatives h2 { font-size: 17px; }
+  .share-alternatives summary { padding: 12px 14px; }
+  .share-email__finish .share-email__send { font-size: 16px; }
+  .share-comment textarea { font-size: 16px; }
+  .share-email__intro { font-size: 14px; }
+}

@@ -28,6 +28,7 @@ import {
 
 import { useAuth } from '../../context/AuthContext';
 import { getMyTrainerProfile } from '../../services/trainerProfileService';
+import './TrainerAvailabilityShare.css';
 
 
 const EMPTY_FORM = {
@@ -1459,10 +1460,7 @@ export default function TrainerAvailabilityShare() {
     setSendingShare,
   ] = useState(false);
 
-  const [
-    sendConfirmOpen,
-    setSendConfirmOpen,
-  ] = useState(false);
+  const sendDialog = useRef(null);
 
   const [
     sendMessage,
@@ -2022,9 +2020,7 @@ export default function TrainerAvailabilityShare() {
         return;
       }
 
-      setSendConfirmOpen(
-        true,
-      );
+      sendDialog.current.showModal();
     };
 
 
@@ -2082,19 +2078,17 @@ export default function TrainerAvailabilityShare() {
           }
         }
 
-        setSendConfirmOpen(
-          false,
-        );
+        sendDialog.current?.close();
 
         if (
           sentCount > 0
         ) {
           setSendMessage(
-            `${sentCount} e-mail${
+            `${failures.length ? '' : 'C’est fait ! '}${sentCount} e-mail${
               sentCount > 1
                 ? 's'
                 : ''
-            } transmis au service d'envoi. Le statut de livraison sera mis à jour dès le retour de Brevo.`,
+            } transmis au service d’envoi. Tu peux suivre la livraison dans « Carnet d’OF et derniers partages ».`,
           );
         }
 
@@ -2172,7 +2166,7 @@ export default function TrainerAvailabilityShare() {
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
         setPdfMessage(
-          `PDF personnalisé pour ${pdfContact.organization_name} généré. Vous pouvez l'envoyer librement depuis votre propre messagerie.`,
+          `PDF généré pour ${pdfContact.organization_name}. Tu peux l’envoyer depuis ta messagerie.`,
         );
       } catch (downloadError) {
         console.error('Erreur génération PDF :', downloadError);
@@ -2188,6 +2182,8 @@ export default function TrainerAvailabilityShare() {
 
   const togglePublicSkill =
     (skill) => {
+      setPublicShareError('');
+      setPublicShareMessage('');
       setSelectedPublicSkills(
         (current) => {
           if (
@@ -2206,7 +2202,7 @@ export default function TrainerAvailabilityShare() {
             4
           ) {
             setPublicShareError(
-              'Vous pouvez mettre en avant jusqu’à 4 compétences sur le visuel.',
+              'Tu peux mettre en avant jusqu’à 4 compétences sur le visuel.',
             );
 
             return current;
@@ -2501,7 +2497,10 @@ export default function TrainerAvailabilityShare() {
 
   const toggleMonth =
     (key) => {
-
+      setSendMessage('');
+      setSendError('');
+      setPdfMessage('');
+      setPdfError('');
       setSelectedMonths(
         (current) => {
           if (
@@ -2539,28 +2538,18 @@ export default function TrainerAvailabilityShare() {
   return (
     <div className="page-container trainer-share-page">
       <div className="page-heading">
-        <div>
-          <h1>
-            Partager mes disponibilités
-          </h1>
-
-        </div>
+        <h1>Partager mes disponibilités</h1>
       </div>
 
-
-
-
-      <div
-        className="panel-card"
-        style={{
-          marginTop: 14,
-        }}
-      >
+      <section className="panel-card share-email" aria-label="Envoi par e-mail">
+        <p className="share-email__intro">
+          Après ta confirmation, Clementplane envoie ton planning <strong>par e-mail à chaque OF choisi</strong>.
+        </p>
         {loading && contacts.length === 0 ? (
-          <p>Chargement de vos organismes…</p>
+          <p>Chargement des organismes…</p>
         ) : contacts.length === 0 ? (
           <div>
-            <p>{error || 'Ajoutez un organisme à votre carnet pour préparer un partage.'}</p>
+            <p>{error || 'Ajoute un organisme à ton carnet pour envoyer tes disponibilités par e-mail.'}</p>
             {error && <button className="button" onClick={loadContacts}>Réessayer</button>}
             <button className="button button--soft" onClick={() => navigate('/formateur/mes-of')}>Gérer mes OF</button>
           </div>
@@ -2580,7 +2569,7 @@ export default function TrainerAvailabilityShare() {
                   );
                 })}
               </div>
-              <small>Gardez au moins un mois coché.</small>
+              <small>Garde au moins un mois coché.</small>
             </fieldset>
 
             <details className="share-recipients">
@@ -2624,338 +2613,216 @@ export default function TrainerAvailabilityShare() {
               </div>
             </details>
 
-            <p>Chaque OF reçoit un e-mail individuel avec votre planning pour les mois cochés.
-              Il voit vos disponibilités, les jours non renseignés et ses propres missions ou options.
-              Une mission avec un autre OF apparaît comme « Indisponible ». Les autres partenaires restent anonymes.</p>
-            <div
-              ref={shareCommentEditor}
-              data-trainer-editor
-              style={{
-                marginTop: 12,
-                padding: '12px 14px',
-                borderRadius: 12,
-                border: '1px solid #e2e8f0',
-                background: '#ffffff',
-              }}
-            >
-              <div
-                style={{
-                  fontWeight: 800,
-                  marginBottom: 5,
-                }}
-              >
-                Ajouter un commentaire au partage
-                <span
-                  style={{
-                    marginLeft: 5,
-                    color: '#94a3b8',
-                    fontWeight: 600,
-                    fontSize: 11,
-                  }}
-                >
-                  (facultatif)
-                </span>
-              </div>
-
-              <p
-                style={{
-                  margin: '0 0 8px',
-                  fontSize: 11,
-                  lineHeight: 1.45,
-                  color: '#64748b',
-                }}
-              >
-                Ce message sera ajouté dans le corps de l'e-mail et dans le PDF personnalisé.
+            <details className="share-privacy">
+              <summary>Que voient mes OF ?</summary>
+              <p>
+                Chaque OF voit tes disponibilités, les jours non renseignés et ses propres missions ou options.
+                Tes missions avec d’autres OF apparaissent comme « Indisponible ». Les noms de tes autres partenaires restent privés.
               </p>
+            </details>
 
-              <textarea
-                value={
-                  commonShareMessage
-                }
-                onChange={(
-                  event,
-                ) =>
-                  setCommonShareMessage(
-                    event.target.value,
-                  )
-                }
-                maxLength={1500}
-                rows={3}
-                placeholder="Ex. Je suis particulièrement disponible sur la deuxième quinzaine du mois. N'hésitez pas à me contacter."
-                style={{
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  resize: 'vertical',
-                }}
-              />
-
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  marginTop: 5,
-                  fontSize: 10,
-                  color: '#94a3b8',
-                }}
-              >
-                <span>
-                  Message commun à tous les destinataires
-                </span>
-                <span>
-                  {commonShareMessage.length}/1500
-                </span>
+            <div className="share-comment" ref={shareCommentEditor} data-trainer-editor
+              onChange={() => {
+                setSendMessage('');
+                setPdfMessage('');
+              }}>
+              <div className="share-comment__heading">
+                <label htmlFor="share-comment">Commentaire <span>(facultatif)</span></label>
+                <small>{commonShareMessage.length}/1500</small>
               </div>
-
-              {selectedContactIds.length > 0 ? (
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 7,
-                    marginTop: 10,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: '#475569',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={
-                      customizeMessages
-                    }
-                    onChange={(
-                      event,
-                    ) =>
-                      setCustomizeMessages(
-                        event.target.checked,
-                      )
-                    }
-                  />
-                  Personnaliser le message pour certains destinataires
+              <textarea
+                id="share-comment"
+                value={commonShareMessage}
+                onChange={event => setCommonShareMessage(event.target.value)}
+                maxLength={1500}
+                rows={2}
+                placeholder="Ex. Je suis disponible le matin."
+              />
+              {selectedContactIds.length > 0 && (
+                <label className="share-comment__customize">
+                  <input type="checkbox" checked={customizeMessages}
+                    onChange={event => setCustomizeMessages(event.target.checked)} />
+                  Personnaliser le message par OF
                 </label>
-              ) : null}
-
-              {customizeMessages &&
-              selectedContacts.length >
-                0 ? (
-                <div
-                  style={{
-                    display: 'grid',
-                    gap: 9,
-                    marginTop: 10,
-                  }}
-                >
-                  {selectedContacts.map(
-                    (contact) => (
-                      <div
-                        key={
-                          contact.id
-                        }
-                        style={{
-                          padding: 10,
-                          border:
-                            '1px solid #e2e8f0',
-                          borderRadius: 9,
-                          background:
-                            '#f8fafc',
-                        }}
-                      >
-                        <label
-                          style={{
-                            display:
-                              'grid',
-                            gap: 5,
-                            fontSize:
-                              11,
-                            fontWeight:
-                              800,
-                            color:
-                              '#334155',
-                          }}
-                        >
-                          {
-                            contact.organization_name
-                          }
-                          <textarea
-                            value={
-                              customMessagesByContact[
-                                contact.id
-                              ] || ''
-                            }
-                            onChange={(
-                              event,
-                            ) =>
-                              setCustomMessagesByContact(
-                                (
-                                  current,
-                                ) => ({
-                                  ...current,
-                                  [
-                                    contact.id
-                                  ]:
-                                    event
-                                      .target
-                                      .value,
-                                }),
-                              )
-                            }
-                            maxLength={
-                              1500
-                            }
-                            rows={2}
-                            placeholder={
-                              commonShareMessage
-                                ? 'Laissez vide pour utiliser le message commun.'
-                                : 'Message spécifique à cet organisme.'
-                            }
-                            style={{
-                              width:
-                                '100%',
-                              boxSizing:
-                                'border-box',
-                              resize:
-                                'vertical',
-                              background:
-                                '#ffffff',
-                            }}
-                          />
-                        </label>
-
-                        <div
-                          style={{
-                            marginTop:
-                              4,
-                            textAlign:
-                              'right',
-                            fontSize:
-                              9,
-                            color:
-                              '#94a3b8',
-                          }}
-                        >
-                          {String(
-                            customMessagesByContact[
-                              contact.id
-                            ] || '',
-                          ).length}
-                          /1500
-                        </div>
-                      </div>
-                    ),
-                  )}
-                </div>
-              ) : null}
+              )}
+              {customizeMessages && selectedContacts.map(contact => (
+                <label className="share-comment__individual" key={contact.id}>
+                  <span>{contact.organization_name}</span>
+                  <textarea
+                    value={customMessagesByContact[contact.id] || ''}
+                    onChange={event => setCustomMessagesByContact(current => ({
+                      ...current, [contact.id]: event.target.value,
+                    }))}
+                    maxLength={1500}
+                    rows={2}
+                    placeholder={commonShareMessage
+                      ? 'Laisse vide pour utiliser le message commun.'
+                      : 'Message spécifique à cet organisme.'}
+                  />
+                  <small>{(customMessagesByContact[contact.id] || '').length}/1500</small>
+                </label>
+              ))}
             </div>
 
-
-            <div className="share-delivery-options">
-              <div
-                style={{
-                  padding: '12px 14px',
-                  borderRadius: 12,
-                  border: '1px solid #dbeafe',
-                  background: '#ffffff',
-                }}
+            <div className="share-email__finish">
+              <button
+                className="button button--primary share-email__send"
+                aria-haspopup="dialog"
+                type="button"
+                onClick={openSendConfirmation}
+                disabled={sendingShare || selectedContactIds.length === 0}
+                aria-describedby="share-email-next"
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 12,
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div>
-                    <strong>1. Envoyer par e-mail avec Clementplane</strong>
-                    <div style={{ marginTop: 3, fontSize: 11, color: '#64748b' }}>
-                      {selectedContacts.length
-                        ? `Vous allez partager vos disponibilités pour ${formatSharedMonths(selectedMonths)} avec ${recipientSummary}.`
-                        : 'Sélectionnez un destinataire dans « Choisir mes OF ».'}
-                    </div>
-                  </div>
-
-                  <button
-                    className="button"
-                    type="button"
-                    onClick={openSendConfirmation}
-                    disabled={sendingShare || selectedContactIds.length === 0}
-                  >
-                    Partager mes disponibilités
-                  </button>
-                </div>
-
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M22 2 9 15M22 2l-7 20-6-7-7-6z" />
+                </svg>
+                Partager mes disponibilités
+              </button>
+              <div id="share-email-next" role="status">
                 {sendMessage ? (
-                  <div style={{ marginTop: 9, color: '#15803d', fontSize: 11, fontWeight: 700 }}>
-                    {sendMessage}
-                  </div>
-                ) : null}
-
-                {sendError ? (
-                  <div style={{ marginTop: 9, color: '#b42318', fontSize: 11, fontWeight: 700 }}>
-                    {sendError}
-                  </div>
-                ) : null}
+                  <p className="share-feedback">{sendMessage}</p>
+                ) : !sendError && (
+                  <p>{selectedContactIds.length
+                    ? 'Confirme ensuite l’envoi et c’est terminé !'
+                    : 'Sélectionne au moins un destinataire dans « Choisir mes OF ».'}</p>
+                )}
               </div>
+              {sendError && <p className="share-feedback--error" role="alert">{sendError}</p>}
+            </div>
+          </>
+        )}
+      </section>
 
-              <div
-                style={{
-                  padding: '12px 14px',
-                  borderRadius: 12,
-                  border: '1px solid #e2e8f0',
-                  background: '#f8fafc',
-                }}
-              >
-                <div style={{ fontWeight: 800 }}>2. Télécharger un PDF personnalisé</div>
-                <p style={{ margin: '4px 0 10px', fontSize: 11, color: '#64748b', lineHeight: 1.45 }}>
-                  Le PDF reste disponible à tout moment, même pendant le délai de 20 jours. Vous pouvez ensuite l'envoyer vous-même depuis votre propre messagerie.
-                </p>
+      <section className="share-alternatives" aria-labelledby="share-alternatives-title">
+        <h2 id="share-alternatives-title">Tu peux aussi partager tes disponibilités autrement</h2>
+        <div className="share-alternatives__choices">
+          <details className="share-social">
+            <summary>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="1.8" aria-hidden="true">
+                <circle cx="6" cy="12" r="3" /><circle cx="18" cy="5" r="3" />
+                <circle cx="18" cy="19" r="3" /><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4" />
+              </svg>
+              Partager sur les réseaux sociaux
+            </summary>
+            <div className="share-alternatives__body">
+              <p>
+                Prépare un visuel et un texte pour LinkedIn, Facebook, Instagram ou un autre réseau.
+                Tes missions apparaissent comme indisponibles. Tes OF et tes options restent privés.
+              </p>
+              <label className="share-field">
+                Mois à partager
+                <input type="month" value={publicShareMonth}
+                  onChange={event => {
+                    setPublicShareMonth(event.target.value);
+                    setPublicShareMessage('');
+                    setPublicShareError('');
+                  }} />
+              </label>
+              {publicSkills.length > 0 ? (
+                <fieldset className="share-social__skills">
+                  <legend>Compétences à afficher sur le visuel (4 maximum)</legend>
+                  {publicSkills.map(skill => (
+                    <label key={skill}>
+                      <input type="checkbox" checked={selectedPublicSkills.includes(skill)}
+                        onChange={() => togglePublicSkill(skill)} />
+                      {skill}
+                    </label>
+                  ))}
+                </fieldset>
+              ) : (
+                <small>Aucune compétence renseignée sur ton profil Clementplane.</small>
+              )}
+              <label className="share-field">
+                Texte de la publication
+                <textarea
+                  ref={publicationEditor}
+                  data-trainer-editor
+                  value={publicPostText}
+                  onChange={event => {
+                    setPublicPostText(event.target.value);
+                    setPublicPostTextDirty(true);
+                    setPublicShareMessage('');
+                    setPublicShareError('');
+                  }}
+                  rows={7}
+                />
+              </label>
+              <button type="button" className="share-social__reset" onClick={resetPublicPostText}>
+                Réinitialiser le texte proposé
+              </button>
+              <div className="share-social__actions">
+                <button type="button" className="button button--soft"
+                  onClick={downloadPublicShareVisual} disabled={publicShareLoading}>
+                  {publicShareLoading ? 'Préparation…' : 'Télécharger le visuel'}
+                </button>
+                <button type="button" className="button button--soft"
+                  onClick={copyPublicShareText} disabled={publicShareLoading}>
+                  Copier le texte de publication
+                </button>
+                {'share' in navigator && (
+                  <button type="button" className="button button--soft"
+                    onClick={nativePublicShare} disabled={publicShareLoading}>
+                    Partager
+                  </button>
+                )}
+              </div>
+              {publicShareMessage && <p className="share-feedback" role="status">{publicShareMessage}</p>}
+              {publicShareError && <p className="share-feedback--error" role="alert">{publicShareError}</p>}
+            </div>
+          </details>
 
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <label className="share-pdf-contact">
+          <details className="share-pdf">
+            <summary>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M14 2H5v20h14V7l-5-5v5h5M12 10v8m-3-3 3 3 3-3" />
+              </svg>
+              Télécharger un PDF personnalisé
+            </summary>
+            <div className="share-alternatives__body">
+              {contacts.length > 0 ? (
+                <>
+                  <p>
+                    Télécharge tes disponibilités pour l’OF de ton choix, puis envoie-lui le PDF toi-même.
+                    Le PDF reste disponible pendant le délai de 20 jours entre deux envois par e-mail.
+                  </p>
+                  <label className="share-field">
                     PDF pour
-                    <select
-                      value={pdfContactId}
-                      onChange={(event) => setPdfContactId(event.target.value)}
-                    >
-                      {contacts.map((contact) => (
-                        <option key={contact.id} value={contact.id}>
-                          {contact.organization_name}
-                        </option>
+                    <select value={pdfContactId} onChange={event => {
+                      setPdfContactId(event.target.value);
+                      setPdfMessage('');
+                      setPdfError('');
+                    }}>
+                      {contacts.map(contact => (
+                        <option key={contact.id} value={contact.id}>{contact.organization_name}</option>
                       ))}
                     </select>
                   </label>
-
-                  <button
-                    className="button button--soft"
-                    type="button"
-                    onClick={downloadAvailabilityPdf}
-                    disabled={pdfLoading || selectedMonths.length === 0 || !pdfContactId}
-                  >
+                  <p>Le PDF reprend les mois cochés en haut de page
+                    {' '}<strong>({formatSharedMonths(selectedMonths)})</strong> et ton éventuel commentaire.</p>
+                  <button className="button button--soft" type="button" onClick={downloadAvailabilityPdf}
+                    disabled={pdfLoading || selectedMonths.length === 0 || !pdfContactId}>
                     {pdfLoading ? 'Génération du PDF…' : 'Télécharger le PDF'}
                   </button>
-                </div>
-
-                {pdfMessage ? (
-                  <div style={{ marginTop: 9, color: '#15803d', fontSize: 11, fontWeight: 700 }}>
-                    {pdfMessage}
-                  </div>
-                ) : null}
-
-                {pdfError ? (
-                  <div style={{ marginTop: 9, color: '#b42318', fontSize: 11, fontWeight: 700 }}>
-                    {pdfError}
-                  </div>
-                ) : null}
-              </div>
+                  {pdfMessage && <p className="share-feedback" role="status">{pdfMessage}</p>}
+                  {pdfError && <p className="share-feedback--error" role="alert">{pdfError}</p>}
+                </>
+              ) : loading ? (
+                <p>Chargement des organismes…</p>
+              ) : (
+                <>
+                  <p>{error || 'Ajoute un organisme à ton carnet pour personnaliser ton PDF.'}</p>
+                  {error
+                    ? <button className="button" onClick={loadContacts}>Réessayer</button>
+                    : <button className="button button--soft" onClick={inviteOrganization}>Ajouter un OF</button>}
+                </>
+              )}
             </div>
-
-          </>
-        )}
-      </div>
-
+          </details>
+        </div>
+      </section>
 
       <details className="panel-card share-directory">
         <summary>Carnet d’OF et derniers partages ({contacts.length})</summary>
@@ -3424,596 +3291,52 @@ export default function TrainerAvailabilityShare() {
         ) : null}
       </details>
 
-      <section
-        className="card"
-        style={{
-          marginTop: 14,
+      <dialog
+        ref={sendDialog}
+        className="share-confirm"
+        aria-labelledby="send-share-title"
+        onCancel={event => {
+          if (sendingShare) event.preventDefault();
+        }}
+        onClick={event => {
+          if (!sendingShare && event.target === event.currentTarget) sendDialog.current.close();
         }}
       >
-        <p
-          className="page-eyebrow"
-          style={{
-            marginTop: 0,
-          }}
-        >
-          PARTAGE PUBLIC
-        </p>
-
-        <h2
-          style={{
-            marginBottom: 6,
-          }}
-        >
-          3. Partager sur les réseaux sociaux
-        </h2>
-
-        <p
-          style={{
-            margin:
-              '0 0 12px',
-            color:
-              '#64748b',
-            fontSize: 12,
-            lineHeight: 1.5,
-          }}
-        >
-          Créez un visuel professionnel de vos disponibilités à publier sur LinkedIn, Facebook, Instagram, TikTok ou ailleurs. Aucune information sur les organismes ou les options en cours n'est affichée publiquement.
-        </p>
-
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns:
-              'minmax(180px, 260px) 1fr',
-            gap: 14,
-            alignItems: 'end',
-          }}
-        >
-          <label
-            style={{
-              display: 'grid',
-              gap: 5,
-              fontSize: 11,
-              fontWeight: 800,
-              color: '#334155',
-            }}
-          >
-            Mois à partager
-            <input
-              type="month"
-              value={
-                publicShareMonth
-              }
-              onChange={(
-                event,
-              ) =>
-                setPublicShareMonth(
-                  event.target.value,
-                )
-              }
-            />
+        <div className="share-confirm__body">
+          <p className="page-eyebrow">Dernière étape</p>
+          <h2 id="send-share-title">Envoyer par e-mail&nbsp;?</h2>
+          <p>Clementplane enverra un e-mail individuel à chaque destinataire.</p>
+          <div className="share-confirm__recap">
+            <div>
+              <strong>{selectedContacts.length > 1 ? 'Destinataires' : 'Destinataire'} · </strong>
+              {selectedContacts.map(contact => contact.organization_name).join(', ')}
+            </div>
+            <div>
+              <strong>Mois · </strong>{formatSharedMonths(selectedMonths)}
+            </div>
+            {(commonShareMessage.trim() || (customizeMessages && selectedContacts.some(contact =>
+              customMessagesByContact[contact.id]?.trim()))) && (
+              <div><strong>Message · </strong>Inclus dans l’envoi{customizeMessages && ' selon tes choix par OF'}</div>
+            )}
+          </div>
+          <label className="share-confirm__copy">
+            <input type="checkbox" checked={copyToSender} disabled={sendingShare}
+              onChange={event => setCopyToSender(event.target.checked)} />
+            Recevoir une copie de cet e-mail
           </label>
-
-          <div
-            style={{
-              padding:
-                '10px 12px',
-              borderRadius: 10,
-              background:
-                '#f8fbff',
-              border:
-                '1px solid #dbeafe',
-              color:
-                '#475569',
-              fontSize: 11,
-              lineHeight: 1.45,
-            }}
-          >
-            <strong>
-              Mes disponibilités évoluent. Mon planning aussi.
-            </strong>{' '}
-            Je les partage simplement avec Clementplane.
-          </div>
-        </div>
-
-        <div
-          style={{
-            marginTop: 12,
-          }}
-        >
-          <div
-            style={{
-              fontWeight: 800,
-              marginBottom: 5,
-              fontSize: 11,
-              color: '#334155',
-            }}
-          >
-            Compétences à mettre en avant
-          </div>
-
-          {publicSkills.length > 0 ? (
-            <>
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: 7,
-                }}
-              >
-                {publicSkills.map(
-                  (skill) => {
-                    const selected =
-                      selectedPublicSkills.includes(
-                        skill,
-                      );
-
-                    return (
-                      <label
-                        key={
-                          skill
-                        }
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          padding: '6px 8px',
-                          borderRadius: 9,
-                          border: selected
-                            ? '1px solid #93c5fd'
-                            : '1px solid #e2e8f0',
-                          background: selected
-                            ? '#eff6ff'
-                            : '#ffffff',
-                          cursor: 'pointer',
-                          fontSize: 10.5,
-                          fontWeight: 700,
-                          color: '#334155',
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={
-                            selected
-                          }
-                          onChange={() =>
-                            togglePublicSkill(
-                              skill,
-                            )
-                          }
-                        />
-                        {
-                          skill
-                        }
-                      </label>
-                    );
-                  },
-                )}
-              </div>
-
-              <div
-                style={{
-                  marginTop: 5,
-                  fontSize: 9.5,
-                  color: '#94a3b8',
-                }}
-              >
-                Jusqu'à 4 compétences peuvent apparaître sur le visuel. Votre sélection concerne uniquement cette publication.
-              </div>
-            </>
-          ) : (
-            <div
-              style={{
-                padding: '8px 10px',
-                borderRadius: 9,
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                fontSize: 10.5,
-                color: '#64748b',
-              }}
-            >
-              Aucune compétence n'est renseignée sur votre profil Clementplane.
-            </div>
-          )}
-        </div>
-
-        <div
-          style={{
-            marginTop: 12,
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-              marginBottom: 5,
-            }}
-          >
-            <div
-              style={{
-                fontWeight: 800,
-                fontSize: 11,
-                color: '#334155',
-              }}
-            >
-              Texte de la publication
-            </div>
-
-            <button
-              type="button"
-              className="button button--soft"
-              onClick={
-                resetPublicPostText
-              }
-              style={{
-                padding: '5px 8px',
-                fontSize: 9.5,
-              }}
-            >
-              Réinitialiser le texte proposé
+          <small>Un nouvel envoi au même contact sera possible dans 20 jours.</small>
+          <div className="share-confirm__actions">
+            <button type="button" className="button button--soft" disabled={sendingShare}
+              onClick={() => sendDialog.current.close()}>
+              Annuler
+            </button>
+            <button type="button" className="button button--primary"
+              onClick={confirmSendShare} disabled={sendingShare}>
+              {sendingShare ? 'Envoi…' : 'Confirmer l’envoi'}
             </button>
           </div>
-
-          <textarea
-            ref={publicationEditor}
-            data-trainer-editor
-            value={
-              publicPostText
-            }
-            onChange={(
-              event,
-            ) => {
-              setPublicPostText(
-                event.target.value,
-              );
-              setPublicPostTextDirty(
-                true,
-              );
-              setPublicShareMessage(
-                '',
-              );
-              setPublicShareError(
-                '',
-              );
-            }}
-            rows={7}
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              resize: 'vertical',
-              fontSize: 11,
-              lineHeight: 1.5,
-            }}
-          />
-
-          <div
-            style={{
-              marginTop: 4,
-              fontSize: 9.5,
-              color: '#94a3b8',
-            }}
-          >
-            Clementplane propose un texte de départ, mais vous pouvez le modifier librement avant de le copier ou de le partager.
-          </div>
         </div>
-
-        <div
-          style={{
-            display: 'flex',
-            gap: 8,
-            flexWrap: 'wrap',
-            marginTop: 12,
-          }}
-        >
-          <button
-            type="button"
-            className="button"
-            onClick={
-              downloadPublicShareVisual
-            }
-            disabled={
-              publicShareLoading
-            }
-          >
-            {publicShareLoading
-              ? 'Préparation…'
-              : 'Télécharger le visuel'}
-          </button>
-
-          <button
-            type="button"
-            className="button button--soft"
-            onClick={
-              copyPublicShareText
-            }
-            disabled={
-              publicShareLoading
-            }
-          >
-            Copier le texte de publication
-          </button>
-
-          {'share' in navigator ? (
-            <button
-              type="button"
-              className="button button--soft"
-              onClick={
-                nativePublicShare
-              }
-              disabled={
-                publicShareLoading
-              }
-            >
-              Partager
-            </button>
-          ) : null}
-        </div>
-
-        <p
-          style={{
-            margin:
-              '10px 0 0',
-            color:
-              '#94a3b8',
-            fontSize: 10,
-            lineHeight: 1.45,
-          }}
-        >
-          Les missions confirmées apparaissent comme indisponibles. Les options posées par des organismes restent privées et ne sont jamais mentionnées sur le visuel public.
-        </p>
-
-        {publicShareMessage ? (
-          <div
-            style={{
-              marginTop: 8,
-              color:
-                '#15803d',
-              fontSize: 11,
-              fontWeight: 700,
-            }}
-          >
-            {
-              publicShareMessage
-            }
-          </div>
-        ) : null}
-
-        {publicShareError ? (
-          <div
-            style={{
-              marginTop: 8,
-              color:
-                '#b42318',
-              fontSize: 11,
-              fontWeight: 700,
-            }}
-          >
-            {
-              publicShareError
-            }
-          </div>
-        ) : null}
-      </section>
-
-
-      {sendConfirmOpen ? (
-        <div
-          role="presentation"
-          onMouseDown={(
-            event,
-          ) => {
-            if (
-              event.target ===
-                event.currentTarget &&
-              !sendingShare
-            ) {
-              setSendConfirmOpen(
-                false,
-              );
-            }
-          }}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 1000,
-            display: 'grid',
-            placeItems: 'center',
-            padding: 20,
-            background:
-              'rgba(15, 23, 42, 0.55)',
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="send-share-title"
-            style={{
-              width:
-                'min(100%, 500px)',
-              background: '#ffffff',
-              borderRadius: 16,
-              boxShadow:
-                '0 24px 70px rgba(15, 23, 42, 0.28)',
-              padding: 22,
-            }}
-          >
-            <p
-              className="page-eyebrow"
-              style={{
-                marginTop: 0,
-              }}
-            >
-              PARTAGE DES DISPONIBILITÉS
-            </p>
-
-            <h2
-              id="send-share-title"
-              style={{
-                marginTop: 6,
-              }}
-            >
-              Envoyer vos disponibilités ?
-            </h2>
-
-            <p
-              style={{
-                color: '#475569',
-                lineHeight: 1.55,
-                fontSize: 13,
-              }}
-            >
-              Clementplane va envoyer un e-mail individuel à{' '}
-              <strong>
-                {selectedContacts.length}{' '}
-                contact
-                {selectedContacts.length > 1
-                  ? 's'
-                  : ''}
-              </strong>
-              . Chaque organisme recevra uniquement la version du planning qui lui est destinée.
-            </p>
-
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: 10,
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                fontSize: 11,
-                lineHeight: 1.55,
-                color: '#64748b',
-              }}
-            >
-              <div>
-                <strong>
-                  Destinataires :
-                </strong>{' '}
-                {selectedContacts
-                  .map(
-                    (contact) =>
-                      contact.organization_name,
-                  )
-                  .join(', ')}
-              </div>
-
-              <div
-                style={{
-                  marginTop: 4,
-                }}
-              >
-                <strong>
-                  Mois :
-                </strong>{' '}
-                {formatSharedMonths(
-                  selectedMonths
-                    .slice()
-                    .sort(),
-                )}
-              </div>
-
-              {commonShareMessage.trim() ||
-              (
-                customizeMessages &&
-                selectedContacts.some(
-                  (contact) =>
-                    String(
-                      customMessagesByContact[
-                        contact.id
-                      ] || '',
-                    ).trim(),
-                )
-              ) ? (
-                <div
-                  style={{
-                    marginTop: 4,
-                  }}
-                >
-                  <strong>
-                    Message :
-                  </strong>{' '}
-                  ajouté au partage
-                  {customizeMessages
-                    ? ' (personnalisé selon le destinataire si renseigné)'
-                    : ''}
-                </div>
-              ) : null}
-            </div>
-
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: 9,
-                marginTop: 16,
-                padding: '11px 12px',
-                borderRadius: 10,
-                background: '#eff6ff',
-                border: '1px solid #bfdbfe',
-                color: '#1e3a8a',
-                fontSize: 12,
-                lineHeight: 1.45,
-                cursor: sendingShare ? 'default' : 'pointer',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={copyToSender}
-                disabled={sendingShare}
-                onChange={(event) => setCopyToSender(event.target.checked)}
-                style={{ marginTop: 2 }}
-              />
-              <span>
-                <strong>Recevoir une copie de cet e-mail</strong>
-                <br />
-                La copie sera envoyée à l'adresse e-mail de votre compte Clementplane. Elle fait partie du même partage et ne crée pas un second délai de 20 jours.
-              </span>
-            </label>
-
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'flex-end',
-                gap: 9,
-                flexWrap: 'wrap',
-                marginTop: 18,
-              }}
-            >
-              <button
-                className="button button--soft"
-                type="button"
-                onClick={() =>
-                  setSendConfirmOpen(
-                    false,
-                  )
-                }
-                disabled={
-                  sendingShare
-                }
-              >
-                Annuler
-              </button>
-
-              <button
-                className="button"
-                type="button"
-                onClick={
-                  confirmSendShare
-                }
-                disabled={
-                  sendingShare
-                }
-              >
-                {sendingShare
-                  ? 'Envoi…'
-                  : 'Confirmer l’envoi'}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
+      </dialog>
 
       {contactToDelete ? (
         <div

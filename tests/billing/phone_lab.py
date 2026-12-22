@@ -1,6 +1,7 @@
 """One disposable phone rehearsal, all processes bound to IPv4 loopback."""
 import argparse
 from contextlib import contextmanager
+import errno
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -15,6 +16,7 @@ from urllib.parse import urlsplit
 
 from cluster import ROOT
 import phone_backend
+import phone_usb
 
 HERE = Path(__file__).parent.resolve()
 LIMIT = 1024 * 1024
@@ -187,7 +189,13 @@ class App(BaseHTTPRequestHandler):
 
 @contextmanager
 def serve(port):
-    with ThreadingHTTPServer(("127.0.0.1", port), App) as server, tempfile.TemporaryDirectory() as folder:
+    try:
+        listener = ThreadingHTTPServer(("127.0.0.1", port), App)
+    except OSError as error:
+        if error.errno == errno.EADDRINUSE:
+            raise SystemExit(f"Le port {port} est déjà utilisé sur ce poste. Ferme l’autre essai avant de relancer.") from None
+        raise
+    with listener as server, tempfile.TemporaryDirectory() as folder:
         server.origin = f"http://127.0.0.1:{server.server_port}"
         server.site = Path(folder).resolve() / "phone-site"
         subprocess.run(["node", str(HERE / "phone_build.mjs"), server.origin, str(server.site)],
@@ -218,10 +226,50 @@ def check_origin(server):
             conn.close()
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="Run the real local phone journey in Chromium")
-    args = parser.parse_args()
+def interactive(usb):
+    cable = phone_usb.Cable() if usb else None
+    print("Préparation de l’essai local avec deux comptes fictifs…")
+    with serve(phone_usb.PORT) as server:
+        check_origin(server)
+        try:
+            if cable:
+                cable.connect()
+                print("Redirection USB vérifiée. Après une coupure, rebranche le même téléphone et saisis u.")
+            else:
+                print("Relie le port 4279 du téléphone à 127.0.0.1:4279 avec la redirection de Chrome.")
+            print("Dans Chrome sur le téléphone, ouvre " + server.origin + "/connexion")
+            print("Vérifie le bandeau « Essai local · Données fictives ». Utilise les boutons Alex et Sam.")
+            reconnect = "[u] Reconnecter le téléphone   " if cable else ""
+            while True:
+                action = input("[s] Suspendre Alex   [r] Rétablir Alex   " + reconnect + "[q] Quitter   ").strip().lower()
+                if action == "q":
+                    return
+                if action in ("s", "r"):
+                    server.backend.seat(action == "r")
+                    print("Accès rétabli." if action == "r" else "Accès suspendu.")
+                elif action == "u" and cable:
+                    try:
+                        cable.connect()
+                        print("Redirection USB vérifiée. Actualise la page sur le téléphone.")
+                    except phone_usb.UsbError as error:
+                        print(error)
+        except (EOFError, KeyboardInterrupt):
+            return
+        finally:
+            if cable:
+                try:
+                    cable.close()
+                except phone_usb.UsbError as error:
+                    print(error)
+                    print("Retrait non vérifié. Débranche le câble USB du téléphone d’essai.")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Essai local sur téléphone. Sans option, redirige le port manuellement dans Chrome.")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--usb", action="store_true", help="Relier un téléphone Android par USB avec ADB")
+    modes.add_argument("--check", action="store_true", help="Vérifier le parcours dans Chromium sans téléphone")
+    args = parser.parse_args(argv)
     if args.check:
         # Enrollment belongs to one isolated phone exercise. A second device
         # gets a fresh account, never the first device's factor or session.
@@ -235,19 +283,10 @@ def main():
                 subprocess.run(["node", str(HERE / "mobile_lab.mjs"), mode],
                                env=env, cwd=ROOT, timeout=140, check=True)
         return
-    with serve(4279) as server:
-        print("Essai local sur " + server.origin + "/connexion")
-        print("Utilise les boutons Alex et Sam. Tous les comptes sont fictifs.")
-        try:
-            while True:
-                action = input("[s] Suspendre Alex   [r] Rétablir Alex   [q] Quitter   ").strip().lower()
-                if action == "q":
-                    return
-                if action in ("s", "r"):
-                    server.backend.seat(action == "r")
-                    print("Accès rétabli." if action == "r" else "Accès suspendu.")
-        except (EOFError, KeyboardInterrupt):
-            return
+    try:
+        interactive(args.usb)
+    except phone_usb.UsbError as error:
+        raise SystemExit(str(error)) from None
 
 
 if __name__ == "__main__":

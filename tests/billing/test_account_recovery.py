@@ -16,6 +16,7 @@ from cryptography.exceptions import InvalidTag
 from psycopg import sql
 
 from cluster import Cluster
+from recovery_inventory import inventory
 from phone_backend import _auth, _request, _rest, start
 from services.billing.fixture_vault import FixtureVault
 from test_replay import restore_snapshot, snapshot
@@ -85,6 +86,10 @@ class AccountRecoveryTest(unittest.TestCase):
                            and exists(select from auth.refresh_tokens where not revoked)
                            and exists(select from auth.mfa_challenges where verified_at is null)
                     """).fetchone()[0])
+                baseline = inventory(lab._pg)
+                self.assertEqual(sum(schema == "public" for schema, _ in baseline), 44)
+                self.assertEqual(sum(schema == "billing" for schema, _ in baseline), 34)
+                self.assertEqual(baseline["billing", "export_log"][0], 1)
                 with closing(FixtureVault(path, key)) as vault:
                     vault.archive("lab", "recovery", date.today(), snapshot(lab._pg, *TRANSIENT))
 
@@ -101,6 +106,7 @@ class AccountRecoveryTest(unittest.TestCase):
                 target.start()
                 _, auth_password = restore_snapshot(target, vault.restore("lab", "recovery"))
 
+        self.assertTrue(baseline == inventory(target), "A restored application table differs")
         rest_password, jwt = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
         with target.connect() as conn:
             for table in TRANSIENT:

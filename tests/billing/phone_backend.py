@@ -3,6 +3,7 @@
 No hosted project, external API key, production configuration or caller DSN.
 The operator owns the two ephemeral accounts and supplies the HTTP front end.
 """
+from collections import Counter
 from contextlib import ExitStack, contextmanager
 from http.client import HTTPConnection, HTTPException
 import json
@@ -105,7 +106,31 @@ def _auth(stack, pg, password, jwt, *, signup):
     return url
 
 
-def _rest(stack, pg, password, jwt, session):
+def _service_roles(pg, auth_password=None):
+    """Provision the local API role and use an existing Auth login after recovery."""
+    rest_password = secrets.token_urlsafe(32)
+    with pg.connect() as admin:
+        if auth_password is None:
+            auth_password = secrets.token_urlsafe(32)
+            admin.execute(sql.SQL("alter role supabase_auth_admin password {}").format(sql.Literal(auth_password)))
+        admin.execute(sql.SQL("create role billing_phone_api login noinherit password {}").format(sql.Literal(rest_password)))
+        admin.execute("grant anon, authenticated to billing_phone_api")
+    return auth_password, rest_password
+
+
+def _register(url, account, name):
+    """Register a disposable trainer, then close the enrollment session."""
+    info = {"first_name": name, "last_name": "Exemple", "trainer_navigation_tour_v1": True,
+            "signup_intent": "trainer", "terms_accepted": True, "terms_version": "2026-11-18",
+            "privacy_acknowledged": True, "privacy_version": "2026-11-18"}
+    response = _request(url, "/signup", data={**account, "data": info})
+    if not response.get("access_token") or response["user"]["email"] != account["email"]:
+        raise RuntimeError("Expected an auto-confirmed synthetic user")
+    _request(url, "/logout", data={}, token=response["access_token"])
+    return response["user"]["id"]
+
+
+def _rest(stack, pg, password, jwt, session, *, expected_numbers=("QA-0001",)):
     port = _port()
     url = f"http://127.0.0.1:{port}"
     binary = Path(os.environ["BILLING_TEST_POSTGREST"]).resolve(strict=True)
@@ -118,8 +143,8 @@ def _rest(stack, pg, password, jwt, session):
     }
     proc = _launch(stack, binary, env, pg.base)
     rows = _ready(proc, lambda: _request(url, "/invoice_list?select=number", token=session, schema="billing_api"))
-    if rows != [{"number": "QA-0001"}]:
-        raise RuntimeError("Expected the restored rehearsal invoice")
+    if Counter(row["number"] for row in rows) != Counter(expected_numbers):
+        raise RuntimeError("Unexpected rehearsal invoices")
     return url
 
 
@@ -173,27 +198,17 @@ def start():
         stack.callback(pg.close)
         pg.start()
         jwt = secrets.token_urlsafe(48)
-        auth_password, rest_password = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         accounts = [{"email": f"{name}-test@example.invalid", "password": secrets.token_urlsafe(18)}
                     for name in ("alex", "sam")]
         with bootstrap(pg) as conn:
             conn.execute("set clementplane.replay='local'")
             install_on_blank(pg, conn)
-            with pg.connect() as admin:
-                admin.execute(sql.SQL("alter role supabase_auth_admin password {}").format(sql.Literal(auth_password)))
-                admin.execute(sql.SQL("create role billing_phone_api login noinherit password {}").format(sql.Literal(rest_password)))
-                admin.execute("grant anon, authenticated to billing_phone_api")
+            auth_password, rest_password = _service_roles(pg)
             # Permit signup solely during private initialization, before handing out either URL.
             with ExitStack() as signup:
                 url = _auth(signup, pg, auth_password, jwt, signup=True)
                 for account, name in zip(accounts, ("Alex", "Sam")):
-                    info = {"first_name": name, "last_name": "Exemple", "trainer_navigation_tour_v1": True,
-                            "signup_intent": "trainer", "terms_accepted": True, "terms_version": "2026-11-18",
-                            "privacy_acknowledged": True, "privacy_version": "2026-11-18"}
-                    response = _request(url, "/signup", data={**account, "data": info})
-                    if not response.get("access_token") or response["user"]["email"] != account["email"]:
-                        raise RuntimeError("Expected an auto-confirmed synthetic user")
-                    _request(url, "/logout", data={}, token=response["access_token"])
+                    _register(url, account, name)
             conn.execute("set clementplane.keep_fixture='local_restore_source'; set clementplane.phone_users='local_gotrue'")
             execute(conn, Path(__file__).with_name("replay") / "mission_invoice.sql")
             conn.execute("reset clementplane.phone_users; reset clementplane.keep_fixture")

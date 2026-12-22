@@ -1,8 +1,44 @@
 # Vérifier l’isolement de la facturation avant le pilote
 
+## Troisième essai Supabase · identités et reprise sur une base neuve · 22 décembre 2026
+
+**Résultat du parcours de facturation.** Deux formateurs fictifs se sont reconnectés sur la branche hébergée avec les mots de passe créés sur le serveur local. La facture, les deux missions et la numérotation ont été retrouvées. La suspension a pris effet sur les sessions ouvertes. La branche de test a été supprimée et son absence vérifiée. Aucune opération sur la production.
+
+### Contrôles effectués
+
+| Étape | Observation |
+| --- | --- |
+| Cible indépendante | Branche sans copie de données, créée à 14 h 14 et vérifiée absente à 14 h 25, heure de Paris. PostgreSQL 17.12. Au départ, aucun utilisateur, aucune session, aucune table publique et aucun objet de stockage. La première migration vide était la seule enregistrée. |
+| Reconstruction | L’installation automatique de la branche s’est arrêtée. Un serveur local a fourni la structure des six schémas applicatifs. Le schéma habituellement public a été reconstruit dans un schéma privé dédié. Les chemins de recherche correspondants ont été adaptés. Les 41 scripts candidats de facturation ont été appliqués séparément, sans changer l’historique de déploiement. |
+| Identités | Trois acteurs, dont deux comptes de connexion factices et un OF sans mot de passe. Comptes et identités de connexion uniquement. Aucune session ni aucun jeton de renouvellement importé. Les deux déclencheurs d’inscription ont été installés après reprise des profils existants. |
+| Inventaire | Les 90 tables applicatives inventoriées, dont 44 pour le socle et 34 pour la facturation, contiennent ensemble 56 lignes fictives. Les effectifs et les empreintes des contenus concordent, tables vides comprises. Les tables internes de Supabase sont exclues de ce décompte. Les liens temporaires de proposition ont été retirés avant la comparaison. |
+| Vérification SQL | Le titulaire retrouve QA-0001 de 480 € TTC, deux missions sur trois jours et une échéance de 15 jours. La simulation QA-0002 et le contrôle de réservation de la notification sont annulés dans la transaction. L’OF retrouve sa propre affectation. Aucun déclencheur métier ne reste désactivé. |
+| Connexions HTTPS | Auth et PostgREST sur la branche temporaire, avec une clé publiable. Les identifiants des comptes restent identiques. Alex retrouve la facture, les deux missions et le prochain numéro QA-0002. Sam ne voit aucune de ces données, même avec la référence exacte. |
+| Export | Refus avec le mot de passe seul. Inscription et validation d’un **nouveau** second facteur sur la branche. Export paginé accepté pour le titulaire et refusé pour le second compte. L’empreinte de l’original JSON téléchargé correspond à celle de la source. Un seul export journalisé. |
+| Arrêt et reprise | Les deux sessions déjà ouvertes perdent l’accès après suspension collective. Le rétablissement rend à Alex la même facture et les deux prestations. Après déconnexion, les 89 autres tables restent identiques. La seule modification métier attendue est l’enregistrement de l’export dans la table restante. |
+| Sortie | Zéro session active, envoi de facture, e-mail, requête HTTP en attente ou objet de stockage. Suppression de la branche et des fichiers locaux temporaires contenant des données de connexion. Le montant facturé relève du relevé de consommation Supabase. |
+
+### Limites avant ouverture
+
+- **Démarrage à vide.** Il reste à rendre reproductible l’installation automatique sur un projet neuf. Les adaptations ci-dessus ont été appliquées sur la seule branche de test. Utiliser un socle distinct pour une base vide, conserver les versions des bases existantes et comparer les droits après installation. Ne jamais marquer une migration en échec comme exécutée.
+- **Identités et documents.** Le second facteur déjà inscrit a été restauré sur serveur local. Le test hébergé a validé une nouvelle inscription. L’original contrôlé en ligne est la représentation JSON de la facture. Les PDF conservés ont leurs propres essais. Le transfert des objets de stockage, des secrets, des fonctions distantes et des intégrations externes reste à tester séparément.
+- **Performance.** Les contrôles Supabase ont signalé deux familles d’avertissements sur les règles de lecture du socle reconstitué. Vingt et un cas de réévaluation par ligne et sept cas de règles permissives multiples. Mesurer sur un volume représentatif puis vérifier les droits de chaque rôle avant toute optimisation. Aucun avertissement de sécurité ou de santé dans le relevé de cette branche. Cette observation ne vaut que pour la configuration privée testée.
+- **Ouverture.** La liste des formateurs, la date et les conditions du pilote restent à décider. Le résultat ne déclenche aucune ouverture et ne transforme aucune pièce fictive en facture réelle.
+
+### Rejouer les contrôles locaux
+
+L’[inventaire](../../../tests/billing/recovery_inventory.py) compare le contenu de chaque table dans une transaction cohérente en lecture seule. La comparaison conserve les doublons, les montants décimaux et les valeurs nulles, quelle que soit la position physique des lignes. Les tests de dérive modifient un montant à nombre de lignes égal et suppriment une table vide. Ce contrôle est dimensionné pour le petit jeu d’essai. Il complète la comparaison des droits et des structures.
+
+L’[essai de reprise du groupe](../../../tests/billing/test_pilot_recovery.py) sauvegarde quatre entreprises suspendues, détruit le serveur local puis restaure leur contenu sur un second serveur. Une cinquième rejoint ensuite le groupe. Il vérifie les anciennes sessions, les accès entre entreprises et le rejeu de la même émission. Aucun compte du pilote réel n’intervient.
+
+```sh
+python3 -m unittest discover -s tests/billing -p 'test_*recovery*.py' -v
+python3 -m unittest discover -s tests/billing -p test_replay.py -v
+```
+
 ## Installation à vide et perte du serveur local · 22 décembre 2026
 
-Le [banc de connexion](ESSAI_TELEPHONE.md) prépare désormais automatiquement une base locale vierge avec PostgreSQL 17 et Auth. Cet essai complète les deux essais hébergés ci-dessous. Le démarrage automatique d’une branche Supabase neuve reste à valider sur la plateforme.
+Le [banc de connexion](ESSAI_TELEPHONE.md) prépare automatiquement une base locale vierge avec PostgreSQL 17 et Auth. Le démarrage automatique hébergé reste à valider.
 
 1. Le [programme d’installation](../../../tests/billing/clean_start.py) reconstruit l’historique sur un premier serveur jetable avec les tables et types antérieurs au dépôt. Il extrait la structure de six schémas applicatifs, deux déclencheurs d’inscription et douze entrées de référence. Aucun compte, organisme ou dossier métier ne provient de ce serveur.
 2. Sur le second serveur, l’installation exige une application vide, des droits connus et un historique vide ou limité à la première migration vide `20260716180000`. L’essai reproduit aussi l’arrêt de la migration suivante sur la table `public.missions` absente. Aucun historique de déploiement n’est réécrit.

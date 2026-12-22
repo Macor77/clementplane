@@ -19,6 +19,7 @@ import psycopg
 from psycopg import sql
 
 from cluster import Cluster, ROOT, DDL
+from recovery_inventory import inventory
 from services.billing.fixture_vault import FixtureVault
 import test_gateway
 
@@ -258,12 +259,14 @@ class MissionReplayTest(unittest.TestCase):
             execute(conn, rehearsal)
             conn.execute("reset clementplane.keep_fixture")
             self.assertEqual(conn.execute("select count(*) from billing.documents").fetchone()[0], 1)
+        expected = inventory(source)
         target = self.fresh()
         self.assertNotEqual(source.port, target.port)
         with restore(source, target) as conn:
             conn.execute("set clementplane.replay='local'")
             self.check_boundaries(conn)
             execute(conn, FIXTURES / "verify_restored.sql")
+        self.assertTrue(expected == inventory(target), "Rehearsal data changed during recovery")
         check_api(self, target)
 
 

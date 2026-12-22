@@ -18,12 +18,10 @@ from pilot_series import SeriesPlan, initialize_series
 from services.billing.fixture_vault import verify_export
 
 
-class PilotContinuityTest(unittest.TestCase):
-    def setUp(self):
-        self.pg = Cluster()
-        self.addCleanup(self.pg.close)
-        self.pg.start()
-        self.pg.install()
+class PilotLedger:
+    """Same issuer fixtures on the minimal SQL and full Auth rehearsals."""
+    def initialize_pilot(self, pg):
+        self.pg = pg
         with self.pg.connect() as conn:
             conn.execute("insert into billing.pilot_control default values")
             self.day = conn.execute("select (now() at time zone 'Europe/Paris')::date").fetchone()[0]
@@ -33,13 +31,18 @@ class PilotContinuityTest(unittest.TestCase):
         self.payment, self.confirm = uuid4(), uuid4()
         self.seats, self.plans = [], []
 
+    def create_profile(self, conn, slot):
+        user, trainer = uuid4(), uuid4()
+        conn.execute("insert into auth.users values (%s)", (user,))
+        conn.execute("insert into public.trainers values (%s,%s)", (trainer, user))
+        return user, trainer
+
     def prepare_owner(self, slot):
         entity = uuid4()
-        seat = Seat(slot, uuid4(), uuid4(), ((entity, "owner"),))
         plan = SeriesPlan(entity, str(slot).zfill(9), "first", "QA-", 4, "QA-0001", True)
         with self.pg.connect() as conn:
-            conn.execute("insert into auth.users values (%s)", (seat.account,))
-            conn.execute("insert into public.trainers values (%s,%s)", (seat.trainer, seat.account))
+            user, trainer = self.create_profile(conn, slot)
+            seat = Seat(slot, user, trainer, ((entity, "owner"),))
             conn.execute("""insert into billing.entities
                 (id,kind,siren,legal_name,address,default_terms,print_identity,vat_number,
                  recovery_notice,discount_notice,penalty_notice)
@@ -147,6 +150,15 @@ class PilotContinuityTest(unittest.TestCase):
         self.set_control(True)
         for slot in range(1, 5):
             self.populate(slot)
+
+
+class PilotContinuityTest(PilotLedger, unittest.TestCase):
+    def setUp(self):
+        pg = Cluster()
+        self.addCleanup(pg.close)
+        pg.start()
+        pg.install()
+        self.initialize_pilot(pg)
 
     def test_extend_after_first_issues_then_reopen_with_one_seat_still_disabled(self):
         self.start_four()

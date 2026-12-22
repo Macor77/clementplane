@@ -1,10 +1,10 @@
 # Tester la facturation sur un téléphone Android
 
-**État au 22 décembre 2026.** Ce parcours local utilise l’application, deux comptes de test et un serveur d’authentification temporaire. Il reste à l’exécuter sur un appareil physique. L’essai utilise uniquement des données fictives. Il ne faut saisir aucun mot de passe Clementplane, aucune coordonnée de client et aucun moyen de paiement réel.
+**État au 22 décembre 2026.** Ce parcours local utilise l’application, deux comptes de test et un serveur d’authentification temporaire. Il reste à l’exécuter sur un appareil physique. La redirection USB a été testée avec un outil Android simulé. N’utilise aucun mot de passe Clementplane, aucune coordonnée de client et aucun moyen de paiement réel.
 
 ## Ce que voit le testeur
 
-L’écran affiche **Essai local · Données fictives** et deux boutons. Si ce bandeau est absent, fermer l’écran.
+Quand l’opérateur te le confirme, ouvre `http://127.0.0.1:4279/connexion` dans Chrome sur ton téléphone relié au poste. Vérifie le bandeau **Essai local · Données fictives** et les deux boutons ci-dessous. Si le bandeau est absent, ferme la page.
 
 | Bouton | Résultat attendu |
 | --- | --- |
@@ -35,16 +35,26 @@ Sur un poste de développement isolé, non administrateur, utiliser Node 22, les
 export BILLING_TEST_PGBIN=/usr/lib/postgresql/17/bin
 export BILLING_TEST_GOTRUE=/opt/fixture-auth/auth
 export BILLING_TEST_POSTGREST=/usr/local/bin/postgrest
-python3 tests/billing/phone_lab.py --check
-python3 tests/billing/phone_lab.py
 ```
 
 Le [lanceur](../../../tests/billing/phone_lab.py) écoute uniquement sur 127.0.0.1. Il crée les deux comptes dans une base temporaire, ferme les inscriptions et construit une version locale séparée. Le lien du téléphone fonctionne uniquement tant que le serveur local et la redirection USB sont actifs. Aucun tunnel public, paramètre Supabase distant ou compte de production n’est nécessaire.
 
-1. Vérifier sur l’ordinateur que le serveur affiche son adresse locale. Utiliser un câble USB de données et un poste de confiance. Pour la [redirection de port dans Chrome](https://developer.chrome.com/docs/devtools/remote-debugging/local-server/), autoriser temporairement le débogage USB sur l’appareil d’essai, accepter ce seul ordinateur et ouvrir `chrome://inspect/#devices` sur l’ordinateur.
-2. Dans **Port forwarding**, relier le port **4279** du téléphone à **127.0.0.1:4279** sur le poste, activer la redirection et valider. Sur le téléphone, ouvrir `http://127.0.0.1:4279/connexion` dans Chrome. Installer uniquement depuis cette page si l’option est disponible.
-3. Dans le terminal, saisir `s` pour suspendre Alex ou `r` pour rétablir son accès, puis valider. Les modifications portent sur la seule place d’Alex dans la base jetable. L’application recontrôle les droits à la reprise et pendant son utilisation.
-4. À la fin, déconnecter le compte, supprimer le téléchargement fictif, le facteur d’essai et l’application **CP Essai**, puis effacer les données du site local de test et le lien copié. Saisir `q` pour arrêter le serveur et détruire la base. Retirer la redirection et révoquer le débogage USB accordé pour le test.
+### Relier le téléphone avec ADB
+
+1. Sur un poste de confiance où `adb` est déjà disponible, brancher uniquement le téléphone d’essai avec un câble de données. Fermer les émulateurs. Déverrouiller le téléphone, activer temporairement le débogage USB et autoriser ce seul ordinateur.
+2. Exécuter `python3 tests/billing/phone_lab.py --usb`. Attendre **Redirection USB vérifiée** et l’adresse locale avant d’ouvrir Chrome sur le téléphone. Si le port 4279 est déjà pris, identifier l’autre usage. Le lanceur conserve toute redirection existante.
+3. Après la coupure du câble prévue dans le parcours, rebrancher le même appareil et saisir `u` dans le terminal, puis valider. Actualiser la page quand la redirection est confirmée. L’essai continue avec les mêmes comptes.
+
+### Autres modes
+
+- **Sans ADB** · Exécuter `python3 tests/billing/phone_lab.py`. Pour la [redirection manuelle dans Chrome](https://developer.chrome.com/docs/devtools/remote-debugging/local-server/), autoriser temporairement le débogage USB, puis ouvrir `chrome://inspect/#devices` sur le poste. Dans **Port forwarding**, relier le port **4279** du téléphone à **127.0.0.1:4279** sur le poste, activer la redirection et valider. Après une coupure, vérifier la redirection dans Chrome.
+- **Sans téléphone** · Exécuter `python3 tests/billing/phone_lab.py --check` pour le parcours Chromium. La commande `python3 -m unittest discover -s tests/billing -p test_phone_usb.py -v` vérifie séparément le pilotage USB simulé. Ces essais ne valident pas la liaison physique.
+
+### Pendant l’essai et à la fermeture
+
+Dans le terminal, saisir `s` pour suspendre Alex ou `r` pour rétablir son accès, puis valider. Ces commandes concernent uniquement Alex dans la base jetable. L’application recontrôle les droits à la reprise et pendant son utilisation.
+
+À la fin, déconnecter le compte, supprimer le téléchargement fictif, le facteur d’essai et l’application **CP Essai**, puis effacer les données du site local et le lien copié. Laisser le câble branché et saisir `q` pour arrêter le serveur et détruire la base. En mode `--usb`, le lanceur contrôle la liaison et retire uniquement sa redirection si elle est encore en place. En mode manuel, retirer la redirection de l’essai dans Chrome. Débrancher le câble et révoquer le débogage USB accordé pour le test.
 
 ## Compte rendu
 

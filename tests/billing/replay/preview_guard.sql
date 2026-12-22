@@ -78,12 +78,14 @@ $cp_package$;
                or has_function_privilege(oid,'billing.store_evidence(uuid,uuid,uuid,text,text,text)','execute')
                or has_function_privilege(oid,'billing_api.store_evidence(uuid,uuid,uuid,text,text,text)','execute')))
      or pg_has_role(current_user,'billing_writer','set')
+     -- BEGIN EXPECTED EMPTY RECORDS
      or exists(select from auth.users) or exists(select from auth.sessions) or exists(select from auth.identities)
      or exists(select from cp_rehearsal.organizations) or exists(select from cp_rehearsal.profiles)
      or exists(select from cp_rehearsal.missions) or exists(select from cp_rehearsal.email_logs)
      or exists(select from cp_rehearsal.mission_response_outbox)
      or exists(select from billing.entities) or exists(select from billing.documents)
      or exists(select from billing.pilot_control) or exists(select from billing.pilot_seats)
+     -- END EXPECTED EMPTY RECORDS
      or exists(select from billing.dispatches)
      or (select count(*) from cp_rehearsal.competency_catalog)<>2
      or (select count(*) from cp_rehearsal.equipment_catalog)<>4

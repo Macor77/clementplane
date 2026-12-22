@@ -36,6 +36,8 @@ jobs:
         run: node --test tests/billing/*.test.mjs
       - name: Préparer PostgreSQL, Auth, PostgREST et les validateurs publics
         run: docker build --tag billing-test tests/billing
+      - name: Isoler la passerelle, le validateur et ClamAV sur deux sockets privées
+        run: bash tests/billing/private_sockets.sh
       - name: Tester sur loopback sans réseau externe
         run: |
           docker run --rm --network none --user postgres --entrypoint python3 \

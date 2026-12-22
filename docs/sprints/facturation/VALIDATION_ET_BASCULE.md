@@ -253,3 +253,17 @@ Le lecteur hors ligne traite encore un export JSON complet en mémoire. Les volu
 [Parcours de recette du 17 décembre](https://github.com/Macor77/clementplane/actions/runs/50077649509) sur `c20f451`. Les contrôles de la base isolée et du navigateur couvrent l’annulation, le mauvais SIREN, deux validations simultanées, le changement de session, l’expiration, la perte de réponse après enregistrement et la relecture. Le retrait individuel, la suspension générale et la perte du rôle de propriétaire invalident les liens simulés. Le parcours de facturation reste séparé. Le navigateur a vérifié le panneau à 320, 390, 768 et 1 440 pixels.
 
 Avant un essai avec le fournisseur, reprendre les [conditions du raccordement](DONNEES_ET_CONTRATS.md#rattachement-simulé-du-17-décembre-2026). Les simulations ne prouvent ni le consentement chez le prestataire, ni la validité d’un mandat, ni un transfert externe. Les exemples de régularisation des encaissements et de notifications signées sont encore attendus.
+
+## Point de contrôle du 22 décembre 2026
+
+| Exigence | État et preuve | Environnement et suite |
+| --- | --- | --- |
+| Échéance, lignes, service, numérotation | Vérifié. Délai nul, vide, date personnalisée, deux onglets, retour à l’édition et numéro définitif dans les tests de l’éditeur | Application construite avec API financière locale et sessions navigateur simulées. Vérifier ensuite l’application installée sur téléphone. |
+| Précision de ligne | Vérifié. Facture et avoir, PDF, XML, limite, droits et conservation dans `test_line_notes.py` et le parcours navigateur | Base jetable, contrôles XSD, CEN et règles françaises épinglées du dépôt sur les exemples testés. Pas de conclusion générale de conformité. |
+| Serveur et sauvegarde | Vérifié. PostgreSQL 17, PostgREST et GoTrue sur boucle locale. Second facteur, accès par entreprise, révocation, restauration sur une deuxième instance et comparaison des PDF | [Contrôle de la préproduction](PREPRODUCTION.md) prêt à rejouer. Cible hébergée non configurée. Restauration distante et continuité opérationnelle à éprouver. |
+| SUPER PDP | Annuaire public vérifié. Réponses aux scénarios d’encaissement, de rejet et de délégation simulées. [Détail](TRANSMISSION_RECETTE.md#contrôles-de-session-et-de-reprise-du-22-décembre-2026) | Confirmer l’autorisation d’une entreprise et la correction d’un encaissement dans le bac à sable, sans rejouer les dépôts historiques. |
+| Courriels | Préparation et inspection locale des destinataires, pièces jointes et relances | Aucune remise à une messagerie externe. Tester la délivrance sur boîtes autorisées isolées. |
+| Données et exploitation | Champ libre client ajouté au [registre préparatoire](../../rgpd/REGISTRE_TRAITEMENTS.md). Clauses, finalités, conservation, habilitations, coût et réversibilité à valider avant ouverture | Aucun compte réel sélectionné, aucun traitement financier réel activé. |
+| Mise en ligne | En attente de décision | Aucun changement de production. L’activation des quatre ou cinq personnes du pilote reste distincte des autorisations de transmission. |
+
+Pour revenir à la version précédente en recette, arrêter le processus de génération et recréer la base jetable avec la version antérieure ou restaurer sa sauvegarde correspondante. Conserver séparément les pièces émises avec des précisions de ligne. Revenir au seul code de rendu précédent ne permettrait pas de reproduire ces précisions.

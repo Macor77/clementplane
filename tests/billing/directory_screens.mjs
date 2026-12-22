@@ -8,7 +8,7 @@ export async function testDirectoryScreens({page,base,entity,customer,financialR
   const panel=page.getByRole('region',{name:'Annuaire de l’exemple public'});
   const search=panel.getByRole('button',{name:live?'Consulter l’annuaire en ligne':'Consulter les adresses de l’exemple'});
   const button=name=>page.getByRole('button',{name,exact:true});
-  const issue=button('Émettre en simulation'),save=button('Enregistrer le brouillon');
+  const issue=button('Vérifier avant émission'),save=button('Enregistrer le brouillon');
   const route=base+directoryPath;
   const reads=[];
   const onRequest=req=>{if(req.url()===route)reads.push(req)};

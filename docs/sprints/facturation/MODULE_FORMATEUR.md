@@ -221,9 +221,9 @@ Changer de client efface le service de la facture en cours de saisie. Modifier l
 
 ### Vérifier le client avant de numéroter la facture · 18 décembre 2026
 
-**Module intégré en recette.** Ouvrir une facture liée à une mission, puis cliquer sur « Émettre en simulation ». La dernière étape rappelle le client, le SIREN disponible, le nom imprimé s’il diffère et l’adresse du service retenu dans l’annuaire fictif. La confirmation fige la pièce de test. Aucune transmission ne suit automatiquement.
+**Module intégré en recette.** Ouvrir une facture liée à une mission, puis cliquer sur « Vérifier avant émission ». La dernière étape rappelle le client, le SIREN disponible, le nom imprimé s’il diffère et l’adresse du service retenu dans l’annuaire fictif. La confirmation fige la pièce de test. Aucune transmission ne suit automatiquement.
 
-- Cliquer sur « Choisir un autre client » ferme la confirmation. Choisir un client ou conserver explicitement le précédent pour réactiver l’aperçu, l’enregistrement et le contrôle. Le choix d’un autre client retire l’adresse propre à l’ancienne facture.
+- Fermer la fenêtre avec « Continuer l’édition », la croix ou la touche Échap avant de choisir un autre client. Choisir un client ou conserver explicitement le précédent pour réactiver l’aperçu, l’enregistrement et le contrôle. Le choix d’un autre client retire l’adresse propre à l’ancienne facture.
 - Une relecture de l’annuaire ferme aussi la confirmation. Si la recherche du service sélectionné est interrompue, conserver le brouillon ou relire l’annuaire. Une fois la lecture réussie, vérifier à nouveau la facture.
 - Si une autre session modifie la fiche du client après le contrôle, la numérotation est refusée. Le formulaire recharge les coordonnées et conserve les saisies. Vérifier les coordonnées adaptées à cette facture, le cas échéant, puis recommencer le contrôle.
 
@@ -244,3 +244,11 @@ Créer une seconde facture pour le même institut. Le service formation est indi
 **Recette intégrée.** Dans Clients, ouvrir la fiche de l’exemple avec Modifier. Cliquer sur le bouton de consultation pour afficher les adresses disponibles et leur source. La consultation laisse la fiche inchangée. Sur la facture, relancer la consultation puis sélectionner l’adresse convenue avec le client. Le SIRET identifie un établissement, sans préciser quel service traite les factures.
 
 À la réouverture du brouillon, vérifier de nouveau l’adresse. En cas de coupure, elle reste visible avec la mention « à vérifier ». Changer de client retire la sélection de la facture en cours de saisie. L’exemple public est réservé aux brouillons. Pour essayer l’émission fictive, utiliser « Institut des Deux Services » dans la démo autonome.
+
+## Édition et émission du 22 décembre 2026
+
+Le [guide d’essai](GUIDE_FORMATEUR.md) couvre les changements validés dans l’espace privé puis intégrés au module de la branche. La sélection des missions et la saisie des dates restent indépendantes. Les dates reprises sont des copies modifiables. Changer la nature de la ligne efface une copie automatique encore intacte. Aucune reprise automatique de tarif, de texte, de lien de mission ou de lieu.
+
+Le délai est calculé à partir du jour à Paris, en jours civils, y compris au changement d’heure. Le choix du client remplace le délai par défaut quand il est renseigné, y compris pour zéro. Une date manuelle est propre à la pièce. La fenêtre indique le total calculé par la même procédure que l’aperçu. Les erreurs à corriger apparaissent dans le formulaire. Fermer la fenêtre ou interrompre la connexion avant confirmation oblige à refaire la vérification.
+
+Le [script 050](../../../supabase/operations/billing/050_line_notes.sql) ajoute le champ facultatif `line_note` des lignes sur la base de recette. Le texte reste distinct de la désignation. L’émetteur le retrouve sur la facture et l’avoir préparé, dans la note de ligne UBL et dans le PDF. Les pièces archivées gardent leurs octets initiaux. Le script exige une base de recette déjà initialisée, sans migration automatique de déploiement.

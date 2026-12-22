@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {sessionReader} from '../../services/billing/providers/superpdp-session.mjs';
 import {rehearseDelegation} from '../../services/billing/providers/superpdp-delegation.mjs';
 
 const a={actor:'camille',entity:'atelier',companyId:7,session:'session-A'};
@@ -19,6 +20,7 @@ function fixture(){
       grants.delete(params.code);
       return tokens(proof.id,1);
     },
+    session:sessionReader(async()=>Response.json({client_id:'fixture-clementplane',company_verification_status:'verified'})),
     company:async access=>({env:'sandbox',id:Number(access.split('-')[1])}),
     refresh:async ({refresh_token:token})=>{
       renewals.push(token);
@@ -112,5 +114,63 @@ test('réponse perdue ou rotation absente, pas de réutilisation et erreur sans 
       await assert.rejects(flow.manage(a,'refresh'),/^Error: BILLING_DELEGATION_(REVIEW|NOT_VERIFIED)$/);
     }
     await assert.rejects(flow.manage(a,'refresh'),/NOT_LINKED/);
+  }
+});
+
+test('Une autorisation en cours de vérification reste sans accès, puis le prestataire valide l’entreprise',async()=>{
+  const {flow,begin,oauth,exchanges,renewals}=fixture();
+  const read=oauth.company;
+  let companies=0;
+  oauth.company=async token=>{companies++;return read(token);};
+  oauth.session=async()=>({client_id:'fixture-clementplane',company_verification_status:'needs_review'});
+  const waiting={phase:'pending_verification',transmission:false};
+  assert.deepEqual(await flow.finish(a,(await begin()).callback),waiting);
+  assert.equal(companies,0);
+  await assert.rejects(flow.start(a),/ALREADY_LINKED/);
+  assert.deepEqual(await flow.manage(a,'refresh'),waiting);
+  assert.equal(companies,0);
+  oauth.session=async()=>({client_id:'fixture-clementplane',company_verification_status:'verified'});
+  assert.deepEqual(await flow.manage(a,'refresh'),linked);
+  assert.equal(exchanges.length,1);
+  assert.equal(companies,1);
+  assert.deepEqual(renewals,['refresh-7-1','refresh-7-2']);
+});
+test('Refus, application différente, perte du droit et statut inconnu bloquent avant la lecture de société',async()=>{
+  for(const mode of ['failed','other','unavailable','disabled','unknown',null]){
+    const {flow,begin,oauth,revoked,enabled}=fixture();
+    const {callback}=await begin();
+    let called=false;
+    oauth.company=async()=>{called=true;return {env:'sandbox',id:7};};
+    oauth.session=async()=>{
+      if(mode==='unavailable')throw Error('private-fixture');
+      if(mode==='disabled')enabled.clear();
+      return {client_id:mode==='other'?'other':'fixture-clementplane',
+        company_verification_status:['other','disabled'].includes(mode)?'verified':mode};
+    };
+    await assert.rejects(flow.finish(a,callback),{message:'BILLING_DELEGATION_NOT_VERIFIED'});
+    assert.equal(called,false);
+    assert.equal(revoked.length,1);
+    enabled.add(a.actor);
+    await assert.rejects(flow.manage(a,'refresh'),/NOT_LINKED/);
+  }
+});
+test('Lecture de session limitée à la bonne URL et aux champs utiles, erreur sans jeton ni identité',async()=>{
+  const data={client_id:'fixture-clementplane',company_verification_status:'verified'};
+  const read=sessionReader(async(url,init)=>{
+    assert.equal(url,'https://api.superpdp.tech/v1.beta/oauth2_sessions/me');
+    assert.equal(init.method,'GET');
+    assert.equal(init.headers.Authorization,'Bearer test-token');
+    assert.equal(init.redirect,'error');
+    assert.equal(init.credentials,'omit');
+    return Response.json({...data,user_name:'Fictif',extra:'do not expose'});
+  });
+  assert.deepEqual(await read('test-token'),data);
+  for(const request of [()=>Response.json(data,{status:206}),
+    ()=>Response.json(data,{headers:{'Content-Range':'0-0/2'}}),
+    ()=>Response.json({...data,extra:'a'.repeat(16384)}),
+    ()=>new Response('private-fixture',{status:403}),
+    ()=>Response.json({...data,company_verification_status:'unconfirmed'}),
+    ()=>{throw Error('test-token');}]){
+    await assert.rejects(sessionReader(request)('test-token'),{message:'BILLING_DELEGATION_SESSION'});
   }
 });

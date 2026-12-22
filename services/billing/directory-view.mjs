@@ -23,3 +23,12 @@ export function checkedDirectoryReply({entity,customer,revision,mode},reply){
     throw Error('BILLING_DIRECTORY_UNVERIFIED');
   return {addresses,known:true,source:mode};
 }
+
+// Labels are known only for the two services in this fixture.
+// Never infer a department or a default from an arbitrary routing address.
+export function addressLabel(address){
+  if(typeof address!=='string')return '';
+  if(address==='000000010_COMPTA')return 'Comptabilité · '+address;
+  if(address==='000000010_FORMATION')return 'Formation · '+address;
+  return address;
+}

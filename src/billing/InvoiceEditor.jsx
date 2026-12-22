@@ -1,11 +1,11 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Field } from './forms';
 import { useOperation } from './useOperation';
 import { formSaved, kinds, money, readSeries, regimes, rpc, today } from './client';
 import {checkBillingAction,useBillingSignal} from './useBillingSignal';
 import { PartyForm } from './Parties';
 import BillingHelp from './BillingHelp';
-import {isExample} from '../../services/billing/directory-view.mjs';
+import {isExample,addressLabel} from '../../services/billing/directory-view.mjs';
 import {useRecipientLookup} from './useRecipientLookup';
 import RecipientDirectory from './RecipientDirectory';
 import {appendSessions, invoiceLine, linksReady, removeInvoiceLine} from '../../services/billing/mission-lines.mjs';
@@ -14,6 +14,8 @@ import MissionPicker from './MissionPicker';
 import {suggestedCustomer} from '../../services/billing/mission-customer.mjs';
 import LineIntervention from './LineIntervention';
 import IssueReview from './IssueReview';
+import {datesForNewLine,dateOptions} from '../../services/billing/line-dates.mjs';
+import './editor-review.css';
 import {focusBillingField,legalItem,lineItems} from './invoiceReviewFields';
 import DocumentPreview from './DocumentPreview';
 
@@ -68,6 +70,8 @@ export default function InvoiceEditor({entity,data,document:existing,credit,sour
   const [checked,setChecked]=useState([]),[pendingWarning,setPendingWarning]=useState(false);
   const selectionBar=useRef(null);
   const [keys,setKeys]=useState(()=>draft.lines.map(()=>crypto.randomUUID()));
+  const [copiedDates,setCopiedDates]=useState({});
+  const dateSources=dateOptions(draft.lines);
   const [contact,setContact]=useState(null),[removing,setRemoving]=useState(false),[preview,setPreview]=useState(null),[review,setReview]=useState(null),[repair,setRepair]=useState(null);
   const panel=useRef(null);
   const form=useRef(null), lastSave=useRef(null),op=useOperation();
@@ -128,7 +132,19 @@ export default function InvoiceEditor({entity,data,document:existing,credit,sour
   const originals=data.documents.filter(d=>d.customer_id===customer&&d.status==='issued'&&d.kind!=='credit');
   const change=(key,value)=>setDraft(d=>({...d,[key]:value}));
   function lineChange(index,patch){setDraft(d=>({...d,lines:d.lines.map((l,i)=>i===index?{...l,...patch}:l)}));}
-  function addLine(){setKeys(k=>[...k,crypto.randomUUID()]);setDraft(d=>({...d,lines:[...d.lines,invoiceLine(setting.tax_regime)]}));}
+  function addLine(){
+    const key=crypto.randomUUID();
+    const dates=datesForNewLine(draft.lines);
+    const line={...invoiceLine(setting.tax_regime),...dates};
+    if(dates)setCopiedDates(old=>({...old,[key]:true}));
+    setKeys(k=>[...k,key]);
+    setDraft(d=>({...d,lines:[...d.lines,line]}));
+    requestAnimationFrame(()=>{
+      const latest=form.current?.querySelector('fieldset.bill-line:last-of-type');
+      latest?.scrollIntoView({block:'start'});
+      latest?.querySelector('[aria-label="Désignation"]')?.focus({preventScroll:true});
+    });
+  }
   function removeLine(index){
     setDraft(d=>removeInvoiceLine(d,index));
     setKeys(old=>old.filter((_,i)=>i!==index));
@@ -155,10 +171,20 @@ export default function InvoiceEditor({entity,data,document:existing,credit,sour
     if(!usesSessions&&editing.missions?.length)setDraft(draft);
     lastSave.current={fingerprint,result};initial.current=JSON.stringify([customer,kind,original,draft]);setRevision(result.revision);formSaved(form.current);return result;
   }
+  const editorY=useRef(null);
+  useLayoutEffect(()=>{
+    if(preview){
+      window.scrollTo(0,0);
+    }else if(editorY.current!==null){
+      window.scrollTo(0,editorY.current);
+      editorY.current=null;
+    }
+  },[preview]);
   async function showPreview(){
     checkLineDates();
     if(!client)throw new Error('Choisis le client avant de préparer l’aperçu.');
     const amounts=await rpc('preview_document',{p_entity:entity,p_customer:customer,p_kind:kind,p_original:original||null,p_content:draft});
+    editorY.current=window.scrollY;
     setPreview({...draft,due_date:due,kind,print_layout:2,ship_to:amounts.category==='service'?undefined:draft.ship_to,fiscal:{tax_basis:setting.tax_basis},seller:{...billingParty(setting),print_identity:setting.print_identity},buyer:{...billingParty(client),office:draft.buyer_office,name:draft.buyer_name||client.legal_name,address:draft.buyer_address||client.address,email:draft.billing_email||client.billing_email},amounts,
       recovery_notice:client.category==='individual'?null:effective('recovery_notice'),penalty_notice:effective('penalty_notice'),
       discount_notice:effective('discount_notice'),original_number:originals.find(d=>d.id===original)?.number,notices:setting.notices,
@@ -186,8 +212,11 @@ export default function InvoiceEditor({entity,data,document:existing,credit,sour
     }
     const issues=[...items,...codes.map(legalItem)];
     const series=issues.length?null:await readSeries(entity,signal);
+    // Use the same taxable bases, rounding and deposits as the document preview.
+    const gross=series?.next?(await rpc('preview_document',{p_entity:entity,p_customer:customer,p_kind:kind,
+      p_original:original||null,p_content:content},signal)).gross:null;
     checkBillingAction(signal);
-    setReview({signature,items:issues,series});
+    setReview({signature,items:issues,series,gross});
     requestAnimationFrame(()=>panel.current?.focus());
   }
   async function issue(){
@@ -214,7 +243,8 @@ export default function InvoiceEditor({entity,data,document:existing,credit,sour
     contact={contact} initialName={contact?.organization_name||(!customer?payerName:'')} done={row=>{if(row?.id){selectClient(row);setChoosingClient(false);}setCreatingClient(false);}}/>;
   if(preview)return <DocumentPreview snapshot={preview} onClose={()=>setPreview(null)}/>;
   return <form ref={form} noValidate onSubmit={e=>{e.preventDefault();if(choosingClient||unresolved||pendingSessions())return;op.run(async()=>{const result=await save();await reload();if(!existing)openDocument(result.id,{saved:true});},'Brouillon enregistré.');}}>
-    <div className="bill-tools"><h2>{revision?'Brouillon':kind==='credit'?'Nouvel avoir':'Nouvelle facture'}</h2></div>
+    <div className="bill-tools bill-edit-heading"><h2>{revision?'Brouillon':kind==='credit'?'Nouvel avoir':'Nouvelle facture'}</h2>
+      <small>Le numéro définitif sera attribué à l’émission.</small></div>
     {credit&&kind==='credit'&&credit.original_id===original&&!revision&&<p className="bill-help">
       Les lignes de la facture {originals.find(d=>d.id===original)?.number} sont reprises en totalité.
       Vérifie les montants et le destinataire. La facture d’origine reste inchangée.
@@ -243,9 +273,12 @@ export default function InvoiceEditor({entity,data,document:existing,credit,sour
         setKind(v);setOriginal('');setChecked([]);setPendingWarning(false);setDraft(d=>({...d,deposits:[],missions:v==='deposit'?(d.missions||[]).map(x=>({...x,allocation:'partial'})):d.missions}));}}/>
       {['credit','correction'].includes(kind)&&<Field label="Pièce d’origine" value={original} required onChange={setOriginal}
         options={[['','Choisir une pièce émise'],...originals.map(d=>[d.id,d.number])]}/>}
-      <div><Field label="Échéance" type="date" value={due} onChange={v=>setDraft(d=>({...d,due_auto:false,due_date:v}))}/>
-        {draft.due_auto?<small>{days} jour(s) après émission · {client?.terms_days!=null?'délai du client':'paramètres du formateur'}</small>:
-          <button type="button" onClick={()=>change('due_auto',true)}>Reprendre le délai prévu ({days} j)</button>}</div>
+      <div className="bill-due"><Field label="Échéance" type="date" value={due} onChange={v=>setDraft(d=>({...d,due_auto:false,due_date:v}))}/>
+        {draft.due_auto?<><small className="bill-term-source">{days===0?'Jour de l’émission (0 jour)':days+(days===1?' jour':' jours')+' après émission'} · {client?.terms_days!=null?'fiche client':'tes paramètres'}</small>
+          {client?.terms_days!=null&&days!==setting.terms_days&&<small>Ce délai remplace celui de tes paramètres ({setting.terms_days} j).</small>}</>:
+          <><small className="bill-term-source">Date modifiée pour cette facture</small>
+            <button type="button" onClick={()=>change('due_auto',true)}>Reprendre le délai prévu ({days} j)</button></>}
+        {client&&effective('terms')&&<small>Sur la facture · {effective('terms')}</small>}</div>
     </div>
     {!usesSessions&&editing.missions?.length>0&&<p role="status">Les lignes sont conservées. En enregistrant cette pièce, tu retireras les liens avec les missions. Elles resteront disponibles pour une autre facture.</p>}
     {client&&!choosingClient&&<RecipientDirectory entity={entity} customer={client} choice={route} lookup={lookup} onRetry={()=>setReview(null)}
@@ -273,15 +306,36 @@ export default function InvoiceEditor({entity,data,document:existing,credit,sour
     <section><h3>Lignes de facture</h3>
       {existing?.status==='draft'&&existing.content?.lines?.some(l=>!l.service_dates)&&<p className="bill-help">Ce brouillon utilisait une date commune. Vérifie les dates reprises sur chaque ligne.</p>}{draft.lines.map((l,i)=><fieldset key={keys[i]} className="bill-line"><legend>Ligne {i+1}</legend>
       <Field label="Nature de la ligne" value={l.nature||'service'} options={[[ 'service','Prestation de services'],['goods','Vente de produit']]}
-        onChange={v=>lineChange(i,{nature:v,unit:v==='goods'?'pièce':(l.unit==='pièce'?'prestation':l.unit),
-          ...(v==='goods'&&l.regime==='training_exempt'?{regime:'standard',vat_rate:'20'}:{})})}/>
-      <Field label="Désignation"  value={l.label} onChange={v=>lineChange(i,{label:v})}/>
-      <LineIntervention line={l} onChange={patch=>lineChange(i,patch)}/>
+        onChange={v=>{
+        const clearDates=copiedDates[keys[i]]&&v!==l.nature;
+        if(clearDates)setCopiedDates(old=>({...old,[keys[i]]:false}));
+        lineChange(i,{...(clearDates?{period_start:undefined,service_dates:['']}:{}),nature:v,unit:v==='goods'?'pièce':(l.unit==='pièce'?'prestation':l.unit),
+          ...(v==='goods'&&l.regime==='training_exempt'?{regime:'standard',vat_rate:'20'}:{})});}}/>
+      <Field label="Désignation" maxLength={1000} value={l.label} onChange={v=>lineChange(i,{label:v})}/>
+      {copiedDates[keys[i]]&&<p className="bill-copied" role="status">Dates reprises à l’ajout de la ligne. Tu peux les modifier ici.</p>}
+      {!linked.some(m=>m.line_number===i+1)&&l.service_dates.length===1&&!l.service_dates[0]&&l.period_start===undefined&&
+        dateSources.some(s=>s.index!==i&&s.nature===(l.nature||'service'))&&
+        <div className="bill-date-choice"><Field label="Reprendre les dates d’une autre ligne" value=""
+          options={[[ '', 'Choisir une ligne ou saisir les dates ci-dessous'],...dateSources.filter(s=>s.index!==i&&s.nature===(l.nature||'service')).map(s=>[String(s.index),s.label])]}
+          onChange={v=>{
+            const source=dateSources.find(s=>v!==''&&String(s.index)===v);
+            if(source){lineChange(i,source.dates);setCopiedDates(old=>({...old,[keys[i]]:true}));}
+          }}/></div>}
+      <LineIntervention line={l} onChange={patch=>{
+        if('service_dates' in patch||'period_start' in patch)setCopiedDates(old=>({...old,[keys[i]]:false}));
+        lineChange(i,patch);
+      }}/>
       <div className="bill-grid">{[['quantity','Quantité'],['unit','Unité'],['unit_price','Prix unitaire HT (€)'],['discount_pct','Remise (%)']].map(([key,label])=>
         <Field key={key} label={label} value={l[key]} type={key==='unit'?'text':'number'} step="any" min={key==='unit'?undefined:0} onChange={v=>lineChange(i,{[key]:v})}/>)}
         <Field label="Régime TVA" value={l.regime} options={Object.entries(regimes).filter(([r])=>l.nature!=='goods'||r!=='training_exempt')} onChange={v=>lineChange(i,{regime:v,vat_rate:v==='standard'?'20':'0'})}/>
         <Field label="TVA (%)" value={l.vat_rate} type="number" step=".01" disabled={l.regime!=='standard'} onChange={v=>lineChange(i,{vat_rate:v})}/>
-      </div><button type="button" onClick={()=>removeLine(i)}>
+      </div>
+      <div className="line-note"><Field label="Précision visible sur la facture (facultatif)" multiline rows={2}
+        placeholder="Ex. Aller-retour de 40 km, péages compris" maxLength={500}
+        value={l.line_note} onChange={v=>lineChange(i,{line_note:v||undefined})}/>
+        {l.line_note&&<small>Visible par le client · {l.line_note.length}/500</small>}
+      </div>
+      <button className="bill-remove-line" type="button" onClick={()=>removeLine(i)}>
         {linked.some(m=>m.line_number===i+1)?'Retirer ligne et session':'Supprimer la ligne'}
       </button></fieldset>)}
       <button type="button" onClick={()=>addLine()}>Ajouter une ligne ou des frais</button></section>
@@ -307,9 +361,9 @@ export default function InvoiceEditor({entity,data,document:existing,credit,sour
     {choosingClient?<p className="bill-help" role="status">Choisis le nouveau client ou conserve {client?.legal_name} pour continuer.</p>:
       example?<p className="bill-help" role="status">Exemple public · Tu peux enregistrer un brouillon. L’émission est désactivée.</p>:
       verifying&&<p className="bill-help" role="status">{lookup.result?.failed?'Relis l’annuaire avant l’émission. Tu peux enregistrer le brouillon.':'Vérification du destinataire en cours…'}</p>}
-    <div className="bill-tools"><button type="button" disabled={op.busy} onClick={cancelEdit}>Annuler</button><button type="button" disabled={op.busy||choosingClient} onClick={()=>{if(!pendingSessions())op.run(showPreview);}}>Prévisualiser</button>
+    <div className="bill-tools bill-confirm-actions"><button type="button" disabled={op.busy} onClick={cancelEdit}>Annuler</button><button type="button" disabled={op.busy||choosingClient} onClick={()=>{if(!pendingSessions())op.run(showPreview);}}>Prévisualiser</button>
     {write&&<><button type="submit" disabled={op.busy||choosingClient||unresolved}>Enregistrer le brouillon</button>
-      <button className="bill-primary" type="button" disabled={op.busy||reviewBlocked} onClick={()=>{if(!pendingSessions())op.run(checkForIssue);}}>Émettre en simulation</button></>}</div>
+      <button className="bill-primary" type="button" disabled={op.busy||reviewBlocked} onClick={()=>{if(!pendingSessions())op.run(checkForIssue);}}>Vérifier avant émission</button></>}</div>
     {write&&existing?.status==='draft'&&<div className="bill-tools">{removing?<><span>Supprimer ce brouillon ?</span>
       <button type="button" className="bill-danger" disabled={op.busy} onClick={()=>op.run(async()=>{
         await command('discard_draft',{p_entity:entity,p_document:id,p_revision:revision});await reload();back();
@@ -318,6 +372,7 @@ export default function InvoiceEditor({entity,data,document:existing,credit,sour
     {cancel&&<section className="bill-card" role="group" aria-label="Annuler les modifications"><p>Quitter et abandonner les modifications non enregistrées ?</p>
       <button type="button" onClick={()=>setCancel(false)}>Continuer la saisie</button><button type="button" onClick={leave}>Quitter sans enregistrer</button></section>}
     {review&&!reviewBlocked&&<IssueReview panel={panel} series={review.series}
+      kind={kind} due={due} gross={review.gross} recipientLabel={addressLabel(route?.address||confirmedEndpoint)}
       client={client} printedName={draft.buyer_name?.trim()} endpoint={route?.address||confirmedEndpoint} issues={review.items} stale={review.signature!==signature}
       owner={owner} busy={op.busy} onFix={correct} onCheck={()=>{if(!pendingSessions())op.run(checkForIssue);}}
       onClose={()=>setReview(null)} onConfirm={()=>op.run(issue)}/>}

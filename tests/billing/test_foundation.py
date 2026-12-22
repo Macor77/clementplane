@@ -365,6 +365,33 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(bundle["entity"]["print_identity"],{})
             self.assertEqual(json.loads(base64.b64decode(bundle["archives"][0]["base64"])),snapshot)
 
+    def test_client_payment_delay_zero_then_default_and_invoice_override(self):
+        client = uuid4()
+        with self.as_user() as conn:
+            def set_delay(revision, days, terms):
+                self.action(conn, None, "customer", {"id": str(client), "revision": revision,
+                    "name": "Lina Moreau", "address": "Rue de la recette", "days": days, "terms": terms})
+
+            def bill(manual=None):
+                doc = uuid4()
+                data = dict(self.content, due_auto=manual is None, due_date=manual or "2020-01-01")
+                self.save(conn, doc, client=client, content=data)
+                self.issue(conn, doc)
+                return value(conn, "select snapshot from billing.documents where id=%s", (doc,))
+
+            set_delay(0, "0", "À réception")
+            immediate = bill()
+            self.assertEqual(immediate["due_date"], immediate["issued_on"])
+            self.assertEqual(immediate["terms"], "À réception")
+            set_delay(1, "", "")
+            inherited = bill()
+            day = date.fromisoformat(inherited["issued_on"])
+            self.assertEqual(inherited["due_date"], str(day + timedelta(days=30)))
+            self.assertEqual(inherited["terms"], "Virement à 30 jours")
+            manual = str(day + timedelta(days=5))
+            self.assertEqual(bill(manual)["due_date"], manual)
+            self.assertEqual(bill()["due_date"], inherited["due_date"])
+
     def test_service_period_and_inherited_customer_clauses(self):
         doc, customer = uuid4(), uuid4()
         start = str(date.today()-timedelta(days=2))

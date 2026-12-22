@@ -34,6 +34,25 @@ test('aucun POST après changement d’environnement ou d’empreinte',async()=>
   const f=rehearsal(()=>assert.fail(),'production');await assert.rejects(f.submit(),/SANDBOX_IDENTITY/);
   await assert.rejects(f.submit({expectedHash:'x'}),/ARCHIVE_MISMATCH/);assert.equal(f.posts.length,0);
 });
+test('seule une réservation explicitement confirmée autorise le dépôt',async()=>{
+  for(const reserved of ['false',1,{reserved:false},null,undefined]){
+    const f=rehearsal(()=>Response.json({id:3,company_id:12,direction:'out'}));
+    assert.equal((await f.submit({claimOnce:async()=>reserved})).state,'reconciliation_required');
+    assert.equal(f.posts.length,0);
+  }
+});
+test('un accusé partiel ou redirigé exige un rapprochement sans nouvel envoi',async()=>{
+  for(const options of [{status:206},{headers:{'Content-Range':'bytes 0-48/99'}},{redirected:true}]){
+    const f=rehearsal(()=>{
+      const receipt=Response.json({id:3,company_id:12,direction:'out'},options);
+      if(options.redirected)Object.defineProperty(receipt,'redirected',{value:true});
+      return receipt;
+    });
+    assert.equal((await f.submit()).state,'reconciliation_required');
+    assert.equal((await f.submit()).state,'reconciliation_required');
+    assert.equal(f.posts.length,1);
+  }
+});
 test('circuit e-mail autorisé avec PDF fictif et événements techniques distincts',()=>{
   const fixture={snapshot:{simulation:true,number:'T/1',buyer:{name:'Client',email:'client@example.invalid'},seller:{name:'Atelier'},fiscal:{email_consent:true}},
     plan:{channel:'email'},pdfBase64:'JVBERi0xLjQ=',sender:{email:'test@example.invalid'}};

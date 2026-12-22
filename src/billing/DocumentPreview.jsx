@@ -56,7 +56,8 @@ export default function DocumentPreview({snapshot,onClose,entity,documentId}) {
     {showPdf&&pdf&&<section className="bill-a4-view"><a href={pdf} target="_blank" rel="noreferrer">Ouvrir le PDF dans un nouvel onglet</a>
       <iframe title="Facture PDF au format A4" src={pdf}/></section>}
     <article className={'bill-paper'+(showPdf?' bill-paper-detail-hidden':'')}>
-      <header>{modern&&<InvoiceLogo logo={snapshot.seller.print_identity?.logo}/>}<small>Simulation Clementplane · Sans transmission</small><h2>{kinds[snapshot.kind]} {snapshot.number||'en brouillon'}</h2>
+      <header>{modern&&<InvoiceLogo logo={snapshot.seller.print_identity?.logo}/>}<small>Simulation Clementplane · Sans transmission</small><h2>{kinds[snapshot.kind]} {snapshot.number?'n° '+snapshot.number:'en brouillon'}</h2>
+        {!snapshot.number&&<p className="bill-draft-notice">Le numéro définitif sera attribué à l’émission.</p>}
         <p>{operationLabel(snapshot)}{!snapshot.amounts.lines.some(l=>l.service_dates)&&' · '+servicePeriod(snapshot)} · Échéance {displayDate(snapshot.due_date)}</p>
         {frameworkLabel(snapshot)&&<p>{frameworkLabel(snapshot)}</p>}
         {snapshot.issued_on&&<p>{snapshot.kind==='credit'?'Émis':'Émise'} le {displayDate(snapshot.issued_on)}</p>}</header>
@@ -68,6 +69,7 @@ export default function DocumentPreview({snapshot,onClose,entity,documentId}) {
       {modern&&snapshot.ship_to&&<p><strong>Adresse de livraison</strong><br/>{[snapshot.ship_to.street,[snapshot.ship_to.postal,snapshot.ship_to.city].filter(Boolean).join(' '),snapshot.ship_to.country].filter(Boolean).join(', ')}</p>}
       {snapshot.original_number&&<p>Pièce d’origine · {snapshot.original_number}{snapshot.original_date?' du '+displayDate(snapshot.original_date):''}</p>}{snapshot.reference&&<p>Référence · {snapshot.reference}</p>}
       <div className="bill-lines">{snapshot.amounts.lines.map((l,i)=><div key={i}><strong>{l.label}</strong><b>{money(l.net)} HT</b>
+        {l.line_note?.trim()&&<small className="bill-line-note">{l.line_note.trim()}</small>}
         {interventionDetails(l).map((text,index)=><small key={index}>{text}</small>)}
         <small>{snapshot.amounts.category==='mixed'&&(l.nature==='goods'?'Produit · ':'Service · ')}{l.quantity} {l.unit} × {new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',minimumFractionDigits:2,maximumFractionDigits:4}).format(l.unit_price)}{Number(l.discount_pct)>0&&' · Remise '+l.discount_pct+' %'} · {regimes[l.regime]} {l.vat_rate} %</small></div>)}</div>
       {snapshot.amounts.deposits?.map(d=><p key={d.id}>Acompte déduit · {d.number} · {money(d.amounts.gross)}</p>)}

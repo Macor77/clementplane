@@ -1,10 +1,7 @@
+import {isDate as day} from './billing-day.mjs';
+
 // The shortcut only handles fully outstanding invoices. The manual editor and
 // the server's locked checks still apply to adjustments and final issuance.
-function day(value) {
-  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
-  const parsed=new Date(value+'T00:00:00Z');
-  return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
-}
 const numeric=value=>typeof value==='number'?Number.isFinite(value):typeof value==='string'&&/^\d+(\.\d+)?$/.test(value);
 const text=value=>typeof value==='string'&&value.trim()!=='';
 
@@ -20,7 +17,7 @@ function copyLine(line) {
   // Never reuse computed line totals, identifiers or payment information.
   const copy={service_dates:[...dates]};
   for(const field of ['nature','label','quantity','unit','unit_price','discount_pct','regime','vat_rate',
-    'period_start','final_client','city','postal_prefix']){
+    'period_start','final_client','city','postal_prefix','line_note']){
     if(line[field]!==undefined)copy[field]=line[field];
   }
   return copy;

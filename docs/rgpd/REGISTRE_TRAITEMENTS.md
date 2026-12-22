@@ -68,3 +68,7 @@ Le navigateur mémorise, par compte, la vue et les filtres de l’Agenda, le rep
 ## Projet de facturation formateurs · recette fictive du 10 décembre 2026
 
 La fiche préparatoire détaille finalités, données, rôles, destinataires, conservation et conditions de réversibilité pour le futur service. Le prototype fonctionne sur données de test. [Projet de traitement et contrats à vérifier](../sprints/facturation/DONNEES_ET_CONTRATS.md).
+
+### Précisions sur les lignes de facture · 22 décembre 2026
+
+En recette fictive, le champ facultatif de 500 caractères décrit la prestation ou les frais au client. Il peut figurer dans le brouillon, l’original, l’avoir, le PDF, le XML, les exports et les sauvegardes. Écarter les informations personnelles superflues et les observations internes. Avant activation, vérifier l’information des utilisateurs, les destinataires des copies, les durées applicables et le traitement des demandes de rectification sur les originaux figés. Aucun nouvel envoi réel, traceur ou destinataire externe de factures n’est activé par ce changement.

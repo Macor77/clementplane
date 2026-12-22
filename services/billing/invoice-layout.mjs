@@ -95,7 +95,10 @@ export async function renderPrintInvoice(s) {
   newPage();
   embedLogo(doc,page,s.seller.print_identity?.logo);
   text(title,LEFT,y-22,27,bold);
-  text(number,LEFT,y-43,13,regular,accent);
+  const badge=s.number?'N° '+s.number:'Brouillon · Numéro attribué à l’émission';
+  const face=s.number?bold:regular;
+  const maxWidth=CONTENT-(s.seller.print_identity?.logo?127:0);
+  text(badge,LEFT,y-43,Math.min(s.number?15:12,maxWidth/face.widthOfTextAtSize(badge,1)),face,accent);
   y -= 61;
   rule(y);
   y -= 11;
@@ -165,6 +168,7 @@ export async function renderPrintInvoice(s) {
   let headerNeeded = true;
   for (const l of s.amounts.lines) {
     const extra = interventionDetails(l);
+    if(l.line_note?.trim())extra.unshift(l.line_note.trim());
     if (s.amounts.category==='mixed') extra.unshift(l.nature==='goods'?'Livraison de biens':'Prestation de services');
     if (Number(l.discount_pct)>0) extra.push('Remise · '+decimal.format(l.discount_pct)+' %');
     if (l.regime && l.regime!=='standard') extra.push(regimes[l.regime]);

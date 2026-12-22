@@ -56,6 +56,7 @@ function fixture(flags={}){
         en_invoice:{number:item.number,type_code:380,currency_code:'EUR',totals:{total_with_vat:'300.00'}}};
       records.push(doc);
       if(!negative&&!flags.missing)records.push({...doc,id:11,direction:'in',company_id:8,external_id:null});
+      if(negative&&flags.negativeDelivered)records.push({...doc,id:21,direction:'in',company_id:8,external_id:null});
       if(flags.lost)throw Error('offline');
       return Response.json(doc);
     }
@@ -76,8 +77,10 @@ function fixture(flags={}){
       out?['api:uploaded','fr:200','fr:201','fr:203','fr:202']:['fr:202','fr:203'];
     if(out&&flags.extra)codes.push(flags.extra);
     if((id===10||id===11)&&payments.length&&!flags.invisible)codes.push('fr:212');
-    return Response.json({data:codes.map((status_code,i)=>({invoice_id:id,id:i+1,status_code,
-      created_at:'2026-12-17T10:00:00Z',details:status_code==='fr:212'?payments[0]?.details:undefined})),has_after:false});
+    const data=codes.map((status_code,i)=>({invoice_id:id,id:i+1,status_code,
+      created_at:'2026-12-17T10:00:00Z',details:status_code==='fr:212'?structuredClone(payments[0]?.details):undefined}));
+    if(flags.page)return flags.page({id,data,after:Number(url.searchParams.get('starting_after_id'))});
+    return Response.json({data,has_after:false});
   }
   const run=(mode,resumeInvoice)=>runPaymentPilot({seller,buyer,request,mode,resumeInvoice,claimOnce,wait:async()=>{}});
   return {run,reports,submissions,payments,locks,calls,records};
@@ -305,5 +308,67 @@ test('la référence seule ou un autre historique ne libère jamais un dépôt s
     await assert.rejects(f.run('REJET',existing),/MISSING_NUMBER|DUPLICATE_REFERENCE|REJECTION_PROOF/);
     assert.equal(f.payments.length,1);
     assert.equal(f.locks.size+f.reports.length+f.submissions.length,0);
+  }
+});
+
+test('un paiement ou signal fiscal visible sur un seul exemplaire interdit toute nouvelle déclaration',async()=>{
+  for(const [side,signal] of [[11,'fr:212'],[11,'ppf:payment-received'],[11,'ppf:payment-received-ack'],[10,'fr:212']]){
+    let injected=false;
+    const f=priorDeposit({page:({id,data,after})=>{
+      if(id===side&&!injected){
+        if(!after)return Response.json({data,has_after:true});
+        injected=true;
+        return Response.json({data:[{...data.at(-1),id:after+1,status_code:signal}],has_after:false});
+      }
+      return Response.json({data,has_after:false});
+    }});
+    assert.equal(await f.run('REPRENDRE',existing),'VERIFIER_75');
+    assert.ok(injected);
+    assert.equal(f.locks.size+f.reports.length+f.submissions.length+f.payments.length,0);
+  }
+});
+
+test('le pilote compare le paiement chez l’acheteur, même après un redémarrage',async()=>{
+  for(const change of [
+    data=>{data.at(-1).details[0].reported_data[0].amount='75.01';},
+    data=>{data.at(-1).details[0].reported_data[0].date='2026-12-18';},
+    data=>{data.at(-1).details=undefined;},
+    data=>{data.push({...data.at(-1),id:data.at(-1).id+1});},
+    data=>{data.pop();},
+  ]){
+    const f=priorDeposit({page:({id,data})=>{
+      if(id===11&&data.at(-1).status_code==='fr:212')change(data);
+      return Response.json({data,has_after:false});
+    }});
+    assert.equal(await f.run('REPRENDRE',existing),'VERIFIER_75');
+    for(const mode of ['LIRE','REPRENDRE','REJET'])assert.equal(await f.run(mode,existing),'VERIFIER_75');
+    assert.equal(f.payments.length,1);
+    assert.equal(f.locks.size,1);
+    assert.equal(f.submissions.length+f.reports.length,0);
+  }
+});
+
+test('la copie acheteur peut être en retard sans provoquer un deuxième paiement',async()=>{
+  let delayed=0;
+  const f=priorDeposit({lost75:true,page:({id,data})=>{
+    if(id===11&&data.at(-1).status_code==='fr:212'&&delayed++===0)data.pop();
+    return Response.json({data,has_after:false});
+  }});
+  assert.equal(await f.run('REPRENDRE',existing),'OK_75');
+  assert.ok(delayed>=2);
+  assert.equal(f.payments.length,1);
+  assert.equal(f.locks.size,1);
+});
+
+test('le rejet du témoin erroné exclut toute remise, tout paiement et toute copie acheteur tardive',async()=>{
+  for(const flags of [{negativeDelivered:true},...['fr:202','fr:212','fr:205','ppf:payment-received'].map(code=>({
+    rejectTrail:['api:uploaded',code,'fr:213'],
+  }))]){
+    const f=priorDeposit(flags);
+    assert.equal(await f.run('REPRENDRE',existing),'OK_75');
+    assert.equal(await f.run('REJET',existing),'VERIFIER_NEGATIF');
+    assert.equal(await f.run('LIRE',existing),'VERIFIER_NEGATIF');
+    assert.equal(f.payments.length,1);
+    assert.deepEqual(f.submissions,[documents.negative.number]);
   }
 });

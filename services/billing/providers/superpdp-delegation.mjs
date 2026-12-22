@@ -12,7 +12,7 @@ const error=name=>new Error('BILLING_DELEGATION_'+name);
 const binding=({actor,entity})=>JSON.stringify([actor,entity]);
 
 export function rehearseDelegation({oauth,eligible,now=Date.now}){
-  if(typeof eligible!=='function'||!['exchange','company','refresh','revoke'].every(k=>typeof oauth?.[k]==='function'))
+  if(typeof eligible!=='function'||!['exchange','session','company','refresh','revoke'].every(k=>typeof oauth?.[k]==='function'))
     throw error('CONFIGURATION');
   const pending=new Map(),connections=new Map(),busy=new Set();
   async function allowed(ctx){
@@ -38,10 +38,19 @@ export function rehearseDelegation({oauth,eligible,now=Date.now}){
       if(!safe(tokens?.access_token)||!safe(tokens.refresh_token)||tokens.refresh_token===previous||
          tokens.access_token===tokens.refresh_token||tokens.token_type?.toLowerCase()!=='bearer'||
          !Number.isSafeInteger(tokens.expires_in)||tokens.expires_in<=0)throw error('TOKENS');
+      const session=await oauth.session(tokens.access_token);
+      if(session?.client_id!==clientId)throw error('CLIENT');
+      await allowed(ctx);
+      if(session.company_verification_status==='needs_review'){
+        // Keep only the rotating token and the expected ID. No company or
+        // invoice reads until the provider confirms the relationship.
+        return {refresh:tokens.refresh_token,companyId:ctx.companyId,phase:'pending_verification'};
+      }
+      if(session.company_verification_status!=='verified')throw error('COMPANY');
       const company=await oauth.company(tokens.access_token);
       if(company?.env!=='sandbox'||company.id!==ctx.companyId)throw error('COMPANY');
       await allowed(ctx);
-      return {refresh:tokens.refresh_token,companyId:company.id};
+      return {refresh:tokens.refresh_token,companyId:company.id,phase:'linked'};
     }catch{
       const revoked=await discard(tokens?.refresh_token);
       throw error(revoked?'NOT_VERIFIED':'REVIEW');
@@ -77,8 +86,9 @@ export function rehearseDelegation({oauth,eligible,now=Date.now}){
       try{tokens=await oauth.exchange({client_id:clientId,redirect_uri:redirectUri,
         grant_type:'authorization_code',code,code_verifier:p.verifier});}
       catch{throw error('REVIEW');}
-      connections.set(key,await verified(ctx,tokens));
-      return {phase:'linked',transmission:false};
+      const connection=await verified(ctx,tokens);
+      connections.set(key,connection);
+      return {phase:connection.phase,transmission:false};
     });
   }
   async function manage(context,action){
@@ -97,8 +107,9 @@ export function rehearseDelegation({oauth,eligible,now=Date.now}){
       let next;
       try{next=await oauth.refresh({client_id:clientId,grant_type:'refresh_token',refresh_token:current.refresh});}
       catch{throw error('REVIEW');} // a lost reply must never replay a rotating token
-      connections.set(key,await verified(ctx,next,current.refresh));
-      return {phase:'linked',transmission:false};
+      const connection=await verified(ctx,next,current.refresh);
+      connections.set(key,connection);
+      return {phase:connection.phase,transmission:false};
     });
   }
   return Object.freeze({start,finish,manage});

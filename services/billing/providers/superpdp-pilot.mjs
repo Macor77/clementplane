@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {matchOriginal,originalProof} from './superpdp-original.mjs';
 import {inspectSandboxCopy} from './superpdp-exchange.mjs';
+import {paymentDigest} from './superpdp-sandbox.mjs';
 
 const day='2026-12-17';
 const invoiceKey='ae2a2a3f-7c9f-45d0-bec1-d3595d38d170';
@@ -140,10 +141,10 @@ export async function verifiedRejectedNumber(session,doc){
   return negative.number;
 }
 
-const rejection=codes=>codes.some(c=>['api:invalid','api:rejected','fr:213','fr:501'].includes(c));
+const isRejection=code=>['api:invalid','api:rejected','fr:213','fr:501'].includes(code);
 const paymentResult=history=>{
   const codes=history.map(e=>e.code);
-  if(rejection(codes)||codes.some(c=>['fr:206','fr:207','fr:208','fr:210','ppf:refused','ppf:rejected'].includes(c)||
+  if(codes.some(isRejection)||codes.some(c=>['fr:206','fr:207','fr:208','fr:210','ppf:refused','ppf:rejected'].includes(c)||
       /^ppf:.*-rejected$/.test(c)))return 'VERIFIER_FACTURE';
   const received=history.filter(e=>e.code==='fr:212');
   if(received.length)return received.length===1&&received[0].paymentDigest===digest('fr:212|EUR|MEN|'+day+'|2000:7500')
@@ -208,26 +209,42 @@ export async function executePilot({session,request,mode,resumeInvoice,claimOnce
     const status=await deposit('invoice');
     if(status!=='DEPOSE')return status;
   }
-  for(const ms of [1000,2000,4000,8000,10000,15000]){
-    if(invoice.in&&invoice.out){
-      const results=[];
-      for(const side of ['out','in']){
-        const record=side==='in'?buyerInvoice(invoice):invoice;
-        const copy=await inspectSandboxCopy(session[side],{invoice:record,totalWithVat:'300.00'},'invoice',side);
-        if(copy.state==='review')return 'VERIFIER_FACTURE';
-        results.push(copy.state);
-      }
-      if(results.every(state=>state==='verified'))break;
+  // Both journals describe one payment. Require a single matching receipt
+  // on each side before success, and no payment signal on either side before
+  // reserving the only possible write. A lagging side can only be reread.
+  async function checkCopies(){
+    if(!invoice.in||!invoice.out)return 'ATTENTE_REMISE';
+    const results=[];
+    let delivered=true;
+    for(const side of ['out','in']){
+      const record=side==='in'?buyerInvoice(invoice):invoice;
+      const copy=await inspectSandboxCopy(session[side],{invoice:record,totalWithVat:'300.00'},
+        'invoice',side,undefined,paymentDigest);
+      if(copy.state==='review')return 'VERIFIER_FACTURE';
+      if(copy.state!=='verified')delivered=false;
+      results.push(paymentResult(copy.events));
     }
-    if(ms===15000)return 'ATTENTE_REMISE';
+    if(results.includes('VERIFIER_FACTURE'))return 'VERIFIER_FACTURE';
+    if(results.includes('VERIFIER_75'))return 'VERIFIER_75';
+    if(results[0]!==results[1])return 'DECALAGE_75';
+    if(!delivered)return results[0]==='ATTENTE_75'?'ATTENTE_REMISE':'VERIFIER_75';
+    return results[0];
+  }
+  let status=await checkCopies();
+  for(const ms of [1000,2000,4000,8000,10000]){
+    if(status!=='ATTENTE_REMISE')break;
     await wait(ms);
     await snapshot();
+    status=await checkCopies();
   }
+  if(status==='DECALAGE_75')return 'VERIFIER_75';
+  if(status!=='ATTENTE_75'&&status!=='OK_75')return status;
   progress('REMISE_OK');
-  const history=await events(session,invoice);
-  let status=paymentResult(history);
   if(status==='ATTENTE_75'&&['TESTER','REPRENDRE'].includes(mode)&&!negative.out){
     // Re-read the seller's complete history immediately before reservation.
+    const history=await events(session,invoice);
+    const latest=paymentResult(history);
+    if(latest!=='ATTENTE_75')return latest==='OK_75'?'VERIFIER_75':latest;
     if(!['fr:200','fr:201','fr:202','fr:203'].every(c=>history.some(e=>e.code===c)))return 'ATTENTE_REMISE';
     if(history.some(e=>!e.code.startsWith('api:')&&!e.code.startsWith('ppf:')&&
         !['fr:200','fr:201','fr:202','fr:203','fr:204','fr:205'].includes(e.code)))return 'VERIFIER_FACTURE';
@@ -243,9 +260,10 @@ export async function executePilot({session,request,mode,resumeInvoice,claimOnce
     }catch{ /* Only a later GET can confirm an ambiguous write. */ }
     for(const ms of [1000,2000,4000,8000]){
       await wait(ms);
-      status=paymentResult(await events(session,invoice));
-      if(status!=='ATTENTE_75')break;
+      status=await checkCopies();
+      if(status!=='ATTENTE_75'&&status!=='DECALAGE_75')break;
     }
+    if(status==='DECALAGE_75')return 'VERIFIER_75';
   }
   if(status!=='OK_75')return status;
   progress(status);
@@ -262,8 +280,12 @@ export async function executePilot({session,request,mode,resumeInvoice,claimOnce
   for(const ms of [0,1000,2000,4000,8000]){
     if(ms)await wait(ms);
     const codes=(await events(session,negative)).map(e=>e.code);
-    if(negative.in||codes.includes('fr:203')||codes.includes('fr:210'))return 'VERIFIER_NEGATIF';
-    if(rejection(codes)){
+    if(negative.in||codes.some(c=>c!=='api:uploaded'&&!isRejection(c)))return 'VERIFIER_NEGATIF';
+    if(codes.some(isRejection)){
+      // The buyer's list from before the negative submission is stale.
+      // Rebind both copies and reject a late delivery of this test document.
+      await snapshot();
+      if(negative.in)return 'VERIFIER_NEGATIF';
       const original=await session.out.get('invoices/'+negative.out+'?format=original');
       if(!await matchOriginal(original,negative.proof))return 'VERIFIER_NEGATIF';
       return 'OK_75_REJET';

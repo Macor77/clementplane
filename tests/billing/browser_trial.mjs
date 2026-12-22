@@ -25,6 +25,12 @@ const e=process.env, gateway=new URL(e.BILLING_TRIAL_GATEWAY);
 assert.equal(gateway.hostname,'127.0.0.1');
 const base='http://127.0.0.1:4279', api='http://127.0.0.1:55321';
 const server=spawn('node',['tests/billing/preview_directory.mjs'],{stdio:['ignore','ignore','inherit'],env:{
+  // Only the explicit public sample may need the operator's HTTPS gateway.
+  // Never send the local PostgREST session through a proxy.
+  ...(e.BILLING_TEST_PUBLIC_DIRECTORY==='1'?{
+    NODE_EXTRA_CA_CERTS:e.NODE_EXTRA_CA_CERTS,NODE_USE_ENV_PROXY:e.NODE_USE_ENV_PROXY,
+    HTTPS_PROXY:e.HTTPS_PROXY,NO_PROXY:'127.0.0.1,localhost,::1',
+  }:{}),
   PATH:e.PATH,VITE_BILLING_FIXTURE:e.VITE_BILLING_FIXTURE,BILLING_TEST_PUBLIC_DIRECTORY:e.BILLING_TEST_PUBLIC_DIRECTORY,
   BILLING_TRIAL_ENTITY:e.BILLING_TRIAL_ENTITY,BILLING_TRIAL_EXAMPLE:e.BILLING_TRIAL_EXAMPLE,
   BILLING_TRIAL_GATEWAY:e.BILLING_TRIAL_GATEWAY,BILLING_TRIAL_SITE:e.BILLING_TRIAL_SITE,
@@ -312,7 +318,7 @@ try {
   await expect(targetRegion).toContainText('Adresse trouvée');
   await buyerNumber.fill('000000010');
   await expect(endpoint).toHaveValue('');
-  await expect(targetRegion).toContainText('Plusieurs services');
+  await expect(targetRegion).toContainText('plusieurs adresses de facturation électronique');
   await buyerNumber.fill('000000009');
   await endpoint.fill('canal@example.invalid');
   await expect(advice).toContainText('contact e-mail');
@@ -352,12 +358,17 @@ try {
   await expect(page.getByLabel('Date de prestation',{exact:true})).toHaveValue('2026-12-10');
   await expect(page.getByLabel('Client final',{exact:true})).toHaveValue('Mission fictive');
   await page.getByLabel('Prix unitaire HT (€)').fill('250');
+  const note=page.getByLabel('Précision visible sur la facture (facultatif)',{exact:true});
+  await note.fill('Atelier du matin & mise en pratique');
   await testGroupedSessions(page,mission.id,e.BILLING_TRIAL_ASSIGNMENT);
+  await expect(note).toHaveValue('Atelier du matin & mise en pratique');
   await page.getByRole('button',{name:'Prévisualiser'}).click();
   await expect(page.getByRole('article').filter({hasText:'250'})).toBeVisible();
+  await expect(page.locator('.bill-draft-notice')).toContainText('numéro définitif');
+  await expect(page.locator('.bill-line-note')).toHaveText('Atelier du matin & mise en pratique');
   await page.getByRole('button',{name:'Fermer l’aperçu'}).click();
   await page.getByLabel('Le client a établi un bon de commande').check();
-  await page.getByRole('button',{name:'Émettre en simulation'}).click();
+  await page.getByRole('button',{name:'Vérifier avant émission'}).click();
   const review=page.getByRole('region',{name:'Vérification avant émission'});
   await expect(review).toContainText('À compléter avant l’émission');
   await review.getByRole('button',{name:/Corriger .*Numéro du bon de commande/}).click();
@@ -366,12 +377,22 @@ try {
   await reference.fill('BC-RECETTE');
   await review.getByRole('button',{name:'Vérifier à nouveau'}).click();
   const confirmIssue=page.getByRole('button',{name:'Confirmer l’émission fictive'});
-  const checkIssue=page.getByRole('button',{name:'Émettre en simulation'});
+  const checkIssue=page.getByRole('button',{name:'Vérifier avant émission'});
   const saveDraft=page.getByRole('button',{name:'Enregistrer le brouillon'});
-  const recipientSummary=review.getByRole('group',{name:'Destinataire de la facture'});
+  const confirmation=page.getByRole('dialog',{name:'Confirmer l’émission ?'});
+  const recipientSummary=confirmation.locator('.bill-issue-client');
   await expect(recipientSummary).toContainText('Client fictif');
-  await expect(review.locator('.bill-series-estimate')).toContainText('TEST-1');
+  await expect(confirmation.locator('dl')).toContainText('TEST-1');
+  await expect(confirmation).toContainText('300,00');
+  await expect(confirmation).toContainText('Aucun envoi au client');
   const beforeSwitch=financialReads.filter(p=>p==='/rpc/issue_simulation').length;
+  await page.keyboard.press('Escape');
+  await expect(confirmation).toHaveCount(0);
+  await expect(reference).toHaveValue('BC-RECETTE');
+  await checkIssue.click();
+  await confirmation.getByRole('button',{name:'Continuer l’édition'}).click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(reference).toHaveValue('BC-RECETTE');
   await page.getByRole('button',{name:'Choisir un autre client'}).click();
   await expect(review).toHaveCount(0);
   await expect(confirmIssue).toHaveCount(0);
@@ -399,12 +420,14 @@ try {
   }
   seriesMode='normal';
   await refreshSeries.click();
-  await expect(review.locator('.bill-series-estimate')).toContainText('TEST-1');
+  await expect(confirmation.locator('dl')).toContainText('TEST-1');
   await expect(recipientSummary).toContainText('Client fictif');
   assert.equal(financialReads.filter(p=>p==='/rpc/issue_simulation').length,beforeSwitch);
   await confirmIssue.click();
   await expect(page.locator('.bill-paper')).toContainText('TEST-1');
   await expect(page.locator('.bill-lines')).toContainText('Chelles (77)');
+  await expect(page.locator('.bill-paper h2')).toContainText('n° TEST-1');
+  await expect(page.locator('.bill-line-note')).toHaveText('Atelier du matin & mise en pratique');
   await expect(page.locator('.bill-paper')).toContainText('FR49 0000 0000 0000 0000 0000 001');
   await expect(page.locator('.bill-paper')).not.toContainText('Missions à facturer');
   const readyPdf=page.getByText('PDF archivé · Copie vérifiée',{exact:true});
@@ -694,8 +717,8 @@ try {
   await page.getByLabel('Désignation',{exact:true}).fill('Avoir intégral atelier fictif');
   await page.getByLabel('Prix unitaire HT (€)').fill('250');
   await page.getByLabel('Date de prestation',{exact:true}).fill('2026-12-10');
-  await page.getByRole('button',{name:'Émettre en simulation'}).click();
-  await expect(review.locator('.bill-series-estimate')).toContainText('TEST-2');
+  await page.getByRole('button',{name:'Vérifier avant émission'}).click();
+  await expect(confirmation.locator('dl')).toContainText('TEST-2');
   await page.getByRole('button',{name:'Confirmer l’émission fictive'}).click({timeout:8000});
   await expect(page.locator('.bill-paper')).toContainText('TEST-2');
   await expect(page.getByRole('button',{name:'Préparer un avoir'})).toHaveCount(0);
@@ -788,7 +811,7 @@ try {
   await page.getByLabel('Désignation',{exact:true}).fill('Atelier fictif en dépôt manuel');
   await page.getByLabel('Prix unitaire HT (€)').fill('250');
   await page.getByLabel('Date de prestation',{exact:true}).fill('2026-12-10');
-  await page.getByRole('button',{name:'Émettre en simulation'}).click();
+  await page.getByRole('button',{name:'Vérifier avant émission'}).click();
   await page.getByRole('button',{name:'Confirmer l’émission fictive'}).click({timeout:8000});
   await expect(page.locator('.bill-paper')).toContainText('TEST-3');
   await expect(readyPdf).toBeVisible({timeout:15000});
@@ -871,8 +894,23 @@ try {
   await page.getByLabel('Dénomination ou nom professionnel',{exact:true}).fill('Institut des Deux Services');
   await page.getByLabel('Adresse de facturation',{exact:true}).fill('12 rue fictive, 75000 Paris');
   await page.getByLabel('E-mail de facturation',{exact:true}).fill('services@example.invalid');
+  const delayDetails=page.locator('.billing summary').filter({hasText:'Règlement et mentions propres à ce client'});
+  await expect(delayDetails).toContainText('Mes paramètres');
+  await delayDetails.click();
+  const delayDays=page.getByLabel('Délai de règlement (jours)',{exact:true});
+  const termsText=page.getByLabel('Conditions propres au client',{exact:true});
+  await delayDays.fill('0');
+  await termsText.fill('À réception');
+  await expect(delayDetails).toContainText('0 jour');
+  await page.getByRole('button',{name:'Reprendre mon délai et mon texte par défaut'}).click();
+  await expect(delayDays).toHaveValue('');
+  await expect(termsText).toHaveValue('');
+  await expect(delayDetails).toContainText('Mes paramètres');
+  await delayDays.fill('0');
+  await termsText.fill('À réception');
+  await delayDetails.click();
   await buyerNumber.fill('000000010');
-  await expect(targetRegion).toContainText('Plusieurs services');
+  await expect(targetRegion).toContainText('plusieurs adresses de facturation électronique');
   await page.locator('.billing summary').filter({hasText:'Transmission des factures'}).click();
   await page.getByLabel('J’ai vérifié la situation fiscale de ce client pour ces opérations').check();
   await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
@@ -881,19 +919,42 @@ try {
   await page.getByRole('button',{name:'Nouvelle facture'}).click();
   const selectClient=label=>page.getByLabel('Client',{exact:true}).selectOption({label});
   await selectClient('Institut des Deux Services');
+  const delaySource=page.locator('.bill-due');
+  await expect(delaySource).toContainText('Jour de l’émission (0 jour) · fiche client');
+  await expect(delaySource).toContainText('Sur la facture · À réception');
+  const dueField=delaySource.getByLabel('Échéance',{exact:true});
+  const expectedDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date());
+  await expect(dueField).toHaveValue(expectedDay);
+  await dueField.fill('2030-01-31');
+  await expect(delaySource).toContainText('Date modifiée pour cette facture');
+  await delaySource.getByRole('button',{name:/Reprendre le délai prévu/}).click();
+  await expect(dueField).toHaveValue(expectedDay);
   const service=page.getByLabel('Service destinataire',{exact:true});
   await expect(service).toHaveValue('');
   await expect(service.locator('option')).toHaveCount(3);
   await expect(service).not.toContainText('OLD');
+  await expect(service).toContainText('Comptabilité · 000000010_COMPTA');
+  const recipientHelpButton=targetRegion.getByRole('button',{name:'Aide · Service destinataire'});
+  await expect(recipientHelpButton).toHaveAttribute('aria-expanded','false');
+  await recipientHelpButton.click();
+  await expect(targetRegion.getByText(/Si le bon de commande indique/)).toBeVisible();
+  await expect(service).toHaveValue('');
   await service.selectOption('000000010_COMPTA');
+  await recipientHelpButton.click();
+  await expect(recipientHelpButton).toHaveAttribute('aria-expanded','false');
+  await expect(service).toHaveValue('000000010_COMPTA');
   await selectClient('Atelier fictif du Canal');
+  await expect(delaySource).toContainText('tes paramètres');
+  await expect(dueField).not.toHaveValue(expectedDay);
   await expect(targetRegion).toContainText('Adresse de la fiche retrouvée');
   await selectClient('Institut des Deux Services');
   await expect(service).toHaveValue('');
+  await expect(dueField).toHaveValue(expectedDay);
+  console.log('PASS délai · héritage, zéro jour, date manuelle, rétablissement et changement de client.');
   await page.getByLabel('Désignation',{exact:true}).fill('Prestation fictive avec deux services');
   await page.getByLabel('Prix unitaire HT (€)').fill('250');
   await page.getByLabel('Date de prestation',{exact:true}).fill('2026-12-10');
-  await page.getByRole('button',{name:'Émettre en simulation'}).click();
+  await page.getByRole('button',{name:'Vérifier avant émission'}).click();
   await review.getByRole('button',{name:/Corriger .*Service destinataire/}).click();
   await expect(service).toBeFocused();
   for(const width of [320,390,768,1440]){
@@ -909,6 +970,7 @@ try {
   await expect(recipientSummary).toContainText('000000010_FORMATION');
   const issuedBeforeRetry=financialReads.filter(p=>p==='/rpc/issue_simulation').length;
   const retryDirectory=targetRegion.getByRole('button',{name:'Relire l’annuaire fictif'});
+  await confirmation.getByRole('button',{name:'Fermer et revenir à l’édition'}).click();
   directoryUnavailable=true;
   await retryDirectory.click();
   await expect(targetRegion).toContainText('Recherche interrompue');
@@ -923,7 +985,7 @@ try {
   await expect(recipientSummary).toContainText('000000010_FORMATION');
   for(const width of [320,390,768,1440]){
     await page.setViewportSize({width,height:844});
-    assert.ok(await review.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'destinataire '+width);
+    assert.ok(await confirmation.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth+1),'destinataire '+width);
   }
   assert.equal(financialReads.filter(p=>p==='/rpc/issue_simulation').length,issuedBeforeRetry);
   console.log('PASS destinataire · changement de client et panne après vérification, nouvelle confirmation requise.');
@@ -941,7 +1003,10 @@ try {
     await expect(card).toContainText(correctedBuyer);
   }finally{await secondTab.close();}
   await page.bringToFront();
-  await confirmIssue.click({timeout:8000});
+  // Hiding the tab dismisses the modal in a foreground browser. A headless
+  // window can keep both tabs visible. In either case revalidate the buyer.
+  if(await confirmIssue.isVisible())await confirmIssue.click({timeout:8000});
+  else await checkIssue.click();
   await expect(page.getByText('La fiche client a changé.',{exact:false})).toBeVisible();
   await expect(confirmIssue).toHaveCount(0);
   await expect(service).toHaveValue('000000010_FORMATION');

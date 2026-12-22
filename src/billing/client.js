@@ -38,7 +38,9 @@ const errors = {
   BILLING_CREDIT_ROUNDING: 'Un écart de TVA subsiste après arrondi. Vérifie les avoirs déjà émis et le montant de chaque ligne.',
   BILLING_CORRECTION_EXISTS: 'Cette facture a déjà été remplacée. Ouvre la facture rectificative pour poursuivre.',
   BILLING_PDF_PARTY_TEXT: 'Le PDF ne peut pas afficher un caractère des coordonnées. Garde le brouillon et contacte l’assistance sans modifier les noms officiels.',
-  BILLING_PDF_LINE_TEXT: 'Le PDF ne peut pas afficher un caractère d’une ligne. Vérifie la désignation, l’unité, le client final et le lieu. Aucun numéro attribué.',
+  BILLING_INVALID_LINE: 'Vérifie la désignation et l’unité de chaque ligne.',
+  BILLING_INVALID_LINE_NOTE: 'Vérifie les précisions de chaque ligne. La limite est de 500 caractères par ligne.',
+  BILLING_PDF_LINE_TEXT: 'Le PDF ne peut pas afficher un caractère d’une ligne. Vérifie la désignation, la précision, l’unité, le client final et le lieu. Aucun numéro attribué.',
   BILLING_PDF_NOTE_TEXT: 'Le PDF ne peut pas afficher un caractère dans la référence, les mentions ou les conditions. Aucun numéro attribué.',
   BILLING_PDF_PENDING: 'Un PDF est encore en préparation. Réessaie dans un instant. Si le problème persiste, contacte l’assistance.',
   BILLING_CREDIT_ORIGINAL_FIRST: 'Émets d’abord un avoir intégral sur la facture à remplacer.',
@@ -150,11 +152,7 @@ export function commandClient() {
 }
 export {money,kinds,regimeOptions as regimes} from '../../services/billing/display.mjs';
 export const methods = {transfer:'Virement',cheque:'Chèque',card:'Carte',cash:'Espèces',other:'Autre'};
-export function today(add=0) {
-  const date=new Date();
-  date.setDate(date.getDate()+Number(add));
-  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(date);
-}
+export {billingDay as today} from '../../services/billing/billing-day.mjs';
 export function formSaved(element) {
   window.dispatchEvent(new CustomEvent('cp-trainer-draft-saved',{detail:element}));
 }

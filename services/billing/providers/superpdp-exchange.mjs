@@ -14,12 +14,13 @@ const validDoc = d => positive(d?.in) && positive(d.out) && typeof d.number==='s
 const price = value => typeof value==='string' && value.length<=40 && /^(?:0|[1-9]\d*)(?:\.\d{1,2}0*)?$/.test(value)
   ? value.replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'') : null;
 
-async function history(get,id,direction) {
+async function history(get,id,direction,journal) {
   const codes=new Set();
   let after=0;
   for(let page=0;page<10;page++){
-    const {events,nextCursor}=await readEventPage(get,id,after);
+    const {events,nextCursor}=await readEventPage(get,id,after,journal?.paymentDigest);
     if(page>0&&!events.length)throw Error('SUPERPDP_INVALID_PAGE');
+    if(journal)journal.events.push(...events);
     for(const event of events)codes.add(event.code);
     if(nextCursor===null){
       if(unpairedFiscalNotice(codes)==='decision')return 'review';
@@ -33,7 +34,7 @@ async function history(get,id,direction) {
   throw Error('page limit');
 }
 
-export async function inspectSandboxCopy(reader,manifest,kind,direction,readNumbered=read=>read()) {
+export async function inspectSandboxCopy(reader,manifest,kind,direction,readNumbered=read=>read(),paymentDigest) {
   const record=manifest[kind], id=record[direction];
   const credit=kind==='credit';
   let stage='DOCUMENT';
@@ -53,7 +54,11 @@ export async function inspectSandboxCopy(reader,manifest,kind,direction,readNumb
     const form=await matchOriginal(await reader.get('invoices/'+id+'?format=original'),record.proof);
     if(!form)throw Error();
     stage='EVENTS';
-    return {form,state:await history(reader.get,id,direction)};
+    // The payment pilot needs every occurrence on each copy. A set of codes
+    // would hide duplicate receipts. Never return the raw provider details.
+    const journal=paymentDigest?{paymentDigest,events:[]}:null;
+    const state=await history(reader.get,id,direction,journal);
+    return journal?{form,state,events:journal.events}:{form,state};
   } catch(error) {
     // Drop response bodies, headers, URLs and transport messages.
     if(error?.message==='SUPERPDP_MISSING_NUMBER')throw Error('SUPERPDP_MISSING_NUMBER');

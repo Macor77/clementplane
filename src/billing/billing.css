@@ -146,6 +146,8 @@
 .bill-directory .bill-field {margin:.6rem 0;}
 .billing .bill-directory select {max-width:100%;min-width:0;width:100%;}
 .billing .bill-directory button {min-height:42px;white-space:normal;margin:.25rem .4rem .1rem 0;}
+.billing .bill-directory-title .bill-explainer button {width:36px;min-height:36px;flex-shrink:0;margin:0;}
+.bill-directory-title .bill-explainer p {margin:0 0 .35rem;padding:.7rem .85rem;background:white;border-left:3px solid #33729f;border-radius:6px;max-width:70ch;font-size:.93rem;line-height:1.55;}
 .billing .bill-recipient {display:block;max-width:65ch;color:#455d69;font-size:.88rem;margin:.35rem 0;overflow-wrap:anywhere;}
 .billing .bill-recipient[data-attention] {color:#854605;}
 .billing .bill-connection .bill-explainer button {width:36px;min-height:36px;flex-shrink:0;}

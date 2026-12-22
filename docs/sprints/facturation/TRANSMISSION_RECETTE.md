@@ -164,3 +164,11 @@ Ces changements concernent la base jetable et des réponses injectées. Aucun dr
 ## Relecture dans l’application · 19 décembre 2026
 
 Le même calcul de mouvements est désormais utilisé dans la [fiche de transmission de la version de recette](RECETTE_SERVEUR.md#détail-de-la-correction-simulée--19-décembre-2026). Son ouverture ne constitue ni une demande de transmission ni un accusé de réception de la correction. Les essais du prestataire restent séparés de cette interface.
+
+## Contrôles de session et de reprise du 22 décembre 2026
+
+Pour la [délégation simulée](../../../services/billing/providers/superpdp-delegation.mjs), la [lecture de session](../../../services/billing/providers/superpdp-session.mjs) cible la route [Sessions de SUPER PDP](https://www.superpdp.tech/openapi/). Après échange ou renouvellement, vérifier le client OAuth et le statut de la relation avec l’entreprise avant toute lecture de la société. Une vérification en attente conserve uniquement les informations nécessaires au renouvellement. Un refus, un état inconnu ou une autre application bloque le rattachement. Vérifier de nouveau les droits et l’identité de l’entreprise dans le bac à sable. L’autorisation d’envoi demeure désactivée. Les tests emploient un transport simulé. Le parcours de consentement avec une application éditeur commune, son retour déclaré et le stockage durable restent à valider avec le prestataire.
+
+Pour le [pilote du 17 décembre](ACCES_SANDBOX.md#résultat-du-pilote-de-paiement-et-de-rejet), comparer les deux historiques complets avant déclaration. Un statut d’encaissement isolé, contradictoire ou dupliqué entraîne une vérification. Exiger une réservation confirmée pour tout premier dépôt. Après rejet, relire les deux listes avant de conclure à l’absence du côté acheteur. Aucun renvoi automatique après réponse partielle. Les références du 17 décembre restent réservées, sans répétition des opérations.
+
+La lecture du témoin public depuis la fiche, la facture puis son brouillon a été rejouée le 22 décembre sur le serveur de recette, avec `BILLING_TEST_PUBLIC_DIRECTORY=1`. Le serveur local n’adresse au fournisseur que son identifiant public d’exemple. La CI par défaut reste sur la réponse enregistrée. Aucun appel authentifié au prestataire dans ces vérifications.

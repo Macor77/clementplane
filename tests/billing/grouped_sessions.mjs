@@ -49,6 +49,11 @@ export async function testGroupedSessions(page,personal,assignment) {
   await expect(lines).toHaveCount(1);
   await page.getByRole('button',{name:'Ajouter une ligne ou des frais'}).click();
   await label.nth(1).fill('Frais');
+  const date=lines.nth(1).getByLabel('Date de prestation',{exact:true});
+  await expect(date).toHaveValue('2026-12-10');
+  await expect(lines.nth(1).locator('.line-note textarea')).toHaveValue('');
+  await date.fill('2026-12-09');
+  await expect(lines.first().getByLabel('Date de prestation',{exact:true})).toHaveValue('2026-12-10');
   await lines.nth(1).getByRole('button',{name:'Supprimer la ligne'}).click();
   await expect(links.locator('.bill-row')).toHaveCount(1);
   await expect(page.getByLabel('Prix unitaire HT (€)')).toHaveValue('250');

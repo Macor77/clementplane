@@ -28,6 +28,7 @@ export async function testCreditDraft(page){
     await expect(page.getByLabel('Client',{exact:true}).locator('option:checked')).toHaveText('Client fictif');
     await expect(page.getByLabel('Désignation',{exact:true})).toHaveValue('Atelier mobile');
     await expect(page.getByLabel('Date de prestation',{exact:true})).toHaveValue('2026-12-10');
+    await expect(page.getByLabel('Précision visible sur la facture (facultatif)')).toHaveValue('Atelier du matin & mise en pratique');
     await expect(page.getByLabel('Ville',{exact:true})).toHaveValue('Chelles');
     await expect(page.getByLabel('Référence client ou bon de commande',{exact:true})).toHaveValue('BC-RECETTE');
     await expect(page.getByLabel('Le client a établi un bon de commande')).toBeChecked();

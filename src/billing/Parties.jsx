@@ -1,4 +1,4 @@
-import { useCallback,useEffect,useRef,useState } from 'react';
+import { useCallback,useEffect,useId,useRef,useState } from 'react';
 import {focusBillingField} from './invoiceReviewFields';
 import InvoiceIdentity from './InvoiceIdentity';
 import {useLocation} from 'react-router-dom';
@@ -49,6 +49,12 @@ function RecipientStatus({customer,editing=false}){
   </div>;
 }
 
+function delayLabel(days){
+  if(days===''||days==null||!Number.isInteger(Number(days))||Number(days)<0||Number(days)>120)return 'Délai à renseigner';
+  return Number(days)===0?'Échéance le jour de l’émission (0 jour)':
+    'Échéance à '+Number(days)+(Number(days)===1?' jour':' jours');
+}
+
 export function PartyForm({row,settings,entity,command,reload,done,defaults,initialName,contact,correction}) {
   const [values,set]=useState(()=>({
     ...(settings?{print_identity:row?.print_identity||{}}:{contacts:row?.contacts||[]}),
@@ -61,6 +67,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     days:row?.terms_days??'',regime:row?.tax_regime||'standard',notices:row?.notices||'',
   }));
   const location=useLocation();
+  const delayHint=useId(),termsHint=useId();
   const [tab,setTab]=useState(correction?.tab||(settings&&location.hash==='#transmission'?'delivery':'identity')),[uploading,setUploading]=useState(false),op=useOperation();
   const form=useRef(null);
   const addressEdited=useRef(false);
@@ -86,9 +93,26 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     return <section data-settings-panel={id} hidden={settings&&tab!==id} className="bill-setting-section">
       <h3>{title}</h3><div className="bill-settings-grid">{contents}</div></section>;
   }
+  const customDelay=!settings&&values.days!=='';
+  const customTerms=!settings&&!!values.terms.trim();
+  const delaySummary=delayLabel(customDelay||settings?values.days:defaults?.terms_days);
   const terms=<>
-    {field('days','Délai de règlement (jours)',{type:'number',min:0,max:120,required:settings,placeholder:defaults?.terms_days})}
-    {field('terms',settings?'Conditions de règlement par défaut':'Conditions propres au client',{multiline:true,required:settings,placeholder:defaults?.default_terms})}
+    <div>
+      {field('days','Délai de règlement (jours)',{type:'number',min:0,max:120,required:settings,'aria-describedby':delayHint,
+        placeholder:settings?undefined:'Par défaut · '+defaults?.terms_days+' j'})}
+      <small id={delayHint}>{settings?'Ce délai s’applique si la fiche client ne précise aucun délai.':
+        <>Laisse vide pour suivre tes paramètres ({defaults?.terms_days} j). Un délai de 0 jour fixe l’échéance au jour de l’émission.</>}</small>
+    </div>
+    <div>
+      {field('terms',settings?'Conditions de règlement par défaut':'Conditions propres au client',{multiline:true,required:settings,
+        'aria-describedby':termsHint,placeholder:defaults?.default_terms})}
+      <small id={termsHint}>Ce texte figure sur le PDF. Modifier le délai ne le réécrit pas.{!settings&&!customTerms?' Le texte de tes paramètres sera repris.':''}</small>
+    </div>
+    {!settings&&(customDelay||customTerms)&&<div className="bill-help">
+      <button type="button" disabled={op.busy} onClick={()=>set(v=>({...v,days:'',terms:''}))}>
+        Reprendre mon délai et mon texte par défaut
+      </button>
+    </div>}
     {(settings||values.category!=='individual')&&field('recovery_notice','Indemnité de recouvrement',{multiline:true,placeholder:defaults?.recovery_notice})}
     {field('penalty_notice','Pénalités de retard',{multiline:true,placeholder:defaults?.penalty_notice})}
     {field('discount_notice','Conditions d’escompte',{multiline:true,placeholder:defaults?.discount_notice})}
@@ -100,8 +124,9 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     if(invalid){if(settings)setTab(invalid.closest('[data-settings-panel]')?.dataset.settingsPanel||'identity');
       requestAnimationFrame(()=>invalid.reportValidity());return;}
     op.run(async()=>{
-      if(contact)await command('save_contact_customer',{p_entity:entity,p_contact:contact.contact_id,p_data:values});
-      else await command('record_action',{p_entity:entity,p_document:null,p_kind:settings?'settings':'customer',p_data:values});
+      const payload=!settings&&!customTerms?{...values,terms:''}:values;
+      if(contact)await command('save_contact_customer',{p_entity:entity,p_contact:contact.contact_id,p_data:payload});
+      else await command('record_action',{p_entity:entity,p_document:null,p_kind:settings?'settings':'customer',p_data:payload});
       formSaved(node);if(settings)set(previous=>({...previous,revision:(Number(values.revision)+1)}));await reload();done({id:values.id,terms_days:values.days===''?null:Number(values.days)});
     },'Informations enregistrées.');}}>
     <h2>{settings?'Paramètres de facturation':row?'Modifier le client':'Nouveau client'}</h2>
@@ -132,8 +157,9 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {values.regime!=='training_exempt'&&<details><summary>Formations professionnelles exonérées</summary>{check('training_certificate','Je dispose de l’attestation d’exonération pour la formation professionnelle')}</details>}
     </>)}
     {settings?section('payment','Conditions de règlement par défaut',<>{terms}{field('notices','Autres mentions légales',{multiline:true})}</>):
-      <details className="bill-card"><summary>Règlement et mentions propres à ce client</summary>
-      <p>Les champs laissés vides reprennent les paramètres de l’entreprise.</p><div className="bill-settings-grid">{terms}</div></details>}
+      <details className="bill-card"><summary>Règlement et mentions propres à ce client
+        <small aria-live="polite">{delaySummary} · {customDelay?'Délai du client':'Mes paramètres'}</small></summary>
+      <p>Chaque champ vide reprend la valeur de tes paramètres.</p><div className="bill-settings-grid">{terms}</div></details>}
     {settings?section('delivery','Facturation électronique',<>
       {field('routing_address','Adresse de facturation électronique')}
       {field('reform_group','Catégorie de l’entreprise',{options:[['unknown','À vérifier'],['sme_micro','PME ou microentreprise'],['large_eti','Grande entreprise ou ETI']]})}
@@ -167,6 +193,8 @@ export default function Parties({data,entity,command,reload,settings=false,owner
   return <><h2>Clients et contacts</h2>{write&&<button className="bill-primary" onClick={()=>setEditing('new')}>Nouveau client</button>}
     {data.directory.filter(c=>!c.customer_id).map(c=><article className="bill-card bill-row" key={c.contact_id}><div><strong>{c.organization_name}</strong><p>{c.email}</p></div>
       {write&&<button onClick={()=>setEditing('contact/'+c.contact_id)}>Compléter la facturation</button>}</article>)}
-    {data.customers.map(c=><article className="bill-card bill-row" key={c.id}><div><strong>{c.legal_name}</strong><p>{c.billing_email||c.address}</p><RecipientStatus customer={c}/></div>
+    {data.customers.map(c=><article className="bill-card bill-row" key={c.id}><div><strong>{c.legal_name}</strong><p>{c.billing_email||c.address}</p>
+      <small>{delayLabel(c.terms_days??data.settings.terms_days)} · {c.terms_days!=null?'Délai du client':'Mes paramètres'}</small>
+      <RecipientStatus customer={c}/></div>
       {write&&<button onClick={()=>setEditing(c.id)}>Modifier</button>}</article>)}</>;
 }

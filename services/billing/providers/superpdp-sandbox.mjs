@@ -24,7 +24,7 @@ function hundredths(value) {
   return scaled>0n?scaled:null;
 }
 
-function paymentDigest(details) {
+export function paymentDigest(details) {
   if(!Array.isArray(details)||details.length!==1)return null;
   const rows=details[0]?.reported_data;
   if(!Array.isArray(rows)||!rows.length||rows.length>32)return null;
@@ -173,7 +173,7 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
       if(hash!==expectedHash)throw new Error('BILLING_PROVIDER_ARCHIVE_MISMATCH');
       const token=await sandboxToken();
       // This callback commits the unique attempt BEFORE the first possible POST.
-      if (!await claimOnce({externalId,companyId:expectedCompanyId,hash})) {
+      if ((await claimOnce({externalId,companyId:expectedCompanyId,hash}))!==true) {
         return findOriginal(token, externalId, xml);
       }
       const query=new URLSearchParams({external_id:externalId,processing_rule:'B2B'});
@@ -181,8 +181,9 @@ export function createSuperPdpSandboxProvider({ expectedCompanyId, getAccessToke
         const response=await request(base+'invoices?'+query,{method:'POST',redirect:'error',cache:'no-store',
           headers:{Accept:'application/json','Content-Type':'application/xml',Authorization:'Bearer '+token},
           signal:AbortSignal.timeout(8000),body:xml});
+        if(response.redirected||response.headers?.has('content-range'))return {state:'reconciliation_required'};
         if(response.status===400)return {state:'rejected'};
-        if(!response.ok)return {state:'reconciliation_required'};
+        if(!response.ok||response.status===206)return {state:'reconciliation_required'};
         const invoice=await response.json();
         if(!positiveId(invoice.id)||invoice.company_id!==expectedCompanyId||invoice.direction!=='out'||
            ((requireReference||invoice.external_id!=null)&&invoice.external_id!==externalId))return {state:'reconciliation_required'};

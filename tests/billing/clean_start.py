@@ -73,7 +73,7 @@ def guard(conn):
                             and tgname=any(%s))
          and not exists(select from pg_roles where rolname in
              ('dossier_runtime','clementplane_dossier_service','billing_writer',
-              'billing_report_worker','billing_pdf_worker'))
+              'billing_report_worker','billing_pdf_worker','billing_evidence_worker'))
          and has_table_privilege('auth.users','trigger')
          and has_table_privilege('auth.users','references')
     """, ([*SCHEMAS[:-1], "billing", "billing_api"], list(TRIGGERS))).fetchone()[0]

@@ -7,6 +7,11 @@ export function issuerLabel(company){
 }
 
 const errors = {
+  BILLING_EVIDENCE_UNCONFIRMED:'Le dépôt du justificatif n’a pas pu être confirmé. Recharge la facture pour vérifier sa présence avant de réessayer.',
+  BILLING_EVIDENCE_REFUSED:'Le contrôle de sécurité a refusé ce fichier. Choisis un autre justificatif.',
+  BILLING_EVIDENCE_UNAVAILABLE:'Le contrôle de sécurité est indisponible. Aucun justificatif enregistré. Réessaie dans un instant.',
+  BILLING_INVALID_EVIDENCE:'Vérifie le nom du fichier (160 caractères maximum, sans barre oblique). Choisis un PDF, PNG ou JPEG de 1 Mo maximum.',
+  BILLING_CASE_REQUIRED:'Le suivi du litige ou de l’impayé doit être ouvert pour ajouter un justificatif. Recharge la facture pour vérifier son état.',
   BILLING_EXPORT_CHANGED:'Une pièce a changé pendant la préparation. Relance l’export pour inclure la dernière version.',
   BILLING_EXPORT_PAGE:'Le dossier est incomplet. Relance l’export.',
   BILLING_SERIES_REQUIRED:'La numérotation de cette entreprise reste à configurer avant la première émission.',

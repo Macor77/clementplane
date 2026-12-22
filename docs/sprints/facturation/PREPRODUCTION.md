@@ -1,5 +1,31 @@
 # Vérifier l’isolement de la facturation avant le pilote
 
+## Justificatifs de litige et réouverture du pilote · 22 décembre 2026
+
+**État de la recette.** Le contrôle porte sur les justificatifs fictifs de litige ou d’impayé. Le script candidat 051 vient après les 41 scripts du quatrième essai Supabase. L’installation des 42 scripts et l’analyse ont été vérifiées sur des serveurs locaux isolés. Le script 051 reste hors des migrations automatiques. Aucun compte réel n’a reçu de droit.
+
+| Contrôle | Résultat et preuve |
+| --- | --- |
+| Dépôt direct | Le [script 051](../../../supabase/operations/billing/051_evidence_scanner.sql) retire aux utilisateurs l’accès aux deux fonctions d’écriture directe. Seul le rôle technique dédié peut appeler l’écriture interne. Il ne peut pas lire la table des justificatifs. |
+| Autorisation | La [passerelle](../../../services/billing/evidence.py) interroge PostgREST avant et après l’analyse. L’identité provient de la session vérifiée. Le retrait du pilote pendant l’analyse empêche l’écriture. La base vérifie une dernière fois l’entreprise, l’auteur, la facture et le dossier. |
+| Confidentialité | Seuls les octets sont transmis au scanner privé. Aucun nom de fichier, jeton, numéro de facture ou nom du client. L’original du justificatif est conservé après contrôle du type, de la taille et de la structure. Les images normalisées du validateur ne remplacent pas cet original. |
+| Arrêt et reprise | Le [test du dépôt](../../../tests/billing/test_evidence_intake.py) refuse les signatures non datées, périmées ou datées dans le futur. Il arrête puis relance ClamAV. Aucun dépôt pendant la panne. Deux requêtes concurrentes avec la même commande produisent une seule pièce. |
+| Perte du serveur | Les trois originaux PDF, JPEG et PNG sont identiques après restauration et repassent au scanner. L’ancien jeton est refusé. L’autre formateur ne peut pas télécharger ces pièces. Aucun courrier ni envoi de facture. |
+| Réouverture | Le [contrôle de continuité](../../../tests/billing/pilot_continuity.py) bloque la reprise si un PDF attendu manque, si son empreinte diverge du relevé conservé séparément ou si le PDF renvoie au mauvais instantané. Le contrôle utilise le marqueur inscrit à l’émission. Les anciennes pièces sans PDF restent compatibles. |
+
+### Portée de l’essai antivirus
+
+Le [banc isolé](../../../tests/billing/scan_lab.py) lance un vrai moteur ClamAV et le validateur des dossiers. Il crée une seule règle reconnaissant un texte inoffensif. La date de mise à jour est simulée pour exercer les différentes décisions de fraîcheur. Un témoin reconnu est refusé et un PDF incomplet est également rejeté bien que le moteur ne le signale pas. Cet essai ne mesure pas la couverture des signatures publiques.
+
+La machine locale utilise la boucle réseau privée et des ports temporaires. Le conteneur serveur de la CI utilise les sockets Unix sans réseau externe. Le scénario Chromium injecte les refus pour tester les messages et la conservation du fichier sélectionné. Quand ClamAV est disponible en local, le dépôt final passe par le scanner. La tâche mobile de CI limite son double de test au PDF exact déjà généré par la recette pour cette entreprise. La tâche serveur exerce séparément l’analyse des trois formats.
+
+### Avant tout hébergement
+
+- Maintenir les accès suspendus. Réserver la route `POST /rest/v1/rpc/store_evidence` à la passerelle privée. Ne jamais rendre le rôle technique accessible au navigateur. Le code livré ici vise une instance de recette sur la boucle locale.
+- Raccorder le scanner isolé avec les définitions officielles actualisées et contrôler la surveillance de leur âge, la rotation des accès et le refus en cas de panne. Ne jamais déployer le banc de test ou sa date simulée.
+- Comparer les pièces à un inventaire indépendant issu d’un export contrôlé avant l’incident. Ne jamais reconstituer cet inventaire depuis la base que l’on vérifie. En cas de divergence, conserver la suspension et récupérer l’original.
+- Rejouer ces contrôles sur la cible d’hébergement et le parcours [Android](ESSAI_TELEPHONE.md) sur appareil physique. L’ouverture aux quatre ou cinq personnes choisies nécessite la décision de Vincent.
+
 ## Quatrième essai Supabase · installation isolée en une opération · 22 décembre 2026
 
 **Résultat.** La branche de test a reçu les 90 tables et les droits attendus à partir d’un seul fichier SQL. La vérification finale a compté 12 lignes de catalogue, zéro compte et zéro pièce. La branche éphémère créée à 14 h 54 a été supprimée avant 15 h, heure de Paris. Les deux branches préexistantes sont restées en place.

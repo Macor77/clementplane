@@ -20,7 +20,7 @@ begin
         ('cp_rehearsal','cp_recovery','billing','billing_api','activity_private','calendar_private',
          'dossier','microsoft_calendar_private','notification_private'))
      or exists(select from pg_roles where rolname in
-        ('dossier_runtime','clementplane_dossier_service','billing_writer','billing_report_worker','billing_pdf_worker'))
+        ('dossier_runtime','clementplane_dossier_service','billing_writer','billing_report_worker','billing_pdf_worker','billing_evidence_worker'))
      or exists(select from pg_class where relnamespace='public'::regnamespace)
      or exists(select from pg_proc where pronamespace='public'::regnamespace)
      or exists(select from pg_type where typnamespace='public'::regnamespace)
@@ -68,6 +68,15 @@ $cp_package$;
      or has_schema_privilege('anon','billing','usage') or has_schema_privilege('service_role','billing','usage')
      or has_table_privilege('authenticated','cp_rehearsal.feature_announcements','insert')
      or has_function_privilege('authenticated','cp_rehearsal.calendar_claim()','execute')
+     or exists(select from pg_roles where rolname='billing_evidence_worker'
+               and (rolcanlogin or rolbypassrls or rolsuper or rolcreaterole or rolcreatedb))
+     or not has_function_privilege('billing_evidence_worker',
+               'billing.store_evidence(uuid,uuid,uuid,text,text,text)','execute')
+     or has_any_column_privilege('billing_evidence_worker','billing.evidence','select')
+     or exists(select from pg_roles where rolname in ('authenticated','anon','service_role') and
+              (pg_has_role(oid,'billing_evidence_worker','member')
+               or has_function_privilege(oid,'billing.store_evidence(uuid,uuid,uuid,text,text,text)','execute')
+               or has_function_privilege(oid,'billing_api.store_evidence(uuid,uuid,uuid,text,text,text)','execute')))
      or pg_has_role(current_user,'billing_writer','set')
      or exists(select from auth.users) or exists(select from auth.sessions) or exists(select from auth.identities)
      or exists(select from cp_rehearsal.organizations) or exists(select from cp_rehearsal.profiles)

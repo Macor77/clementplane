@@ -105,3 +105,20 @@ def set_pilot(conn,*users):
     conn.execute("insert into billing.pilot_control(enabled) values(true) on conflict(singleton) do update set enabled=true")
     for slot,user in enumerate(users,1):
         conn.execute("insert into billing.pilot_seats(slot,user_id,enabled) values(%s,%s,true)",(slot,user))
+
+
+def store_fixture_pdf(conn, entity, document, command, encoded):
+    """Seed test-only bytes inside the same loopback transaction as the synthetic case."""
+    with conn.transaction():
+        if conn.execute("""
+            select session_user='fixture_owner' and current_user='authenticated'
+               and inet_client_addr()=inet '127.0.0.1' and inet_server_addr()=inet '127.0.0.1'
+               and billing_api.evidence_authority(%s,%s,%s)=auth.uid()
+        """, (entity, document, command)).fetchone()[0] is not True:
+            raise RuntimeError("Expected an authorized local evidence fixture")
+        conn.execute("set local role billing_evidence_worker")
+        stored = conn.execute("""select billing.store_evidence(%s,%s,%s,'preuve.pdf','application/pdf',%s)""",
+                              (entity, document, command, encoded)).fetchone()[0]
+        conn.execute("set local role authenticated")
+        if stored != command:
+            raise RuntimeError("Evidence fixture command mismatch")

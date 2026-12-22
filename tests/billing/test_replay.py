@@ -203,7 +203,8 @@ def restore_snapshot(target, payload):
             create role billing_writer nologin noinherit;
             create role billing_report_worker nologin noinherit;
             create role billing_pdf_worker nologin noinherit;
-            grant billing_writer, billing_report_worker, billing_pdf_worker to postgres;
+            create role billing_evidence_worker nologin noinherit;
+            grant billing_writer, billing_report_worker, billing_pdf_worker, billing_evidence_worker to postgres;
         """)
     try:
         subprocess.run([target.bin / "pg_restore", "--exit-on-error", "--single-transaction", "-d", "postgres"],

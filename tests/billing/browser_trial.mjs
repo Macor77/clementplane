@@ -23,6 +23,9 @@ async function capture(page,file){
 
 const e=process.env, gateway=new URL(e.BILLING_TRIAL_GATEWAY);
 assert.equal(gateway.hostname,'127.0.0.1');
+const evidenceGateway=new URL(e.BILLING_TRIAL_EVIDENCE);
+assert.ok(evidenceGateway.port);
+assert.equal(e.BILLING_TRIAL_EVIDENCE,`http://127.0.0.1:${evidenceGateway.port}/rpc/store_evidence`);
 const base='http://127.0.0.1:4279', api='http://127.0.0.1:55321';
 const server=spawn('node',['tests/billing/preview_directory.mjs'],{stdio:['ignore','ignore','inherit'],env:{
   // Only the explicit public sample may need the operator's HTTPS gateway.
@@ -58,6 +61,7 @@ try {
   let directoryUnavailable=false;
   const directoryReads=[];
   const exportPages=[];
+  let evidenceFailure=null;
   let gateMode='normal';
   let seriesMode='normal';
   let multiIssuer=false;
@@ -96,7 +100,14 @@ try {
         directoryReads.push(request.p_siren);
         if(directoryUnavailable)return route.fulfill({status:503,json:{message:'Interruption de test'}});
       }
-      const response=await route.fetch({url:gateway.origin+path+u.search});
+      if(path==='/rpc/store_evidence'&&evidenceFailure){
+        const {status,message,release}=evidenceFailure;
+        await release;
+        return route.fulfill({status,json:{code:'P0001',message,hint:null,details:null}});
+      }
+      const response=await route.fetch(path==='/rpc/store_evidence'
+        ?{url:evidenceGateway.href,maxRedirects:0}
+        :{url:gateway.origin+path+u.search});
       if(path==='/rpc/fixture_handoff'){
         const {p_action}=req.postDataJSON();
         if(p_action!=='status')handoffWrites.push(p_action);
@@ -543,8 +554,46 @@ try {
   await page.getByRole('button',{name:'Confirmer le signalement'}).click();
   await expect(page.getByText('Les relances sont suspendues pour cette facture.')).toBeVisible();
   await expect(page.getByRole('button',{name:'Relancer le client'})).toHaveCount(0);
-  await page.locator('input[type=file]').setInputFiles({name:'preuve-test.pdf',mimeType:'application/pdf',buffer:pdfBytes});
-  await page.getByRole('button',{name:'Joindre le justificatif'}).click();
+  const evidenceSection=page.locator('section.bill-card').filter({has:page.getByRole('heading',{name:'Justificatifs',exact:true})});
+  const evidenceInput=evidenceSection.locator('input[type=file]');
+  const attachEvidence=evidenceSection.getByRole('button',{name:'Joindre le justificatif'});
+  const evidenceAlert=evidenceSection.getByRole('alert');
+  const evidenceStatus=evidenceSection.getByRole('status');
+  const evidenceWrites=()=>financialReads.filter(path=>path==='/rpc/store_evidence').length;
+  await evidenceInput.setInputFiles({name:'vide.pdf',mimeType:'application/pdf',buffer:Buffer.alloc(0)});
+  await attachEvidence.click();
+  await expect(evidenceAlert).toContainText('non vide');
+  assert.equal(evidenceWrites(),0);
+  await evidenceInput.setInputFiles({name:'preuve-test.pdf',mimeType:'application/pdf',buffer:pdfBytes});
+  await expect(evidenceAlert).toHaveCount(0);
+  for(const [status,message,expected] of [
+    [422,'BILLING_EVIDENCE_REFUSED',/a refusé ce fichier/],
+    [400,'BILLING_INVALID_EVIDENCE',/nom du fichier.*1 Mo maximum/],
+    [400,'BILLING_CASE_REQUIRED',/suivi du litige ou de l’impayé doit être ouvert/],
+    [503,'BILLING_EVIDENCE_UNAVAILABLE',/indisponible.*Aucun justificatif enregistré.*Réessaie/],
+  ]){
+    let release;
+    evidenceFailure={status,message,release:new Promise(done=>{release=done;})};
+    try {
+      await attachEvidence.click();
+      await expect(evidenceStatus).toHaveText('Analyse du justificatif en cours…');
+      await expect(evidenceInput).toBeDisabled();
+      await expect(attachEvidence).toBeDisabled();
+    } finally {release();}
+    await expect(evidenceAlert).toHaveText(expected);
+    await expect(evidenceStatus).toHaveCount(0);
+    await expect(evidenceInput).toHaveValue(/preuve-test\.pdf$/);
+    await expect(attachEvidence).toBeEnabled();
+    await expect(evidenceSection.getByRole('button',{name:/Télécharger/})).toHaveCount(0);
+  }
+  evidenceFailure=null;
+  // This retry reaches the real local gateway with the original selection.
+  await attachEvidence.click();
+  await expect(evidenceStatus).toHaveText('Justificatif enregistré.',{timeout:15000});
+  await expect(evidenceInput).toHaveValue('');
+  await expect(attachEvidence).toBeDisabled();
+  await expect(evidenceAlert).toHaveCount(0);
+  assert.equal(evidenceWrites(),5);
   const evidence=page.waitForEvent('download');await page.getByRole('button',{name:'Télécharger preuve-test.pdf'}).click();
   assert.ok(pdfBytes.equals(await readFile(await (await evidence).path())));
   await page.getByText('Les relances sont suspendues pour cette facture.').evaluate(el=>el.closest('section').scrollIntoView({block:'start'}));

@@ -9,7 +9,7 @@ from uuid import uuid4
 import psycopg
 from psycopg.types.json import Jsonb
 
-from cluster import Cluster
+from cluster import Cluster, store_fixture_pdf
 import test_foundation as foundation
 from test_foundation import value
 from services.billing.fixture_vault import canonical, verify_export
@@ -128,8 +128,7 @@ class ExportPagesTest(unittest.TestCase):
                 f.save(conn, doc)
                 f.issue(conn, doc)
             f.action(conn, docs[0], "open_case", {"type": "dispute"})
-            value(conn, "select billing_api.store_evidence(%s,%s,%s,'preuve.pdf','application/pdf',%s)",
-                  (f.entity, docs[0], uuid4(), base64.b64encode(proof).decode()))
+            store_fixture_pdf(conn, f.entity, docs[0], uuid4(), base64.b64encode(proof).decode())
         # Two fictional XML originals, one per transmission path.
         with self.pg.connect() as conn:
             conn.execute("""update billing.entities set french_services=true,reform_group='large_eti',

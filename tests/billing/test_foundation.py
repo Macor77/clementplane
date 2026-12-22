@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import psycopg
 from psycopg.types.json import Jsonb
-from cluster import Cluster, set_pilot, DDL
+from cluster import Cluster, store_fixture_pdf, set_pilot, DDL
 
 
 def value(conn, sql, args=()):
@@ -190,12 +190,12 @@ class BillingTest(unittest.TestCase):
             self.issue(conn,doc)
             self.action(conn,doc,"open_case",{"type":"dispute"})
             raw=base64.b64encode(b"%PDF-1.7 preuve privee").decode()
-            value(conn,"select billing_api.store_evidence(%s,%s,%s,'preuve.pdf','application/pdf',%s)",
-                  (self.entity,doc,proof,raw))
+            store_fixture_pdf(conn, self.entity, doc, proof, raw)
             with self.pg.connect() as operator:
                 operator.execute("update billing.pilot_seats set enabled=false where user_id=%s",(self.owner,))
             self.assertEqual(value(conn,lookup,(self.entity,mission)),0)
             self.assertIsNone(value(conn,"select billing_api.fetch_evidence(%s,%s)",(self.entity,proof)))
+            self.assertIsNone(value(conn,"select billing_api.evidence_authority(%s,%s,%s)",(self.entity,doc,proof)))
             self.assertIsNone(value(conn,"select billing_api.document(%s,%s)",(self.entity,doc)))
             self.assertIsNone(value(conn,"select billing_api.delivery(%s,%s)",(self.entity,doc)))
             for table in ("history","balances","invoice_list","bank_summary","evidence_list","settings","my_entities"):
@@ -438,6 +438,7 @@ class BillingTest(unittest.TestCase):
 
     def test_manual_payments_claim_history_and_no_delivery(self):
         doc, payment = uuid4(), uuid4()
+        authority = "select billing_api.evidence_authority(%s,%s,%s)"
         entry={"amount":"14.10","method":"transfer","date":str(date.today()),"reference":"TEST"}
         with self.as_user() as conn:
             self.save(conn,doc)
@@ -449,15 +450,30 @@ class BillingTest(unittest.TestCase):
             self.action(conn,doc,"case_action",{"note":"Créance déclarée"})
             evidence=uuid4()
             raw=base64.b64encode(b"%PDF-1.7 fictitious evidence").decode()
-            value(conn,"select billing_api.store_evidence(%s,%s,%s,'preuve.pdf','application/pdf',%s)",(self.entity,doc,evidence,raw))
+            store_fixture_pdf(conn, self.entity, doc, evidence, raw)
             self.assertEqual(value(conn,"select billing_api.fetch_evidence(%s,%s)",(self.entity,evidence)),raw)
             self.assertTrue(value(conn,"select suspended from billing_api.balances where id=%s",(doc,)))
+            # The same command cannot be redirected, even to another open case.
+            with conn.transaction(force_rollback=True):
+                second = uuid4()
+                self.save(conn, second)
+                self.issue(conn, second)
+                self.action(conn, second, "open_case", {"type": "dispute"})
+                self.assertEqual(value(conn, authority, (self.entity, second, uuid4())), self.owner)
+                self.assertIsNone(value(conn, authority, (self.entity, second, evidence)))
+        with self.as_user(self.editor) as conn:
+            self.assertEqual(value(conn, authority, (self.entity, doc, uuid4())), self.editor)
+            self.assertIsNone(value(conn, authority, (self.entity, doc, evidence)))
         with self.as_user(self.other) as conn:
             self.assertIsNone(value(conn,"select billing_api.fetch_evidence(%s,%s)",(self.entity,evidence)))
         with self.assertRaisesRegex(psycopg.Error,"REMINDER_SUSPENDED"),self.as_user() as conn:
             self.action(conn,doc,"reminder",{"subject":"Test","body":"Texte","to":"client@example.invalid"})
         with self.as_user() as conn:
             self.action(conn,doc,"close_case",{"note":"Reprise des relances"})
+            # A lost response remains replayable by the original actor after closure.
+            self.assertEqual(value(conn, authority, (self.entity, doc, evidence)), self.owner)
+            self.assertIsNone(value(conn, authority, (self.entity, doc, uuid4())))
+            store_fixture_pdf(conn, self.entity, doc, evidence, raw)
             self.action(conn,doc,"reminder",{"subject":"Test","body":"Texte corrigé","to":"client@example.invalid"})
             self.action(conn,doc,"reverse",{"payment_id":str(payment),"reason":"Date de saisie erronée"})
             self.action(conn,doc,"payment",{**entry,"amount":"4.10","method":"card"})
@@ -870,7 +886,7 @@ class BillingTest(unittest.TestCase):
             company=value(conn,"select coalesce(max(company_id),0)+1 from billing.sandbox_companies")
             conn.execute("insert into billing.sandbox_companies values(%s,%s)",(self.entity,company))
             conn.execute(activate,(False,self.entity,target))
-            for role in ("anon","authenticated","service_role","billing_writer","billing_report_worker"):
+            for role in ("anon","authenticated","service_role","billing_writer","billing_report_worker","billing_evidence_worker"):
                 self.assertFalse(value(conn,"select has_function_privilege(%s,'billing.check_dispatch_recipient()','execute')",(role,)))
         attempt=(*args,company,prepared["sha256"],reference)
         with self.assertRaisesRegex(psycopg.Error,"BILLING_RECIPIENT_INACTIVE"),self.pg.connect() as conn:
@@ -1028,7 +1044,7 @@ class BillingTest(unittest.TestCase):
             self.assertEqual(len(second[1]["review"]),1)
             self.assertEqual(value(conn,"select count(*) from billing.report_drafts where entity_id=%s and report_day=%s",(self.entity,today)),1)
             self.assertEqual(value(conn,"select count(*) from billing.dispatches where entity_id=%s",(self.entity,)),0)
-        for role in ("authenticated","billing_report_worker","service_role","anon"):
+        for role in ("authenticated","billing_report_worker","billing_evidence_worker","service_role","anon"):
             with self.assertRaises(psycopg.errors.InsufficientPrivilege), self.pg.connect(role=role,user=self.owner) as conn:
                 conn.execute("select * from billing.report_drafts")
         with self.as_user() as conn:
@@ -2019,8 +2035,7 @@ class BillingTest(unittest.TestCase):
             self.action(conn,doc,"payment",{"amount":"5.25","method":"card","date":str(date.today())})
             self.action(conn,doc,"reverse",{"payment_id":str(first),"reason":"Correction de recette"})
             self.action(conn,doc,"open_case",{"type":"dispute"})
-            value(conn,"select billing_api.store_evidence(%s,%s,%s,'preuve.pdf','application/pdf',%s)",
-                  (self.entity,doc,proof,raw))
+            store_fixture_pdf(conn, self.entity, doc, proof, raw)
             before=value(conn,request,ids)
         key=os.urandom(32)
         path=self.pg.base/"closure.sqlite"
@@ -2146,7 +2161,7 @@ class BillingTest(unittest.TestCase):
         self.assertNotEqual(target.port,self.pg.port)
         # Reconstruct the fixture roles separately. The backup has no role passwords.
         with target.connect() as conn:
-            conn.execute("create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; create role billing_writer nologin noinherit nobypassrls; create role billing_report_worker nologin noinherit nobypassrls; create role billing_pdf_worker nologin noinherit nobypassrls;")
+            conn.execute("create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; create role billing_writer nologin noinherit nobypassrls; create role billing_report_worker nologin noinherit nobypassrls; create role billing_pdf_worker nologin noinherit nobypassrls; create role billing_evidence_worker nologin noinherit nobypassrls;")
         archive=target.base/"restored.dump"
         archive.write_bytes(vault.restore("cluster","snapshot"))
         target.tool("pg_restore","--exit-on-error","--single-transaction","-d","postgres",archive)

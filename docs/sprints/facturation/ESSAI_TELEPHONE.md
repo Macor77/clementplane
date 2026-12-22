@@ -27,6 +27,10 @@ Utiliser une application d’authentification de test. Le QR code, la clé et le
 - Vérifier que **Plus tard** puis **Reprendre la vérification** retrouvent la même demande. Après un code incorrect, attendre le suivant. Une fois l’identité vérifiée, contrôler la conservation de la saisie, puis redemander l’export. Le fichier **Facturation-recette.json** doit contenir uniquement l’entreprise d’Alex et sa pièce de test.
 - Si l’export est suffisamment long, le relancer et changer de compte ou mettre en veille pendant sa préparation. Vérifier l’absence de nouveau fichier partiel. Si le téléchargement est déjà terminé, inscrire « non observé ». Les fichiers précédemment téléchargés restent sur l’appareil.
 
+## Vérifier un justificatif fictif
+
+Le lancement précise si le scanner de recette est disponible. S’il est absent, le dépôt doit rester fermé. Sur un poste équipé, utilise uniquement une image sans donnée personnelle. Avec Alex, ouvre le suivi de la facture, signale un litige fictif puis joins cette image. Pendant l’analyse, le bouton doit rester indisponible. Après confirmation, un seul justificatif apparaît. Vérifie le téléchargement et le retrait de l’accès après déconnexion. Cet exercice est indépendant du test d’export.
+
 ## Préparation par l’opérateur technique
 
 Sur un poste de développement isolé, non administrateur, utiliser Node 22, les dépendances de `npm ci`, Python 3 avec psycopg 3 et cryptography, PostgreSQL 17 avec ses extensions, GoTrue 2.197.0 et PostgREST 14.1. Les versions et empreintes des binaires Linux x86-64 sont dans le [Dockerfile de test](../../../tests/billing/Dockerfile). Depuis la racine du dépôt, définir les trois chemins pour le poste. Le navigateur Chromium de Playwright est requis uniquement pour la commande de contrôle automatique.

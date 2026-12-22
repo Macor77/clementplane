@@ -1,5 +1,7 @@
 """Boot the disposable PostgREST fixture, build the local app and drive the real billing UI."""
 import base64
+from contextlib import ExitStack
+from datetime import timedelta
 import hashlib
 import hmac
 import json
@@ -83,6 +85,7 @@ def restore_pdf_copies(fixture):
             conn.execute("""create role anon nologin; create role authenticated nologin;
                 create role service_role nologin bypassrls;
                 create role billing_writer nologin noinherit nobypassrls;
+                create role billing_evidence_worker nologin noinherit nobypassrls;
                 create role billing_report_worker nologin noinherit nobypassrls;
                 create role billing_pdf_worker nologin noinherit nobypassrls;""")
         restored = target.base/"restored.dump"
@@ -99,6 +102,8 @@ def restore_pdf_copies(fixture):
 def run():
     sys.path.insert(0,str(ROOT))
     from services.billing.pdf_worker import run_local_worker
+    from evidence_lab import serve_intake
+    resources = ExitStack()
     stop = Event()
     renderer = None
     try:
@@ -143,6 +148,20 @@ def run():
                    BILLING_TRIAL_GATEWAY=fixture.base,BILLING_TRIAL_OWNER=fixture.owner,BILLING_TRIAL_TOKEN=token,
                    BILLING_TRIAL_OTHER=fixture.other,BILLING_TRIAL_OTHER_TOKEN=local_session(fixture.other),
                    BILLING_TRIAL_OTHER_TRAINER=other_trainer,BILLING_TRIAL_TRAINER=trainer,BILLING_TRIAL_MISSION=mission,BILLING_TRIAL_ASSIGNMENT=assignment,BILLING_TRIAL_SITE=str(directory))
+        if os.environ.get("BILLING_TEST_CLAMD"):
+            from scan_lab import ScannerLab
+            lab = resources.enter_context(ScannerLab())
+            lab.age = timedelta(hours=1)
+            scan = lab.scan
+        else:
+            # Browser-only fixture, no general upload acceptance. Tests of real
+            # clamd and the parser run separately in the isolated server job.
+            def scan(raw, kind):
+                with fixture.pg.connect() as conn:
+                    return kind == "application/pdf" and conn.execute("""
+                        select exists(select from billing.pdf_copies
+                                      where entity_id=%s and content=%s)""", (fixture.entity, raw)).fetchone()[0]
+        env["BILLING_TRIAL_EVIDENCE"] = resources.enter_context(serve_intake(fixture.pg, fixture.base, scan))
         renderer = Thread(target=run_local_worker, args=(fixture.pg.connect, [fixture.entity], stop, 0.3), daemon=True)
         renderer.start()
         with subprocess.Popen(["node","tests/billing/browser_trial.mjs"],cwd=ROOT,env=env,
@@ -223,6 +242,7 @@ def run():
         stop.set()
         if renderer is not None and renderer.is_alive():
             renderer.join(timeout=35)
+        resources.close()
         GatewayTest.doClassCleanups()
 
 

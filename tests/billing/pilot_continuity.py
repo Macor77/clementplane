@@ -18,6 +18,7 @@ class ArchiveLine:
     document: UUID
     number: str
     sha256: str  # snapshot-json-v1 bytes, not a re-encoded JSON object
+    pdf_sha256: str | None = None  # Only legacy snapshots have no archived PDF.
 
 
 @dataclass(frozen=True, repr=False)
@@ -29,6 +30,10 @@ class ContinuityPlan:
     @property
     def entity(self):
         return self.opening.entity if type(self.opening) is SeriesPlan else None
+
+
+def _digest(value):
+    return type(value) is str and re.fullmatch(r"[a-f0-9]{64}", value) is not None
 
 
 def _verify(conn, today, plan):
@@ -50,13 +55,13 @@ def _verify(conn, today, plan):
     approved = {}
     for position, line in enumerate(plan.archives, 1):
         if (type(line) is not ArchiveLine or type(line.document) is not UUID
-                or type(line.number) is not str or type(line.sha256) is not str
-                or not re.fullmatch(r"[a-f0-9]{64}", line.sha256)):
+                or type(line.number) is not str or not _digest(line.sha256)
+                or (line.pdf_sha256 is not None and not _digest(line.pdf_sha256))):
             return ["invalid_inventory"]
         if (line.document in approved
                 or line.number != start.prefix + str(first + position).zfill(start.min_digits)):
             return ["inventory_sequence"]
-        approved[line.document] = (line.number, line.sha256)
+        approved[line.document] = line
 
     series = conn.execute("select to_jsonb(s) from billing.series s where entity_id=%s",
                           (start.entity,)).fetchone()
@@ -72,7 +77,8 @@ def _verify(conn, today, plan):
     if starts != [(origin,)]:
         return ["opening_mismatch"]
 
-    # Include missing archives, orphan archives and a draft with an archive.
+    # Include missing archives, orphan archives and drafts with an archive.
+    # Check the PDF marker at issuance, independently of today's PDF settings.
     # No customer details or archive contents leave the query.
     rows = conn.execute("""
         select d.id,d.number,d.snapshot->>'issued_on',encode(a.sha256,'hex'),
@@ -80,15 +86,25 @@ def _verify(conn, today, plan):
                and d.snapshot->'seller'->>'siren'=%s and d.kind=d.snapshot->>'kind'
                and d.snapshot->>'issued_on'=to_char(d.issued_at at time zone 'Europe/Paris','YYYY-MM-DD')
                and a.format='snapshot-json-v1' and a.content=convert_to(d.snapshot::text,'UTF8')
-               and a.sha256=sha256(a.content)
+               and a.sha256=sha256(a.content),
+               encode(p.sha256,'hex'),
+               case when d.snapshot ? 'pdf_archive' then
+                   d.snapshot->'pdf_archive'='1'::jsonb and p.document_id is not null
+                   and p.source_sha256=a.sha256 and p.sha256=sha256(p.content)
+               else p.document_id is null end
         from billing.documents d full join billing.archives a
           on (d.entity_id,d.id)=(a.entity_id,a.document_id)
-        where coalesce(d.entity_id,a.entity_id)=%s and (d.status='issued' or a.document_id is not null)
+        full join billing.pdf_copies p on (d.entity_id,d.id)=(p.entity_id,p.document_id)
+        where coalesce(d.entity_id,a.entity_id,p.entity_id)=%s
+          and (d.status='issued' or a.document_id is not null or p.document_id is not null)
     """, (start.siren, start.entity)).fetchall()
     issued = {}
-    for doc, number, day, digest, valid in rows:
-        if valid is not True or doc in issued or approved.get(doc) != (number, digest):
+    for doc, number, day, digest, valid, pdf_digest, pdf_valid in rows:
+        line = approved.get(doc)
+        if valid is not True or doc in issued or line is None or (line.number, line.sha256) != (number, digest):
             return ["archive_mismatch"]
+        if pdf_valid is not True or line.pdf_sha256 != pdf_digest:
+            return ["pdf_mismatch"]
         issued[doc] = {"number": number, "issued_on": day}
     if issued.keys() != approved.keys():
         return ["archive_mismatch"]

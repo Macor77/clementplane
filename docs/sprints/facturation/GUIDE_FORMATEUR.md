@@ -36,6 +36,8 @@ Sur la ligne d’une facture émise, choisis **Suivi**.
 - S’il reste un solde, tu peux **Relancer le client** manuellement. Vérifie l’adresse fictive, personnalise le message et choisis **Simuler l’envoi maintenant**. La relance figure dans l’historique.
 - Pour **Signaler un litige ou un impayé**, choisis la nature du problème et confirme le signalement. Les relances de cette facture sont suspendues jusqu’à la fin du suivi.
 
+Pendant le suivi, tu peux **Joindre le justificatif** sur un poste équipé du scanner d’essai. Choisis uniquement un fichier fictif au format PDF, PNG ou JPEG de 1 Mo maximum. Attends la confirmation du dépôt. Si le contrôle est indisponible, la sélection reste à l’écran pour que tu puisses réessayer. Si le dépôt reste incertain, recharge la facture et vérifie la liste avant de recommencer.
+
 Si tu as saisi un règlement par erreur, choisis **Annuler un encaissement**. Vérifie le versement et le solde avant de confirmer. L’annulation corrige le suivi dans Clementplane. Elle ne rembourse pas le client et n’envoie aucune correction à la plateforme.
 
 Si la facture indique **Encaissement à vérifier**, compare les versements à ton relevé bancaire. Quand le détail est disponible, déplie **Quels versements expliquent cet écart ?** pour retrouver la ligne concernée. Ne redépose pas la facture.

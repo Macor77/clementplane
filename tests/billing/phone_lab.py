@@ -1,6 +1,7 @@
 """One disposable phone rehearsal, all processes bound to IPv4 loopback."""
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
+from datetime import timedelta
 import errno
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,6 +18,8 @@ from urllib.parse import urlsplit
 from cluster import ROOT
 import phone_backend
 import phone_usb
+from evidence_lab import worker_connection
+from services.billing.evidence import EvidenceGateway, MAX_BODY
 
 HERE = Path(__file__).parent.resolve()
 LIMIT = 1024 * 1024
@@ -126,7 +129,9 @@ class App(BaseHTTPRequestHandler):
         if self.command not in ("GET", "HEAD") and self.headers.get_all("Origin") != [srv.origin]:
             return self.send(403)
         raw = self.headers.get("Content-Length", "0")
-        if not raw.isdigit() or len(raw)>8 or int(raw)>LIMIT:
+        evidence = self.path == "/rest/v1/rpc/store_evidence"
+        if (len(self.headers.get_all("Content-Length") or []) > 1 or not raw.isascii()
+                or not raw.isdigit() or len(raw)>8 or int(raw)>(MAX_BODY if evidence else LIMIT)):
             return self.send(413)
         body = self.rfile.read(int(raw)) if int(raw) else None
         url = urlsplit(self.path)
@@ -163,6 +168,16 @@ class App(BaseHTTPRequestHandler):
                     if identity not in {a["email"] for a in srv.backend.accounts}:
                         return self.send(403)
             return self.api(srv.backend.auth, self.path[len("/auth/v1"):], body)
+        if path == "/rest/v1/rpc/store_evidence":
+            auth = self.headers.get_all("Authorization") or []
+            if (not evidence or self.command != "POST" or len(auth) != 1
+                    or self.headers.get_content_type() != "application/json"
+                    or self.headers.get_all("Content-Profile") != ["billing_api"]):
+                return self.send(403)
+            if srv.intake is None:
+                return self.send(503, b'{"message":"BILLING_EVIDENCE_UNAVAILABLE"}')
+            status, value = srv.intake.submit(auth[0], body)
+            return self.send(status, json.dumps(value).encode())
         if path.startswith("/rest/v1/"):
             if not re.fullmatch(r"/rest/v1/(?:rpc/)?[a-z][a-z0-9_]*", path):
                 return self.send(404)
@@ -202,8 +217,14 @@ def serve(port):
                        check=True, cwd=ROOT, timeout=150, env={"PATH": os.environ["PATH"]})
         if not (server.site / "sw.js").is_file():
             raise RuntimeError("Missing PWA worker")
-        with phone_backend.start() as backend:
+        with phone_backend.start() as backend, ExitStack() as stack:
             server.backend = backend
+            server.intake = None
+            if os.environ.get("BILLING_TEST_CLAMD"):
+                from scan_lab import ScannerLab
+                lab = stack.enter_context(ScannerLab())
+                lab.age = timedelta(hours=1)
+                server.intake = EvidenceGateway(backend.rest, worker_connection(backend._pg), lab.scan)
             thread = Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
@@ -239,6 +260,10 @@ def interactive(usb):
                 print("Relie le port 4279 du téléphone à 127.0.0.1:4279 avec la redirection de Chrome.")
             print("Dans Chrome sur le téléphone, ouvre " + server.origin + "/connexion")
             print("Vérifie le bandeau « Essai local · Données fictives ». Utilise les boutons Alex et Sam.")
+            if server.intake:
+                print("Justificatifs fictifs uniquement. ClamAV utilise une seule signature de test.")
+            else:
+                print("Dépôt des justificatifs fermé sur ce poste. Scanner de recette absent.")
             reconnect = "[u] Reconnecter le téléphone   " if cable else ""
             while True:
                 action = input("[s] Suspendre Alex   [r] Rétablir Alex   " + reconnect + "[q] Quitter   ").strip().lower()

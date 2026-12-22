@@ -43,7 +43,7 @@ def once(text, fragment, replacement):
 
 def billing():
     paths = sorted(DDL.glob("*.sql"))
-    if len(paths) != 41 or paths[-1].name != "050_line_notes.sql":
+    if len(paths) != 42 or paths[-1].name != "051_evidence_scanner.sql":
         raise ValueError("Review billing migration set")
     parts = ["set local clementplane.billing_fixture='on';"]
     for path in paths:

@@ -15,6 +15,7 @@ from pilot_continuity import ArchiveLine, ContinuityPlan, check_continuity
 from pilot_readiness import check_readiness
 from pilot_roster import Seat, check_roster
 from pilot_series import SeriesPlan, initialize_series
+from services.billing import pdf_worker
 from services.billing.fixture_vault import verify_export
 
 
@@ -135,10 +136,11 @@ class PilotLedger:
         opening = self.plans[slot - 1]
         with self.pg.connect(role="authenticated", user=self.seats[slot - 1].account) as conn:
             bundle = conn.execute("select billing_api.export_entity(%s)", (opening.entity,)).fetchone()[0]
-        verify_export(bundle, opening.entity)
+        hashes = verify_export(bundle, opening.entity)
         digests = bundle["recovery_index"]["archives"]
         issued = [d for d in bundle["documents"] if d["status"] == "issued"]
-        lines = tuple(ArchiveLine(UUID(d["id"]), d["number"], digests[d["id"]])
+        lines = tuple(ArchiveLine(UUID(d["id"]), d["number"], digests[d["id"]],
+                                  hashes.get(("pdf_copies", d["id"], None)))
                       for d in sorted(issued, key=lambda row: (len(row["number"]), row["number"])))
         return ContinuityPlan(opening, lines, expected_next)
 
@@ -159,6 +161,61 @@ class PilotContinuityTest(PilotLedger, unittest.TestCase):
         pg.start()
         pg.install()
         self.initialize_pilot(pg)
+
+    def test_reopening_keeps_original_pdfs_bound_to_the_issuer_and_snapshot(self):
+        self.start_four()
+        # Two issuers share the invoice number and document ID. Their first
+        # invoices predate archiving, only the second ones must have PDFs.
+        for slot in (1, 2):
+            entity = self.plans[slot - 1].entity
+            with self.pg.connect() as conn:
+                conn.execute("insert into billing.pdf_issuers values (%s)", (entity,))
+            with self.pg.connect(role="authenticated", user=self.seats[slot - 1].account) as conn:
+                self.issue_next(conn, slot)
+            self.assertEqual(pdf_worker.process_pdf(self.pg.connect, entity), "stored")
+        plans = [self.record_inventory(i, "QA-0003" if i <= 2 else "QA-0002") for i in range(1, 5)]
+        self.set_control(False)
+        self.set_seats(False, 1, 2, 3, 4)
+        first, second = plans[0].archives
+        other = plans[1].archives[1]
+        self.assertIsNone(first.pdf_sha256)
+        self.assertNotEqual(second.pdf_sha256, other.pdf_sha256)
+
+        def check(entries=plans):
+            return check_continuity(self.pg, self.seats, entries)
+
+        self.assertTrue(check()["ready"])
+        for previous, latest, error in (
+            (first, replace(second, pdf_sha256=None), "pdf_mismatch:1"),
+            (first, replace(second, pdf_sha256=other.pdf_sha256), "pdf_mismatch:1"),
+            (replace(first, pdf_sha256=second.pdf_sha256), second, "pdf_mismatch:1"),
+            (first, replace(second, pdf_sha256="bad"), "invalid_inventory:1"),
+        ):
+            with self.subTest(reason=error):
+                result = check([replace(plans[0], archives=(previous, latest)), *plans[1:]])
+                self.assertFalse(result["ready"])
+                self.assertEqual(result["issues"], [error])
+                self.assertNotIn(second.pdf_sha256, json.dumps(result))
+
+        # Simulate incomplete restores on the disposable cluster only, leaving
+        # every JSON archive and series in its original state.
+        with self.pg.connect() as conn:
+            copies = {entity: (source, pdf) for entity, source, pdf in conn.execute(
+                "select entity_id, source_sha256, content from billing.pdf_copies")}
+            conn.execute("truncate billing.pdf_copies")
+        self.assertEqual(check()["issues"], ["pdf_mismatch:1", "pdf_mismatch:2"])
+        one, two = plans[0].entity, plans[1].entity
+        # First issuer gets its own PDF linked to the wrong JSON. The second
+        # gets a different company's PDF attached to its own JSON.
+        with self.pg.connect() as conn:
+            for entity in (one, two):
+                conn.execute("""insert into billing.pdf_copies(entity_id,document_id,source_sha256,content)
+                                values (%s,%s,%s,%s)""", (entity, self.draft, copies[two][0], copies[one][1]))
+        self.assertEqual(check()["issues"], ["pdf_mismatch:1", "pdf_mismatch:2"])
+        with self.pg.connect() as conn:
+            self.assertEqual(conn.execute("select count(*) from billing.export_log").fetchone(), (4,))
+            self.assertEqual(conn.execute("select count(*) from billing.pdf_jobs").fetchone(), (0,))
+            self.assertEqual(conn.execute("select count(*) from billing.pilot_seats where enabled").fetchone(), (0,))
 
     def test_extend_after_first_issues_then_reopen_with_one_seat_still_disabled(self):
         self.start_four()

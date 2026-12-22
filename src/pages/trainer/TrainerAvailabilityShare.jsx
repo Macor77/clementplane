@@ -7,7 +7,8 @@ import {
 } from 'react';
 
 import { savedTrainerDraft } from '../../utils/trainerEvents';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { availabilityHref } from '../../utils/trainerCalendar';
 
 import {
   createMyAvailabilityContact,
@@ -2540,6 +2541,10 @@ export default function TrainerAvailabilityShare() {
       <div className="page-heading">
         <h1>Partager mes disponibilités</h1>
       </div>
+      <p className="share-availability-hint">
+        Pour ajouter ou mettre à jour tes disponibilités, va&nbsp;dans{' '}
+        <Link to={availabilityHref('saisie')}>Agenda → Mes disponibilités</Link>.
+      </p>
 
       <section className="panel-card share-email" aria-label="Envoi par e-mail">
         <p className="share-email__intro">

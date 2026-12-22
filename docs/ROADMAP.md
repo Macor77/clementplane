@@ -1,3 +1,7 @@
+## 22 décembre 2026 · Accès à la saisie des disponibilités
+
+Le lien vers la saisie figure au-dessus du formulaire de partage, même si le carnet d’OF est vide. Il ouvre le mois en cours sans sélectionner de jour. Les tests sur mobile et ordinateur vérifient que cette navigation ne déclenche ni enregistrement ni envoi.
+
 ## 22 décembre 2026 · Navigation des partages de documents
 
 Dans « Mes OF », « Partager mes documents » ouvre directement le formulaire de création. « Gérer mes partages de documents » donne accès aux destinataires existants. Les deux adresses historiques et le filtre par contact sont conservés. Le dépôt et la mise à jour des pièces restent dans le profil. Aucun changement des autorisations, des invitations ou du stockage.

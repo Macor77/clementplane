@@ -68,7 +68,7 @@ test('401 renews session without hanging the screen (API simulated)', async ({pa
 });
 
 async function openSharePage(page, { empty = false } = {}) {
-  await setup(page);
+  const api = await setup(page);
   const contacts = empty ? [] : [
     'Atlas Formation',
     'Institut du développement et de la formation professionnelle continue du Littoral',
@@ -95,7 +95,7 @@ async function openSharePage(page, { empty = false } = {}) {
   await page.goto('/formateur/partage-disponibilites');
   const alternatives = page.locator('.share-alternatives');
   return {
-    contacts, sends, alternatives,
+    api, contacts, sends, alternatives,
     social: alternatives.locator('details.share-social'),
     pdf: alternatives.locator('details.share-pdf'),
     share: page.getByRole('button', { name: 'Partager mes disponibilités', exact: true }),
@@ -105,6 +105,25 @@ async function openSharePage(page, { empty = false } = {}) {
 for (const width of [390, 1440]) test.describe(`Partage des disponibilités · ${width}px`, () => {
   const mobile = width === 390;
   test.use({ viewport: { width, height: mobile ? 844 : 900 }, isMobile: mobile, hasTouch: mobile });
+
+  test('ouvrir directement la saisie depuis le partage sans enregistrer ni envoyer', async ({ page }) => {
+    const { api, sends } = await openSharePage(page);
+    const link = page.getByRole('link', { name: 'Agenda → Mes disponibilités' });
+    await expect(link).toBeInViewport();
+    await expect(link).toHaveAttribute('href', '/formateur/disponibilites?mode=saisie');
+    const months = page.getByRole('group', { name: 'Mois à partager' });
+    await expect(months).toBeVisible();
+    expect((await link.boundingBox()).y).toBeLessThan((await months.boundingBox()).y);
+
+    if (mobile) await link.tap();
+    else await link.press('Enter');
+    await expect(page).toHaveURL(/\/formateur\/disponibilites\?mode=saisie$/);
+    await expect(page.getByRole('link', { name: 'Saisir / Modifier', exact: true })).toHaveAttribute('aria-current', 'page');
+    if (mobile) await page.locator('.trainer-availability-mobile-day__summary').first().tap();
+    await expect(page.getByRole('button', { name: 'Disponible', exact: true }).first()).toBeEnabled();
+    expect(api.rows).toHaveLength(0);
+    expect(sends).toHaveLength(0);
+  });
 
   test('choisir les OF sous les mois et retrouver ses choix sans envoi', async ({ page }) => {
     const { contacts, sends, share } = await openSharePage(page);
@@ -234,6 +253,7 @@ for (const width of [390, 1440]) test.describe(`Partage des disponibilités · $
 
   test('préparer une publication sans OF dans le carnet', async ({ page }) => {
     const { sends, social } = await openSharePage(page, { empty: true });
+    await expect(page.getByRole('link', { name: 'Agenda → Mes disponibilités' })).toBeVisible();
     await expect(social).toHaveJSProperty('open', false);
     await social.locator('summary').click();
     await expect(social.locator('textarea')).toBeEditable();

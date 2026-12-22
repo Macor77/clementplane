@@ -5,7 +5,7 @@ import {checkBillingAction} from './useBillingSignal';
 import {useOperation} from './useOperation';
 
 export default function OwnerExport({entity,screenSignal}){
-  const op=useOperation(),active=useRef(null);
+  const op=useOperation('Clique à nouveau sur « Exporter les données de l’entreprise ».'),active=useRef(null);
   const [percent,show]=useState(null);
   async function download(){
     const screen=screenSignal(),controller=new AbortController();
@@ -40,6 +40,6 @@ export default function OwnerExport({entity,screenSignal}){
       <progress aria-label="Récupération des pièces" max="100" value={percent??undefined}/>
       <button type="button" onClick={()=>active.current?.abort()}>Annuler l’export</button>
     </>}
-    {op.feedback}
+    {op.verification}{op.feedback}
   </section>;
 }

@@ -6,6 +6,8 @@ do $rehearsal$
 declare
   operator_name text := current_user;
   keep_fixture boolean := coalesce(current_setting('clementplane.keep_fixture',true),'')='local_restore_source';
+  -- Only the isolated phone harness supplies pre-registered GoTrue users.
+  phone_users boolean := coalesce(current_setting('clementplane.phone_users',true),'')='local_gotrue';
   of_user uuid := gen_random_uuid();
   trainer_user uuid := gen_random_uuid();
   colleague_user uuid := gen_random_uuid();
@@ -40,7 +42,8 @@ begin
      or current_user <> 'postgres'
      or not exists (select from pg_roles where rolname='fixture_owner' and rolsuper)
      or exists (select from pg_extension where extname in ('pg_net','http','pg_cron'))
-     or exists (select from auth.users)
+     or (not phone_users and exists (select from auth.users))
+     or (phone_users and (not keep_fixture or (select count(*) from auth.users)<>2))
      or exists (select from public.missions)
      or exists (select from public.trainer_personal_missions)
      or exists (select from public.calendar_connections)
@@ -52,9 +55,19 @@ begin
     raise exception 'Local empty replay database required';
   end if;
   begin
-    -- No email address or signup flow. Keep the actual profile and history triggers.
-    insert into auth.users(id,raw_user_meta_data)
-      values (of_user,'{}'), (trainer_user,'{}'), (colleague_user,'{}');
+    if phone_users then
+      select id into strict trainer_user from auth.users
+        where email='alex-test@example.invalid' and email_confirmed_at is not null;
+      select id into strict colleague_user from auth.users
+        where email='sam-test@example.invalid' and email_confirmed_at is not null;
+      trainer_session := jsonb_set(trainer_session,'{sub}',to_jsonb(trainer_user));
+      colleague_session := jsonb_set(colleague_session,'{sub}',to_jsonb(colleague_user));
+      insert into auth.users(id,raw_user_meta_data) values (of_user,'{}');
+    else
+      -- Standard replay does not require the Auth server to be running.
+      insert into auth.users(id,raw_user_meta_data)
+        values (of_user,'{}'), (trainer_user,'{}'), (colleague_user,'{}');
+    end if;
     insert into public.trainers(id,user_id,prenom,nom)
       values (trainer,trainer_user,'Alex','Exemple'), (colleague,colleague_user,'Sam','Exemple');
     insert into public.organizations(id,name,slug) values (org,of_name,'organisme-fictif');

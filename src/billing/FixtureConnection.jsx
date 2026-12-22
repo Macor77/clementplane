@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {rpc} from './client';
 import {Link,useLocation} from 'react-router-dom';
 import BillingHelp from './BillingHelp';
+import OwnerVerification from './OwnerVerification';
 import {superPdpHelp,superPdpSubtitle,newCustomerHelp} from './superPdpHelp';
 
 const states = {
@@ -26,6 +27,7 @@ async function read(entity,siren,action,version){
 
 // This UI cannot send an OAuth code, obtain tokens or grant transmission.
 export default function FixtureConnection({entity,company}){
+  const [verify,setVerify]=useState(false);
   const [record,setRecord]=useState(null), [error,setError]=useState('');
   const [busy,setBusy]=useState(false),[removing,setRemoving]=useState(false);
   const pending=useRef(false);
@@ -41,15 +43,15 @@ export default function FixtureConnection({entity,company}){
   useEffect(()=>{
     let active=true;
     read(entity,siren,'status',null).then(data=>{if(active)setRecord(data);})
-      .catch(e=>{if(active)setError(e.message);});
+      .catch(e=>{if(active){setVerify(e.billingCode==='BILLING_OWNER_MFA_REQUIRED');setError(e.message);}});
     return ()=>{active=false;};
   },[entity,siren]);
   async function run(action){
     if(pending.current)return;
     pending.current=true;
-    setBusy(true);setError('');setRemoving(false);
+    setBusy(true);setError('');setVerify(false);setRemoving(false);
     try{setRecord(await read(entity,siren,action,record?.version??null));}
-    catch(e){setRecord(null);setError(e.message);}
+    catch(e){setRecord(null);setVerify(e.billingCode==='BILLING_OWNER_MFA_REQUIRED');setError(e.message);}
     finally{pending.current=false;setBusy(false);}
   }
   const phase=record?.phase;
@@ -86,13 +88,13 @@ export default function FixtureConnection({entity,company}){
     </div>
     <p><strong>{company.legal_name}</strong> · SIREN {siren}</p>
     <p>Émission uniquement. Ton service de réception reste inchangé. Aucun accès à un compte réel et aucune clé à saisir.</p>
-    {error?<p role="alert" className="bill-error">{error}</p>:
+    {verify?<OwnerVerification onVerified={()=>run('status')}/>:error?<p role="alert" className="bill-error">{error}</p>:
       <div role="status">{phase?<p><strong>{states[phase][0]}</strong><br/>{states[phase][1]}</p>:
         <p>Vérification en cours…</p>}</div>}
     {phase==='linked'&&<p className="bill-help">{newCustomerHelp}</p>}
     {removing&&<p>Retirer le rattachement fictif de cette entreprise ? Tes pièces seront conservées.</p>}
     <div className="bill-tools">
-      {error?button('status','Relire le statut'):
+      {verify?null:error?button('status','Relire le statut'):
         phase==='pending'?<>
           {button('accept','Simuler mon accord',true)}
           {button('cancel','Annuler la demande')}

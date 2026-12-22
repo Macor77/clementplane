@@ -68,7 +68,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
   }));
   const location=useLocation();
   const delayHint=useId(),termsHint=useId();
-  const [tab,setTab]=useState(correction?.tab||(settings&&location.hash==='#transmission'?'delivery':'identity')),[uploading,setUploading]=useState(false),op=useOperation();
+  const [tab,setTab]=useState(correction?.tab||(settings&&location.hash==='#transmission'?'delivery':'identity')),[uploading,setUploading]=useState(false),op=useOperation(settings&&'Vérifie tes paramètres puis clique sur « Enregistrer ».');
   const form=useRef(null);
   const addressEdited=useRef(false);
   const fillSingle=useCallback((siren,address)=>{
@@ -174,7 +174,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     </div></details>}
     {op.feedback}<div className="bill-tools"><button className="bill-primary" disabled={op.busy||uploading}>Enregistrer</button>
     {(!settings||correction)&&<button type="button" onClick={()=>done()}>{correction?'Revenir à la facture':'Annuler'}</button>}</div>
-  </form>{settings&&tab==='delivery'&&<FixtureConnection key={entity} entity={entity} company={row}/>}{settings&&tab==='payment'&&<BankSettings entity={entity} command={command}/>}</>;
+  </form>{op.verification}{settings&&tab==='delivery'&&<FixtureConnection key={entity} entity={entity} company={row}/>}{settings&&tab==='payment'&&<BankSettings entity={entity} command={command}/>}</>;
 }
 
 export default function Parties({data,entity,command,reload,settings=false,owner,write=true,contactId,customerId}) {

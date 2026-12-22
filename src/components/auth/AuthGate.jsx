@@ -172,7 +172,7 @@ function OrganizationAccountRequired({
 }
 
 export function RequireAuth({ children }) {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, logoutEntry } = useAuth();
   const location = useLocation();
 
   if (loading) return <LoadingScreen />;
@@ -182,7 +182,7 @@ export function RequireAuth({ children }) {
       <Navigate
         to="/connexion"
         replace
-        state={{
+        state={logoutEntry === location.key ? null : {
           from: `${location.pathname}${location.search}`,
         }}
       />

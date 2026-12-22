@@ -192,3 +192,9 @@
 .bill-linked-sessions button,.billing .bill-line>button {white-space:normal;max-width:100%;overflow-wrap:anywhere}
 .bill-linked-sessions [role=alert] {line-height:1.45;color:#824100}
 @media (max-width:540px){.bill-linked-sessions .bill-field,.bill-linked-sessions button {flex-basis:100%}}
+.bill-verification {background:#f3f8fc;max-width:34rem;overflow-wrap:anywhere;}
+.bill-verification img {display:block;max-width:100%;height:auto;background:white;}
+.bill-verification details {margin:1rem 0;}
+.bill-verification code {user-select:all;overflow-wrap:anywhere;}
+.bill-verification .bill-field input {font-size:1.2rem;letter-spacing:.2em;max-width:13rem;}
+@media print {.bill-verification {display:none!important;}}

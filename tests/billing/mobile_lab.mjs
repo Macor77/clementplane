@@ -1,0 +1,401 @@
+// Run from the repository root against an already-running disposable lab.
+// Neither the app's responses nor its browser sessions are stubbed here.
+import {createRequire} from 'node:module';
+import {createHmac} from 'node:crypto';
+import {resolve} from 'node:path';
+const {chromium,expect}=createRequire(resolve('package.json'))('@playwright/test');
+const ui=expect.configure({timeout:15000});
+const hidden='.billing,.bill-paper,a[href^="/formateur/facturation"]';
+const demo=/^Essayer avec (?:Alex|Sam)$/;
+const privateText=/QA-0001|PRIVATE_FIXTURE_ONLY/;
+const here='/formateur/planning';
+const endpoint='/rest/v1/pilot_access';
+let browser,stage='configuration',problem='échec de vérification',lastStatus='';
+function check(pass,reason){
+  if(!pass){problem=reason;throw new Error('test');}
+}
+function start(step){
+  stage=step;
+  problem='écran attendu absent ou requête interrompue';
+  lastStatus='';
+}
+const mobile=process.argv[2]!=='desktop';
+const mode=mobile?'mobile':'ordinateur';
+function pass(label){console.log('PASS '+mode+' · '+label);}
+
+// Standard six-digit TOTP for the fresh, disposable GoTrue enrollment only.
+// No external identity, environment-provided key or persisted authenticator.
+function decodeSeed(secret){
+  check(typeof secret==='string'&&/^[A-Z2-7]{16,128}={0,6}$/.test(secret),'format TOTP inattendu');
+  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const seed=Buffer.alloc(Math.floor(secret.replace(/=+$/,'').length*5/8));
+  let value=0,bits=0,pos=0;
+  for(const c of secret){
+    if(c==='=')break;
+    value=(value<<5)|alphabet.indexOf(c);
+    bits+=5;
+    if(bits>=8){
+      bits-=8;
+      seed[pos++]=(value>>>bits)&255;
+    }
+  }
+  return seed;
+}
+function fixtureCode(seed,shift=0){
+  const step=Buffer.alloc(8);
+  step.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)+shift));
+  const mac=createHmac('sha1',seed).update(step).digest();
+  const number=mac.readUInt32BE(mac[mac.length-1]&15)&0x7fffffff;
+  mac.fill(0);
+  return String(number%1000000).padStart(6,'0');
+}
+
+async function checkExport(download,invoice){
+  try{
+    check(download.suggestedFilename()==='Facturation-recette.json','nom du fichier inattendu');
+    const stream=await download.createReadStream();
+    const parts=[];
+    for await(const part of stream)parts.push(part);
+    const bundle=JSON.parse(Buffer.concat(parts).toString('utf8'));
+    const doc=bundle.documents?.[0];
+    check(bundle.format==='clementplane-billing-fixture-v1'&&bundle.entity?.id===invoice.searchParams.get('emetteur')&&
+      bundle.documents.length===1&&doc?.id===invoice.searchParams.get('piece')&&doc.status==='issued'&&
+      doc.snapshot?.number==='QA-0001'&&doc.snapshot?.amounts?.gross===480&&
+      bundle.archives?.length===1&&bundle.archives[0].document_id===doc.id,
+      'la pièce exportée diffère de celle consultée');
+  }finally{
+    await download.delete();
+  }
+}
+try{
+  const base=process.env.CP_LAB_ORIGIN;
+  const origin=new URL(base);
+  check(origin.origin===base&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(base),'origine locale attendue');
+  const accounts=JSON.parse(process.env.CP_LAB_ACCOUNTS);
+  delete process.env.CP_LAB_ACCOUNTS;
+  check(Array.isArray(accounts)&&accounts.length===2&&accounts.every(
+    a=>typeof a.email==='string'&&/^[^\s@]+@example\.invalid$/i.test(a.email)&&
+       typeof a.password==='string'&&a.password.length>0)&&accounts[0].email!==accounts[1].email,
+       'deux identifiants fictifs distincts attendus');
+  browser=await chromium.launch({
+    executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined,
+    args:['--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+  });
+  const context=await browser.newContext({
+    serviceWorkers:'allow',isMobile:mobile,hasTouch:mobile,viewport:mobile?{width:390,height:844}:{width:1440,height:940},locale:'fr-FR',
+    acceptDownloads:true,
+  });
+  let forbid=false,leak=false,unexpected=0,jsErrors=0,external=0,checks=0,list=0;
+  // Observe even a short-lived redisplay after signing out. No browser storage writes.
+  await context.exposeBinding('__labFinanceVisible',()=>{if(forbid)leak=true;});
+  await context.addInitScript(({hidden})=>{
+    if(window!==window.top)return;
+    let previous=false;
+    const inspect=()=>{
+      const visible=Boolean(document.querySelector(hidden))||/QA-0001|PRIVATE_FIXTURE_ONLY/.test(document.body?.textContent||'');
+      if(visible&&!previous)void window.__labFinanceVisible();
+      previous=visible;
+    };
+    new MutationObserver(inspect).observe(document,{subtree:true,childList:true,characterData:true});
+    window.addEventListener('pageshow',inspect);
+  },{hidden});
+  context.on('request',req=>{
+    const url=new URL(req.url());
+    if(!/^https?:$/.test(url.protocol))return;
+    if(url.origin!==base){
+      external++;
+      return;
+    }
+    const headers=req.headers();
+    const financial=headers['accept-profile']==='billing_api'||headers['content-profile']==='billing_api';
+    if(forbid&&((financial&&url.pathname!==endpoint)||url.pathname.startsWith('/__billing/')))unexpected++;
+  });
+  context.on('response',res=>{
+    const url=new URL(res.url());
+    if(url.origin!==base)return;
+    if(!res.ok()&&res.status()>=400){
+      const label=url.pathname.match(/^\/(?:auth|rest)\/v1\/(?:rpc\/)?([a-z0-9_]+)$/)?.[1];
+      if(label)lastStatus=' ('+label+' HTTP '+res.status()+')';
+    }
+    if(res.status()===200&&url.pathname===endpoint)checks++;
+    if(res.status()===200&&url.pathname==='/rest/v1/invoice_list')list++;
+  });
+  const page=await context.newPage();
+  page.setDefaultTimeout(15000);
+  page.on('pageerror',()=>jsErrors++);
+  const menu=page.getByRole('navigation',{name:mobile?'Navigation mobile formateur':'Navigation espace formateur'});
+  const login=page.locator('form.auth-form');
+  const noLeak=async()=>{
+    await ui(page.locator(hidden)).toHaveCount(0);
+    await ui(page.locator('body')).not.toContainText(privateText);
+    check(!leak,'une donnée ou un accès financier est réapparu');
+    check(!unexpected,'appel financier hors pilote');
+  };
+  const cleanCaches=async()=>{
+    const result=await page.evaluate(async()=>{
+      let installed=false,privateEntry=false;
+      for(const name of await caches.keys()){
+        for(const item of await (await caches.open(name)).keys()){
+          const u=new URL(item.url);
+          if(u.pathname==='/index.html')installed=true;
+          if(u.origin!==location.origin||/^\/(?:rest\/v1|auth\/v1|formateur\/facturation|__billing|__lab)(?:\/|$)/.test(u.pathname)||
+            /^\/assets\/(?:BillingPage|InvoiceFaq|invoice-layout|pdf)-[^/]+\.(?:css|js)$/.test(u.pathname))privateEntry=true;
+        }
+      }
+      return {installed,privateEntry};
+    });
+    check(result.installed&&!result.privateEntry,'cache de la PWA inattendu');
+  };
+  const checkSession=async email=>{
+    const ok=await page.evaluate(expected=>{
+      const keys=Object.keys(localStorage).filter(key=>/^sb-.*-auth-token$/.test(key));
+      if(expected===null)return keys.length===0;
+      if(keys.length!==1)return false;
+      const s=JSON.parse(localStorage.getItem(keys[0]));
+      return s?.user?.email===expected&&!!s.access_token&&!!s.user.id;
+    },email);
+    check(ok,'état de session inattendu');
+  };
+  const signIn=async index=>{
+    const account=accounts[index];
+    await ui(login).toBeVisible();
+    if(index===0){
+      await login.locator('input[type=email]').fill(account.email);
+      await login.locator('input[autocomplete=current-password]').fill(account.password);
+    }
+    const previous=checks;
+    const [result]=await Promise.all([
+      page.waitForResponse(r=>r.url().startsWith(base+'/auth/v1/token?')&&
+        new URL(r.url()).searchParams.get('grant_type')==='password'&&r.request().method()==='POST'),
+      index===0?login.getByRole('button',{name:'Se connecter',exact:true}).click():
+        page.getByRole('button',{name:'Essayer avec Sam',exact:true}).click(),
+    ]);
+    check(result.ok()&&result.request().postDataJSON().email===account.email,'connexion du compte attendu refusée');
+    await ui(page).toHaveURL(base+here);
+    await ui(menu).toBeVisible();
+    await ui.poll(()=>checks).toBeGreaterThan(previous);
+    await checkSession(account.email);
+    await ui(page.getByRole('button',{name:demo})).toHaveCount(0);
+    const skip=page.locator('.tn-tour-offer').getByRole('button',{name:'Passer',exact:true});
+    if(await skip.isVisible())await skip.click();
+  };
+  const signOut=async pilot=>{
+    if(!mobile){
+      if(pilot)await menu.getByRole('link',{name:'Mon profil',exact:true}).click();
+    }else if(pilot){
+      await menu.getByRole('link',{name:'Profil',exact:true}).click();
+      await page.getByRole('navigation',{name:'Rubriques Mon profil'}).getByRole('link',{name:'Paramètres'}).click();
+    }else{
+      await menu.getByRole('link',{name:'Paramètres',exact:true}).click();
+    }
+    const [result]=await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).origin===base&&new URL(r.url()).pathname==='/auth/v1/logout'&&r.request().method()==='POST'),
+      (mobile?page:page.locator('.app-sidebar')).getByRole('button',{name:'Se déconnecter',exact:true}).click(),
+    ]);
+    check(result.ok(),'déconnexion refusée par le serveur');
+    await ui(page).toHaveURL(base+'/connexion');
+    await ui(login).toBeVisible();
+    await checkSession(null);
+    await noLeak();
+    forbid=true;
+  };
+  start('installation du service worker');
+  await page.goto(base+'/connexion');
+  await ui(login).toBeVisible();
+  await ui.poll(()=>page.evaluate(async()=>(await navigator.serviceWorker.getRegistration())?.active?.state),
+    {timeout:30000}).toBe('activated');
+  const shell=await page.reload();
+  check(shell?.fromServiceWorker(),'le service worker ne sert pas la navigation');
+  await ui(login).toBeVisible();
+  check(await page.evaluate(()=>navigator.serviceWorker.controller?.scriptURL)===base+'/sw.js','worker hors de contrôle');
+  await cleanCaches();
+  pass('service worker actif et cache applicatif vérifié');
+
+  start('connexion classique du pilote');
+  await signIn(0);
+  start('lecture de QA-0001');
+  await menu.getByRole('link',{name:mobile?'Factures':'Facturation',exact:true}).click();
+  await page.getByRole('button',{name:/Suivi · QA-0001/}).click();
+  await page.getByRole('button',{name:'Voir la facture et le PDF'}).click();
+  const paper=page.locator('.bill-paper');
+  await ui(paper).toContainText('QA-0001');
+  await ui(paper).not.toContainText('PRIVATE_FIXTURE_ONLY');
+  const invoiceURL=page.url(),parsed=new URL(invoiceURL);
+  check(list>0&&parsed.origin===base&&parsed.pathname==='/formateur/facturation'&&
+    parsed.searchParams.has('piece')&&parsed.searchParams.has('emetteur'),'lien ou données de la facture absents');
+  await cleanCaches();
+  pass('connexion classique du pilote, consultation de QA-0001 et cache sans pièce financière');
+
+  start('déconnexion du pilote');
+  await signOut(true);
+  pass('déconnexion confirmée, session retirée');
+  start('connexion de Sam via le bouton de démonstration');
+  await signIn(1);
+  await noLeak();
+  pass('compte non pilote connecté sans accès à la facturation');
+
+  start('navigation Retour vers la facture précédente');
+  const steps=await page.evaluate(url=>{
+    const entries=window.navigation.entries();
+    const previous=entries.filter(item=>item.index<window.navigation.currentEntry.index&&item.url===url).at(-1);
+    return previous?window.navigation.currentEntry.index-previous.index:0;
+  },invoiceURL);
+  check(steps>=1&&steps<=8,'entrée de facture absente ou historique inattendu');
+  for(let i=0;i<steps;i++){
+    const before=checks;
+    await page.goBack({waitUntil:'commit'});
+    if(i===steps-1){
+      await ui.poll(()=>checks).toBeGreaterThan(before);
+      await ui(page).toHaveURL(base+here);
+    }
+    await ui(menu).toBeVisible();
+    await noLeak();
+  }
+  await checkSession(accounts[1].email);
+  pass('retour réel vers la pièce refusé et redirection vers l’agenda');
+
+  start('ouverture du lien direct par Sam');
+  const previous=checks;
+  const direct=await page.goto(invoiceURL);
+  check(direct?.ok()&&!direct.fromServiceWorker(),'navigation privée en échec ou servie par le cache');
+  await ui.poll(()=>checks).toBeGreaterThan(previous);
+  await ui(page).toHaveURL(base+here);
+  await ui(menu).toBeVisible();
+  await checkSession(accounts[1].email);
+  await noLeak();
+  await cleanCaches();
+  pass('lien direct de la facture refusé, aucun appel de lecture financière');
+  start('fermeture de la session de Sam');
+  await signOut(false);
+  await cleanCaches();
+  pass('les deux sessions sont fermées');
+
+  // A deliberately opened private link still carries its own destination.
+  // Never reuse the previous session or read the document before sign-in.
+  start('lien explicite ouvert déconnecté');
+  const priorLists=list;
+  await page.goto(invoiceURL);
+  await ui(page).toHaveURL(base+'/connexion');
+  await ui(login).toBeVisible();
+  await checkSession(null);
+  await noLeak();
+  check(list===priorLists,'lecture de la liste sans session');
+  start('retour du titulaire vers la pièce explicitement demandée');
+  forbid=false;
+  await page.getByRole('button',{name:'Essayer avec Alex',exact:true}).click();
+  await ui(page).toHaveURL(invoiceURL);
+  await ui(paper).toContainText('QA-0001');
+  await checkSession(accounts[0].email);
+  check(list>priorLists,'liste non rechargée après authentification');
+  await signOut(true);
+  await cleanCaches();
+  check(jsErrors===0&&external===0,'erreur de page ou demande vers une origine non autorisée');
+  pass('lien demandé avant connexion conservé pour le titulaire, session refermée sans erreur');
+
+  start('refus de l’export avec le seul mot de passe');
+  forbid=false;
+  await signIn(0);
+  await page.goto(base+'/formateur/facturation/parametres');
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await button('Règlement').click();
+  const days=page.getByLabel('Délai de règlement (jours)');
+  const pending=(await days.inputValue())==='37'?'38':'37';
+  await days.fill(pending);
+  const exportButton=button('Exporter les données de l’entreprise');
+  const pathOf=req=>req.url().split('?')[0];
+  const response=path=>page.waitForResponse(r=>pathOf(r)===base+path&&r.request().method()==='POST');
+  const begin='/rest/v1/rpc/export_begin';
+  let downloads=0,pages=0,begun=0,enrollments=0;
+  page.on('download',()=>downloads++);
+  page.on('request',req=>{
+    if(pathOf(req)===base+begin)begun++;
+    if(pathOf(req)===base+'/rest/v1/rpc/export_page')pages++;
+    if(pathOf(req)===base+'/auth/v1/factors'&&req.method()==='POST')enrollments++;
+  });
+  const [denied]=await Promise.all([response(begin),exportButton.click()]);
+  check(denied.status()===403&&(await denied.json()).message==='BILLING_OWNER_MFA_REQUIRED'&&
+    downloads===0&&pages===0,'export non bloqué au premier facteur');
+  pass('export refusé par le serveur sans second facteur');
+
+  start('enrôlement du second facteur local');
+  const [enrollment]=await Promise.all([
+    response('/auth/v1/factors'),button('Vérifier mon identité').click(),
+  ]);
+  check(enrollment.ok(),'enrôlement refusé');
+  const qr=page.getByRole('img',{name:'QR code d’inscription du compte d’essai'});
+  const checkQr=async()=>{
+    await ui(qr).toBeVisible();
+    await ui.poll(()=>qr.evaluate(img=>img.complete&&img.naturalWidth>0&&img.naturalHeight>0)).toBe(true);
+  };
+  await checkQr();
+  pass('image du QR code d’inscription chargée et affichée');
+  start('suspension et reprise de la vérification');
+  const codeField=page.getByLabel('Code à six chiffres');
+  await codeField.fill('12');
+  await button('Plus tard').click();
+  await ui(qr).toHaveCount(0);
+  await ui(codeField).toHaveCount(0);
+  await button('Reprendre la vérification').click();
+  await checkQr();
+  await ui(codeField).toHaveValue('');
+  check(enrollments===1&&begun===1&&downloads===0&&pages===0,'nouvelle demande pendant la reprise');
+  pass('vérification suspendue puis reprise sans nouvelle inscription ni conservation du code');
+  const factor=await enrollment.json();
+  const seed=decodeSeed(factor.totp?.secret);
+  const validate=button('Valider le code');
+  const submit=async code=>{
+    await codeField.fill(code);
+    const [result]=await Promise.all([
+      response('/auth/v1/factors/'+factor.id+'/verify'),validate.click(),
+    ]);
+    return result;
+  };
+  try{
+    start('refus du code volontairement erroné');
+    // Exclude the clock tolerance on both sides of the current time step.
+    const valid=new Set([-2,-1,0,1,2].map(shift=>fixtureCode(seed,shift)));
+    const wrong=['102435','212345','368901','428941','567810','697831'].find(code=>!valid.has(code));
+    const rejected=await submit(wrong);
+    check([400,401,403,422].includes(rejected.status())&&downloads===0&&pages===0,'code erroné accepté');
+    await ui(page.getByText(/^Code non validé\./)).toBeVisible();
+    await ui(codeField).toHaveValue('');
+    pass('code incorrect refusé sans téléchargement');
+    start('validation du second facteur');
+    const verified=await submit(fixtureCode(seed));
+    check(verified.ok(),'second facteur non validé');
+  }finally{
+    seed.fill(0);
+  }
+  await ui(codeField).toHaveCount(0);
+  await ui(qr).toHaveCount(0);
+  await ui(page.getByText(/^Identité vérifiée\./)).toBeVisible();
+  await ui(days).toBeVisible();
+  await ui(days).toHaveValue(pending);
+  await ui(exportButton).toBeEnabled();
+  check(downloads===0&&pages===0&&begun===1,'export lancé sans nouvelle demande');
+  pass('identité vérifiée, délai non enregistré conservé et attente d’une nouvelle demande');
+  start('export après double authentification');
+  const [allowed,file]=await Promise.all([
+    response(begin),page.waitForEvent('download'),exportButton.click(),
+  ]);
+  await checkExport(file,parsed);
+  check(allowed.ok()&&begun===2&&pages>=2&&downloads===1,'export incomplet ou dupliqué');
+  await cleanCaches();
+  start('abandon du délai provisoire et déconnexion d’Alex');
+  let discarded=false;
+  page.once('dialog',async dialog=>{
+    discarded=dialog.type()==='confirm'&&dialog.message().includes('perdre la saisie');
+    if(discarded)await dialog.accept();
+    else await dialog.dismiss();
+  });
+  await signOut(true);
+  check(discarded,'aucune confirmation avant abandon de la saisie');
+  check(jsErrors===0&&external===0,'erreur de page ou demande externe');
+  pass('second facteur validé, export unique de QA-0001 relu puis supprimé et session fermée');
+} catch {
+  // Avoid Playwright logs, form values, URLs, screenshots or tokens in CI.
+  console.error('ÉCHEC '+mode+' · '+stage+' · '+problem+lastStatus);
+  process.exitCode=1;
+} finally {
+  await browser?.close();
+}

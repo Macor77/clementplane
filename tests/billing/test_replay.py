@@ -162,9 +162,11 @@ def install(conn):
     conn.execute("reset createrole_self_grant; reset clementplane.billing_fixture")
 
 
-def restore(source, target):
+def restore(source, target, *, exclude_billing_data=False):
+    """Keep billing DDL even when the synthetic records travel separately."""
     dump = source.base / "source.dump"
-    source.tool("pg_dump", "-Fc", "-f", dump, "postgres")
+    options = ["--exclude-table-data=billing.*"] if exclude_billing_data else []
+    source.tool("pg_dump", *options, "-Fc", "-f", dump, "postgres")
     vault = FixtureVault(source.base / "replay.sqlite", os.urandom(32))
     try:
         vault.archive("cluster", "snapshot", date.today(), dump.read_bytes())

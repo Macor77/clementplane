@@ -1,5 +1,38 @@
 # Vérifier l’isolement de la facturation avant le pilote
 
+## Deuxième essai Supabase · reprise des missions et de la facture · 22 décembre 2026
+
+**Résultat partiel.** La facture fictive QA-0001 et ses liens ont été restaurés sur une branche Supabase neuve. La suspension de l’accès puis son rétablissement ont laissé les pièces intactes. La branche de test a été supprimée et son absence vérifiée. Aucune inscription de formateur, bascule ou modification de la production.
+
+### Déroulement et preuves
+
+| Étape | Observation |
+| --- | --- |
+| Départ | Branche temporaire sans copie des données. Aucune table publique, aucun utilisateur, aucune session, aucun compartiment de stockage au départ. PostgreSQL hébergé 17.12 disponible. Le rejeu automatique de l’historique s’arrête encore après la première migration vide, avant la création de la table des missions. |
+| Source | Révision `e448435`, PostgreSQL local 17.9, socle local et 128 versions historiques, puis 41 scripts candidats. Trois identités fictives sans adresse de contact ni mot de passe sur la cible. Aucune donnée issue d’un compte en service. |
+| Cible | Reconstruction contrôlée dans des schémas isolés. 44 tables applicatives dont 11 alimentées et 34 tables financières dont 13 alimentées. Les 78 tables ont le filtrage par ligne actif. Les règles de lecture et les dépendances des missions nécessaires à l’exercice ont été reprises. Les trois rôles métier ont été exercés par contexte SQL. Aucune connexion par mot de passe pendant cet essai. |
+| Transfert | 22 enregistrements financiers. Comparaison du contenu réexporté et de son empreinte avec la source. Seuls les six déclencheurs d’insertion à effet de bord identifiés ont été suspendus dans la transaction d’import, puis rétablis. Aucun déclencheur désactivé au contrôle final. |
+| Reprise | Deux missions, trois journées, une facture de 400 € HT et 480 € TTC, délai client de 15 jours. Original et liens inchangés. Nouvelle émission fictive QA-0002 et aperçu QA-0003, réservation unique de la notification en attente puis annulation de ces essais. Retour à une facture et au prochain numéro QA-0002. |
+| Accès | Retrait de la place du titulaire, puis suspension du groupe. Lecture et émission refusées pendant la suspension. Le planning reste accessible. La suspension individuelle préserve les droits du second formateur sur sa propre entreprise. À la réouverture, le titulaire retrouve l’original, les deux missions, le solde de 480 € et le prochain numéro QA-0002. |
+| Sortie | Aucune session ni transmission, aucun e-mail. Aucun avertissement ou niveau supérieur au dernier contrôle des conseillers Supabase. Points informatifs à réévaluer sur des volumes représentatifs, notamment les index et les tables fermées sans politique. Branche supprimée le jour même. Tarif annoncé de 0,01344 USD par heure. Seule la facture du prestataire confirmera le montant. |
+
+**Limites.** Le schéma applicatif privé a été reconstitué pour ce scénario. Les anciennes tâches, les déclencheurs applicatifs de notification et les services tiers ne sont pas démarrés. Les fonctions d’identité de la plateforme restent appelées avec les droits de l’appelant. Deux valeurs par défaut dynamiques des missions personnelles sont omises, les valeurs figurant déjà dans la copie. Les opérations de lecture et de reprise testées ne couvrent ni un projet Supabase complet avec identités, objets et secrets, ni une migration générale des utilisateurs. Le démarrage automatique à vide reste à corriger séparément. La continuité du pilote suppose de conserver la même entreprise et la même série lors de l’élargissement des droits.
+
+### Reproduire la partie locale
+
+Le [test de transfert](../../../tests/billing/test_transfer.py) prend deux bases jetables. La seconde reçoit le schéma et les tables annexes sans les données financières. Le [module de transfert](../../../tests/billing/replay/transfer.sql) refuse les cibles non vides et vérifie les acteurs, les colonnes, les volumes, les relations, la pièce et le compteur. Une erreur pendant la restauration doit annuler les insertions et rétablir les déclencheurs. Le [test des habilitations](../../../tests/billing/replay/switches.sql) vérifie séparément le retrait individuel et collectif.
+
+Dans le même environnement que la [recette serveur](RECETTE_SERVEUR.md), lancer les commandes suivantes.
+
+```sh
+python3 -m unittest discover -s tests/billing -p test_transfer.py -v
+python3 -m unittest discover -s tests/billing -p test_phone_backend.py -v
+```
+
+Le transfert du dépôt est verrouillé sur la boucle locale et ces données fictives. Les adaptations temporaires à la plateforme hébergée ne font pas partie des migrations de déploiement. L’empreinte contrôle l’intégrité du contenu comparé à la source. Le corps de l’export contient les données en clair et doit rester hors des journaux.
+
+Voir aussi la [séance sur téléphone](ESSAI_TELEPHONE.md) pour l’authentification locale avec deux comptes jetables.
+
 ## Missions et restauration sur deux serveurs locaux · 22 décembre 2026
 
 **Résultat.** Le [test de reprise](../../../tests/billing/test_replay.py) exécute les fichiers historiques de la branche et les candidats de facturation dans PostgreSQL 17. Il restaure ensuite la base dans un autre serveur local vierge. Les identifiants de connexion des deux serveurs sont indépendants. Aucun compte de production n’a été importé.

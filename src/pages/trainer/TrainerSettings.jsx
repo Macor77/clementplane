@@ -3,7 +3,7 @@ import { FORMPLANE_VERSION } from '../../content/discoverContent';
 import ActivityHelp from '../../components/trainer/ActivityHelp';
 import { isStandalone, OFFICIAL_APP_URL } from '../../pwa/pwaEnvironment';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { updateCurrentUserProfile } from '../../services/currentUserService';
 import { requestCurrentUserEmailChange } from '../../services/authService';
@@ -16,6 +16,7 @@ const ACTIVE_SPACE_KEY = 'timeforma_active_space';
 
 export default function TrainerSettings() {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const {
     memberships,
@@ -156,7 +157,7 @@ export default function TrainerSettings() {
 
   const handleLogout = async () => {
     sessionStorage.removeItem(ACTIVE_SPACE_KEY);
-    await signOut();
+    await signOut({ forgetEntry: location.key });
     navigate('/connexion', { replace: true });
   };
 

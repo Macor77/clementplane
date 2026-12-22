@@ -114,7 +114,7 @@ function TrainerShell() {
 
   const handleLogout = async () => {
     sessionStorage.removeItem(ACTIVE_SPACE_KEY);
-    await signOut();
+    await signOut({ forgetEntry: location.key });
     navigate('/connexion', { replace: true });
   };
 

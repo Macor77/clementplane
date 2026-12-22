@@ -1,3 +1,9 @@
+## 22 décembre 2026 · Revalidation après réinitialisation ou retrait
+
+Correctif en préparation hors production. La demande suit l’engagement concerné. Une nouvelle proposition exige sa propre acceptation. Les réponses déjà enregistrées sont conservées et chaque autre formateur garde sa demande tant que la mission reste ouverte.
+
+La migration ciblée `20261222073500_close_obsolete_revalidations.sql` précède la mise à jour de la fiche. Elle ne modifie aucun dossier existant lors de son installation. Vérifier les demandes en attente sans engagement correspondant et traiter séparément chaque anomalie confirmée. Pour revenir en arrière, restaurer la version précédente de l’interface et de `get_my_pending_mission_change`, puis retirer le déclencheur et sa fonction. Ne pas rouvrir les demandes déjà clôturées.
+
 ## 3 décembre 2026 · V1.9.0 en production
 
 L’Agenda accueille désormais les formateurs. Cinq rubriques donnent accès aux propositions, aux bilans, aux contacts OF, au dossier et aux réglages. Le bandeau de réponse et les compteurs signalent les actions en attente. [Guide illustré](sprints/v1.9.0/RECETTE.md) · [Vérifications de production](sprints/v1.9.0/CLOSURE.md)

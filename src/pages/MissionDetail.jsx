@@ -132,6 +132,18 @@ export default function MissionDetail() {
 
   const [pendingMissionChange, setPendingMissionChange] = useState(null);
 
+  const refresh = useCallback(async () => {
+    const [data, historyRows, pendingChangeRow] = await Promise.all([
+      getMissionById(id),
+      getMissionTrainerHistory(id),
+      getPendingMissionChangeForOrganization(id),
+    ]);
+    setMission(data);
+    setMissionHistory(historyRows);
+    setPendingMissionChange(pendingChangeRow);
+    return data;
+  }, [id]);
+
   const loadMission =
     useCallback(async () => {
       setLoading(true);
@@ -139,23 +151,7 @@ export default function MissionDetail() {
       setActionNotice('');
 
       try {
-        const [
-          data,
-          historyRows,
-          pendingChangeRow,
-        ] = await Promise.all([
-          getMissionById(id),
-          getMissionTrainerHistory(id),
-          getPendingMissionChangeForOrganization(id),
-        ]);
-
-        setMission(data);
-        setMissionHistory(
-          historyRows,
-        );
-        setPendingMissionChange(
-          pendingChangeRow,
-        );
+        const data = await refresh();
 
         setLocationDraft(
           buildMissionLocationLabel(data),
@@ -173,7 +169,7 @@ export default function MissionDetail() {
       } finally {
         setLoading(false);
       }
-    }, [id]);
+    }, [refresh]);
 
   useEffect(() => {
     loadMission();
@@ -342,21 +338,6 @@ export default function MissionDetail() {
         compareMissionFormateurs,
       );
   }, [mission, recommendations]);
-
-  const refresh = async () => {
-    const [
-      data,
-      historyRows,
-    ] = await Promise.all([
-      getMissionById(id),
-      getMissionTrainerHistory(id),
-    ]);
-
-    setMission(data);
-    setMissionHistory(
-      historyRows,
-    );
-  };
 
   const handleSelect = async (
     trainerId,
@@ -1680,9 +1661,8 @@ export default function MissionDetail() {
             onPrepareProposal={
               handlePrepareProposal
             }
-            pendingMissionChange={
-              pendingMissionChange
-            }
+            pendingMissionChange={pendingMissionChange}
+            canConfirmChange={mission.statut !== 'annulee'}
           />
 
           <section style={styles.sectionCard}>
@@ -1970,26 +1950,30 @@ function MissionInformation({
         >
           <strong>
             {missionSituation.noticeTitle}
-          </strong>
+          </strong>{' '}
           <span>
             {missionSituation.notice}
           </span>
         </div>
       )}
 
-      {pendingMissionChange ? (
+      {pendingMissionChange && mission.statut !== 'annulee' ? (
         <div style={styles.pendingChangeBox}>
           <div>
-            <strong>Modification des conditions en attente</strong>
+            <strong>Modification des conditions en attente</strong>{' '}
             <span>
-              La mission a été modifiée. Les formateurs concernés doivent maintenant confirmer qu’ils acceptent toujours la mission avec ces nouvelles conditions.
+              Si vous avez déjà reçu un accord sur les nouvelles conditions, vous pouvez le confirmer ici sans envoyer d’e-mail.
             </span>
           </div>
           <div style={styles.pendingChangeResponses}>
             {(pendingMissionChange.trainer_responses || []).map((item) => (
-              <div key={item.mission_formateur_id} style={{display:'grid',gap:8,width:'100%'}}>
+              <div
+                key={item.mission_formateur_id || item.trainer_id}
+                id={revalidationId(item)}
+                style={{display:'grid',gap:8,width:'100%'}}
+              >
                 <span>{item.trainer_name || 'Formateur'} : {formatChangeResponseStatus(item.response_status)}</span>
-                {item.response_status === 'pending' && mission.statut !== 'annulee' ? (
+                {item.response_status === 'pending' ? (
                   <ManualMissionRevalidation requestId={pendingMissionChange.request_id} trainer={item} onConfirmed={onChangeConfirmed} />
                 ) : null}
               </div>
@@ -2677,6 +2661,7 @@ function TrackedTrainers({
   onStatusChange,
   onPrepareProposal,
   pendingMissionChange,
+  canConfirmChange,
 }) {
   const historyByTrainer =
     useMemo(() => {
@@ -2802,6 +2787,7 @@ function TrackedTrainers({
                     pendingChangeResponse={
                       pendingChangeResponse
                     }
+                    canConfirmChange={canConfirmChange}
                     latestChangeResponse={
                       latestChangeResponse
                     }
@@ -2949,6 +2935,8 @@ function getHistoryActionLabel(
       'Statut modifié',
     change_requested:
       'Modification des conditions proposée',
+    change_contact:
+      'Information du formateur sur les nouvelles conditions',
     change_accepted:
       item.actor_type === 'organization' ? 'Accord du formateur confirmé par l’OF' : 'Modification acceptée par le formateur',
     change_refused:
@@ -3034,7 +3022,7 @@ function getHistoryDetail(
     other: 'Autre',
   };
 
-  if (['proposal_contact', 'change_accepted'].includes(item.action) && item.details?.channel) {
+  if (['proposal_contact', 'change_contact', 'change_accepted'].includes(item.action) && item.details?.channel) {
     details.push(
       `Canal : ${channelLabels[item.details.channel] || item.details.channel}`,
     );
@@ -3112,6 +3100,19 @@ function formatHistoryDateTime(
   );
 }
 
+function revalidationId(response) {
+  return `revalidation-${response.mission_formateur_id || response.trainer_id}`;
+}
+
+function focusRevalidation(event) {
+  const target = document.getElementById(event.currentTarget.hash.slice(1));
+  const control = target?.querySelector('select, button');
+  if (!control) return;
+  event.preventDefault();
+  target.scrollIntoView({ block: 'center' });
+  control.focus({ preventScroll: true });
+}
+
 function TrackedTrainerRow({
   missionTrainer,
   historyCount,
@@ -3122,6 +3123,7 @@ function TrackedTrainerRow({
   onStatusChange,
   onPrepareProposal,
   pendingChangeResponse,
+  canConfirmChange,
   latestChangeResponse,
   trainerHistory = [],
 }) {
@@ -3216,10 +3218,16 @@ function TrackedTrainerRow({
           <span style={styles.timeline}>Proposition non consultée</span>
         ) : null}
 
-        {revalidationPending ? (
+        {revalidationPending && canConfirmChange ? (
           <div style={styles.revalidationReason}>
-            <strong>Affectation impossible pour le moment</strong>
-            <span>Le formateur doit d’abord accepter les nouvelles conditions de la mission.</span>
+            <strong>Accord sur les nouvelles conditions requis</strong>
+            <a
+              href={`#${revalidationId(pendingChangeResponse)}`}
+              onClick={focusRevalidation}
+              style={{color:'#1d4ed8', fontWeight:700, fontSize:11, paddingBlock:5}}
+            >
+              Confirmer un accord déjà reçu
+            </a>
           </div>
         ) : null}
 
@@ -3530,6 +3538,8 @@ function formatChangeResponseStatus(status) {
     pending: 'Réponse attendue',
     accepted: 'Acceptée',
     refused: 'Refusée',
+    cancelled: 'Demande clôturée',
+    unavailable: 'Mission pourvue',
   };
 
   return labels[status] || status;

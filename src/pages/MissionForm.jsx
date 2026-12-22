@@ -853,7 +853,13 @@ export default function MissionForm() {
                 L’e-mail Clementplane permet également aux formateurs
                 qui n’ont pas encore de compte de répondre.
               </p>
-            ) : null}
+            ) : (
+              <p style={styles.modalHelp}>
+                Vous avez déjà reçu l’accord du formateur sur les nouvelles conditions ?
+                Après l’enregistrement, cliquez sur « Confirmer l’accord du formateur »
+                dans la fiche mission. Aucun e-mail ne sera envoyé.
+              </p>
+            )}
 
             <div style={styles.modalActions}>
               <button

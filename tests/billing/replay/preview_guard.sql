@@ -61,6 +61,12 @@ $cp_package$;
          and relkind='r' and relrowsecurity)<>34
      or (select count(*) from pg_class where relnamespace='dossier'::regnamespace and relkind='r')<>12
      or (select count(*) from pg_trigger where tgrelid='auth.users'::regclass and not tgisinternal and tgenabled='O')<>2
+     or (select array_agg(case when t.tgenabled='O' then pg_get_triggerdef(t.oid) end
+                          order by pg_get_triggerdef(t.oid) collate "C")
+           from pg_trigger t join pg_class c on t.tgrelid=c.oid
+          where not t.tgisinternal and (t.tgrelid='auth.users'::regclass
+                or c.relnamespace='cp_rehearsal'::regnamespace))
+        is distinct from array[/* REVIEWED TRIGGER DEFINITIONS */]::text[]
      or exists(select from pg_class where relnamespace in ('billing'::regnamespace,'cp_rehearsal'::regnamespace)
          and relkind in ('r','p') and not relrowsecurity)
      or exists(select from pg_class where relnamespace='public'::regnamespace)

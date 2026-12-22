@@ -64,6 +64,18 @@ class PreviewTest(unittest.TestCase):
             self.assertEqual(defaults(conn), before)
             check_installation(conn)
 
+    def test_substituted_trigger_aborts_install_even_with_unchanged_count(self):
+        swapped = self.body.replace("CREATE TRIGGER calendar_dates_changed ",
+                                    "CREATE TRIGGER unexpected_calendar_trigger ", 1)
+        self.assertNotEqual(swapped, self.body)
+        with fresh() as (_, conn):
+            with self.assertRaisesRegex(psycopg.Error, "Invalid rehearsal installation"):
+                conn.execute(swapped, prepare=False)
+            self.assertEqual(conn.execute("""
+                select to_regnamespace('cp_rehearsal'), to_regrole('billing_writer'),
+                       (select count(*) from pg_trigger where tgrelid='auth.users'::regclass and not tgisinternal)
+            """).fetchone(), (None, None, 0))
+
     def test_initial_version_only_and_rollback_on_final_failure(self):
         with fresh() as (_, conn):
             conn.execute("""

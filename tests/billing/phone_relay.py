@@ -14,6 +14,7 @@ from threading import Lock, Thread
 HEADER = struct.Struct("!II")
 CHUNK = 64 * 1024
 OPEN = CHUNK + 1
+MAX_STREAMS = 24
 LOOPBACK = "127.0.0.1"
 
 
@@ -37,7 +38,7 @@ class Relay:
                 sock.shutdown(socket.SHUT_RDWR)
             sock.close()
 
-    def attach(self, key, sock):
+    def attach(self, key, sock, *, opening=False):
         def forward():
             try:
                 while data := sock.recv(CHUNK):
@@ -51,6 +52,12 @@ class Relay:
 
         sock.settimeout(30)
         self.sockets[key] = sock
+        if opening:
+            # A refusal can arrive on the reader thread before send returns.
+            # Register first, but don't forward any bytes ahead of OPEN.
+            self.send(key, opening=True)
+            if key not in self.sockets:
+                return
         Thread(target=forward, daemon=True).start()
 
     def accept(self, listener):
@@ -58,14 +65,14 @@ class Relay:
         try:
             while True:
                 sock, _ = listener.accept()
-                if len(self.sockets) >= 24:
+                if len(self.sockets) >= MAX_STREAMS:
                     sock.close()
                     continue
                 key += 1
                 try:
-                    self.send(key, opening=True)
-                    self.attach(key, sock)
+                    self.attach(key, sock, opening=True)
                 except (OSError, ValueError):
+                    self.sockets.pop(key, None)
                     sock.close()
                     return
         except OSError:
@@ -75,8 +82,18 @@ class Relay:
         try:
             while frame := self.reader.read(HEADER.size):
                 key, size = HEADER.unpack(frame)
-                if size == OPEN and key and server and key not in self.sockets and len(self.sockets) < 24:
-                    self.attach(key, socket.create_connection((LOOPBACK, server.server_port), timeout=5))
+                if size == OPEN and key and server and key not in self.sockets:
+                    # The host may have freed a slot before its EOF reaches us.
+                    # A busy or unreachable listener refuses only this stream.
+                    if len(self.sockets) >= MAX_STREAMS:
+                        self.send(key)
+                        continue
+                    try:
+                        sock = socket.create_connection((LOOPBACK, server.server_port), timeout=5)
+                    except OSError:
+                        self.send(key)
+                        continue
+                    self.attach(key, sock)
                     continue
                 if size > CHUNK:
                     raise ValueError("Trame invalide")

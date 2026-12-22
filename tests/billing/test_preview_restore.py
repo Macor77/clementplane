@@ -4,16 +4,33 @@ from contextlib import ExitStack
 from hashlib import sha256
 import secrets
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 import psycopg
 
 from clean_start import fresh
 from phone_backend import _auth, _request, _rest, _service_roles
-from preview_restore import rehearsal
+from preview_install import REVALIDATION, REVALIDATION_TRIGGER, reviewed_hooks
+from preview_restore import _defer_hooks, rehearsal
 from test_account_recovery import financial
 from test_evidence_intake import attachment, sign_in, LOCAL_SERVICES
 from test_pdf_disaster_recovery import enroll
+
+
+class TriggerManifestTest(unittest.TestCase):
+    def test_revalidation_required_exactly_when_its_migration_is_present(self):
+        base = reviewed_hooks(False)
+        merged = reviewed_hooks(True)
+        self.assertEqual(merged, sorted([*base, REVALIDATION_TRIGGER]))
+        for present in (False, True):
+            with self.subTest(present=present), patch("preview_restore.REVALIDATION") as path:
+                path.is_file.return_value = present
+                wrong = base if present else merged
+                changed = REVALIDATION_TRIGGER.replace("BEFORE DELETE OR UPDATE", "BEFORE UPDATE")
+                for hooks in (wrong, [*base, changed], [*merged, REVALIDATION_TRIGGER]):
+                    with self.assertRaisesRegex(RuntimeError, "Review application hooks"):
+                        _defer_hooks("\n".join(hooks))
 
 
 @unittest.skipUnless(LOCAL_SERVICES, "Configurer les services locaux de recette")
@@ -49,6 +66,42 @@ class PreviewRestoreTest(unittest.TestCase):
                 select to_regnamespace('cp_rehearsal'),to_regnamespace('billing'),to_regrole('billing_writer'),
                        to_regrole('billing_evidence_worker'),(select count(*) from auth.users),
                        (select count(*) from auth.identities)""").fetchone(), (None,None,None,None,0,0))
+
+    def test_assignment_after_restoration(self):
+        with fresh() as (_, conn):
+            self.install(conn, self.copy.sql)
+            # Use the same timestamp and binary representations as the source inventory.
+            conn.execute("set timezone='UTC'; set datestyle='ISO, YMD'; set bytea_output='hex'")
+            self.assertFalse(conn.execute("select " + self.copy.comparison).fetchone()[0])
+            with conn.transaction(force_rollback=True):
+                conn.execute("set local search_path=cp_rehearsal,pg_catalog")
+                owner = conn.execute("select user_id from organization_members where role='owner' limit 1").fetchone()[0]
+                conn.execute("select set_config('request.jwt.claim.sub',%s,true)", (str(owner),))
+                relation = conn.execute("select id from mission_formateurs where statut='affecte' limit 1").fetchone()[0]
+                before = conn.execute("select count(*) from mission_response_outbox").fetchone()
+                conn.execute("update mission_formateurs set statut='accepte',repondu_le=now() where id=%s", (relation,))
+                if REVALIDATION.with_name("20261222075500_skip_organization_response_notifications.sql").is_file():
+                    self.assertEqual(conn.execute("select count(*) from mission_response_outbox").fetchone(), before)
+                if REVALIDATION.is_file():
+                    self.check_revalidation(conn, relation)
+                self.assertEqual(conn.execute("select count(*) from billing.documents where status='issued'").fetchone(), (2,))
+                self.assertFalse(conn.execute("select 1 from billing.dispatches").fetchall())
+            self.assertFalse(conn.execute("select " + self.copy.comparison).fetchone()[0])
+
+    def check_revalidation(self, conn, relation):
+        change = conn.execute("""insert into mission_change_requests(mission_id,organization_id)
+            select m.id, m.organization_id from missions m join mission_formateurs mf on mf.mission_id=m.id
+            where mf.id=%s returning id""", (relation,)).fetchone()[0]
+        conn.execute("""insert into mission_change_request_trainers(change_request_id,mission_formateur_id,
+            trainer_id,previous_status,public_response_token,public_link_created_at)
+            select %s,id,formateur_id,statut,gen_random_uuid(),now() from mission_formateurs where id=%s""",
+                     (change, relation))
+        with self.assertRaisesRegex(psycopg.errors.RaiseException, "doit accepter les nouvelles conditions"), conn.transaction():
+            conn.execute("update mission_formateurs set statut='affecte' where id=%s", (relation,))
+        conn.execute("update mission_formateurs set statut='desiste' where id=%s", (relation,))
+        self.assertEqual(conn.execute("""select r.status,t.response_status,t.public_response_token,t.public_link_created_at
+            from mission_change_requests r join mission_change_request_trainers t on r.id=t.change_request_id
+            where r.id=%s""", (change,)).fetchone(), ("applied", "cancelled", None, None))
 
     def test_closed_reconnect_authorize_and_suspend(self):
         image = self.copy

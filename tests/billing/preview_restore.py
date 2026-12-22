@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import json
 import re
 
-from preview_install import migration, once
+from preview_install import migration, once, reviewed_hooks, REVALIDATION
 from recovery_inventory import inventory, _inventory_query, SCHEMAS
 from phone_backend import start
 from restore_files import populate
@@ -82,8 +82,8 @@ def _defer_hooks(body):
         touched.append(match.group())
         return ""
 
-    body, count = re.subn(r"^CREATE TRIGGER [^\n]+;$", defer, body, flags=re.M)
-    if count != 28 or sum(" ON auth.users " in hook for hook in touched) != 2:
+    body = re.sub(r"^CREATE TRIGGER [^\n]+;$", defer, body, flags=re.M)
+    if sorted(touched) != reviewed_hooks(REVALIDATION.is_file()):
         raise RuntimeError("Review application hooks")
     for effect in EFFECTS:
         body, count = re.subn(r"^create trigger " + effect + r" [^;]+;", defer, body, flags=re.M)
@@ -125,8 +125,6 @@ def rehearsal():
      or exists(select from cp_rehearsal.email_logs) or exists(select from billing.pdf_jobs)
      or (select count(*) from billing.documents where status='issued')<>2
      or (select count(*) from billing.evidence)<>1 or (select count(*) from billing.pdf_copies)<>1
-     or (select count(*) from pg_trigger where not tgisinternal and tgenabled='O'
-         and tgrelid in (select oid from pg_class where relnamespace='cp_rehearsal'::regnamespace))<>26
      or exists(select from pg_trigger where not tgisinternal and tgenabled<>'O'
          and tgrelid in (select oid from pg_class where relnamespace='billing'::regnamespace))"""
     body = head + verify + tail

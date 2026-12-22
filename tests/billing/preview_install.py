@@ -14,6 +14,10 @@ from cluster import DDL, ROOT
 from test_replay import FIXTURES
 
 INITIAL = ROOT / "supabase/migrations/20260716180000_create_missions.sql"
+REVALIDATION = INITIAL.with_name("20261222073500_close_obsolete_revalidations.sql")
+REVALIDATION_TRIGGER = ("CREATE TRIGGER guard_mission_revalidation BEFORE DELETE OR UPDATE OF statut "
+                        "ON cp_rehearsal.mission_formateurs FOR EACH ROW EXECUTE FUNCTION "
+                        "cp_rehearsal.guard_mission_revalidation();")
 FILENAME = "qa_isolated_installation.sql"
 MARKER = "-- INSERT REVIEWED DDL HERE"
 # Resolve hosted Auth references as the installer, retaining invoker permissions.
@@ -72,6 +76,16 @@ end $$;""")
     return "\n".join(parts)
 
 
+def reviewed_hooks(with_revalidation):
+    # Keep both the billing branch and its integration with the mission fix reproducible.
+    hooks = (FIXTURES / "preview_triggers.txt").read_text(encoding="utf-8").splitlines()
+    if len(set(hooks)) != 28 or len(hooks) != 28 or sum(" ON auth.users " in h for h in hooks) != 2:
+        raise ValueError("Review base trigger manifest")
+    if with_revalidation:
+        hooks.append(REVALIDATION_TRIGGER)
+    return sorted(hooks)
+
+
 def migration():
     if INITIAL.read_bytes():
         raise ValueError("Review initial migration")
@@ -93,7 +107,14 @@ def migration():
     if re.search(r"\$cp_(?:install|package)\$|\bpublic\.|on schema auth,|https?://|net[.]http|"
                  r"pg_net|cron[.]|secret_key|eyJ[A-Za-z0-9._-]{70,}", package, re.I):
         raise ValueError("Review private DDL before packaging")
-    return once((FIXTURES / "preview_guard.sql").read_text(encoding="utf-8"), MARKER, package)
+    expected = reviewed_hooks(REVALIDATION.is_file())
+    if sorted(re.findall(r"^CREATE TRIGGER [^\n]+;$", package, flags=re.M)) != expected:
+        raise ValueError("Review application hooks")
+    # Verify actual installed definitions, not only the number of triggers.
+    definitions = ", ".join(sql.Literal(h[:-1]).as_string(None) for h in expected)
+    guard = once((FIXTURES / "preview_guard.sql").read_text(encoding="utf-8"),
+                 "/* REVIEWED TRIGGER DEFINITIONS */", definitions)
+    return once(guard, MARKER, package)
 
 
 def prepare(folder):

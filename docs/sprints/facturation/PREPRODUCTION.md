@@ -1,5 +1,11 @@
 # Vérifier l’isolement de la facturation avant le pilote
 
+## Restauration après évolution des missions · essai local du 22 décembre 2026
+
+Le [générateur](../../../tests/billing/preview_install.py) vérifie les 28 définitions de déclencheurs du [socle](../../../tests/billing/replay/preview_triggers.txt). La migration `20261222073500_close_obsolete_revalidations.sql` impose en plus le déclencheur `guard_mission_revalidation`. L’installation et la reprise comparent aussi les définitions actives de la base avec la liste attendue avant de valider la transaction. Un remplacement à nombre constant, un ajout inconnu ou une absence entraîne un refus.
+
+Sur la copie qui réunit la facturation et les correctifs des missions du 22 décembre, une réponse saisie par l’OF ne provoque aucune notification supplémentaire à cet OF. Une affectation en attente de revalidation est refusée. Le désistement clôt la demande et retire le lien de réponse. Les deux pièces restent émises et aucune transmission ne démarre. L’annulation des écritures de test restitue les empreintes des 90 tables, comparées en UTC comme lors de leur création. Ces vérifications supplémentaires restent locales.
+
 ## Sixième essai Supabase · droits et temps de lecture · 22 décembre 2026
 
 Les diagnostics Supabase signalaient 21 règles qui recalculaient l’identité pour chaque ligne et 7 cas de cumul de règles permissives. Après la [modification des règles](../../../tests/billing/replay/preview_policies.sql) dans le seul schéma `cp_rehearsal`, aucun avertissement de performance, de sécurité ou de santé ne subsistait sur cette branche. Les règles de la production et les migrations de déploiement restent inchangées.

@@ -1,12 +1,12 @@
 # Tester la facturation sur un téléphone Android
 
-**État au 22 décembre 2026.** Ce parcours local utilise l’application, deux comptes de test et un serveur d’authentification temporaire. Il reste à l’exécuter sur un appareil physique. La redirection USB a été testée avec un outil Android simulé. N’utilise aucun mot de passe Clementplane, aucune coordonnée de client et aucun moyen de paiement réel.
+**État au 22 décembre 2026.** Ce parcours local utilise l’application, deux comptes de test et un serveur d’authentification temporaire. Le [contrôle sous Linux](https://github.com/Macor77/clementplane/actions/runs/51094037873) a vérifié le démarrage dans Docker et le parcours mobile dans Chromium. La redirection USB a été testée avec un outil Android simulé. Le lancement sur Windows et le parcours sur appareil physique restent à confirmer. N’utilise aucun mot de passe Clementplane, aucune coordonnée de client et aucun moyen de paiement réel.
 
 ## Démarrage rapide sur un PC Windows x64
 
 Prévoir Python 3.10 ou plus récent, Docker Desktop en mode conteneurs Linux et un câble USB de données. Le lanceur n’installe rien sur le PC. La première préparation de l’image nécessite Internet et peut prendre plusieurs minutes.
 
-1. Extrais le projet complet sur un PC de confiance. Démarre Docker Desktop et attends que le moteur soit prêt.
+1. Extrais le projet complet dans un dossier court, par exemple `C:\CP`, sur un PC de confiance. L’archive contient le code privé du projet. Garde-la sur ton poste et ne la transmets pas aux formateurs. Démarre Docker Desktop et attends que le moteur soit prêt.
 2. Branche uniquement le téléphone d’essai, déverrouille-le, active temporairement le débogage USB et autorise ce PC.
 3. Dans le dossier `tests\billing`, double-clique sur [Essai_Telephone.cmd](../../../tests/billing/Essai_Telephone.cmd). Si ADB est déjà installé, choisis **O** pour la liaison automatique. Laisse la fenêtre ouverte.
 4. Si la fenêtre demande une redirection manuelle, ouvre `chrome://inspect/#devices` dans Chrome **sur le PC**. Dans **Port forwarding**, relie le port **4279** à **127.0.0.1:4279**. Active la redirection et valide.

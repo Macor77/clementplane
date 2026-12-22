@@ -7,7 +7,7 @@ import struct
 import subprocess
 import tarfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import phone_launcher as launch
 from phone_relay import HEADER, OPEN, Relay
@@ -62,3 +62,40 @@ class PhoneLauncherTest(unittest.TestCase):
             with self.assertRaises(ValueError), patch("socket.create_connection") as connect:
                 Relay(BytesIO(frame), BytesIO()).read()
             connect.assert_not_called()
+
+    def test_guest_refuses_only_the_failed_stream_and_keeps_serving(self):
+        control = HEADER.pack(0, 1) + b"r"
+        request = (HEADER.pack(25, OPEN) + HEADER.pack(25, 1) + b"x"
+                   + HEADER.pack(1, 2) + b"ok" + control)
+        for count in (1, 24):
+            with self.subTest(active=count), patch("socket.create_connection", side_effect=TimeoutError) as dial:
+                server = Mock(server_port=1234)
+                relay = Relay(BytesIO(request), BytesIO())
+                relay.sockets = {k: Mock() for k in range(1, count + 1)}
+                first = relay.sockets[1]
+                relay.read(server)
+                self.assertEqual(dial.call_count, int(count < 24))
+                first.sendall.assert_called_once_with(b"ok")
+                server.backend.seat.assert_called_once_with(True)
+                self.assertEqual(relay.writer.getvalue(), HEADER.pack(25, 0) + control)
+
+    def test_guest_rejects_reserved_and_duplicate_streams(self):
+        for key in (0, 1):
+            relay = Relay(BytesIO(HEADER.pack(key, OPEN)), BytesIO())
+            relay.sockets[1] = Mock()
+            with self.assertRaises(ValueError), patch("socket.create_connection") as dial:
+                relay.read(Mock())
+            dial.assert_not_called()
+
+    def test_host_handles_guest_eof_before_open_returns(self):
+        sock, listener = Mock(), Mock()
+        listener.accept.side_effect = [(sock, None), OSError()]
+        relay = Relay(BytesIO(), Mock())
+        # Model the receiver handling a refusal before the OPEN write returns.
+        relay.writer.write.side_effect = lambda frame: relay.drop(1)
+        with patch("phone_relay.Thread") as thread:
+            relay.accept(listener)
+        relay.writer.write.assert_called_once_with(HEADER.pack(1, OPEN))
+        sock.close.assert_called_once_with()
+        self.assertFalse(relay.sockets)
+        thread.assert_not_called()

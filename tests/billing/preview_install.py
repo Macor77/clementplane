@@ -79,11 +79,14 @@ def migration():
     parts = [re.sub(r"^SET default_", "SET LOCAL default_", private(ddl), flags=re.M), BRIDGE]
     parts.extend(private(hook) + ";" for hook in hooks)
     for table, (_, columns) in LOOKUPS.items():
+        # psycopg 3.1 requires a live connection for Identifier. The builder
+        # has already closed. Only fixed catalog names are allowed here.
+        if not all(re.fullmatch(r"[a-z][a-z_]*", name) for name in (table, *columns)):
+            raise ValueError("Review catalog identifiers")
+        names = ",".join(f'"{name}"' for name in columns)
         for row in labels[table]:
-            stmt = sql.SQL("insert into cp_rehearsal.{} ({}) values ({});").format(
-                sql.Identifier(table), sql.SQL(",").join(map(sql.Identifier, columns)),
-                sql.SQL(",").join(map(sql.Literal, row)))
-            parts.append(stmt.as_string())
+            values = ",".join(sql.Literal(value).as_string(None) for value in row)
+            parts.append(f'insert into cp_rehearsal."{table}" ({names}) values ({values});')
     parts.append(billing())
     package = "\n".join(parts)
     if re.search(r"\$cp_(?:install|package)\$|\bpublic\.|on schema auth,|https?://|net[.]http|"

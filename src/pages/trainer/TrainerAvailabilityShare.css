@@ -1,3 +1,16 @@
+.trainer-share-page .page-heading { margin-bottom: 6px; }
+.share-availability-hint {
+  margin: 0;
+  color: #40586b;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+.share-availability-hint a {
+  display: inline-block;
+  color: #174f92;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
 .trainer-share-page .share-email { margin-top: 14px; }
 .share-email__intro {
   margin: 0 0 16px;
@@ -192,7 +205,7 @@
   transform: translateY(-2px) rotate(45deg);
 }
 .share-alternatives details[open] summary::after { transform: translateY(2px) rotate(225deg); }
-.trainer-share-page :is(button, summary, select, textarea, input):focus-visible {
+.trainer-share-page :is(a, button, summary, select, textarea, input):focus-visible {
   outline: 3px solid #2563eb;
   outline-offset: 3px;
 }

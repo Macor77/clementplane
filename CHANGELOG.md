@@ -1,3 +1,7 @@
+## 22 décembre 2026 · Mettre à jour ses disponibilités avant le partage
+
+Sous le titre « Partager mes disponibilités », le lien « Agenda → Mes disponibilités » ouvre directement le calendrier en mode « Saisir / Modifier ».
+
 ## 22 décembre 2026 · Partager mes documents
 
 Dans « Mes OF », l’onglet « Partager mes documents » ouvre directement « Ajouter un partage de document ». Le second bouton permet de gérer les accès existants. Les deux vues proposent un lien direct vers « Mon profil → Mes documents » pour ajouter ou mettre à jour les pièces du dossier.

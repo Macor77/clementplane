@@ -5962,24 +5962,6 @@ button.trainer-planning-day__number:disabled { cursor: default; }
   color: #475569;
 }
 .share-recipients__list small { display: block; font-weight: 400; }
-.share-delivery-options {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  margin-top: 12px;
-  overflow-wrap: anywhere;
-}
-.share-pdf-contact {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  max-width: 100%;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  color: #475569;
-}
-.share-pdf-contact select { min-width: min(180px, 100%); max-width: 100%; }
 .share-months { margin: 0 0 14px; padding: 0; border: 0; min-width: 0; }
 .share-months legend { margin-bottom: 6px; font-weight: 700; }
 .share-months > div { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -1152,6 +1152,9 @@ const styles = {
 
   modalCard: {
     width: 'min(560px, 100%)',
+    maxHeight: 'calc(100dvh - 40px)',
+    overflowY: 'auto',
+    minWidth: 0,
     boxSizing: 'border-box',
     padding: 24,
     border: '1px solid #bfdbfe',

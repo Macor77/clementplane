@@ -4562,7 +4562,11 @@ const compactStyles = {
   trainerResponseColumn: { display: 'grid', gap: 5, minWidth: 0 },
   trainerResponseComment: { display: 'grid', gap: 2, padding: '5px 7px', borderLeft: '2px solid #3b82f6', borderRadius: '0 6px 6px 0', background: '#eff6ff', color: '#475467', fontSize: 9, lineHeight: 1.35, overflowWrap: 'anywhere' },
   modalBackdrop: { position: 'fixed', inset: 0, zIndex: 2000, display: 'grid', placeItems: 'center', padding: 20, background: 'rgba(15,23,42,.48)' },
-  confirmModal: { width: 'min(520px,100%)', padding: 20, borderRadius: 14, background: '#fff', boxShadow: '0 24px 70px rgba(15,23,42,.25)' },
+  confirmModal: {
+    width: 'min(520px,100%)', minWidth: 0, boxSizing: 'border-box',
+    maxHeight: 'calc(100dvh - 40px)', overflowY: 'auto',
+    padding: 20, borderRadius: 14, background: '#fff', boxShadow: '0 24px 70px rgba(15,23,42,.25)',
+  },
   modalEyebrow: { margin: 0, color: '#b42318', fontSize: 9, fontWeight: 800, letterSpacing: '.08em' },
   modalTitle: { margin: '6px 0 8px', color: '#101828', fontSize: 20 },
   modalText: { margin: 0, color: '#475467', fontSize: 11, lineHeight: 1.5 },

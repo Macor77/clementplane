@@ -1,3 +1,9 @@
+## 22 décembre 2026 · Réponses aux propositions et revalidation des horaires
+
+Quand un organisme saisit lui-même une acceptation ou un refus, la réponse reste visible dans l’historique sans déclencher d’e-mail de réponse à l’organisme. Le formateur qui répond depuis son espace ou par le lien reçu continue de déclencher la notification habituelle.
+
+Après un changement d’horaires, retirer un formateur ou réinitialiser son suivi clôture sa demande de revalidation en attente. L’ancienne demande ne bloque plus la nouvelle proposition. Sur la fiche mission, la ligne du formateur donne accès à la confirmation d’un accord reçu hors de Clementplane. Choisir un canal de contact conserve sa trace dans l’historique. L’accord et l’affectation restent deux décisions explicites.
+
 ## 3 décembre 2026 · V1.9.0 en production
 
 L’Agenda accueille désormais les formateurs. Cinq rubriques donnent accès aux propositions, aux bilans, aux contacts OF, au dossier et aux réglages. Le bandeau de réponse et les compteurs signalent les actions en attente. [Guide illustré](docs/sprints/v1.9.0/RECETTE.md) · [Vérifications de production](docs/sprints/v1.9.0/CLOSURE.md)

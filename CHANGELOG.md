@@ -1,6 +1,6 @@
 ## 22 décembre 2026 · Partager mes documents
 
-Dans « Mes OF », l’onglet « Partager mes documents » regroupe la gestion des accès existants et la création de partages. Les deux vues proposent un lien direct vers « Mon profil → Mes documents » pour ajouter ou mettre à jour les pièces du dossier.
+Dans « Mes OF », l’onglet « Partager mes documents » ouvre directement « Ajouter un partage de document ». Le second bouton permet de gérer les accès existants. Les deux vues proposent un lien direct vers « Mon profil → Mes documents » pour ajouter ou mettre à jour les pièces du dossier.
 
 ## 22 décembre 2026 · Envoyer ses disponibilités par e-mail
 

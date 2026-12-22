@@ -6,7 +6,7 @@ import { day, enabled } from '../../dossier/client';
 import { rememberTrainer, trainerStorage } from '../../utils/trainerNavigation';
 
 const base = '/formateur/';
-const documentSharingTab = 'dossier?vue=partages';
+const documentSharingTab = 'dossier?vue=partager';
 const sections = [
   { id: 'agenda', title: 'Agenda', tabs: [['Planning','planning'], ['Mes disponibilités','disponibilites?mode=visualiser']] },
   { id: 'missions', title: 'Missions', tabs: [['Propositions reçues','propositions','proposals'], ['Toutes mes missions','missions'], ['Bilans à compléter','bilans','reports'], ['Statistiques','statistiques']] },

@@ -178,13 +178,15 @@ for (const width of [390, 1440]) {
     const of = page.getByRole('navigation', { name: 'Rubriques Mes OF' });
     const share = of.getByRole('link', { name: 'Partager mes documents' });
     const tabs = page.getByRole('navigation', { name: 'Partages de documents' });
-    const manage = tabs.getByRole('link', { name: 'Gérer mes partages de documents', exact: true });
     const add = tabs.getByRole('link', { name: 'Ajouter un partage de document', exact: true });
+    const manage = tabs.getByRole('link', { name: 'Gérer mes partages de documents', exact: true });
     const profile = page.getByRole('link', { name: /Mon profil.*Mes documents/i });
     const current = async active => {
       await expect(page.getByRole('heading', { level: 1, name: 'Partager mes documents' })).toBeVisible();
       await expect(share).toHaveAttribute('aria-current', 'page');
-      await expect(tabs.getByRole('link')).toHaveCount(2);
+      await expect(tabs.getByRole('link')).toHaveText([
+        'Ajouter un partage de document', 'Gérer mes partages de documents',
+      ]);
       await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
       await expect(active).toHaveAttribute('aria-current', 'page');
       await expect(profile).toHaveAttribute('href', '/formateur/dossier');
@@ -203,6 +205,18 @@ for (const width of [390, 1440]) {
     await page.goto('/formateur/mes-of');
     await expect(of.getByRole('link')).toHaveText(['Mes contacts', 'Partager mes documents', 'Partager mes disponibilités']);
     await share.click();
+    await expect(page).toHaveURL(/\/formateur\/dossier\?vue=partager$/);
+    await current(add);
+    await expect(page.getByRole('checkbox', { name: doc.title })).toBeVisible();
+    const [addBox, manageBox] = await Promise.all([add.boundingBox(), manage.boundingBox()]);
+    if (width < 760) {
+      expect(addBox.y + addBox.height).toBeLessThanOrEqual(manageBox.y);
+    } else {
+      expect(addBox.x + addBox.width).toBeLessThanOrEqual(manageBox.x);
+    }
+    await page.screenshot({ path: `test-results/dossier-ajout-${width}.png`, fullPage: true });
+
+    await manage.click();
     await expect(page).toHaveURL(/\/formateur\/dossier\?vue=partages$/);
     await current(manage);
     await expect(page.getByText('Cap Horizon', { exact: true })).toBeVisible();
@@ -215,7 +229,6 @@ for (const width of [390, 1440]) {
     await expect(page).toHaveURL(/\/formateur\/dossier\?vue=partager$/);
     await current(add);
     await expect(page.getByRole('checkbox', { name: doc.title })).toBeVisible();
-    await page.screenshot({ path: `test-results/dossier-ajout-${width}.png`, fullPage: true });
     await manage.click();
     await current(manage);
     await openUpload();
@@ -243,8 +256,13 @@ for (const width of [390, 1440]) {
 test('partages de documents · le dossier vide permet de déposer une première pièce', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 870 });
   const writes = await prepareShareNavigation(page, acceptedOverview());
-  await page.goto('/formateur/dossier?vue=partages');
-  await page.getByRole('link', { name: 'Ajouter un partage de document', exact: true }).click();
+  await page.goto('/formateur/mes-of');
+  await page.getByRole('navigation', { name: 'Rubriques Mes OF' })
+    .getByRole('link', { name: 'Partager mes documents' }).click();
+  await expect(page).toHaveURL(/\/formateur\/dossier\?vue=partager$/);
+  await expect(page.getByRole('link', { name: 'Ajouter un partage de document', exact: true }))
+    .toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: 'Ajouter un document', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Vérifier le partage' })).toHaveCount(0);
   await page.getByRole('link', { name: /Mon profil.*Mes documents/i }).click();
   await page.getByRole('button', { name: 'Déposer un document' }).click();

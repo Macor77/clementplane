@@ -20,19 +20,19 @@ function DocumentSharingNavigation({ view }) {
         <Link to="/formateur/dossier">Mon profil → Mes documents</Link>.
       </p>
       <nav className="dos-sharing-nav" aria-label="Partages de documents">
-        <Link to="/formateur/dossier?vue=partages" aria-current={view === 'partages' ? 'page' : undefined}>
-          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1" />
-          </svg>
-          Gérer mes partages de documents
-        </Link>
         <Link to="/formateur/dossier?vue=partager" aria-current={view === 'partager' ? 'page' : undefined}>
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
           </svg>
           Ajouter un partage de document
+        </Link>
+        <Link to="/formateur/dossier?vue=partages" aria-current={view === 'partages' ? 'page' : undefined}>
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1" />
+          </svg>
+          Gérer mes partages de documents
         </Link>
       </nav>
     </>
@@ -247,7 +247,7 @@ export function Dossier() {
         <h1>{isSharing ? 'Partager mes documents' : 'Mon dossier professionnel'}</h1>
         <ActivityHelp title={isSharing ? 'Autorisations de partage' : 'Échéances des documents'}>
           {isSharing
-            ? 'Gère la durée des accès ou révoque un partage existant. Pour créer un partage, choisis un destinataire et les documents à lui transmettre, puis confirme l’invitation.'
+            ? 'Choisis un destinataire et les documents à lui transmettre, puis confirme l’invitation. Dans « Gérer mes partages de documents », tu peux modifier la durée des accès ou les révoquer.'
             : 'Une pièce est à renouveler pendant les 30 jours qui précèdent son échéance et après son expiration.'}
         </ActivityHelp>
       </div>

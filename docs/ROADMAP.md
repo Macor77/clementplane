@@ -1,6 +1,6 @@
 ## 22 décembre 2026 · Navigation des partages de documents
 
-Dans « Mes OF », « Partager mes documents » ouvre la gestion des destinataires. Le formulaire de création reste accessible depuis la même rubrique. Les deux adresses historiques et le filtre par contact sont conservés. Le dépôt et la mise à jour des pièces restent dans le profil. Aucun changement des autorisations, des invitations ou du stockage.
+Dans « Mes OF », « Partager mes documents » ouvre directement le formulaire de création. « Gérer mes partages de documents » donne accès aux destinataires existants. Les deux adresses historiques et le filtre par contact sont conservés. Le dépôt et la mise à jour des pièces restent dans le profil. Aucun changement des autorisations, des invitations ou du stockage.
 
 ## 22 décembre 2026 · Envoi principal et autres modes de partage
 

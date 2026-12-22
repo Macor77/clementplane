@@ -1982,7 +1982,7 @@ export default function TrainerAvailabilityShare() {
 
   const recipientSummary = selectedContacts.length > 1
     ? `${selectedContacts.length} OF sélectionnés`
-    : selectedContacts[0]?.organization_name || 'Choisir mes OF';
+    : selectedContacts[0]?.organization_name || 'Aucun OF sélectionné';
 
   const openSendConfirmation =
     () => {
@@ -2566,82 +2566,6 @@ export default function TrainerAvailabilityShare() {
           </div>
         ) : (
           <>
-            <details className="share-recipients">
-              <summary>Destinataires · {recipientSummary}</summary>
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: 7,
-                }}
-              >
-                {contacts.map(
-                  (contact) => {
-                    const selected =
-                      selectedContactIds.includes(
-                        contact.id,
-                      );
-                    const blocked =
-                      contact?.last_share?.canShare === false;
-
-                    return (
-                      <label
-                        key={
-                          contact.id
-                        }
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          padding: '7px 9px',
-                          borderRadius: 9,
-                          border: selected
-                            ? '1px solid #93c5fd'
-                            : '1px solid #e2e8f0',
-                          background: selected
-                            ? '#eff6ff'
-                            : '#ffffff',
-                          cursor: blocked ? 'not-allowed' : 'pointer',
-                          fontSize: 11,
-                          fontWeight: 700,
-                          color: blocked ? '#94a3b8' : '#334155',
-                          opacity: blocked ? 0.8 : 1,
-                        }}
-                        title={
-                          blocked && contact.last_share?.nextShareAt
-                            ? `Nouvel envoi possible le ${formatShareDate(contact.last_share.nextShareAt)}`
-                            : undefined
-                        }
-                      >
-                        <input
-                          type="checkbox"
-                          checked={
-                            selected
-                          }
-                          disabled={blocked}
-                          onChange={() =>
-                            toggleRecipient(
-                              contact.id,
-                            )
-                          }
-                        />
-
-                        {
-                          contact.organization_name
-                        }
-                        {blocked ? (
-                          <span style={{ fontWeight: 600 }}>
-                            · jusqu'au {formatShareDate(contact.last_share?.nextShareAt)}
-                          </span>
-                        ) : null}
-                      </label>
-                    );
-                  },
-                )}
-              </div>
-
-            </details>
-
             <fieldset className="share-months">
               <legend>Mois à partager</legend>
               <div>
@@ -2658,6 +2582,47 @@ export default function TrainerAvailabilityShare() {
               </div>
               <small>Gardez au moins un mois coché.</small>
             </fieldset>
+
+            <details className="share-recipients">
+              <summary>
+                <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"
+                  fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                  <circle cx="9" cy="8" r="3.5" />
+                  <path d="M2 20v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1M16 5a3.5 3.5 0 0 1 0 6.5M18 14a6 6 0 0 1 4 5.7" />
+                </svg>
+                <span>
+                  <strong>Choisir mes OF</strong>
+                  <span className="share-recipients__selection">{recipientSummary}</span>
+                </span>
+                <svg className="share-recipients__chevron" aria-hidden="true" width="32" height="32"
+                  viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5"
+                  strokeLinecap="round" strokeLinejoin="round">
+                  <path d="m10 13 6 6 6-6" />
+                </svg>
+              </summary>
+              <div className="share-recipients__list">
+                {contacts.map((contact) => {
+                  const selected = selectedContactIds.includes(contact.id);
+                  const blocked = contact.last_share?.canShare === false;
+                  return (
+                    <label key={contact.id} className={selected ? 'is-selected' : undefined}>
+                      <input type="checkbox" checked={selected} disabled={blocked}
+                        onChange={() => toggleRecipient(contact.id)} />
+                      <span>
+                        {contact.organization_name}
+                        {blocked && (
+                          <small>
+                            {contact.last_share.nextShareAt
+                              ? `Nouvel envoi possible le ${formatShareDate(contact.last_share.nextShareAt)}`
+                              : 'Envoi temporairement indisponible'}
+                          </small>
+                        )}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </details>
 
             <p>Chaque OF reçoit un e-mail individuel avec votre planning pour les mois cochés.
               Il voit vos disponibilités, les jours non renseignés et ses propres missions ou options.
@@ -2885,13 +2850,7 @@ export default function TrainerAvailabilityShare() {
             </div>
 
 
-            <div
-              style={{
-                marginTop: 12,
-                display: 'grid',
-                gap: 10,
-              }}
-            >
+            <div className="share-delivery-options">
               <div
                 style={{
                   padding: '12px 14px',
@@ -2914,7 +2873,7 @@ export default function TrainerAvailabilityShare() {
                     <div style={{ marginTop: 3, fontSize: 11, color: '#64748b' }}>
                       {selectedContacts.length
                         ? `Vous allez partager vos disponibilités pour ${formatSharedMonths(selectedMonths)} avec ${recipientSummary}.`
-                        : 'Choisissez au moins un destinataire.'}
+                        : 'Sélectionnez un destinataire dans « Choisir mes OF ».'}
                     </div>
                   </div>
 
@@ -2955,12 +2914,11 @@ export default function TrainerAvailabilityShare() {
                 </p>
 
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, color: '#475569' }}>
+                  <label className="share-pdf-contact">
                     PDF pour
                     <select
                       value={pdfContactId}
                       onChange={(event) => setPdfContactId(event.target.value)}
-                      style={{ minWidth: 180 }}
                     >
                       {contacts.map((contact) => (
                         <option key={contact.id} value={contact.id}>
@@ -3000,7 +2958,7 @@ export default function TrainerAvailabilityShare() {
 
 
       <details className="panel-card share-directory">
-        <summary>Mes OF disponibles pour le partage ({contacts.length})</summary>
+        <summary>Carnet d’OF et derniers partages ({contacts.length})</summary>
         <button
           type="button"
           className="button button--soft"

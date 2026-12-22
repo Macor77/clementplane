@@ -66,3 +66,71 @@ test('401 renews session without hanging the screen (API simulated)', async ({pa
   await expect(page.getByRole('button',{name:'Disponible',exact:true}).first()).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+for (const width of [390, 1440]) test.describe(`Partage des disponibilités · ${width}px`, () => {
+  const mobile = width === 390;
+  test.use({ viewport: { width, height: mobile ? 844 : 900 }, isMobile: mobile, hasTouch: mobile });
+
+  test('choisir les OF sous les mois et retrouver ses choix sans envoi', async ({ page }) => {
+    await setup(page);
+    const contacts = [
+      'Atlas Formation',
+      'Institut du développement et de la formation professionnelle continue du Littoral',
+      'École des Pins',
+    ].map((organization_name, index) => ({
+      id: `of-${index}`, organization_name, email: `of-${index}@example.invalid`,
+    }));
+    let sends = 0;
+    await page.route('https://example.supabase.co/**', route => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname.endsWith('/trainer_availability_contacts')) return route.fulfill({ json: contacts });
+      if (pathname.endsWith('/get_my_availability_contact_last_share_status')) {
+        return route.fulfill({ json: [{
+          contact_id: contacts[2].id, can_share: false,
+          next_share_at: new Date(Date.now() + 7 * 86400000).toISOString(),
+        }] });
+      }
+      if (pathname.endsWith('/send-transactional-email')) sends++;
+      return route.fallback();
+    });
+
+    await page.goto('/formateur/partage-disponibilites');
+    const months = page.getByRole('group', { name: 'Mois à partager' });
+    const recipients = page.locator('.share-recipients');
+    const picker = recipients.locator('summary');
+    const share = page.getByRole('button', { name: 'Partager mes disponibilités', exact: true });
+    const toggle = () => mobile ? picker.tap() : picker.press('Enter');
+    await expect(picker).toContainText('Choisir mes OF');
+    await expect(picker).toContainText('Aucun OF sélectionné');
+    await expect(picker).toBeInViewport();
+    await expect(recipients).toHaveJSProperty('open', false);
+    await expect(share).toBeDisabled();
+    const monthBox = await months.boundingBox();
+    const pickerBox = await picker.boundingBox();
+    expect(pickerBox.y).toBeGreaterThanOrEqual(monthBox.y + monthBox.height);
+    expect(pickerBox.height).toBeGreaterThanOrEqual(44);
+    await page.screenshot({ path: `test-results/share-of-${width}-closed.png` });
+
+    const nextMonth = months.getByRole('checkbox').nth(1);
+    await nextMonth.check();
+    await toggle();
+    const first = recipients.getByRole('checkbox', { name: contacts[0].organization_name });
+    const second = recipients.getByRole('checkbox', { name: contacts[1].organization_name });
+    await expect(recipients.getByRole('checkbox', { name: contacts[2].organization_name })).toBeDisabled();
+    await first.check();
+    await expect(picker).toContainText(contacts[0].organization_name);
+    await expect(share).toBeEnabled();
+    await page.screenshot({ path: `test-results/share-of-${width}-open.png` });
+    await second.check();
+    await toggle();
+    await expect(recipients).toHaveJSProperty('open', false);
+    await expect(picker).toContainText('Choisir mes OF');
+    await expect(picker).toContainText('2 OF sélectionnés');
+    await toggle();
+    await expect(first).toBeChecked();
+    await expect(second).toBeChecked();
+    await expect(nextMonth).toBeChecked();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(sends).toBe(0);
+  });
+});

@@ -1,3 +1,7 @@
+## 22 décembre 2026 · Choix des OF sous les mois à partager
+
+Le menu « Choisir mes OF » reste fermé à l’ouverture de la page. Sa flèche indique si la liste est dépliée. Le carnet et les derniers partages restent accessibles séparément. Les tests couvrent la sélection tactile et au clavier, la conservation des choix et le blocage des envois trop rapprochés. Les règles d’envoi et le PDF restent inchangés.
+
 ## 22 décembre 2026 · Revalidation après réinitialisation ou retrait
 
 La demande suit l’engagement concerné. Une nouvelle proposition exige sa propre acceptation. Les réponses déjà enregistrées sont conservées et chaque autre formateur garde sa demande tant que la mission reste ouverte.

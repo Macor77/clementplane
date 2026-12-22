@@ -88,6 +88,19 @@ it('notifies once when the same dual-role user replies as trainer after an OF en
  expect((await db.query('select response,response_comment from mission_response_outbox where relation_id=$1',[id])).rows)
   .toEqual([{response:'accepte',response_comment:'Merci'}]);
 });
+it('keeps link replies on a shared browser distinct from later manual entries',async()=>{
+ const id='30000000-0000-0000-0000-000000000015';
+ await db.exec(`insert into mission_formateurs(id,formateur_id,statut,proposal_token,proposal_expires_at)
+   values('${id}','${trainer}','proposition_envoyee','${id}',now()+interval '1 day');
+   set request.jwt.claim.sub='${organizer}'; set role authenticated;`);
+ try {
+  await db.query("select respond_to_mission_proposal($1,'refuse')",[id]);
+  await db.query("update mission_formateurs set statut='proposition_envoyee',repondu_le=null where id=$1",[id]);
+  await db.query("update mission_formateurs set statut='accepte',repondu_le=now() where id=$1",[id]);
+ } finally { await db.exec('reset role'); }
+ expect((await db.query('select response from mission_response_outbox where relation_id=$1',[id])).rows)
+  .toEqual([{response:'refuse'}]);
+});
 it('protects jobs and worker RPCs from both browser roles',async()=>{
  for(const role of ['anon','authenticated']){
  await db.exec(`set role ${role}`);

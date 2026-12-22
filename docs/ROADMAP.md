@@ -8,7 +8,7 @@ La migration ciblée `20261222073500_close_obsolete_revalidations.sql` précède
 
 La migration ciblée `20261222075500_skip_organization_response_notifications.sql` ne met plus en file les réponses saisies au nom du formateur par un membre actif de l’OF de la mission. Les réponses publiques ou connectées du formateur restent notifiées, même s’il détient les deux rôles. La confirmation d’affectation au formateur reste indépendante. L’historique et les tâches déjà en file sont conservés.
 
-Le contrôle s’effectue dans `notification_private.enqueue_response`. Aucun changement du service d’envoi, des données collectées ou des droits d’accès. Les tests de `tests/notifications/outbox.test.js` utilisent les fonctions de réponse et d’historique sur une base isolée. Pour revenir en arrière, restaurer uniquement la définition de cette fonction depuis `20261022061649_mission_response_outbox.sql`, sans recréer la table ni rejouer les réponses.
+Le contrôle s’effectue dans `notification_private.enqueue_response`. La fonction `respond_to_mission_proposal` marque le parcours par lien pendant son exécution, même sur un navigateur partagé. Aucun changement du service d’envoi, des données collectées ou des droits d’accès. Les tests de `tests/notifications/outbox.test.js` utilisent les fonctions de réponse et d’historique sur une base isolée. Pour revenir en arrière, restaurer la définition de `notification_private.enqueue_response` depuis `20261022061649_mission_response_outbox.sql` et exécuter `ALTER FUNCTION public.respond_to_mission_proposal(uuid,text,text) RESET formaplane.response_origin`. Conserver la table sans rejouer les réponses.
 
 ## 3 décembre 2026 · V1.9.0 en production
 

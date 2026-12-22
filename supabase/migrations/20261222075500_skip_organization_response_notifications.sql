@@ -1,3 +1,8 @@
+-- Un lien de proposition peut être ouvert dans un navigateur où l’OF est
+-- déjà connecté. Le marqueur est limité à l'appel de la RPC existante.
+alter function public.respond_to_mission_proposal(uuid,text,text)
+  set formaplane.response_origin = 'proposal';
+
 -- L'historique reste alimenté par log_mission_trainer_history. Ne pas
 -- notifier l'OF d'une réponse qu'il vient de saisir lui-même.
 create or replace function notification_private.enqueue_response()
@@ -12,6 +17,7 @@ begin
     -- Les RPC formateur précisent le rôle dans la transaction, même si
     -- ce compte est aussi membre de l'OF. Un lien anonyme n'a pas d'UID.
     if v_user is not null
+       and current_setting('formaplane.response_origin', true) is distinct from 'proposal'
        and coalesce(current_setting('formaplane.actor_type', true), '') not in ('trainer','system')
        and exists (
          select 1 from public.missions m

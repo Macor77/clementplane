@@ -1,5 +1,46 @@
 # Vérifier l’isolement de la facturation avant le pilote
 
+## Quatrième essai Supabase · installation isolée en une opération · 22 décembre 2026
+
+**Résultat.** La branche de test a reçu les 90 tables et les droits attendus à partir d’un seul fichier SQL. La vérification finale a compté 12 lignes de catalogue, zéro compte et zéro pièce. La branche éphémère créée à 14 h 54 a été supprimée avant 15 h, heure de Paris. Les deux branches préexistantes sont restées en place.
+
+### Installation sur une branche vierge
+
+Le rejeu automatique de l’historique s’est encore arrêté après la première version vide, `20260716180000`. Le script suivant suppose que la table des missions existe. Une opération ultérieure dépend aussi d’anciennes fiches de test. L’installation de recette a donc son propre chemin. Les migrations historiques et celles des environnements existants restent intactes.
+
+1. Le [générateur](../../../tests/billing/preview_install.py) reconstruit le socle sur un serveur PostgreSQL 17 jetable en local. Il conserve les définitions, les droits et douze libellés de référence. Aucun compte de construction ne part dans le fichier. Les 41 scripts candidats de facturation sont intégrés dans la même opération.
+2. Sur une **branche jetable distincte sans copie de données**, contrôler la référence, l’absence de données et de branche persistante, puis l’historique. La cible de cet essai était sous PostgreSQL 17.12. La [protection SQL](../../../tests/billing/replay/preview_guard.sql) vérifie les prérequis, refuse une cible occupée et n’accepte qu’un historique vide ou la première version seule. Elle ne peut pas vérifier l’identité du projet auprès du gestionnaire de branches.
+3. Le connecteur Supabase a appliqué le fichier intégral en une migration de recette, `qa_isolated_installation`. La transaction vérifie les droits, le contenu et la fermeture du pilote avant de se terminer. Aucune migration historique en échec n’a été déclarée réussie. La branche garde son statut d’échec initial. Ne pas fusionner cette branche.
+4. Le schéma applicatif privé `cp_rehearsal` a reçu 44 tables avec politiques par ligne, le schéma financier 34 et le dossier professionnel 12. Les deux déclencheurs d’inscription et les 26 déclencheurs applicatifs du socle étaient actifs. Aucune table dans `public`. Aucun droit d’accès anonyme aux schémas de recette et aucun rôle de service créé avec connexion directe.
+5. Le contrôle sous le rôle authentifié avec une identité simulée hors pilote a renvoyé zéro mission et zéro facture. Aucun siège, session, envoi ni objet de stockage. Les contrôles Supabase au seuil avertissement n’ont trouvé aucun problème de sécurité ou de santé sur cette cible. Les deux alertes de performance du troisième essai restent présentes, avec 21 réévaluations par ligne et 7 cumuls de règles permissives.
+
+### Reproduire et contrôler hors ligne
+
+Dans l’environnement Linux x64 de la recette serveur, installer les dépendances verrouillées avec `npm ci --ignore-scripts`. Le conteneur inclut PostgreSQL, GoTrue, PostgREST et `age`. Exécuter depuis la racine du dépôt en tant qu’utilisateur sans privilèges.
+
+```sh
+python3 -m unittest discover -s tests/billing -p test_preview_install.py -v
+workdir=$(mktemp -d)
+PYTHONPATH=. python3 tests/billing/preview_install.py --prepare "$workdir/recette"
+```
+
+La dernière commande génère uniquement `qa_isolated_installation.sql` dans un nouveau dossier privé, en dehors du dépôt. Le [test automatisé](../../../tests/billing/test_preview_install.py) applique ce fichier par la CLI Supabase à un serveur temporaire sur la boucle locale et y facture deux missions. Il vérifie aussi le refus d’une deuxième installation et le retour à l’état initial après une erreur volontaire en fin de transaction. Ne pas placer le fichier dans les migrations de déploiement.
+
+### Reprise après perte du serveur local
+
+| Vérification | Résultat sur données fictives |
+| --- | --- |
+| [Facture et avoir](../../../tests/billing/test_pdf_disaster_recovery.py) | Après destruction de la source, les deux originaux PDF et leurs instantanés ont conservé leurs empreintes. L’export paginé du propriétaire après double authentification restitue les deux PDF. L’ancien jeton et un autre propriétaire authentifié sont refusés. |
+| [Dossier professionnel](../../../tests/billing/test_auxiliary_files.py) | Deux versions du même PNG chiffrées sous deux clés, dont une répartie sur deux blocs. Récupération hors ligne via `age` et la commande de restauration du dossier, puis vérification sur un autre serveur. Un propriétaire différent ou une clé manquante ne produit aucun fichier. Un fichier existant reste intact. L’OF retrouve uniquement la version partagée, sans note privée. Le retrait du partage prend effet. |
+| [Traitements interrompus](../../../tests/billing/test_worker_recovery.py) | Deux traitements concurrents produisent un PDF et un seul relevé de 30 € encaissés. Après interruption de la préparation d’une réponse à une mission, une seule reprise est autorisée. Si l’envoi avait déjà commencé, son résultat reste à vérifier et aucun renvoi automatique ne part. Les retours tardifs sont refusés. |
+
+### Conditions d’ouverture du pilote
+
+- Valider sur un [véritable téléphone Android](ESSAI_TELEPHONE.md) la connexion, la reprise du brouillon, l’export avec double authentification et le retour après coupure.
+- Vérifier séparément les services sur un hébergement de recette, notamment les accès externes, la rotation des secrets, les fonctions distantes et l’analyse antivirus. Les documents testés ici résident dans PostgreSQL. Aucun transfert de fichiers d’un espace Storage réel n’a été éprouvé.
+- Avant les invitations, faire valider les quatre ou cinq personnes, leurs entreprises, leurs droits et leur numérotation. Rejouer le [contrôle de préparation](../../../tests/billing/pilot_readiness.py) avec les accès suspendus et consigner la décision d’ouverture. Les données fictives restent isolées.
+- Maintenir la correction automatique des encaissements déjà déclarés désactivée en l’absence de validation du fournisseur. Une reprise locale ne prouve aucune transmission à SUPER PDP.
+
 ## Troisième essai Supabase · identités et reprise sur une base neuve · 22 décembre 2026
 
 **Résultat du parcours de facturation.** Deux formateurs fictifs se sont reconnectés sur la branche hébergée avec les mots de passe créés sur le serveur local. La facture, les deux missions et la numérotation ont été retrouvées. La suspension a pris effet sur les sessions ouvertes. La branche de test a été supprimée et son absence vérifiée. Aucune opération sur la production.
@@ -18,7 +59,7 @@
 | Arrêt et reprise | Les deux sessions déjà ouvertes perdent l’accès après suspension collective. Le rétablissement rend à Alex la même facture et les deux prestations. Après déconnexion, les 89 autres tables restent identiques. La seule modification métier attendue est l’enregistrement de l’export dans la table restante. |
 | Sortie | Zéro session active, envoi de facture, e-mail, requête HTTP en attente ou objet de stockage. Suppression de la branche et des fichiers locaux temporaires contenant des données de connexion. Le montant facturé relève du relevé de consommation Supabase. |
 
-### Limites avant ouverture
+### Limites constatées lors du troisième essai
 
 - **Démarrage à vide.** Il reste à rendre reproductible l’installation automatique sur un projet neuf. Les adaptations ci-dessus ont été appliquées sur la seule branche de test. Utiliser un socle distinct pour une base vide, conserver les versions des bases existantes et comparer les droits après installation. Ne jamais marquer une migration en échec comme exécutée.
 - **Identités et documents.** Le second facteur déjà inscrit a été restauré sur serveur local. Le test hébergé a validé une nouvelle inscription. L’original contrôlé en ligne est la représentation JSON de la facture. Les PDF conservés ont leurs propres essais. Le transfert des objets de stockage, des secrets, des fonctions distantes et des intégrations externes reste à tester séparément.

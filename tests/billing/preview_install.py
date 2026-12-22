@@ -1,0 +1,109 @@
+"""Build one standalone Supabase SQL file for a disposable rehearsal.
+
+Only the repository builder runs here, on loopback. Never link the generated
+directory to a production project or copy its file into supabase/migrations.
+"""
+import argparse
+from pathlib import Path
+import re
+
+from psycopg import sql
+
+from clean_start import build, LOOKUPS
+from cluster import DDL, ROOT
+from test_replay import FIXTURES
+
+INITIAL = ROOT / "supabase/migrations/20260716180000_create_missions.sql"
+FILENAME = "qa_isolated_installation.sql"
+MARKER = "-- INSERT REVIEWED DDL HERE"
+# Resolve hosted Auth references as the installer, retaining invoker permissions.
+BRIDGE = """
+set local search_path=pg_catalog,public,extensions;
+set local check_function_bodies=on;
+set local row_security=on;
+create function cp_rehearsal.uid() returns uuid language sql stable security invoker
+    set search_path='' return auth.uid();
+create function cp_rehearsal.jwt() returns jsonb language sql stable security invoker
+    set search_path='' return auth.jwt();
+revoke all on function cp_rehearsal.uid(),cp_rehearsal.jwt() from public,anon,authenticated,service_role;
+grant execute on function cp_rehearsal.uid(),cp_rehearsal.jwt() to authenticated;
+"""
+
+
+def private(text):
+    return text.replace("public.", "cp_rehearsal.").replace(
+        "SET search_path TO 'public'", "SET search_path TO 'cp_rehearsal'")
+
+
+def once(text, fragment, replacement):
+    if text.count(fragment) != 1:
+        raise ValueError("Review change to rehearsal template")
+    return text.replace(fragment, replacement)
+
+
+def billing():
+    paths = sorted(DDL.glob("*.sql"))
+    if len(paths) != 41 or paths[-1].name != "050_line_notes.sql":
+        raise ValueError("Review billing migration set")
+    parts = ["set local clementplane.billing_fixture='on';"]
+    for path in paths:
+        body = private(path.read_text(encoding="utf-8"))
+        if re.findall(r"^(begin|commit|rollback);[ \t]*$", body, re.M | re.I) != ["begin", "commit"]:
+            raise ValueError("Unexpected transaction in " + path.name)
+        body = re.sub(r"^(?:begin|commit);[ \t]*$", "", body, flags=re.M)
+        if path.name.startswith("001_"):
+            body = once(body, "create role billing_writer nologin",
+                        "set local createrole_self_grant='inherit,set';\ncreate role billing_writer nologin")
+            body = once(body, "create schema billing;", "set local createrole_self_grant='';\ncreate schema billing;")
+            body = once(body, "grant usage on schema auth, public to billing_writer;",
+                        "grant usage on schema cp_rehearsal to billing_writer;")
+        if path.name.startswith("014_"):
+            body = once(body, "create schema if not exists extensions;", "")
+            body = once(body, "create extension if not exists pgcrypto with schema extensions;", "")
+            body = once(body, "grant usage on schema extensions to billing_writer;", """
+do $$ begin
+  if not has_schema_privilege('billing_writer','extensions','USAGE') then
+    grant usage on schema extensions to billing_writer;
+  end if;
+end $$;""")
+        body = re.sub(r"\bauth\.(uid|jwt)\(\)", r"cp_rehearsal.\1()", body)
+        parts.append("-- " + path.name + "\n" + body)
+    parts.append("revoke billing_writer from current_user;\nset local clementplane.billing_fixture='off';")
+    return "\n".join(parts)
+
+
+def migration():
+    if INITIAL.read_bytes():
+        raise ValueError("Review initial migration")
+    ddl, hooks, labels = build()
+    parts = [re.sub(r"^SET default_", "SET LOCAL default_", private(ddl), flags=re.M), BRIDGE]
+    parts.extend(private(hook) + ";" for hook in hooks)
+    for table, (_, columns) in LOOKUPS.items():
+        for row in labels[table]:
+            stmt = sql.SQL("insert into cp_rehearsal.{} ({}) values ({});").format(
+                sql.Identifier(table), sql.SQL(",").join(map(sql.Identifier, columns)),
+                sql.SQL(",").join(map(sql.Literal, row)))
+            parts.append(stmt.as_string())
+    parts.append(billing())
+    package = "\n".join(parts)
+    if re.search(r"\$cp_(?:install|package)\$|\bpublic\.|on schema auth,|https?://|net[.]http|"
+                 r"pg_net|cron[.]|secret_key|eyJ[A-Za-z0-9._-]{70,}", package, re.I):
+        raise ValueError("Review private DDL before packaging")
+    return once((FIXTURES / "preview_guard.sql").read_text(encoding="utf-8"), MARKER, package)
+
+
+def prepare(folder):
+    folder = folder.resolve()
+    if folder == ROOT or ROOT in folder.parents or any((p / ".git").exists() for p in folder.parents):
+        raise ValueError("Use a new private directory outside the checkout")
+    if folder.exists():
+        raise FileExistsError(folder)
+    body = migration()
+    folder.mkdir(mode=0o700)
+    (folder / FILENAME).write_text(body, encoding="utf-8")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prepare", type=Path, required=True)
+    prepare(parser.parse_args().prepare)

@@ -40,7 +40,7 @@ afterAll(async()=>{await db?.close()});
 it.each(['accepte','refuse'])('keeps the audit trail without mailing an OF entry (%s)', async response => {
  const id = response === 'accepte' ? '30000000-0000-0000-0000-000000000011' : '30000000-0000-0000-0000-000000000012';
  await db.exec(`insert into mission_formateurs(id,formateur_id,statut) values('${id}','${trainer}','proposition_envoyee');
-   set request.jwt.claim.sub='${organizer}'; set role authenticated;`);
+   set request.jwt.claim.sub='${organizer}'; set "request.path"='/mission_formateurs'; set role authenticated;`);
  try {
   await db.query('update mission_formateurs set statut=$1,repondu_le=now() where id=$2',[response,id]);
  } finally { await db.exec('reset role'); }
@@ -53,7 +53,7 @@ it.each(['accepte','refuse'])('keeps the audit trail without mailing an OF entry
 it('does not send an acceptance notification when the OF unassigns a trainer',async()=>{
  const id='30000000-0000-0000-0000-000000000013';
  await db.exec(`insert into mission_formateurs(id,formateur_id,statut,affecte_le) values('${id}','${trainer}','affecte',now());
-   set request.jwt.claim.sub='${organizer}'; set role authenticated;
+   set request.jwt.claim.sub='${organizer}'; set "request.path"='/mission_formateurs'; set role authenticated;
    update mission_formateurs set statut='accepte',affecte_le=null,repondu_le=now() where id='${id}'; reset role;`);
  expect((await db.query('select * from mission_response_outbox where relation_id=$1',[id])).rows).toEqual([]);
 });
@@ -92,9 +92,12 @@ it('keeps link replies on a shared browser distinct from later manual entries',a
  const id='30000000-0000-0000-0000-000000000015';
  await db.exec(`insert into mission_formateurs(id,formateur_id,statut,proposal_token,proposal_expires_at)
    values('${id}','${trainer}','proposition_envoyee','${id}',now()+interval '1 day');
-   set request.jwt.claim.sub='${organizer}'; set role authenticated;`);
+   set request.jwt.claim.sub='${organizer}'; set "request.path"='/mission_formateurs'; set role authenticated;`);
  try {
-  await db.query("select respond_to_mission_proposal($1,'refuse')",[id]);
+  await db.transaction(async tx => {
+   await tx.exec(`set local "request.path"='/rpc/respond_to_mission_proposal'`);
+   await tx.query("select respond_to_mission_proposal($1,'refuse')",[id]);
+  });
   await db.query("update mission_formateurs set statut='proposition_envoyee',repondu_le=null where id=$1",[id]);
   await db.query("update mission_formateurs set statut='accepte',repondu_le=now() where id=$1",[id]);
  } finally { await db.exec('reset role'); }

@@ -203,7 +203,7 @@ class App(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def serve(port):
+def serve(port, *, relayed=False):
     try:
         listener = ThreadingHTTPServer(("127.0.0.1", port), App)
     except OSError as error:
@@ -211,7 +211,7 @@ def serve(port):
             raise SystemExit(f"Le port {port} est déjà utilisé sur ce poste. Ferme l’autre essai avant de relancer.") from None
         raise
     with listener as server, tempfile.TemporaryDirectory() as folder:
-        server.origin = f"http://127.0.0.1:{server.server_port}"
+        server.origin = f"http://127.0.0.1:{phone_usb.PORT if relayed else server.server_port}"
         server.site = Path(folder).resolve() / "phone-site"
         subprocess.run(["node", str(HERE / "phone_build.mjs"), server.origin, str(server.site)],
                        check=True, cwd=ROOT, timeout=150, env={"PATH": os.environ["PATH"]})
@@ -240,7 +240,7 @@ def check_origin(server):
                     {"Sec-Fetch-Site": "cross-site"}, {"X-Phone-Lab": ""}):
         conn = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
         try:
-            headers = {"Origin": server.origin, "X-Phone-Lab": "choose", **changes}
+            headers = {"Host": server.origin[7:], "Origin": server.origin, "X-Phone-Lab": "choose", **changes}
             conn.request("POST", "/__lab/choose/0", headers=headers)
             if conn.getresponse().status != 403:
                 raise RuntimeError("Unexpected origin or headers accepted")
@@ -253,41 +253,7 @@ def interactive(usb):
     print("Préparation de l’essai local avec deux comptes fictifs…")
     with serve(phone_usb.PORT) as server:
         check_origin(server)
-        try:
-            if cable:
-                cable.connect()
-                print("Redirection USB vérifiée. Après une coupure, rebranche le même téléphone et saisis u.")
-            else:
-                print("Relie le port 4279 du téléphone à 127.0.0.1:4279 avec la redirection de Chrome.")
-            print("Dans Chrome sur le téléphone, ouvre " + server.origin + "/connexion")
-            print("Vérifie le bandeau « Essai local · Données fictives ». Utilise les boutons Alex et Sam.")
-            if server.intake:
-                print("Justificatifs fictifs uniquement. Le scanner de recette est actif.")
-            else:
-                print("Dépôt des justificatifs fermé sur ce poste. Scanner de recette absent.")
-            reconnect = "[u] Reconnecter le téléphone   " if cable else ""
-            while True:
-                action = input("[s] Suspendre Alex   [r] Rétablir Alex   " + reconnect + "[q] Quitter   ").strip().lower()
-                if action == "q":
-                    return
-                if action in ("s", "r"):
-                    server.backend.seat(action == "r")
-                    print("Accès rétabli." if action == "r" else "Accès suspendu.")
-                elif action == "u" and cable:
-                    try:
-                        cable.connect()
-                        print("Redirection USB vérifiée. Actualise la page sur le téléphone.")
-                    except phone_usb.UsbError as error:
-                        print(error)
-        except (EOFError, KeyboardInterrupt):
-            return
-        finally:
-            if cable:
-                try:
-                    cable.close()
-                except phone_usb.UsbError as error:
-                    print(error)
-                    print("Retrait non vérifié. Débranche le câble USB du téléphone d’essai.")
+        phone_usb.operate(cable, server.origin, server.backend.seat, server.intake)
 
 
 def main(argv=None):

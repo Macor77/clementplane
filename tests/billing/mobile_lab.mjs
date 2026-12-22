@@ -71,11 +71,13 @@ try{
   const base=process.env.CP_LAB_ORIGIN;
   const origin=new URL(base);
   check(origin.origin===base&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(base),'origine locale attendue');
-  const accounts=JSON.parse(process.env.CP_LAB_ACCOUNTS);
+  const viaRelay=process.argv[2]==='relay';
+  const accounts=viaRelay?['alex','sam'].map(name=>({email:name+'-test@example.invalid'})):
+    JSON.parse(process.env.CP_LAB_ACCOUNTS);
   delete process.env.CP_LAB_ACCOUNTS;
   check(Array.isArray(accounts)&&accounts.length===2&&accounts.every(
     a=>typeof a.email==='string'&&/^[^\s@]+@example\.invalid$/i.test(a.email)&&
-       typeof a.password==='string'&&a.password.length>0)&&accounts[0].email!==accounts[1].email,
+       (viaRelay||typeof a.password==='string'&&a.password.length>0))&&accounts[0].email!==accounts[1].email,
        'deux identifiants fictifs distincts attendus');
   browser=await chromium.launch({
     executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined,
@@ -159,7 +161,8 @@ try{
   const signIn=async index=>{
     const account=accounts[index];
     await ui(login).toBeVisible();
-    if(index===0){
+    const form=index===0&&!viaRelay;
+    if(form){
       await login.locator('input[type=email]').fill(account.email);
       await login.locator('input[autocomplete=current-password]').fill(account.password);
     }
@@ -167,8 +170,8 @@ try{
     const [result]=await Promise.all([
       page.waitForResponse(r=>r.url().startsWith(base+'/auth/v1/token?')&&
         new URL(r.url()).searchParams.get('grant_type')==='password'&&r.request().method()==='POST'),
-      index===0?login.getByRole('button',{name:'Se connecter',exact:true}).click():
-        page.getByRole('button',{name:'Essayer avec Sam',exact:true}).click(),
+      form?login.getByRole('button',{name:'Se connecter',exact:true}).click():
+        page.getByRole('button',{name:'Essayer avec '+(index===0?'Alex':'Sam'),exact:true}).click(),
     ]);
     check(result.ok()&&result.request().postDataJSON().email===account.email,'connexion du compte attendu refusée');
     await ui(page).toHaveURL(base+here);
@@ -204,14 +207,35 @@ try{
   await ui(login).toBeVisible();
   await ui.poll(()=>page.evaluate(async()=>(await navigator.serviceWorker.getRegistration())?.active?.state),
     {timeout:30000}).toBe('activated');
-  const shell=await page.reload();
+  start('configuration de CP Essai');
+  const manifestUrl=await page.locator('link[rel=manifest]').evaluate(el=>el.href);
+  check(manifestUrl===base+'/manifest.webmanifest','manifeste local absent');
+  const manifest=await page.evaluate(async url=>(await fetch(url)).json(),manifestUrl);
+  check(manifest.name==='Clementplane · Essai local'&&manifest.short_name==='CP Essai'&&
+    manifest.scope==='/'&&manifest.display==='standalone'&&manifest.start_url==='/connexion',
+    'nom, périmètre ou lancement incorrect');
+  for(const [size,purpose] of [[192,'any'],[512,'any'],[512,'maskable']]){
+    const icon=manifest.icons.find(i=>i.type==='image/png'&&i.sizes===size+'x'+size&&i.purpose===purpose);
+    check(icon&&new URL(icon.src,base).origin===base,'icône locale absente');
+    const loaded=await page.evaluate(async ({src,size})=>{
+      const image=new Image();
+      image.src=src;
+      await image.decode();
+      return image.naturalWidth===size&&image.naturalHeight===size;
+    },{src:icon.src,size});
+    check(loaded,'dimensions incorrectes de l’icône');
+  }
+  const shell=await page.goto(base+manifest.start_url);
   check(shell?.fromServiceWorker(),'le service worker ne sert pas la navigation');
   await ui(login).toBeVisible();
+  await ui(page.getByText('Essai local · Données fictives',{exact:true})).toBeVisible();
+  check(await page.evaluate(()=>window.dispatchEvent(new Event('beforeinstallprompt',{cancelable:true}))),
+    'invitation native annulée par le banc de test');
   check(await page.evaluate(()=>navigator.serviceWorker.controller?.scriptURL)===base+'/sw.js','worker hors de contrôle');
   await cleanCaches();
-  pass('service worker actif et cache applicatif vérifié');
+  pass('CP Essai, icônes et lancement par le service worker vérifiés, cache sans données privées');
 
-  start('connexion classique du pilote');
+  start('connexion du pilote');
   await signIn(0);
   start('lecture de QA-0001');
   await menu.getByRole('link',{name:mobile?'Factures':'Facturation',exact:true}).click();
@@ -224,7 +248,7 @@ try{
   check(list>0&&parsed.origin===base&&parsed.pathname==='/formateur/facturation'&&
     parsed.searchParams.has('piece')&&parsed.searchParams.has('emetteur'),'lien ou données de la facture absents');
   await cleanCaches();
-  pass('connexion classique du pilote, consultation de QA-0001 et cache sans pièce financière');
+  pass('connexion du pilote, consultation de QA-0001 et cache sans pièce financière');
 
   start('déconnexion du pilote');
   await signOut(true);

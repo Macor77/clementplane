@@ -4,6 +4,7 @@ The default test NDB has no timestamp. Only its VERSION date is scripted.
 With official definitions neither the rules nor the clock are simulated.
 This lab never downloads updates or uses a running scanner.
 """
+import ast
 import asyncio
 from contextlib import ExitStack
 from types import SimpleNamespace
@@ -23,7 +24,7 @@ from threading import Thread
 import uvicorn
 
 from cluster import ROOT
-from services.billing.evidence import _Socket, scan_over
+from services.billing.evidence import Refusal, _Socket, scan_over
 from services.dossier import scanner
 
 MARKER = b"CLEMENTPLANE-RECETTE-AV-20261222"
@@ -186,3 +187,18 @@ class ScannerLab:
 
     def scan(self, data, kind):
         return scan_over(self.connect(), data, kind)
+
+    def check_eicar(self):
+        """Require a new antivirus detection, never just a format rejection."""
+        source = ROOT / "services/dossier/tests/acceptance.py"
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        [marker] = [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant)
+                    and isinstance(node.value, bytes) and b"EICAR-STANDARD-" in node.value]
+        previous = len(self.verdicts)
+        try:
+            self.scan(marker, "application/pdf")
+        except Refusal as exc:
+            if (exc.status == 422 and len(self.verdicts) == previous + 1
+                    and b"eicar" in self.verdicts[-1].lower() and self.verdicts[-1].endswith(b" FOUND")):
+                return
+        raise AssertionError("Expected ClamAV to detect the harmless EICAR reference")

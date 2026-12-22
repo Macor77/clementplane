@@ -77,3 +77,5 @@ jobs:
         run: |
           node --test tests/billing/portable_trial.mjs
           BILLING_TEST_POSTGREST="$RUNNER_TEMP/postgrest" /usr/bin/python3 tests/billing/browser_trial.py
+      - name: Démarrer le banc Android isolé et vérifier le relais local dans Chromium
+        run: python3 tests/billing/phone_launcher.py --check

@@ -88,3 +88,41 @@ class Cable:
             if self._mapping(transport) == [ENDPOINT]:
                 raise UsbError("Retrait de la redirection USB non confirmé.")
         self.owned = None
+
+
+def operate(cable, origin, seat, intake):
+    try:
+        if cable:
+            cable.connect()
+            print("Redirection USB vérifiée. Après une coupure, rebranche le même téléphone et saisis u.")
+        else:
+            print("Relie le port 4279 du téléphone à 127.0.0.1:4279 avec la redirection de Chrome.")
+        print("Dans Chrome sur le téléphone, ouvre " + origin + "/connexion")
+        print("Vérifie le bandeau « Essai local · Données fictives ». Utilise les boutons Alex et Sam.")
+        if intake:
+            print("Justificatifs fictifs uniquement. Le scanner de recette est actif.")
+        else:
+            print("Dépôt des justificatifs fermé sur ce poste. Scanner de recette absent.")
+        reconnect = "[u] Reconnecter le téléphone   " if cable else ""
+        while True:
+            action = input("[s] Suspendre Alex   [r] Rétablir Alex   " + reconnect + "[q] Quitter   ").strip().lower()
+            if action == "q":
+                return
+            if action in ("s", "r"):
+                seat(action == "r")
+                print("Accès rétabli." if action == "r" else "Accès suspendu.")
+            elif action == "u" and cable:
+                try:
+                    cable.connect()
+                    print("Redirection USB vérifiée. Actualise la page sur le téléphone.")
+                except UsbError as error:
+                    print(error)
+    except (EOFError, KeyboardInterrupt):
+        return
+    finally:
+        if cable:
+            try:
+                cable.close()
+            except UsbError as error:
+                print(error)
+                print("Retrait non vérifié. Débranche le câble USB du téléphone d’essai.")

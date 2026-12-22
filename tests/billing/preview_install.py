@@ -88,6 +88,7 @@ def migration():
             values = ",".join(sql.Literal(value).as_string(None) for value in row)
             parts.append(f'insert into cp_rehearsal."{table}" ({names}) values ({values});')
     parts.append(billing())
+    parts.append((FIXTURES / "preview_policies.sql").read_text(encoding="utf-8"))
     package = "\n".join(parts)
     if re.search(r"\$cp_(?:install|package)\$|\bpublic\.|on schema auth,|https?://|net[.]http|"
                  r"pg_net|cron[.]|secret_key|eyJ[A-Za-z0-9._-]{70,}", package, re.I):

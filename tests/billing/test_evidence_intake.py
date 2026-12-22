@@ -1,5 +1,4 @@
 """Private trial with real Auth, PostgREST, PostgreSQL, ClamAV and file parser."""
-import ast
 import base64
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
@@ -13,7 +12,7 @@ from uuid import uuid4
 
 import psycopg
 
-from cluster import Cluster, ROOT
+from cluster import Cluster
 from evidence_lab import worker_connection
 from phone_backend import _auth, _request, _rest, _service_roles, start
 from services.billing.evidence import EvidenceGateway, MAX, Refusal, validate_response
@@ -130,17 +129,7 @@ class EvidenceIntakeTest(unittest.TestCase):
                 self.assertEqual(count(), 0)
                 av.start()
                 if av.official:
-                    # Reuse the harmless EICAR reference without importing the
-                    # dossier test suite. Its plain text has no valid PDF header,
-                    # so exercise the scanner directly and check the verdict.
-                    source = ROOT / "services/dossier/tests/acceptance.py"
-                    tree = ast.parse(source.read_text(encoding="utf-8"))
-                    [marker] = [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant)
-                                and isinstance(node.value, bytes) and b"EICAR-STANDARD-" in node.value]
-                    with self.assertRaises(Refusal) as refusal:
-                        av.scan(marker, "application/pdf")
-                    self.assertEqual(refusal.exception.status, 422)
-                    self.assertIn(b"eicar", av.verdicts[-1].lower())
+                    av.check_eicar()
                 else:
                     self.assertEqual(send(attachment(doc, clean + MARKER)),
                                      (422, {"message": "BILLING_EVIDENCE_REFUSED"}))

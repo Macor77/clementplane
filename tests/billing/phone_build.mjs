@@ -39,7 +39,10 @@ const lab = {
     // The usual preview instructions point to production. Keep the exercise local.
     if(id.endsWith('/src/components/pwa/PwaManager.jsx')){
       assert.ok(code.includes('showInstallHint && !needRefresh'));
-      return code.replace('showInstallHint && !needRefresh','false && !needRefresh');
+      // Only this disposable build lets Chrome offer its native install action.
+      const hook="window.addEventListener('beforeinstallprompt', handleInstallPrompt);";
+      assert.ok(code.includes(hook));
+      return code.replace(hook,'').replace('showInstallHint && !needRefresh','false && !needRefresh');
     }
     if(id.endsWith('/src/pages/trainer/TrainerSettings.jsx')){
       const local=code.replace(/<details><summary>Instructions d’installation<\/summary>.*?<\/details>/,

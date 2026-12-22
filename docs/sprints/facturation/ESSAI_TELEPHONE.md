@@ -2,6 +2,18 @@
 
 **État au 22 décembre 2026.** Ce parcours local utilise l’application, deux comptes de test et un serveur d’authentification temporaire. Il reste à l’exécuter sur un appareil physique. La redirection USB a été testée avec un outil Android simulé. N’utilise aucun mot de passe Clementplane, aucune coordonnée de client et aucun moyen de paiement réel.
 
+## Démarrage rapide sur un PC Windows x64
+
+Prévoir Python 3.10 ou plus récent, Docker Desktop en mode conteneurs Linux et un câble USB de données. Le lanceur n’installe rien sur le PC. La première préparation de l’image nécessite Internet et peut prendre plusieurs minutes.
+
+1. Extrais le projet complet sur un PC de confiance. Démarre Docker Desktop et attends que le moteur soit prêt.
+2. Branche uniquement le téléphone d’essai, déverrouille-le, active temporairement le débogage USB et autorise ce PC.
+3. Dans le dossier `tests\billing`, double-clique sur [Essai_Telephone.cmd](../../../tests/billing/Essai_Telephone.cmd). Si ADB est déjà installé, choisis **O** pour la liaison automatique. Laisse la fenêtre ouverte.
+4. Si la fenêtre demande une redirection manuelle, ouvre `chrome://inspect/#devices` dans Chrome **sur le PC**. Dans **Port forwarding**, relie le port **4279** à **127.0.0.1:4279**. Active la redirection et valide.
+5. Attends que l’adresse apparaisse, puis passe sur le téléphone. Pour terminer, saisis **q** et valide dans la fenêtre du PC. Suis aussi les consignes de nettoyage en fin de page.
+
+Le [lanceur Docker](../../../tests/billing/phone_launcher.py) utilise le moteur local uniquement. L’image contient les outils et dépendances. Les sources et le schéma arrivent ensuite par l’entrée standard dans le conteneur temporaire, hors réseau. Seul le relais sur `127.0.0.1:4279` du PC reçoit le trafic de Chrome. Aucun port Docker publié, dossier du PC partagé ni appareil USB confié au conteneur. Le dépôt de justificatifs reste fermé dans ce mode simplifié. L’image reste disponible sur le PC pour les prochains essais.
+
 ## Ce que voit le testeur
 
 Quand l’opérateur te le confirme, ouvre `http://127.0.0.1:4279/connexion` dans Chrome sur ton téléphone relié au poste. Vérifie le bandeau **Essai local · Données fictives** et les deux boutons ci-dessous. Si le bandeau est absent, ferme la page.
@@ -16,7 +28,7 @@ Quand l’opérateur te le confirme, ouvre `http://127.0.0.1:4279/connexion` dan
 3. Revenir à la facture. Pendant que le téléphone est en veille, demander à l’opérateur de suspendre l’accès d’Alex. À la reprise, vérifier que l’agenda reste accessible et que la facture ne réapparaît pas. Après rétablissement et actualisation, vérifier le retour de la même pièce.
 4. Se déconnecter depuis **Profil**, puis **Paramètres**. Essayer avec Sam. Vérifier l’agenda, le geste Retour, le lien conservé et la réouverture après arrêt complet. Aucune facture ni notification de facturation ne doit apparaître.
 5. Se déconnecter de Sam. Ouvrir le lien de la facture hors connexion au compte, avec le serveur accessible. L’écran de connexion doit s’afficher. Choisir Alex pour retrouver la facture.
-6. Refaire le parcours depuis l’icône **CP Essai** si Chrome permet d’installer l’application. Si seul un raccourci est proposé, noter cette limitation. Vérifier aussi la reprise après une coupure du lien USB. Le mode avion seul peut laisser le lien USB actif.
+6. Sur la page de connexion, ouvrir le menu ⋮ de Chrome et chercher **Ajouter à l’écran d’accueil**. Si Chrome permet l’installation, rouvrir **CP Essai** depuis son icône et refaire le parcours. Si seul un raccourci est proposé, noter cette limitation. Vérifier aussi la reprise après une coupure du lien USB. Le mode avion seul peut laisser le lien USB actif.
 
 ## Vérification de l’export avec l’opérateur
 
@@ -31,7 +43,7 @@ Utiliser une application d’authentification de test. Le QR code, la clé et le
 
 Le lancement précise si le scanner de recette est disponible. S’il est absent, le dépôt doit rester fermé. Sur un poste équipé, utilise uniquement une image sans donnée personnelle. Avec Alex, ouvre le suivi de la facture, signale un litige fictif puis joins cette image. Pendant l’analyse, le bouton doit rester indisponible. Après confirmation, un seul justificatif apparaît. Vérifie le téléchargement et le retrait de l’accès après déconnexion. Cet exercice est indépendant du test d’export.
 
-## Préparation par l’opérateur technique
+## Autre méthode pour l’opérateur technique sous Linux
 
 Sur un poste de développement isolé, non administrateur, utiliser Node 22, les dépendances de `npm ci`, Python 3 avec psycopg 3 et cryptography, PostgreSQL 17 avec ses extensions, GoTrue 2.197.0 et PostgREST 14.1. Les versions et empreintes des binaires Linux x86-64 sont dans le [Dockerfile de test](../../../tests/billing/Dockerfile). Depuis la racine du dépôt, définir les trois chemins pour le poste. Le navigateur Chromium de Playwright est requis uniquement pour la commande de contrôle automatique.
 
@@ -52,7 +64,7 @@ Le [lanceur](../../../tests/billing/phone_lab.py) écoute uniquement sur 127.0.0
 ### Autres modes
 
 - **Sans ADB** · Exécuter `python3 tests/billing/phone_lab.py`. Pour la [redirection manuelle dans Chrome](https://developer.chrome.com/docs/devtools/remote-debugging/local-server/), autoriser temporairement le débogage USB, puis ouvrir `chrome://inspect/#devices` sur le poste. Dans **Port forwarding**, relier le port **4279** du téléphone à **127.0.0.1:4279** sur le poste, activer la redirection et valider. Après une coupure, vérifier la redirection dans Chrome.
-- **Sans téléphone** · Exécuter `python3 tests/billing/phone_lab.py --check` pour le parcours Chromium. La commande `python3 -m unittest discover -s tests/billing -p test_phone_usb.py -v` vérifie séparément le pilotage USB simulé. Ces essais ne valident pas la liaison physique.
+- **Sans téléphone** · Exécuter `python3 tests/billing/phone_lab.py --check` pour les parcours Chromium mobile et ordinateur. Avec Docker Linux x64, Node et Chromium de Playwright, `python3 tests/billing/phone_launcher.py --check` vérifie le relais et le parcours mobile. Les deux contrôles vérifient le manifeste, les icônes et le démarrage via le service worker. La commande `python3 -m unittest discover -s tests/billing -p test_phone_usb.py -v` vérifie séparément le pilotage USB simulé. Ces essais ne valident pas la liaison physique.
 
 ### Pendant l’essai et à la fermeture
 

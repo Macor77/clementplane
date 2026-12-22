@@ -1,5 +1,20 @@
 # Vérifier l’isolement de la facturation avant le pilote
 
+## Sixième essai Supabase · droits et temps de lecture · 22 décembre 2026
+
+Les diagnostics Supabase signalaient 21 règles qui recalculaient l’identité pour chaque ligne et 7 cas de cumul de règles permissives. Après la [modification des règles](../../../tests/billing/replay/preview_policies.sql) dans le seul schéma `cp_rehearsal`, aucun avertissement de performance, de sécurité ou de santé ne subsistait sur cette branche. Les règles de la production et les migrations de déploiement restent inchangées.
+
+| Comptage des lignes visibles sur 20 000 lignes fictives par table | Avant | Après | Lignes visibles avant et après |
+| --- | ---: | ---: | ---: |
+| Demandes d’assistance | 240,366 ms | 1,949 ms | 400 |
+| Historique des affectations | 3,440 ms | 3,275 ms | 400 |
+
+Le [scénario de mesure](../../../tests/billing/replay/preview_measure.sql) utilise la médiane de sept comptages après une première lecture, sous le rôle authentifié. Les droits du deuxième formateur et de l’administrateur sont contrôlés séparément. Les mesures portent seulement sur l’exécution SQL. L’écart pour l’historique est trop faible pour conclure à un gain reproductible. Les tests automatiques vérifient les résultats et le plan de lecture sans imposer de durée.
+
+Le [contrôle local des accès](../../../tests/billing/test_preview_permissions.py) compare huit profils, les lectures et écritures permises ou refusées, ainsi que les droits sur les tables et les colonnes. Les droits supplémentaires nécessaires pour exercer les règles des anciennes tables sont simulés dans une transaction locale annulée. Le [contrôle des règles](../../../tests/billing/test_preview_plan.py) vérifie aussi les conditions qui s’appliquent après modification d’une ligne. Pour reproduire la comparaison sur deux jeux identiques, lancer `python3 -m unittest discover -s tests/billing -p 'test_preview*.py' -v` dans le banc de recette serveur. Pour mesurer localement avec le jeu de données élargi, lancer `python3 tests/billing/preview_benchmark.py`.
+
+La branche temporaire a été créée sans données de production. Comme lors du cinquième essai, le démarrage par les anciennes migrations échoue et l’installation isolée a réussi. Le scénario a annulé ses écritures à chaque passage. Avant suppression de la branche, les contrôles ont trouvé zéro compte, session, demande, affectation, mission, courriel, pilote, facture, transmission ou objet Storage. Les deux branches préexistantes ont été retrouvées après suppression.
+
 ## Cinquième essai Supabase · reprise d’une facture et de ses fichiers · 22 décembre 2026
 
 **Résultat.** Une base de préproduction vide a reçu les 42 scripts de facturation, deux comptes de connexion fictifs, un OF sans mot de passe et les données de l’essai. La copie a démarré avec le pilote suspendu. Les 90 tables applicatives contenaient ensemble 64 lignes. Les quantités et les empreintes des contenus correspondaient aux relevés conservés sur le poste de recette. Les sessions, anciens jetons, facteurs d’authentification et secrets de services sont exclus du transfert.
@@ -23,6 +38,21 @@ Le [test de restauration](../../../tests/billing/test_preview_restore.py) se rej
 - Sur le [runner de recette](../../../.github/workflows/billing-foundation.yml), lancer [le scénario isolé](../../../tests/billing/private_sockets.sh) après construction de l’image `billing-test`. Trois conteneurs sans réseau externe exécutent la passerelle, le validateur et ClamAV. La passerelle voit uniquement la socket du validateur. Le validateur a aussi accès à celle de ClamAV. Le test utilise le transport privé par défaut, une règle synthétique avec date simulée et les véritables analyseurs. Le témoin et un PDF incomplet sont refusés. Un dépôt valide rejoué deux fois produit une seule pièce qui reste inaccessible à Sam.
 - Sur le poste isolé doté des bases officielles, un cycle du service FreshClam a confirmé les versions 63, 28219 et 339 par HTTPS après indisponibilité du contrôle DNS. La [sonde](../../../services/billing/scanner_health.py) a comparé les fichiers au manifeste et la version quotidienne chargée par le moteur à celle sur disque. Un arrêt du moteur a produit une alerte, puis le contrôle et le dépôt d’une image propre ont réussi après redémarrage. Cette sonde ne télécharge rien. La vérification de l’éditeur appartient à ClamAV.
 - Pour rejouer la sonde en lecture seule sur un **hôte de recette**, lui donner accès au dossier des bases et à la socket privée de ClamAV, sans identifiant applicatif. La commande `python3 services/billing/scanner_health.py --database /var/lib/clamav --socket /run/dossier/clamd.sock` produit un état JSON. Seul le code 0 confirme que le moteur est prêt. Le code 1 signale un rechargement en attente depuis moins de cinq minutes. Refaire le contrôle après ce délai. Le code 2 signale une anomalie ou une indisponibilité. Les essais de retard, de date future, de fichiers tronqués ou de contenu incohérent utilisent des [données synthétiques](../../../tests/billing/test_scanner_health.py).
+
+### Rechargement automatique des signatures
+
+Le [scénario facultatif](../../../tests/billing/scanner_reload.py) démarre un moteur jetable avec une règle locale sans date. Le dépôt d’une image doit échouer avec HTTP 503. Le scénario vérifie ensuite les copies de `main.cvd`, `bytecode.cvd` et `daily.cvd`, les place dans le dossier temporaire du moteur et attend son contrôle automatique pendant cinq minutes au maximum. Il conserve le même processus et l’heure réelle, sans commande de rechargement. Le contrôle final exige une sonde au vert, l’acceptation du même PNG et la détection du témoin inoffensif EICAR.
+
+Depuis la racine du dépôt, avec l’image de recette `billing-test` et un dossier de définitions officielles récentes accessible en lecture, adapter le chemin local.
+
+```sh
+docker run --rm --network none --user postgres --entrypoint python3 \
+  -v "$PWD:/checkout:ro" -w /checkout -e PYTHONPATH=/checkout \
+  --mount type=bind,src=/chemin/absolu/definitions,dst=/definitions,readonly \
+  -e BILLING_TEST_CLAM_DEFINITIONS=/definitions billing-test tests/billing/scanner_reload.py
+```
+
+Le 22 décembre 2026, sur la boucle locale, la sonde a confirmé la version quotidienne 28219 après 136 secondes. Le même moteur a accepté le PNG et refusé le témoin EICAR. Le test ne télécharge rien. La fréquence des recherches de mises à jour par FreshClam et leur réussite sur le futur hébergement restent à vérifier séparément.
 
 ### Limites avant les invitations
 

@@ -10,7 +10,6 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from psycopg import sql
-from psycopg.types.json import Jsonb
 
 from cluster import Cluster, set_pilot
 import preproduction as probe
@@ -166,14 +165,23 @@ class ConnectedTest(unittest.TestCase):
                 conn.execute("insert into billing.memberships values(%s,'trainer',%s,'owner')",
                              (entity, profile["account"]))
             set_pilot(conn, inputs["a"]["account"], inputs["b"]["account"])
-        for name in ("a", "b"):
+        def draft(name):
             profile = inputs[name]
             content = {"service_date": "2026-12-10", "due_date": "2099-12-31",
                        "lines": [{"label": "Formation", "unit": "heure", "quantity": "1",
                                   "unit_price": "100", "regime": "standard", "vat_rate": "20"}]}
-            with self.pg.connect(role="authenticated", user=profile["account"]) as conn:
-                conn.execute("select billing.save_draft(%s,%s,%s,0,null,'invoice',null,%s)",
-                             (profile["entity"], profile["document"], uuid4(), Jsonb(content)))
+            return dict(p_entity=profile["entity"], p_document=profile["document"], p_command=str(uuid4()),
+                        p_revision=0, p_customer=None, p_kind="invoice", p_original=None, p_content=content)
+
+        def save(name, payload):
+            return self.call("rpc/save_draft", payload=payload, token=inputs[name]["token"])
+
+        for name in ("a", "b"):
+            payload = draft(name)
+            status, result = save(name, payload)
+            self.assertEqual(status, 200)
+            self.assertEqual(result["revision"], 1)
+            self.assertEqual(save(name, payload), (status, result))
 
         auth = HTTPConnection(self.auth.removeprefix("http://"), timeout=5)
         api = HTTPConnection(self.base.removeprefix("http://"), timeout=5)
@@ -187,5 +195,9 @@ class ConnectedTest(unittest.TestCase):
         verify()
         with self.pg.connect() as conn:
             set_pilot(conn, inputs["a"]["account"])
-        with self.assertRaises(probe.Stop):
+        with self.assertRaisesRegex(probe.Stop, "Nombre de lignes inattendu"):
             verify()
+        self.assertEqual(self.call("invoice_list", token=inputs["b"]["token"]), (200, []))
+        for name, expected in (("b", 403), ("a", 200)):
+            self.assertEqual(save(name, {**draft(name), "p_revision": 1})[0], expected)
+            self.assertEqual(save(name, {**draft(name), "p_document": str(uuid4())})[0], expected)

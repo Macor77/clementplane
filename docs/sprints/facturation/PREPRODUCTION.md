@@ -2,7 +2,7 @@
 
 ## Résultat du 22 décembre 2026
 
-Quatre tests réussis sur une base jetable PostgreSQL 17 avec les scripts jusqu’au 050. Trois utilisateurs fictifs se sont connectés par mot de passe à GoTrue 2.197.0. PostgREST 14.1 a retourné les lignes attendues pour chaque compte. Le retrait de la deuxième place a pris effet sur une session toujours ouverte. Les lectures SQL directes, le refus d’une cible inconnue et les anomalies de réponse sont également testés.
+Quatre tests réussis sur une base jetable PostgreSQL 17 avec les scripts jusqu’au 050. Trois utilisateurs fictifs se sont connectés par mot de passe à GoTrue 2.197.0. Les deux titulaires ont chacun enregistré un brouillon via PostgREST 14.1. La répétition de la demande a renvoyé la même révision sans créer de doublon. Le retrait de la deuxième place a pris effet sur la session toujours ouverte. Le deuxième titulaire ne pouvait plus consulter, modifier ni créer de brouillon. Le premier a conservé ses droits. Ces écritures sont réservées au test local jetable. Les lectures SQL directes, le refus d’une cible inconnue et les anomalies de réponse sont également testés.
 
 La construction des URL du projet hébergé et les anomalies de transport ont été simulées. Aucun projet distant n’a été raccordé. Le contrôle n’active ni la facturation sur un hôte externe ni les envois.
 

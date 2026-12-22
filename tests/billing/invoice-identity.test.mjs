@@ -15,3 +15,16 @@ test('formation, franchise, débits et identité dépendent des opérations et d
   s.issued_on='2027-01-01';
   assert.match(taxNotices(s)[0],/L. 233-3 du CIBS/);
 });
+
+test('aperçu à minuit à Paris et réouverture d’une facture déjà émise',()=>{
+  const s={amounts:{lines:[{regime:'franchise'},{regime:'training_exempt'}]}};
+  const before=new Date('2026-12-31T22:59:59Z');
+  const midnight=new Date('2026-12-31T23:00:00Z');
+  const previous=taxNotices(s,before);
+  assert.equal(previous.length,2);
+  for(const entry of previous)assert.match(entry,/CGI/);
+  const next=taxNotices(s,midnight);
+  assert.equal(next.length,2);
+  for(const entry of next)assert.match(entry,/CIBS/);
+  assert.deepEqual(taxNotices({...s,issued_on:'2026-12-31'},midnight),previous);
+});

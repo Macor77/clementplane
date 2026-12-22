@@ -256,6 +256,8 @@ Avant un essai avec le fournisseur, reprendre les [conditions du raccordement](D
 
 ## Point de contrôle du 22 décembre 2026
 
+Les essais de minuit couvrent le basculement du 31 décembre au 1er janvier à Paris. Les mentions d’un brouillon suivent la même date civile que l’émission. Les mentions d’une pièce déjà émise restent déterminées par sa date d’origine.
+
 | Exigence | État et preuve | Environnement et suite |
 | --- | --- | --- |
 | Échéance, lignes, service, numérotation | Vérifié. Délai nul, vide, date personnalisée, deux onglets, retour à l’édition et numéro définitif dans les tests de l’éditeur | Application construite avec API financière locale et sessions navigateur simulées. Vérifier ensuite l’application installée sur téléphone. |

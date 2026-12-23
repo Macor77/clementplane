@@ -45,8 +45,8 @@ jobs:
           PILOT_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           python3 tests/billing/compose_preview.py "$PILOT_SHA" "$RUNNER_TEMP/combined"
-          # The temporary checkout is created 0700. Allow only traversal by the container user.
-          chmod o+x "$RUNNER_TEMP/combined"
+          # The temporary checkout is created 0700. The isolated Python loader also needs to list namespace packages.
+          chmod 755 "$RUNNER_TEMP/combined"
           docker run --rm --network none --user postgres --entrypoint python3 \
             --cap-drop=ALL --security-opt=no-new-privileges --read-only \
             --tmpfs /tmp:rw,mode=1777 --tmpfs /var/lib/postgresql/data \

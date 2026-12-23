@@ -6,12 +6,17 @@ export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin
 export ANDROID_AVD_HOME
 ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/cp-avd.XXXXXXXX")
 export ANDROID_SERIAL=emulator-5554
-device() { adb -s "$ANDROID_SERIAL" "$@"; }
+device() { timeout --kill-after=5 45 adb -s "$ANDROID_SERIAL" "$@"; }
 if adb devices | grep -q $'\t'; then echo 'Un appareil existe déjà, arrêt.' >&2; exit 1; fi
 cleanup() {
   if [[ -n "${emulator_pid:-}" ]]; then
     device emu kill >/dev/null 2>&1 || true
     kill "$emulator_pid" 2>/dev/null || true
+    for attempt in {1..10}; do
+      if ! kill -0 "$emulator_pid" 2>/dev/null; then break; fi
+      sleep 1
+    done
+    kill -KILL "$emulator_pid" 2>/dev/null || true
     wait "$emulator_pid" || true
   fi
   rm -rf -- "$ANDROID_AVD_HOME" "$RUNNER_TEMP/cp-android"
@@ -55,9 +60,9 @@ elif [[ "$CP_BROWSER" = chrome ]]; then
   device shell am set-debug-app --persistent com.android.chrome
   # No accounts or application data exist until a blank tab is reachable.
   ready=false
-  for mode in default gl; do
-    flags="--disable-fre --no-default-browser-check --no-first-run --disable-background-networking --disable-sync --disable-search-engine-choice-screen"
-    if [[ "$mode" = gl ]]; then flags="$flags --disable-features=Vulkan,DefaultANGLEVulkan --use-angle=gles"; fi
+  for mode in default minimal; do
+    flags="--disable-fre"
+    if [[ "$mode" = default ]]; then flags="$flags --no-default-browser-check --no-first-run"; fi
     device shell "echo '_ $flags' > /data/local/tmp/chrome-command-line"
     device logcat -c
     device shell am start -W -a android.intent.action.VIEW -d about:blank -n com.android.chrome/com.google.android.apps.chrome.Main
@@ -69,11 +74,11 @@ elif [[ "$CP_BROWSER" = chrome ]]; then
     if [[ "$ready" = true ]]; then echo "Chrome · page de démarrage accessible ($mode)"; break; fi
     device shell dumpsys activity exit-info com.android.chrome | grep -E 'reason=|status=' | head -6 || true
     device shell dumpsys activity activities | grep -E 'topResumedActivity=|mResumedActivity' | head -2 || true
-    device logcat -d -v brief | grep -Ei 'fatal exception|fatal signal|abort message|chromium.*(FATAL|error)|AndroidRuntime.*Exception|ANR in com.android.chrome|DEBUG.*#[0-4][0-9] pc' | head -15 || true
+    device logcat -d -v brief | grep -Ei 'fatal exception|fatal signal|abort message|chromium.*(FATAL|error)|AndroidRuntime.*Exception|ANR in com.android.chrome' | head -10 || true
     device shell am force-stop com.android.chrome
   done
   if [[ "$ready" != true ]]; then echo 'Chrome indisponible sur la page vide.' >&2; exit 1; fi
 else
   exit 1
 fi
-python3 tests/billing/android/lab.py
+timeout --kill-after=20 420 python3 tests/billing/android/lab.py

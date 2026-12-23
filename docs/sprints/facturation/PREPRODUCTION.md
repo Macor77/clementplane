@@ -1,5 +1,25 @@
 # Vérifier l’isolement de la facturation avant le pilote
 
+## Deuxième titulaire avec un espace organisme · 23 décembre 2026
+
+Le [parcours HTTPS local](https://github.com/Macor77/clementplane/actions/runs/51312562075) ouvre le sélecteur d’espace avec un compte fictif rattaché à un organisme. Dans son espace formateur, le deuxième titulaire voit « Factures » et « Nouvelle facture » sur une liste vide. Le premier conserve sa facture. Le passage dans l’espace organisme retire le menu de facturation et ne déclenche aucune demande de droits financiers. Après suspension du deuxième titulaire, les deux espaces restent accessibles sans ses fonctions de facturation. Les [contrôles Android distincts](https://github.com/Macor77/clementplane/actions/runs/51312562092) utilisent des appareils virtuels.
+
+### Septième essai Supabase
+
+Une branche jetable vide a reçu le schéma de recette construit à partir de `4e55bb3` et de la version `2f19bcc` de l’application. L’historique automatique s’est de nouveau arrêté après la première migration vide. L’installation séparée `qa_isolated_installation` a créé les 90 tables attendues avec 29 déclencheurs vérifiés. L’empreinte SHA-256 du SQL de cette exécution était `a64302da435b8f36cb2a53b91cef57c77fe71da28d2b81d780e3ae21d66e595f`. Seul le schéma vide issu des sources publiques et des libellés de référence a été préparé pour cette intervention. Le flux normal de tests ne publie aucun fichier d’installation.
+
+Le [scénario à double profil](../../../tests/billing/replay/preview_dual_profile.sql) utilise deux identités fictives sans mot de passe et simule les sessions dans une transaction. Le second compte est propriétaire de l’organisme lié à la fiche du premier. Il garde cette fiche visible pour son activité d’organisme. Aucune habilitation de l’organisme ne donne accès à la facturation du premier formateur.
+
+| Étape | Premier formateur | Second formateur |
+| --- | --- | --- |
+| Premier titulaire seul | Facture fictive QA-0001 de 480 € TTC | Aucun accès financier |
+| Admission du second | Prochaine référence QA-0002 | Même droit de propriétaire sur sa propre entreprise, aucune facture, prochaine référence QA-0001 |
+| Suspension du second | Facture et référence inchangées | Aucun accès financier |
+| Fermeture de tout le pilote | Aucun accès financier | Aucun accès financier |
+| Réouverture | Facture initiale et référence inchangées | Suspension individuelle maintenue |
+
+Le scénario annule toutes les écritures. Après contrôle, aucun compte, siège, envoi, document, fichier ou compteur ne subsistait. Supabase n’a signalé aucune alerte au seuil avertissement sur cette branche. La branche a été supprimée et les deux branches préexistantes ont été retrouvées. La vérification SQL hébergée et le parcours navigateur isolé ont été réalisés séparément. Ces résultats ne valent ni connexion de participants réels ni ouverture en ligne.
+
 ## Admission progressive et préparation de l’hébergement · 23 décembre 2026
 
 Le déploiement Vercel de production vérifié le 23 décembre pointe sur `2f19bcc`. Le projet consulté ne comporte aucun environnement personnalisé. Le déploiement Git de la branche de facturation reste désactivé dans [la configuration](../../../vercel.json). Sur Supabase, la branche principale et la branche de démonstration documentaire préexistante sont distinctes du futur pilote. Aucune des deux ne sert de cible à cet essai.

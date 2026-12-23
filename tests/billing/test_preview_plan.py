@@ -7,7 +7,7 @@ import psycopg
 
 from clean_start import fresh
 from preview_benchmark import baseline, benchmark
-from preview_install import FIXTURES
+from preview_install import FIXTURES, migration
 
 
 def definitions(conn):
@@ -107,6 +107,26 @@ class PolicyPlanTest(unittest.TestCase):
                                (select count(*) from cp_rehearsal.support_requests),
                                (select count(*) from cp_rehearsal.mission_trainer_history)
                     """).fetchone(), ("postgres", 0, 0, 0))
+
+    def test_dual_profile_keeps_personal_invoices_separate_from_organization(self):
+        trial = (FIXTURES / "preview_dual_profile.sql").read_text(encoding="utf-8")
+        with fresh() as (_, conn):
+            conn.execute(migration(), prepare=False)
+            # Supply only the empty storage inventory used by the hosted guards.
+            conn.execute("create schema storage; create table storage.objects(id uuid primary key)", prepare=False)
+            result = conn.execute(trial, prepare=False)
+            self.assertTrue(result.nextset())
+            self.assertEqual(result.fetchone(), ("dual-profile-ok",))
+            self.assertEqual(conn.execute("""
+                select current_user, (select count(*) from auth.users),
+                    (select count(*) from cp_rehearsal.organization_members),
+                    (select count(*) from cp_rehearsal.trainers),
+                    (select count(*) from cp_rehearsal.email_logs),
+                    (select count(*) from billing.pilot_seats),
+                    (select count(*) from billing.series),
+                    (select count(*) from billing.documents),
+                    (select count(*) from billing.dispatches)
+            """).fetchone(), ("postgres", 0, 0, 0, 0, 0, 0, 0, 0))
 
     def test_once_per_statement_without_timing_threshold(self):
         sample = benchmark(rows=2500, repeats=2)

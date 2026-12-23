@@ -27,7 +27,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: ${{ github.event.pull_request.number == 55 && '0' || '1' }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -39,36 +38,6 @@ jobs:
         run: node --test tests/billing/*.test.mjs
       - name: Préparer PostgreSQL, Auth, PostgREST et les validateurs publics
         run: docker build --tag billing-test tests/billing
-      - name: Préparer le schéma de recette depuis les sources publiques, sans données utilisateur
-        if: github.event.pull_request.number == 55 && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          PILOT_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          python3 tests/billing/compose_preview.py "$PILOT_SHA" "$RUNNER_TEMP/combined"
-          # The temporary checkout is created 0700. The isolated Python loader also needs to list namespace packages.
-          chmod 755 "$RUNNER_TEMP/combined"
-          docker run --rm --network none --user postgres --entrypoint python3 \
-            --cap-drop=ALL --security-opt=no-new-privileges --read-only \
-            --tmpfs /tmp:rw,mode=1777 --tmpfs /var/lib/postgresql/data \
-            -e PYTHONPATH=/checkout/tests/billing:/checkout \
-            -v "$RUNNER_TEMP/combined:/checkout:ro" -w /checkout billing-test \
-            -c 'from preview_install import migration; import sys; sys.stdout.write(migration())' \
-            > "$RUNNER_TEMP/qa_isolated_installation.sql"
-          file="$RUNNER_TEMP/qa_isolated_installation.sql"
-          grep -q '^do \$cp_install\$$' "$file"
-          if grep -Eiq '(^[[:space:]]*COPY .* FROM stdin|BEGIN .*PRIVATE KEY|sb_(secret|publishable)_|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})' "$file"; then
-            echo 'Contenu inattendu dans le schéma de recette'
-            exit 1
-          fi
-          sha256sum "$file"
-      - name: Conserver le seul schéma vierge pour la branche jetable
-        if: github.event.pull_request.number == 55 && github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/upload-artifact@v4
-        with:
-          path: ${{ runner.temp }}/qa_isolated_installation.sql
-          name: schema-recette-${{ github.event.pull_request.head.sha }}
-          retention-days: 1
-          if-no-files-found: error
       - name: Vérifier l’accès privé en HTTPS dans Chromium sans réseau externe
         run: |
           docker build --tag billing-https -f tests/billing/private.Dockerfile tests/billing

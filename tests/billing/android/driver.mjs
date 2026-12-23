@@ -5,8 +5,10 @@ import {journey} from './journey.mjs';
 import {connect} from './cdp.mjs';
 
 const serial='emulator-5554';
-const app='fr.clementplane.recette';
-const log=text=>console.error('PASS Android · '+text);
+const chrome=process.argv[2]==='chrome';
+const app=chrome?'com.android.chrome':'fr.clementplane.recette';
+const browser=chrome?'Chrome':'WebView';
+const log=text=>console.error('PASS Android '+browser+' · '+text);
 const ensure=(value,label)=>{if(!value)throw new Error(label);};
 function adb(...args){
   try{
@@ -15,7 +17,11 @@ function adb(...args){
 }
 const shell=(...args)=>adb('shell',...args);
 const key=async code=>{shell('input','keyevent','KEYCODE_'+code);await delay(400);};
-const resume=async()=>{shell('am','start','-W','-n',app+'/.MainActivity');await delay(350);};
+const resume=async()=>{
+  if(chrome)shell('am','start','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p',app);
+  else shell('am','start','-W','-n',app+'/.MainActivity');
+  await delay(350);
+};
 const network=on=>on?adb('reverse','tcp:4279','tcp:4279'):adb('reverse','--remove','tcp:4279');
 function control(action){
   return new Promise((ok,fail)=>{
@@ -32,19 +38,23 @@ async function run(){
   ensure(process.env.CP_ANDROID_LAB==='temporary'&&shell('getprop','ro.kernel.qemu')==='1'&&
     shell('getprop','ro.build.version.sdk')==='35','Émulateur temporaire requis');
   network(true);
-  await resume();
+  await key('WAKEUP');
+  shell('wm','dismiss-keyguard');
+  if(chrome)shell('am','start','-W','-a','android.intent.action.VIEW','-d','http://127.0.0.1:4279/connexion','-p',app);
+  else await resume();
   const pid=shell('pidof',app);
   ensure(/^\d+$/.test(pid),'Activité Android absente');
-  adb('forward','tcp:9237','localabstract:webview_devtools_remote_'+pid);
+  adb('forward','tcp:9237',chrome?'localabstract:chrome_devtools_remote':'localabstract:webview_devtools_remote_'+pid);
   const cdp=await connect();
   const {evaluate,protect,counts}=cdp;
   try{
+    for(let i=0;i<60&&!await evaluate(()=>!!document.querySelector('form.auth-form'));i++)await delay(220);
     const info=await evaluate(()=>[navigator.userAgent,innerWidth,navigator.maxTouchPoints]);
-    ensure(/Android 15|Android 1[0-9]/.test(info[0])&&/; wv\)/.test(info[0])&&
+    ensure(/Android 1[0-9]/.test(info[0])&&/; wv\)/.test(info[0])!==chrome&&
       info[1]>280&&info[1]<=600&&info[2]>0,'Écran mobile Android attendu');
-    log('WebView du système, largeur '+info[1]+' px et entrée tactile');
+    log('Moteur '+info[0].match(/Chrome\/(\d+)/)?.[1]+', largeur '+info[1]+' px et entrée tactile');
     await journey({
-      evaluate,control,resume,log,protect,
+      evaluate,control,resume,log,protect,counts,
       home:()=>key('HOME'),back:()=>key('BACK'),sleep:()=>key('SLEEP'),
       wake:async()=>{await key('WAKEUP');shell('wm','dismiss-keyguard');await delay(500);},
     });
@@ -63,13 +73,17 @@ async function run(){
     ensure(await probe()===403,'Le relais ne répond plus');
     cdp.verify();
     log('Rupture puis rétablissement du lien avec le serveur local');
-  }finally{cdp.close();}
+  }finally{
+    cdp.close();
+    adb('forward','--remove','tcp:9237');
+    shell('am','force-stop',app);
+  }
 }
 
 try{await run();}
 catch(error){
   // Never emit CDP events, request bodies, DOM, stack traces or credentials.
   const text=error?.message||'incident';
-  console.error('ÉCHEC Android · '+(/^[\p{L}\d /·’'(),.–€-]{1,140}$/u.test(text)?text:'Incident du pilote'));
+  console.error('ÉCHEC Android '+browser+' · '+(/^[\p{L}\d /·’'(),.–€-]{1,140}$/u.test(text)?text:'Incident du pilote'));
   process.exitCode=1;
 }finally{process.stdin.pause();}

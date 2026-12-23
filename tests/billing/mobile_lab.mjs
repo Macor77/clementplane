@@ -1,7 +1,7 @@
 // Run from the repository root against an already-running disposable lab.
 // Neither the app's responses nor its browser sessions are stubbed here.
 import {createRequire} from 'node:module';
-import {createHmac} from 'node:crypto';
+import {decodeSeed,fixtureCode} from './fixture_totp.mjs';
 import {resolve} from 'node:path';
 const {chromium,expect}=createRequire(resolve('package.json'))('@playwright/test');
 const ui=expect.configure({timeout:15000});
@@ -22,33 +22,6 @@ function start(step){
 const mobile=process.argv[2]!=='desktop';
 const mode=mobile?'mobile':'ordinateur';
 function pass(label){console.log('PASS '+mode+' · '+label);}
-
-// Standard six-digit TOTP for the fresh, disposable GoTrue enrollment only.
-// No external identity, environment-provided key or persisted authenticator.
-function decodeSeed(secret){
-  check(typeof secret==='string'&&/^[A-Z2-7]{16,128}={0,6}$/.test(secret),'format TOTP inattendu');
-  const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  const seed=Buffer.alloc(Math.floor(secret.replace(/=+$/,'').length*5/8));
-  let value=0,bits=0,pos=0;
-  for(const c of secret){
-    if(c==='=')break;
-    value=(value<<5)|alphabet.indexOf(c);
-    bits+=5;
-    if(bits>=8){
-      bits-=8;
-      seed[pos++]=(value>>>bits)&255;
-    }
-  }
-  return seed;
-}
-function fixtureCode(seed,shift=0){
-  const step=Buffer.alloc(8);
-  step.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)+shift));
-  const mac=createHmac('sha1',seed).update(step).digest();
-  const number=mac.readUInt32BE(mac[mac.length-1]&15)&0x7fffffff;
-  mac.fill(0);
-  return String(number%1000000).padStart(6,'0');
-}
 
 async function checkExport(download,invoice){
   try{

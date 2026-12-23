@@ -45,5 +45,12 @@ device shell input keyevent KEYCODE_WAKEUP
 device shell wm dismiss-keyguard
 device install -t "$apk"
 device shell dumpsys webviewupdate | grep -m1 'Current WebView package' || true
-if device shell pm path com.android.chrome | grep -q package; then echo 'Chrome présent dans cette image.'; fi
+if device shell pm path com.android.chrome | grep -q package; then
+  # Official SDK browser on this fresh emulator only. No account or Play Store.
+  device shell 'echo "chrome --disable-fre --no-first-run --no-default-browser-check --disable-background-networking --disable-sync --disable-component-update" > /data/local/tmp/chrome-command-line'
+  device shell am set-debug-app --persistent com.android.chrome
+  export CP_CHROME=bundled
+else
+  echo '::warning::Chrome absent de cette image. Seule la WebView sera contrôlée.'
+fi
 python3 tests/billing/android/lab.py

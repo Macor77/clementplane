@@ -39,7 +39,7 @@ export async function connect(){
   const ws=await openPage();
   const waiting=new Map();
   let seq=0,restricted=false,leak=false,unexpected=false,external=false,dialogs=0;
-  const counts={access:0,invoices:0,logins:0,logouts:0};
+  const counts={access:0,invoices:0,logins:0,logouts:0,visits:0};
   await new Promise((ok,fail)=>{
     ws.onopen=ok;
     ws.onerror=()=>fail(new Error('Connexion au navigateur Android impossible'));
@@ -64,6 +64,10 @@ export async function connect(){
       waiting.delete(id);return;
     }
     if(method==='Runtime.bindingCalled'&&params.name==='__cpObserved'&&restricted)leak=true;
+    if(method==='Page.navigatedWithinDocument'||method==='Page.frameNavigated'){
+      const url=params.frame?.url??params.url;
+      if(url?.startsWith(local+'/formateur/facturation?')&&new URL(url).searchParams.has('piece'))counts.visits++;
+    }
     if(method==='Page.javascriptDialogOpening'){
       const discard=params.type==='confirm'&&params.message.includes('perdre la saisie');
       if(discard)dialogs++;else unexpected=true;

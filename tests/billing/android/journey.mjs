@@ -1,6 +1,7 @@
 // The Android Activity drives Home, power and Back. The JS driver uses only the
 // rendered UI, except for observing cache/session state and following an old link.
 import {setTimeout as delay} from 'node:timers/promises';
+import {exportJourney} from './export.mjs';
 
 const origin='http://127.0.0.1:4279';
 const mobile='nav[aria-label="Navigation mobile formateur"] a';
@@ -9,7 +10,7 @@ const days='input[aria-label="Délai de règlement (jours)"]';
 const content='.billing,.bill-paper,a[href^="/formateur/facturation"]';
 const ensure=(ok,label)=>{if(!ok)throw new Error(label);};
 
-export async function journey({evaluate,control,home,resume,back,sleep,wake,protect,log}){
+export async function journey({evaluate,control,home,resume,back,sleep,wake,protect,log,counts}){
   const wait=async(label,fn,arg)=>{
     const limit=Date.now()+30000;
     do{
@@ -166,6 +167,8 @@ export async function journey({evaluate,control,home,resume,back,sleep,wake,prot
   await signIn('Sam');
   await noAccess();
   log('Session d’Alex fermée, Sam connecté sans menu financier');
+  // Test the exact saved entry even when Android skips intermediate SPA
+  // entries without a user gesture. Test the hardware Back action separately.
   const indices=await evaluate(url=>{
     const current=window.navigation.currentEntry.index;
     const previous=window.navigation.entries().filter(item=>item.index<current&&item.url===url).at(-1);
@@ -173,23 +176,36 @@ export async function journey({evaluate,control,home,resume,back,sleep,wake,prot
   },invoice);
   const [current,target]=indices;
   ensure(target>=0&&current>target&&current-target<=8,'Historique de la facture absent');
-  for(let i=current;i>target;i--){
-    await back();
-    await wait('Retour système sans déplacement dans l’historique',expected=>
-      window.navigation.currentEntry.index===expected&&!!document.querySelector('nav.tn-bottom'),i-1);
-    await noAccess();
-  }
+  const attempts=counts.visits;
+  await evaluate(distance=>history.go(distance),target-current);
+  await wait('Ancienne entrée non atteinte',expected=>window.navigation.currentEntry.index===expected,target);
   await agenda();
+  ensure(counts.visits>attempts,'Ancienne facture non demandée par la navigation');
   await checkSession('Sam');
   await noAccess();
-  log('Retour Android vers l’ancienne facture refusé à Sam');
+  log('Ancienne facture refusée à Sam dans l’historique de navigation');
   await navigate(invoice);
   await agenda();
   await checkSession('Sam');
   await noAccess();
   await cachesClean();
   log('Lien direct de la facture refusé à Sam et cache sans pièce privée');
+  await navigate(origin+'/formateur/parametres');
+  await wait('Paramètres de Sam absents',()=>location.pathname==='/formateur/parametres'&&
+    !!document.querySelector('nav.tn-bottom'));
+  await noAccess();
+  await back();
+  await agenda();
+  await checkSession('Sam');
+  await noAccess();
+  log('Touche Retour du système Android, agenda de Sam sans donnée financière');
   await signOut(false);
   await protect(false);
-  log('Sessions fermées');
+  await signIn('Alex');
+  await navigate(origin+'/formateur/facturation/parametres');
+  await click('Règlement','.bill-sections button');
+  await exportJourney({evaluate,wait,click,log,invoice:new URL(invoice)});
+  await cachesClean();
+  await signOut(true);
+  log('Sessions fermées et caches contrôlés après export');
 }

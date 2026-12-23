@@ -1,4 +1,4 @@
-"""Grow a previously active pilot, keeping the four existing ledgers in place."""
+"""Grow an active pilot without replacing any existing ledger."""
 from dataclasses import replace
 from datetime import timedelta
 import json
@@ -11,8 +11,10 @@ from psycopg.types.json import Jsonb
 
 from cluster import Cluster
 import pilot_continuity
+from pilot_admission import admit_owner
 from pilot_continuity import ArchiveLine, ContinuityPlan, EvidenceLine, check_continuity
 from pilot_readiness import check_readiness
+from pilot_rehearsal import rehearse_opening, rehearse_reopening
 from pilot_roster import Seat, check_roster
 from pilot_series import SeriesPlan, initialize_series
 from services.billing import pdf_worker
@@ -38,7 +40,7 @@ class PilotLedger:
         conn.execute("insert into public.trainers values (%s,%s)", (trainer, user))
         return user, trainer
 
-    def prepare_owner(self, slot):
+    def prepare_owner(self, slot, *, initialize=True):
         entity = uuid4()
         plan = SeriesPlan(entity, str(slot).zfill(9), "first", "QA-", 4, "QA-0001", True)
         with self.pg.connect() as conn:
@@ -58,7 +60,8 @@ class PilotLedger:
             conn.execute("insert into billing.pilot_seats(slot,user_id) values (%s,%s)", (slot, seat.account))
         self.seats.append(seat)
         self.plans.append(plan)
-        self.assertEqual(initialize_series(self.pg, plan)["status"], "initialized")
+        if initialize:
+            self.assertEqual(initialize_series(self.pg, plan)["status"], "initialized")
 
     def set_seats(self, enabled, *slots):
         with self.pg.connect() as conn:
@@ -180,6 +183,71 @@ class PilotContinuityTest(PilotLedger, unittest.TestCase):
         pg.start()
         pg.install()
         self.initialize_pilot(pg)
+
+    def test_one_owner_then_four_individual_admissions_without_stopping_the_pilot(self):
+        self.prepare_owner(1)
+        self.assertEqual(rehearse_opening(self.pg, self.seats, self.plans, slots=(1,)),
+                         {"rehearsed": True, "issues": [], "selected": [1], "suspended": []})
+        self.assertTrue(check_readiness(self.pg, self.seats, self.plans)["ready"])
+        self.set_seats(True, 1)
+        self.set_control(True)
+        self.populate(1)
+        original = [self.ledger(1)]
+        inventories = [self.record_inventory(1, "QA-0002")]
+
+        # Keep the first session open across all four admissions. No other
+        # account or company existed when the first invoice was issued.
+        with self.pg.connect(role="authenticated", user=self.seats[0].account) as first:
+            def first_session():
+                return first.execute("select entity_id,id,status,number from billing_api.invoice_list order by id").fetchall()
+
+            before = first_session()
+            self.assertEqual(len(before), 2)
+            for slot in range(2, 6):
+                with self.subTest(slot=slot):
+                    if slot == 3:
+                        self.set_seats(False, 2)
+                    active = (1,) if slot == 3 else tuple(range(1, slot))
+                    self.prepare_owner(slot, initialize=False)
+                    with self.pg.connect(role="authenticated", user=self.seats[-1].account) as pending:
+                        self.assertEqual(pending.execute("select * from billing_api.pilot_access").fetchall(), [])
+                        self.assertEqual(pending.execute("select * from billing_api.invoice_list").fetchall(), [])
+                        self.deny_commands(pending, 1)
+                    self.assertEqual(first_session(), before)
+                    result = admit_owner(self.pg, self.seats, self.plans[-1], slot=slot, active=active)
+                    self.assertEqual(result, {"admitted": True, "slot": slot, "issues": []})
+                    retry = admit_owner(self.pg, self.seats, self.plans[-1], slot=slot, active=active)
+                    self.assertFalse(retry["admitted"])
+                    self.assertTrue(retry["issues"])
+                    self.assertEqual(first_session(), before)
+                    if slot == 3:
+                        with self.pg.connect(role="authenticated", user=self.seats[1].account) as suspended:
+                            self.assertEqual(suspended.execute("select * from billing_api.pilot_access").fetchall(), [])
+                            self.deny_commands(suspended, 2)
+                        self.set_seats(True, 2)
+                    self.populate(slot)
+                    # Check all earlier owners in both directions. ledger()
+                    # also rejects reading, issuing and paying for another issuer.
+                    self.assertEqual([self.ledger(i) for i in range(1, slot)], original)
+                    original.append(self.ledger(slot))
+                    inventories.append(self.record_inventory(slot, "QA-0002"))
+                    self.assertEqual(first_session(), before)
+
+        # Only now stop everyone. The references collected as each participant
+        # arrived must still match all five companies, even with repeated IDs.
+        slots = (1, 2, 3, 4, 5)
+        self.set_control(False)
+        self.set_seats(False, *slots)
+        self.assertEqual(rehearse_reopening(self.pg, self.seats, inventories, slots=slots),
+                         {"rehearsed": True, "issues": [], "selected": list(slots), "suspended": []})
+        self.assertTrue(check_continuity(self.pg, self.seats, inventories)["ready"])
+        with self.pg.connect() as conn:
+            self.assertEqual(conn.execute("""
+                select (select count(*) from billing.archives), (select count(*) from billing.actions),
+                       (select count(*) from billing.documents where status='draft'),
+                       (select count(*) from billing.access_history where change='series.INSERT'),
+                       (select count(*) from billing.dispatches)
+            """).fetchone(), (5, 5, 5, 5, 0))
 
     def test_reopening_requires_complete_drafts_and_action_history(self):
         self.start_four()

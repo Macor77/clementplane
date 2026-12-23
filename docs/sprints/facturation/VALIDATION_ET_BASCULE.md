@@ -78,7 +78,7 @@ Les sources pour la conservation et le périmètre français sont répertoriées
 
 ## Pilote privé de facturation
 
-**Décision de Vincent du 17 décembre 2026.** La première ouverture en production sera limitée à **4 ou 5 formateurs choisis nominativement par Vincent**. Elle doit permettre de vérifier le fonctionnement sur le terrain et l’adéquation aux besoins des formateurs. Vincent validera la liste et la date d’activation lorsque le module sera prêt. Aucun accès n’est activé par cette décision de périmètre.
+**Mise à jour du 23 décembre 2026.** Le groupe de quatre ou cinq personnes envisagé le 17 décembre peut se constituer progressivement. Commencer avec **un seul formateur volontaire** et ajouter les suivants individuellement, dans la limite de cinq comptes. Vincent désigne chaque personne. Le simple fait de proposer un nom ne crée ni invitation ni accès. Attendre la décision d’ouverture et la validation de chaque compte et de ses entreprises.
 
 ### Critères à vérifier avant ouverture
 
@@ -134,23 +134,23 @@ L’interruption d’une action ne prouve pas l’annulation d’une écriture d
 
 **Dépendances et données personnelles.** Les corrections concernent l’outillage de test et de compilation. Les paquets de production verrouillés restent inchangés. Le remplacement de `glob` est limité à `workbox-build`. Contrôler la compilation et le contenu du cache à toute évolution de cet outil. Le masquage conserve la saisie uniquement en mémoire pendant la vérification. Aucun nouveau destinataire de données, traceur, envoi ou stockage métier persistant n’est introduit par ce lot.
 
-### Préparer les quatre ou cinq places · 19 décembre 2026
+### Préparer une à cinq places · 23 décembre 2026
 
 **Avant toute ouverture.** Vincent choisit les personnes, les entreprises et les droits attendus pour chacune. Conserver cette liste séparément du code, des journaux, de la démo et des données de test. Vérifier les comptes par identifiant stable. Le nom, le courriel ou l’appartenance à un organisme ne suffisent pas à identifier un profil formateur.
 
-Le [contrôle de départ](../../../tests/billing/pilot_roster.py) s’exécute uniquement sur la base de recette jetable. Il compare en lecture seule un instantané de la base à quatre ou cinq fiches d’approbation indépendantes. Chaque fiche associe une place, un compte, un profil formateur et les couples entreprise / rôle validés. Plusieurs entreprises peuvent occuper une seule place pour le même formateur. Les habilitations auprès d’un OF sont exclues de ce calcul.
+Le [contrôle de départ](../../../tests/billing/pilot_roster.py) s’exécute uniquement sur la base de recette jetable. Il compare en lecture seule un instantané de la base à la liste indépendante des personnes déjà choisies. Chaque fiche associe une place, un compte, un profil formateur et les couples entreprise / rôle validés. Plusieurs entreprises peuvent occuper une seule place pour le même formateur. Les habilitations auprès d’un OF sont exclues de ce calcul.
 
 | Point contrôlé | Si le contrôle échoue |
 | --- | --- |
 | Interrupteur général présent et fermé, toutes les places désactivées | Vérifier l’état du pilote et interrompre la préparation. |
-| Quatre ou cinq places et autant de comptes et de profils distincts | Rechercher la place manquante, inattendue ou en double. |
+| Une à cinq places et autant de comptes et de profils distincts | Rechercher la place manquante, inattendue ou en double. |
 | Chaque compte correspond à la place et au seul profil attendu | Faire corriger l’affectation ou le rattachement avant de rejouer le contrôle. |
 | Les entreprises et rôles correspondent exactement à la décision | Vérifier aussi les droits supplémentaires et les autres entreprises du même compte. |
 | Connexion à la base jetable vérifiée, transaction en lecture seule | Ne déduire aucun accord d’une erreur ou d’une réponse incomplète. |
 
 Le résultat contient seulement un indicateur de conformité et des codes d’écart, accompagnés si besoin du numéro de place. Il ne modifie aucun droit et ne vaut pas autorisation. Toute modification après la lecture exige une nouvelle comparaison. Dans l’environnement cible, prévoir la vérification finale au moment de la bascule. Aucun raccordement de cet outil à la production.
 
-**Répétition de l’arrêt.** Les [scénarios de test](../../../tests/billing/test_pilot_roster.py) séparent l’inspection de l’opération simulée. Suspendre d’abord un seul compte. Un autre pilote de la même entreprise conserve son accès autorisé. Suspendre ensuite tous les accès. À la réouverture fictive, le premier compte reste suspendu jusqu’à sa réactivation individuelle. Comparer la facture et le dernier numéro avant et après. Une suspension individuelle reste possible à tout moment, y compris si elle réduit le nombre de participants actifs en dessous de quatre.
+**Répétition de l’arrêt.** Les [scénarios de test](../../../tests/billing/test_pilot_roster.py) séparent l’inspection de l’opération simulée. Suspendre d’abord un seul compte. Un autre pilote de la même entreprise conserve son accès autorisé. Suspendre ensuite tous les accès. À la réouverture fictive, le premier compte reste suspendu jusqu’à sa réactivation individuelle. Comparer la facture et le dernier numéro avant et après. Une suspension individuelle reste possible à tout moment, y compris pour la dernière personne active.
 
 ### Essai autonome sur un téléphone
 
@@ -176,11 +176,21 @@ Lors des essais historiques du fichier autonome dans Chrome sur Android, un mont
 
 ### Contrôler le groupe complet · 19 décembre 2026
 
-Le [contrôle commun](../../../tests/billing/pilot_readiness.py) fonctionne sur la base de recette jetable. Avec `check_readiness(cluster, approved, plans)`, l’opérateur fournit les quatre ou cinq places attendues et une fiche de numérotation par entreprise distincte. Préparer ces fiches séparément à partir des informations confirmées par chaque émetteur.
+Le [contrôle commun](../../../tests/billing/pilot_readiness.py) fonctionne sur la base de recette jetable. Avec `check_readiness(cluster, approved, plans)`, l’opérateur fournit uniquement les places déjà approuvées et une fiche de numérotation par entreprise distincte. Préparer ces fiches séparément à partir des informations confirmées par chaque émetteur.
 
 Une seule transaction en lecture seule rapproche les profils, les droits et les séries déjà initialisées. Une entreprise partagée compte une seule fois. Un même profil peut gérer deux entreprises. Les places en lecture seule sont signalées. Une société oubliée, un plan inattendu ou répété, ou une numérotation seulement préparée empêchent un résultat favorable.
 
 Les écarts sont repérés par numéro de place, position dans la liste de plans ou rang de l’entreprise. Ce dernier suit la première apparition de chaque entreprise dans les places triées puis dans les droits fournis pour cette place. Le bilan ne contient ni nom, ni identifiant de compte, ni numéro de facture. Il ne crée aucune série et n’active personne. Le [scénario de répétition](../../../tests/billing/test_pilot_readiness.py) inclut une modification concurrente et la suspension après émission fictive. Toute modification ultérieure impose de reprendre le contrôle.
+
+### Ajouter un formateur en cours de pilote · 23 décembre 2026
+
+Pour le premier volontaire, effectuer la préparation et la vérification d’ouverture habituelles avec une seule place. Ne créer aucun compte de réserve. À chaque arrivée ultérieure, vérifier séparément l’identité du compte, le profil formateur, l’entreprise, le rôle et la prochaine référence de facture. Tenir à jour hors du dépôt la liste des personnes retenues en précisant celles qui restent suspendues.
+
+Dans la base jetable, [l’admission individuelle](../../../tests/billing/pilot_admission.py) concerne un nouveau propriétaire disposant de sa propre entreprise encore sans pièce ni série. Préparer sa place désactivée. Fournir à `admit_owner` la liste approuvée complète, le plan de numérotation du nouvel émetteur, le numéro de place à ajouter dans `slot` et les numéros des places précédemment actives dans `active`.
+
+L’opération exige un pilote déjà ouvert avec au moins une place active. Elle rapproche la liste de la base, vérifie les droits effectifs sous le rôle authentifié, initialise la seule nouvelle série et active la place correspondante en une transaction. Elle préserve les suspensions et ne change jamais l’interrupteur général. Si un contrôle échoue, l’ensemble de la transaction est annulé. En cas d’écriture concurrente, relire la situation avant de recommencer. Une entreprise déjà partagée ou une série existante nécessite un rapprochement distinct. Une suspension générale impose de suivre la procédure de reprise.
+
+La [répétition progressive](../../../tests/billing/test_pilot_continuity.py) garde la session du premier titulaire ouverte pendant les quatre arrivées. Chaque entreprise a sa propre facture, son brouillon, son règlement et son archive. Les [tests de refus](../../../tests/billing/test_pilot_admission.py) couvrent notamment une approbation périmée et une interruption après écriture. Toutes ces opérations sont réservées au serveur jetable. Aucun droit ni aucune invitation en ligne n’en découlent.
 
 ### Reprendre un groupe après les premières émissions · 22 décembre 2026
 
@@ -206,7 +216,7 @@ Cette répétition concerne l’élargissement des droits sur les mêmes donnée
 
 ### Répéter la bascule sans ouvrir les accès · 23 décembre 2026
 
-Le [scénario de bascule](../../../tests/billing/pilot_rehearsal.py) s’exécute exclusivement sur une base PostgreSQL jetable avec des identités fictives. Il réutilise la liste approuvée de quatre ou cinq personnes. Préciser séparément les places à essayer dans `slots`, sans inclure celles dont la suspension doit être maintenue. Une sélection vide, ambiguë ou non approuvée bloque le scénario.
+Le [scénario de bascule](../../../tests/billing/pilot_rehearsal.py) s’exécute exclusivement sur une base PostgreSQL jetable avec des identités fictives. Il réutilise la liste approuvée, de une à cinq personnes. Préciser séparément les places à essayer dans `slots`, sans inclure celles dont la suspension doit être maintenue. Une sélection vide, ambiguë ou non approuvée bloque le scénario.
 
 - Avant la première émission, utiliser `rehearse_opening` avec les plans de première ouverture. Après une émission, utiliser `rehearse_reopening` avec les inventaires indépendants complets, y compris pour chaque nouvelle entreprise.
 - La répétition reprend les contrôles sous verrou dans une seule transaction. Une modification concurrente incompatible provoque un refus immédiat. En cas d’écart, vérifier les droits et la série auprès de la source autorisée avant toute nouvelle tentative.
@@ -229,7 +239,7 @@ Recueillir auprès des participants les difficultés, erreurs et besoins non cou
 
 1. **Préproduction distincte.** Rejouer les migrations candidates sur une copie de schéma dépourvue de données réelles. Tester les contrats, volumes, SSO/MFA, cache, accès privés et restauration. Faire signer le procès-verbal de recette et désigner le responsable des incidents.
 2. **Avant décision.** Recueillir le dernier numéro et la date de chaque émetteur pilote, rapprocher les factures externes et prouver l’export. Faire valider les mandats, canaux et réglages par entreprise. Relire le [guide du formateur](GUIDE_FORMATEUR.md) avant toute diffusion.
-3. **Après décision explicite de Vincent uniquement.** Préparer une campagne séparée avec sauvegarde vérifiée, liste validée des 4 ou 5 comptes formateurs et de leurs entreprises autorisées, périmètre validé et moyen d’arrêt. Un responsable active chaque capacité au moment convenu. Les identifiants de recette restent séparés.
+3. **Après décision explicite de Vincent uniquement.** Préparer une campagne séparée avec sauvegarde vérifiée, liste validée des comptes formateurs retenus à cette étape et de leurs entreprises autorisées, périmètre validé et moyen d’arrêt. Un responsable active chaque capacité au moment convenu. Les identifiants de recette restent séparés.
 4. **En cas d’incident.** Fermer d’abord les nouvelles émissions et transmissions, préserver les pièces/numéros, arrêter les envois en attente et rapprocher les accusés. Maintenir l’accès contrôlé aux originaux. Restaurer dans un environnement séparé, puis comparer séries et journaux avant toute reprise. Une pièce déjà transmise se régularise par le circuit comptable approprié. Informer Vincent et les seuls émetteurs concernés selon le plan d’incident. Aucun message d’ouverture ou d’incident n’a été envoyé pendant la recette.
 
 ## Contrôle de restitution
@@ -327,6 +337,6 @@ Les essais de minuit couvrent le basculement du 31 décembre au 1er janvier à P
 | SUPER PDP | Annuaire public vérifié. Réponses aux scénarios d’encaissement, de rejet et de délégation simulées. [Détail](TRANSMISSION_RECETTE.md#contrôles-de-session-et-de-reprise-du-22-décembre-2026) | Confirmer l’autorisation d’une entreprise et la correction d’un encaissement dans le bac à sable, sans rejouer les dépôts historiques. |
 | Courriels | Préparation et inspection locale des destinataires, pièces jointes et relances | Aucune remise à une messagerie externe. Tester la délivrance sur boîtes autorisées isolées. |
 | Données et exploitation | Champ libre client ajouté au [registre préparatoire](../../rgpd/REGISTRE_TRAITEMENTS.md). Clauses, finalités, conservation, habilitations, coût et réversibilité à valider avant ouverture | Aucun compte réel sélectionné, aucun traitement financier réel activé. |
-| Mise en ligne | En attente de décision | Aucun changement de production. L’activation des quatre ou cinq personnes du pilote reste distincte des autorisations de transmission. |
+| Mise en ligne | En attente de décision | Aucun changement de production. L’activation individuelle des personnes du pilote reste distincte des autorisations de transmission. |
 
 Pour revenir à la version précédente en recette, arrêter le processus de génération et recréer la base jetable avec la version antérieure ou restaurer sa sauvegarde correspondante. Conserver séparément les pièces émises avec des précisions de ligne. Revenir au seul code de rendu précédent ne permettrait pas de reproduire ces précisions.

@@ -41,7 +41,7 @@ def _blocked(reason):
 
 
 def _approval(approved):
-    if not isinstance(approved, (list, tuple)) or len(approved) not in (4, 5):
+    if not isinstance(approved, (list, tuple)) or not 1 <= len(approved) <= 5:
         return None, _blocked("cohort_size")
     approved = tuple(approved)
     if not all(_valid(s) for s in approved):
@@ -66,14 +66,16 @@ def _fixture_day(cluster, conn, *, read_only):
     return today if local is True else None
 
 
-def _compare(conn, today, expected, finish):
+def _compare(conn, today, expected, finish, *, active=None):
     issues = []
-    if conn.execute("select enabled from billing.pilot_control").fetchall() != [(False,)]:
-        issues.append("control_not_closed")
+    # Default to a fully closed pilot. Only an individual admission may
+    # supply a separate explicit list of already active seats.
+    if conn.execute("select enabled from billing.pilot_control").fetchall() != [(active is not None,)]:
+        issues.append("control_not_closed" if active is None else "control_not_open")
     seats = conn.execute("select slot,user_id,enabled from billing.pilot_seats order by slot").fetchall()
     for slot, account, enabled in seats:
-        if enabled:
-            issues.append(f"seat_enabled:{slot}")
+        if enabled != (slot in (active or ())):
+            issues.append(f"seat_enabled:{slot}" if enabled else f"seat_disabled:{slot}")
         if slot not in expected:
             issues.append(f"unexpected_seat:{slot}")
         elif account != expected[slot].account:
@@ -121,5 +123,5 @@ def _review_roster(cluster, approved, *, finish=None):
 
 
 def check_roster(cluster, approved):
-    """Check four or five disabled seats. Return issue codes and seat numbers only."""
+    """Check one to five disabled seats. Return issue codes and seat numbers only."""
     return _review_roster(cluster, approved)

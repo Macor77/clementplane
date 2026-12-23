@@ -66,12 +66,25 @@ class PreproductionTest(unittest.TestCase):
             set_pilot(conn, self.inputs["a"]["account"])
         with self.assertRaisesRegex(probe.Stop, "profil b"):
             probe.check_views(query, self.inputs)
+        probe.check_views(query, {**self.inputs, "phase": "first"})
+        with self.pg.connect() as conn:
+            conn.execute("update billing.pilot_control set enabled=false")
+        probe.check_views(query, {**self.inputs, "phase": "closed"})
+        with self.assertRaisesRegex(probe.Stop, "profil a"):
+            probe.check_views(query, {**self.inputs, "phase": "first"})
 
     def test_no_project_no_network_and_confused_inputs(self):
         with patch.object(probe, "HTTPSConnection") as https:
             with self.assertRaises(probe.Stop):
                 probe.run(self.inputs)
             with patch.object(probe, "REHEARSAL_REF", REF):
+                for phase in ("outside", "invalid", "first ", "", {}, True, None, ["a"]):
+                    with self.subTest(phase=phase), self.assertRaises(probe.Stop):
+                        probe.run({**self.inputs, "phase": phase})
+                for name in probe.PROFILES:
+                    incomplete = {k: v for k, v in self.inputs.items() if k != name}
+                    with self.subTest(missing=name), self.assertRaises(probe.Stop):
+                        probe.run({**incomplete, "phase": "closed"})
                 for update in ({"project": "b" * 20}, {"url": "https://example.invalid"},
                                {"publishable": "sb_secret_rejected"}, {"a": self.inputs["b"]}):
                     with self.assertRaises(probe.Stop):
@@ -86,6 +99,7 @@ class PreproductionTest(unittest.TestCase):
 
     def test_remote_shape_and_fail_closed(self):
         p = self.inputs
+        visible = ("a", "b")
         fault = None
         calls = []
 
@@ -112,7 +126,7 @@ class PreproductionTest(unittest.TestCase):
                        "invoice_list": dict(entity_id=entity, id=item.get("document"))}[view]
                 if name == "b" and fault == "other" and view == "invoice_list":
                     row["id"] = p["a"]["document"]
-                data = [] if name == "outside" and fault != "outside" else [row]
+                data = [row] if name in visible or name == fault else []
                 meta = {"Cache-Control": "public" if fault == "cache" else "private, no-store",
                         "Content-Range": "0-0/2" if fault == "truncated" else ("0-0/1" if data else "*/0"),
                         "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff"}
@@ -130,6 +144,14 @@ class PreproductionTest(unittest.TestCase):
             for fault in ("session", "redirect", "other", "outside", "cache", "truncated"):
                 with self.subTest(fault=fault), self.assertRaises(probe.Stop):
                     probe.run(p)
+            for phase, visible in (("first", ("a",)), ("both", ("a", "b")), ("closed", ())):
+                calls.clear()
+                fault = None
+                probe.run({**p, "phase": phase})
+                self.assertEqual(calls, ["a", "b", "outside"] + ["a"]*4 + ["b"]*4 + ["outside"]*4 + ["a"]*4)
+                for fault in set(probe.PROFILES) - set(visible):
+                    with self.subTest(phase=phase, unexpected=fault), self.assertRaises(probe.Stop):
+                        probe.run({**p, "phase": phase})
 
 
 @unittest.skipUnless(os.environ.get("BILLING_TEST_POSTGREST") and os.environ.get("BILLING_TEST_GOTRUE"),
@@ -164,7 +186,7 @@ class ConnectedTest(unittest.TestCase):
                     entity = inputs["a"]["entity"]
                 conn.execute("insert into billing.memberships values(%s,'trainer',%s,'owner')",
                              (entity, profile["account"]))
-            set_pilot(conn, inputs["a"]["account"], inputs["b"]["account"])
+            set_pilot(conn, inputs["a"]["account"])
         def draft(name):
             profile = inputs[name]
             content = {"service_date": "2026-12-10", "due_date": "2099-12-31",
@@ -176,7 +198,7 @@ class ConnectedTest(unittest.TestCase):
         def save(name, payload):
             return self.call("rpc/save_draft", payload=payload, token=inputs[name]["token"])
 
-        for name in ("a", "b"):
+        def save_once(name):
             payload = draft(name)
             status, result = save(name, payload)
             self.assertEqual(status, 200)
@@ -188,16 +210,34 @@ class ConnectedTest(unittest.TestCase):
         self.addCleanup(auth.close)
         self.addCleanup(api.close)
 
-        def verify():
-            probe.check_sessions(inputs,
+        def verify(phase="both"):
+            probe.check_sessions({**inputs, "phase": phase},
                                  lambda headers: probe.read(auth, "/user", headers),
                                  lambda path, headers, count: probe.read(api, path, headers, expected_count=count))
+
+        # All three sessions remain open. Only the local operator changes seats.
+        save_once("a")
+        verify("first")
+        self.assertEqual(save("b", draft("b"))[0], 403)
+        with self.pg.connect() as conn:
+            conn.execute("insert into billing.pilot_seats(slot,user_id,enabled) values(2,%s,true)",
+                         (inputs["b"]["account"],))
+        save_once("b")
         verify()
         with self.pg.connect() as conn:
-            set_pilot(conn, inputs["a"]["account"])
+            conn.execute("update billing.pilot_seats set enabled=false where slot=2")
         with self.assertRaisesRegex(probe.Stop, "Nombre de lignes inattendu"):
             verify()
+        # The intentional header rejection leaves the HTTP body unread.
+        # Reconnect the transport, keeping all three authentication sessions.
+        api.close()
+        verify("first")
         self.assertEqual(self.call("invoice_list", token=inputs["b"]["token"]), (200, []))
         for name, expected in (("b", 403), ("a", 200)):
             self.assertEqual(save(name, {**draft(name), "p_revision": 1})[0], expected)
             self.assertEqual(save(name, {**draft(name), "p_document": str(uuid4())})[0], expected)
+        with self.pg.connect() as conn:
+            conn.execute("update billing.pilot_control set enabled=false")
+        verify("closed")
+        for name in ("a", "b"):
+            self.assertEqual(save(name, {**draft(name), "p_document": str(uuid4())})[0], 403)

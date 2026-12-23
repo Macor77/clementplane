@@ -115,9 +115,9 @@ Le schéma candidat, les autorisations et le cycle brouillon/émission fictive s
 
 ## 10. Accès au pilote privé en recette
 
-### Décision du 17 décembre 2026
+### Ouverture progressive · 23 décembre 2026
 
-Vincent prévoit de choisir quatre ou cinq personnes. La limite technique s’applique aux comptes distincts, indépendamment du nombre d’entreprises. Une suspension individuelle peut réduire ce nombre à tout moment. Le contrôle comporte trois conditions cumulatives.
+Le groupe envisagé le 17 décembre se constitue à partir du premier formateur volontaire, jusqu’à cinq participants désignés individuellement par Vincent. La limite technique s’applique aux comptes distincts, indépendamment du nombre d’entreprises. Une suspension individuelle peut réduire ce nombre à tout moment. Le contrôle comporte trois conditions cumulatives.
 
 1. L’environnement doit autoriser la recette locale. Le navigateur et la passerelle doivent être sur la boucle locale.
 2. Le pilote doit être ouvert côté serveur et le compte authentifié doit occuper une place active. La [migration de recette 042](../../../supabase/operations/billing/042_private_pilot.sql) ne préinscrit personne. Sans décision de l’opérateur, tout est fermé.
@@ -129,6 +129,8 @@ Vincent prévoit de choisir quatre ou cinq personnes. La limite technique s’ap
 - La politique restrictive sur les habilitations s’applique aussi au rôle d’écriture. Les fonctions de mission à privilèges élevés contrôlent également la participation via la fonction commune de permission.
 - La projection de recette `billing_api.pilot_access` renvoie les seules habilitations du formateur connecté, sans répertoire des participants ni numéro de place. Les droits dépendent de la base au moment de la requête. Le navigateur ne mémorise aucune liste sur le poste.
 - L’opérateur de recette est seul habilité à gérer les places et l’interrupteur général. Les interfaces applicatives de facturation ne proposent aucun droit d’administration du pilote.
+
+La [répétition de l’admission individuelle](VALIDATION_ET_BASCULE.md#ajouter-un-formateur-en-cours-de-pilote--23-décembre-2026) permet de préparer une nouvelle entreprise indépendante sans interrompre les lectures des participants déjà admis. Cette opération est limitée à la base de test jetable. Aucun droit d’administration n’est ajouté aux interfaces.
 
 ### Révocation et retour arrière
 

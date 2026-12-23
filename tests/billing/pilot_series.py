@@ -77,6 +77,11 @@ def _series_status(conn, plan, last, *, lock=False):
     if (conn.execute("select enabled from billing.pilot_control").fetchall() != [(False,)]
             or conn.execute("select 1 from billing.pilot_seats where enabled").fetchone()):
         return _blocked("pilot_not_closed")
+    return _issuer_status(conn, plan, last, lock=lock)
+
+
+def _issuer_status(conn, plan, last, *, lock=False):
+    """Caller must already have checked the switch and validated the opening."""
     if not conn.execute("""
         select 1 from billing.entities e where id=%s and siren=%s and kind='trainer'
           and exists (select from billing.memberships m join billing.pilot_seats p using (user_id)
@@ -110,6 +115,13 @@ def _series_status(conn, plan, last, *, lock=False):
     return {"ready": True, "status": "ready", "issues": []}
 
 
+def _insert_series(conn, plan, last):
+    conn.execute("""
+        insert into billing.series(entity_id,prefix,last_value,last_issue_date,min_digits)
+        values (%s,%s,%s,%s,%s)
+    """, (plan.entity, plan.prefix, last, plan.last_issue_date, plan.min_digits))
+
+
 def _review(cluster, plan, *, write):
     if type(cluster) is not Cluster or not cluster.started:
         return _blocked("fixture_required")
@@ -129,10 +141,7 @@ def _review(cluster, plan, *, write):
             last = _opening(plan, today)
             result = _series_status(conn, plan, last, lock=write)
             if write and result["status"] == "ready":
-                conn.execute("""
-                    insert into billing.series(entity_id,prefix,last_value,last_issue_date,min_digits)
-                    values (%s,%s,%s,%s,%s)
-                """, (plan.entity, plan.prefix, last, plan.last_issue_date, plan.min_digits))
+                _insert_series(conn, plan, last)
                 result["status"] = "initialized"
             return result
     except psycopg.Error:

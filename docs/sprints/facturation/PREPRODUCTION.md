@@ -1,5 +1,18 @@
 # Vérifier l’isolement de la facturation avant le pilote
 
+## Admission progressive et préparation de l’hébergement · 23 décembre 2026
+
+Le déploiement Vercel de production vérifié le 23 décembre pointe sur `2f19bcc`. Le projet consulté ne comporte aucun environnement personnalisé. Le déploiement Git de la branche de facturation reste désactivé dans [la configuration](../../../vercel.json). Sur Supabase, la branche principale et la branche de démonstration documentaire préexistante sont distinctes du futur pilote. Aucune des deux ne sert de cible à cet essai.
+
+| Étape | Contrôle attendu |
+| --- | --- |
+| Préparer un hôte d’essai privé | Séparer la base, les identités fictives, les clés publiques et les journaux de ceux de production. Vérifier la restriction des accès et l’absence de courriels, notifications et transmissions réelles. |
+| Vérifier le premier compte seul | Exécuter le [contrôle de lecture](../../../tests/billing/preproduction.py) avec `phase` valant `first`. Seul A voit son entreprise et son brouillon. B et le témoin extérieur ne voient aucune ligne financière. |
+| Ajouter puis retirer le deuxième compte | Avec les mêmes sessions, contrôler `both`, puis `first`. La personne A conserve ses données et la personne B perd l’accès après le retrait. |
+| Suspendre tout le groupe | Avec `closed`, les trois comptes doivent rester authentifiables sans obtenir de donnée financière. Le contrôle ne change aucun droit et ne crée aucune pièce. |
+
+Les trois identités sont des témoins techniques fictifs. Un seul volontaire suffit pour démarrer le futur pilote. La [recette HTTP locale](../../../tests/billing/test_preproduction.py) exerce aussi les écritures sur la base jetable. L’hébergement dédié, son contrôle sur HTTPS, le raccordement des services privés et l’accord d’ouverture restent distincts de cette simulation. La sonde livrée n’a pas de cible distante et le navigateur de recette reste limité à la boucle locale.
+
 ## Restauration après évolution des missions · essai local du 22 décembre 2026
 
 Le [générateur](../../../tests/billing/preview_install.py) vérifie les 28 définitions de déclencheurs du [socle](../../../tests/billing/replay/preview_triggers.txt). La migration `20261222073500_close_obsolete_revalidations.sql` impose en plus le déclencheur `guard_mission_revalidation`. L’installation et la reprise comparent aussi les définitions actives de la base avec la liste attendue avant de valider la transaction. Un remplacement à nombre constant, un ajout inconnu ou une absence entraîne un refus.
@@ -106,7 +119,7 @@ La machine locale utilise la boucle réseau privée et des ports temporaires. Le
 - Maintenir les accès suspendus. Réserver la route `POST /rest/v1/rpc/store_evidence` à la passerelle privée. Ne jamais rendre le rôle technique accessible au navigateur. Le code livré ici vise une instance de recette sur la boucle locale.
 - Raccorder le scanner isolé avec les définitions officielles actualisées et contrôler la surveillance de leur âge, la rotation des accès et le refus en cas de panne. Ne jamais déployer le banc de test ou sa date simulée.
 - Comparer les pièces à un inventaire indépendant issu d’un export contrôlé avant l’incident. Ne jamais reconstituer cet inventaire depuis la base que l’on vérifie. En cas de divergence, conserver la suspension et récupérer l’original.
-- Rejouer ces contrôles sur la cible d’hébergement et vérifier les résultats du parcours [Android](ESSAI_TELEPHONE.md). L’ouverture aux quatre ou cinq personnes choisies nécessite la décision de Vincent.
+- Rejouer ces contrôles sur la cible d’hébergement et vérifier les résultats du parcours [Android](ESSAI_TELEPHONE.md). L’ouverture au premier volontaire puis aux suivants nécessite la décision de Vincent.
 
 ## Quatrième essai Supabase · installation isolée en une opération · 22 décembre 2026
 
@@ -146,7 +159,7 @@ La dernière commande génère uniquement `qa_isolated_installation.sql` dans un
 
 - Contrôler la connexion, la reprise de saisie, l’export avec double authentification et le retour après coupure sur [Android virtuel](ESSAI_TELEPHONE.md). Consigner séparément les vérifications propres à un appareil installé avant toute décision d’ouverture.
 - Vérifier séparément les services sur un hébergement de recette, notamment les accès externes, la rotation des secrets, les fonctions distantes et l’analyse antivirus. Les documents testés ici résident dans PostgreSQL. Aucun transfert de fichiers d’un espace Storage réel n’a été éprouvé.
-- Avant les invitations, faire valider les quatre ou cinq personnes, leurs entreprises, leurs droits et leur numérotation. Rejouer le [contrôle de préparation](../../../tests/billing/pilot_readiness.py) avec les accès suspendus et consigner la décision d’ouverture. Les données fictives restent isolées.
+- Avant chaque invitation, faire valider le compte concerné, ses entreprises, ses droits et la numérotation. Rejouer le [contrôle de préparation](../../../tests/billing/pilot_readiness.py) avec les accès suspendus et consigner la décision d’ouverture. Les données fictives restent isolées.
 - Maintenir la correction automatique des encaissements déjà déclarés désactivée en l’absence de validation du fournisseur. Une reprise locale ne prouve aucune transmission à SUPER PDP.
 
 ## Troisième essai Supabase · identités et reprise sur une base neuve · 22 décembre 2026
@@ -328,6 +341,8 @@ Attendre quatre réussites. Sans les deux services HTTP installés et indiqués 
 | billing-outside@example.invalid | Propriétaire de A, sans place | Aucune ligne dans les quatre vues |
 
 ## Lancer le contrôle distant après configuration
+
+Le tableau précédent décrit la phase historique `both`. La propriété facultative `phase` accepte exclusivement `first`, `both` et `closed`. En son absence, la sonde attend `both`. Transmettre les trois profils à chaque passage, même si leurs données doivent rester invisibles. Le profil fictif B conserve ses identifiants de référence lors de son retrait.
 
 Depuis un poste de test, alimenter `python3 tests/billing/preproduction.py` par un flux JSON privé sur l’entrée standard. Le flux contient la référence `project`, la clé publique `publishable` et trois objets `a`, `b`, `outside`. Chacun contient l’UUID du compte `account` et un jeton de session court `token`. Pour les deux comptes autorisés, ajouter les UUID `trainer`, `entity` et `document`. N’utiliser aucun mot de passe, jeton de renouvellement ou secret d’administration. Ne rien inscrire dans le dépôt, les arguments, le terminal ou les journaux.
 

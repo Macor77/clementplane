@@ -59,9 +59,17 @@ class RosterTest(unittest.TestCase):
             self.assertEqual(conn.execute("select enabled from billing.pilot_control").fetchall(), [(False,)])
             self.assertEqual(conn.execute("select count(*) from billing.pilot_seats where enabled").fetchone(), (0,))
 
+    def test_one_to_three_seats_no_placeholder_accounts(self):
+        for count in (3, 2, 1):
+            approved = self.four[:count]
+            self.assertEqual(check_roster(self.pg, approved)["issues"], [f"unexpected_seat:{count + 1}"])
+            with self.pg.connect() as conn:
+                conn.execute("delete from billing.pilot_seats where slot>%s", (count,))
+            self.assertEqual(check_roster(self.pg, approved), {"ready": True, "issues": []})
+
     def test_invalid_or_duplicate_approvals_do_not_define_a_roster(self):
         self.assertFalse(check_roster(None, self.four)["ready"])
-        for seats in [[], self.four[:3], self.all_seats + self.four[:1]]:
+        for seats in [[], None, self.all_seats + self.four[:1]]:
             self.assertEqual(check_roster(self.pg, seats)["issues"], ["cohort_size"])
         first, other = self.four[:2]
         for patch in [dict(slot=other.slot), dict(slot=True), dict(slot=6), dict(account=other.account),

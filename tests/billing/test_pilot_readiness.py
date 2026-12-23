@@ -105,7 +105,8 @@ class ReadinessTest(unittest.TestCase):
             self.assertNotIn(str(seat.trainer), json.dumps(report))
         self.assertFalse(check_readiness(self.pg, self.seats, None)["ready"])
         self.assertEqual(check_readiness(None, self.seats, self.plans)["issues"], ["fixture_required"])
-        self.assertEqual(check_readiness(self.pg, self.seats[:3], self.plans)["issues"], ["cohort_size"])
+        self.assertEqual(check_readiness(self.pg, [], self.plans)["issues"], ["cohort_size"])
+        self.assertIn("unexpected_seat:4", check_readiness(self.pg, self.seats[:3], self.plans)["issues"])
         changed = [replace(a, last_reference="ESSAI-0100", expected_next="ESSAI-0101"),
                    replace(b, siren=c.siren), replace(c, issuer_confirmed=False)]
         self.assertEqual(check_readiness(self.pg, self.seats, changed)["issues"],

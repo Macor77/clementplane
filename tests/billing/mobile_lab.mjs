@@ -22,6 +22,8 @@ function start(step){
 }
 const mobile=process.argv[2]!=='desktop';
 const privateSite=process.argv[2]==='private-https';
+const dual=privateSite&&['dual','suspended'].includes(process.argv[3]);
+const admitted=process.argv[3]==='dual';
 const mode=privateSite?'HTTPS local':mobile?'mobile':'ordinateur';
 function pass(label){console.log('PASS '+mode+' · '+label);}
 
@@ -165,6 +167,11 @@ async function exercise(){
         page.getByRole('button',{name:'Essayer avec '+(index===0?'Alex':'Sam'),exact:true}).click(),
     ]);
     check(result.ok()&&result.request().postDataJSON().email===account.email,'connexion du compte attendu refusée');
+    if(dual){
+      stage='choix du profil formateur';
+      await ui(page).toHaveURL(base+'/choisir-espace');
+      await page.getByRole('button',{name:'Espace formateur',exact:true}).click();
+    }
     if(privateSite)stage='ouverture de l’agenda';
     await ui(page).toHaveURL(base+here);
     if(privateSite)stage='navigation mobile';
@@ -176,7 +183,7 @@ async function exercise(){
     const skip=page.locator('.tn-tour-offer').getByRole('button',{name:'Passer',exact:true});
     if(await skip.isVisible())await skip.click();
   };
-  const signOut=async pilot=>{
+  const settings=async pilot=>{
     if(!mobile){
       if(pilot)await menu.getByRole('link',{name:'Mon profil',exact:true}).click();
     }else if(pilot){
@@ -185,6 +192,9 @@ async function exercise(){
     }else{
       await menu.getByRole('link',{name:'Paramètres',exact:true}).click();
     }
+  };
+  const signOut=async pilot=>{
+    await settings(pilot);
     const [result]=await Promise.all([
       page.waitForResponse(r=>new URL(r.url()).origin===base&&new URL(r.url()).pathname==='/auth/v1/logout'&&r.request().method()==='POST'),
       (mobile?page:page.locator('.app-sidebar')).getByRole('button',{name:'Se déconnecter',exact:true}).click(),
@@ -239,6 +249,50 @@ async function exercise(){
     pass('CP Essai, icônes et lancement par le service worker vérifiés, cache sans données privées');
   }
 
+  if(dual){
+    start('compte formateur et organisme');
+    forbid=!admitted;
+    await signIn(1);
+    if(admitted){
+      start('accès personnel du second titulaire');
+      await menu.getByRole('link',{name:'Factures',exact:true}).click();
+      await ui(page.locator('.billing h1')).toHaveText('Factures');
+      await ui(page.getByRole('button',{name:'Nouvelle facture',exact:true})).toBeVisible();
+      await ui(page.locator('.billing .inv-empty')).toHaveText('Aucune facture pour cet émetteur.');
+      await ui(page.locator('body')).not.toContainText(privateText);
+      check(list>0,'liste des pièces non vérifiée');
+      pass('second titulaire, interface Factures disponible sans aucune pièce du premier');
+    }else{
+      await noLeak();
+      pass('suspension du second titulaire, agenda disponible sans accès financier');
+    }
+    start('bascule vers l’organisme');
+    await settings(admitted);
+    await page.getByRole('button',{name:'Changer d’espace',exact:true}).filter({visible:true}).click();
+    await ui(page).toHaveURL(base+'/choisir-espace');
+    await noLeak();
+    forbid=true;
+    const before=checks;
+    await page.getByRole('button',{name:/^Espace organisme/}).click();
+    await ui(page).toHaveURL(base+'/');
+    await ui(page.locator('nav[aria-label="Navigation principale"]')).toHaveCount(1);
+    await ui(page.locator('.app-sidebar')).toContainText('ESPACE ORGANISME DE FORMATION');
+    await noLeak();
+    check(before===checks&&external===0&&jsErrors===0,'appel pilote en espace OF ou erreur de page');
+    pass('espace organisme sans accès financier et sans requête de droits formateur');
+    start('retour au profil personnel');
+    await page.goto(base+'/choisir-espace');
+    forbid=!admitted;
+    await page.getByRole('button',{name:'Espace formateur',exact:true}).click();
+    await ui(page).toHaveURL(base+here);
+    await ui.poll(()=>checks).toBeGreaterThan(before);
+    await ui(menu.getByRole('link',{name:'Factures',exact:true})).toHaveCount(admitted?1:0);
+    await signOut(admitted);
+    await cleanCaches();
+    check(external===0&&jsErrors===0,'erreur de page ou demande externe');
+    pass('retour au profil formateur et déconnexion après choix d’espace');
+    return;
+  }
   start('connexion du pilote');
   await signIn(0);
   start('lecture de QA-0001');

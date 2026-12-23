@@ -56,7 +56,7 @@ class PrivateSite(App):
                     (profile == ["public"] and name[4:] in self.AGENDA))
         if self.command not in ("GET", "HEAD"):
             return False
-        return path in {"/", "/connexion", "/index.html"} or bool(re.fullmatch(
+        return path in {"/", "/connexion", "/choisir-espace", "/index.html"} or bool(re.fullmatch(
             r"/formateur(?:/[a-z0-9-]+)*|/(?:assets|icons|brand)/[\w.-]+|/(?:favicon\.ico|apple-touch-icon\.png)", path))
 
     def restricted(self):
@@ -109,7 +109,7 @@ def check_gate(server, trust):
     print("PASS HTTPS · origine, raccourcis, inscription, envois et écritures bloqués", flush=True)
 
 
-def check_sessions(server, trust):
+def check_sessions(server, trust, *, both=False):
     """Repeat the same reads at the server, independently of browser navigation."""
     def call(path, token=None, body=None, schema="billing_api"):
         headers = {"Origin": server.origin, "Content-Type": "application/json"}
@@ -149,6 +149,14 @@ def check_sessions(server, trust):
                 series = call("/rest/v1/rpc/series_preview", token, {"p_entity": query["p_entity"]})
                 if series["next_number"] != "QA-0002":
                     raise RuntimeError("Next number changed")
+            elif both:
+                if (len(grants) != 1 or grants[0]["account_id"] != user["id"]
+                        or grants[0]["permission"] != "owner" or grants[0]["entity_id"] == query["p_entity"]
+                        or invoices != []):
+                    raise RuntimeError("Unexpected second owner access")
+                series = call("/rest/v1/rpc/series_preview", token, {"p_entity": grants[0]["entity_id"]})
+                if series["next_number"] != "QA-0001":
+                    raise RuntimeError("New issuer inherited another counter")
             elif grants != [] or invoices != []:
                 raise RuntimeError("Financial rows outside the pilot")
             record = call("/rest/v1/rpc/document", token, query)
@@ -159,8 +167,27 @@ def check_sessions(server, trust):
                 raise RuntimeError("Document visible outside the pilot")
         finally:
             call("/auth/v1/logout", token, {})
-    print("PASS HTTPS · agendas séparés, QA-0002 conservé, aucun droit, facture ou détail pour le second compte",
-          flush=True)
+    if both:
+        print("PASS HTTPS · deux titulaires, entreprises et compteurs distincts, pièce du premier inaccessible")
+    else:
+        print("PASS HTTPS · agendas séparés, QA-0002 conservé, aucune facture accessible au second compte")
+
+
+def enable_second(backend, enabled):
+    """The second volunteer also runs a fictional OF. Only mutate this disposable cluster."""
+    with backend._pg.connect() as conn:
+        if enabled:
+            conn.execute("""with org as (
+                insert into public.organizations(id,name,slug)
+                values (gen_random_uuid(),'Atelier de formation fictif','atelier-double-profil') returning id)
+                insert into public.organization_members(organization_id,user_id,role,status)
+                select org.id, u.id, 'owner', 'active' from org, auth.users u
+                where u.email='sam-test@example.invalid'""")
+        changed = conn.execute("""update billing.pilot_seats set enabled=%s where slot=2 and enabled<>%s
+            and user_id=(select id from auth.users where email='sam-test@example.invalid')""",
+                               (enabled, enabled))
+        if changed.rowcount != 1:
+            raise RuntimeError("Unexpected second seat")
 
 
 def check_state(backend):
@@ -206,12 +233,21 @@ def run():
             try:
                 check_gate(server, trust)
                 check_sessions(server, trust)
-                subprocess.run(["node", str(HERE / "mobile_lab.mjs"), "private-https"], cwd=ROOT, timeout=130,
-                    check=True, env={**env, "CP_LAB_ORIGIN": server.origin, "CP_TEST_SPKI": pin,
-                                     "PLAYWRIGHT_CHROMIUM_EXECUTABLE": "/usr/bin/chromium",
-                                     "CP_LAB_ACCOUNTS": json.dumps(backend.accounts)})
+                def browser(*args):
+                    subprocess.run(["node", str(HERE / "mobile_lab.mjs"), "private-https", *args],
+                        cwd=ROOT, timeout=130, check=True,
+                        env={**env, "CP_LAB_ORIGIN": server.origin, "CP_TEST_SPKI": pin,
+                             "PLAYWRIGHT_CHROMIUM_EXECUTABLE": "/usr/bin/chromium",
+                             "CP_LAB_ACCOUNTS": json.dumps(backend.accounts)})
+                browser()
+                enable_second(backend, True)
+                check_sessions(server, trust, both=True)
+                browser("dual")
+                enable_second(backend, False)
+                check_sessions(server, trust)
+                browser("suspended")
                 check_state(backend)
-                print("PASS HTTPS · deux formateurs, un OF fictif, une pièce, aucune transmission ni tentative de notification")
+                print("PASS HTTPS · deux formateurs, une pièce, aucune transmission ni tentative de notification")
             finally:
                 server.shutdown()
                 thread.join(timeout=8)

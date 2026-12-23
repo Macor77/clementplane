@@ -44,6 +44,8 @@ def _views(pg, owners):
     """Read as each authenticated trainer, including a direct cross-company request."""
     result = []
     draft_id = customer_id = None
+    with pg.connect() as operator:
+        org, = operator.execute("select organization_id from trainer_billing.organization_views").fetchone()
     for index, (user, trainer, issuer) in enumerate(owners):
         with pg.connect(role="authenticated", user=user, aal="aal1") as conn:
             grants = conn.execute("select * from public.trainer_billing_access()").fetchall()
@@ -51,15 +53,20 @@ def _views(pg, owners):
                 raise RuntimeError("Restored pilot access mismatch")
             workspace, = conn.execute("""select public.trainer_billing('workspace',
                 jsonb_build_object('p_entity',%s::uuid))""", (issuer,)).fetchone()
+            panel, = conn.execute("select public.trainer_billing_organization(%s,true)", (org,)).fetchone()
             if index == 0:
+                if not panel or panel["issued"] != workspace["issued"]:
+                    raise RuntimeError("The two restored profiles disagree on invoice or balance")
                 (draft,), (client,) = workspace["documents"], workspace["customers"]
                 draft_id, customer_id = draft["id"], client["id"]
+                if [r["id"] for r in panel["drafts"]] != [draft_id]:
+                    raise RuntimeError("Lost or duplicated OF draft")
                 if draft["customer_id"] != customer_id or draft["entity_id"] != str(issuer):
                     raise RuntimeError("Missing pilot reference")
                 issued, = workspace["issued"]
                 if issued["remaining"] != 472 or issued["number"] != "FA-10000":
                     raise RuntimeError("Missing pilot invoice or payments")
-            elif workspace["documents"] or workspace["customers"] or workspace["issued"]:
+            elif panel is not None or workspace["documents"] or workspace["customers"] or workspace["issued"]:
                 raise RuntimeError("Unexpected pilot records for another owner")
             try:
                 with conn.transaction():

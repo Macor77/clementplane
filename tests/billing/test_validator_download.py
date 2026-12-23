@@ -43,3 +43,22 @@ class ValidatorDownloadTest(unittest.TestCase):
             tool.prepare(self.directory)
         read.assert_called_once()
         self.assertEqual(list(self.directory.iterdir()),[])
+
+    def test_pinned_mirror_and_invalid_bytes(self):
+        source, digest = tool.ASSETS["saxon.jar"]
+        failure = HTTPError(source, 429, "rate limit", {}, None)
+        with TemporaryDirectory() as folder, patch.object(tool, "ASSETS", {"saxon.jar": (source, digest)}), \
+                patch.object(tool.urllib.request, "urlopen", side_effect=[failure, BytesIO(b"wrong")]) as fetch:
+            with self.assertRaisesRegex(ValueError, "Empreinte invalide"):
+                tool.prepare(Path(folder))
+            self.assertEqual([x.args[0] for x in fetch.call_args_list], [source, tool.SAXON_MIRROR])
+            self.assertFalse((Path(folder) / "saxon.jar").exists())
+
+    def test_primary_repository_has_priority(self):
+        source, _ = tool.ASSETS["saxon.jar"]
+        with TemporaryDirectory() as folder, patch.object(tool.urllib.request, "urlopen",
+                                                         return_value=BytesIO(b"test")) as fetch:
+            out = Path(folder) / "file"
+            tool.download("saxon.jar", source, out)
+            self.assertEqual(out.read_bytes(), b"test")
+            fetch.assert_called_once_with(source, timeout=60)

@@ -22,6 +22,11 @@ ASSETS={
 }
 
 
+# Only this pinned public build dependency has an alternate repository.
+# Never retry an integrity failure. No customer data is available at build time.
+SAXON_MIRROR="https://maven-central.storage-download.googleapis.com/maven2/net/sf/saxon/Saxon-HE/10.9/Saxon-HE-10.9.jar"
+
+
 def download(name,url,dest):
     """Retry temporary public host failures without ever accepting a different asset."""
     print("Outil de validation",name,flush=True)
@@ -32,6 +37,9 @@ def download(name,url,dest):
             return
         except urllib.error.HTTPError as error:
             error.close()
+            if error.code==429 and name=="saxon.jar" and url==ASSETS[name][0]:
+                print("Maven Central indisponible · miroir du même fichier",flush=True)
+                return download(name,SAXON_MIRROR,dest)
             if delay is None or error.code not in (429,500,502,503,504):
                 raise
             after=error.headers.get("Retry-After")

@@ -488,6 +488,9 @@ alter function trainer_billing.access_grants() owner to trainer_billing_writer;
 alter function trainer_billing.dispatch(text,jsonb) owner to trainer_billing_writer;
 revoke create on schema trainer_billing from trainer_billing_writer;
 grant execute on function trainer_billing.access_grants(),trainer_billing.dispatch(text,jsonb) to authenticated;
+-- The deployer's source_rows projection (002) also verifies the request's
+-- grants after the temporary membership below has been revoked.
+grant execute on function trainer_billing.access_grants() to current_user;
 
 create function public.trainer_billing_access()
 returns table(account_id uuid,trainer_id uuid,entity_id uuid,permission text)

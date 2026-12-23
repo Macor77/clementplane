@@ -1,0 +1,55 @@
+"""Assemble the operator-reviewed SQL only. Never connect or apply automatically."""
+from hashlib import sha256
+from pathlib import Path
+import re
+import sys
+
+FILES = ("000_lines.sql", "001_workspace.sql", "002_sources.sql", "003_admission.sql")
+ROOT = Path(__file__).resolve().parent
+
+
+def package():
+    if sorted(path.name for path in ROOT.glob("*.sql")) != list(FILES):
+        raise ValueError("Unexpected installation inventory")
+    fragments = []
+    for name in FILES:
+        text = (ROOT / name).read_text(encoding="utf-8")
+        if re.search(r"(?im)^\s*(commit|rollback|begin)\s*;|clementplane\.billing_fixture|"
+                     r"\b(billing_api|cp_rehearsal)\.|\bgrant\b[^;]+\bon\s+(?:schema\s+)?auth\b|"
+                     r"https?://|@(?:outlook|gmail)\.", text):
+            raise ValueError("Unexpected operation in " + name)
+        fragments.append("-- " + name + "\n" + text)
+    return """begin;
+set local lock_timeout='3s';
+set local statement_timeout='45s';
+set local search_path=pg_catalog,public;
+select pg_advisory_xact_lock(1946517362, 1);
+""" + "\n".join(fragments) + """
+do $assertions$
+begin
+  if (select count(*) from trainer_billing.pilot_control where not enabled)<>1
+     or exists (select from trainer_billing.pilot_seats)
+     or exists (select from trainer_billing.entities)
+     or exists (select from trainer_billing.documents)
+     or exists (select from pg_class where relnamespace='trainer_billing'::regnamespace
+                and relkind='r' and (not relrowsecurity or
+                has_table_privilege('authenticated',oid,'select,insert,update,delete')
+                or has_table_privilege('anon',oid,'select,insert,update,delete')))
+     or exists (select from pg_proc where pronamespace='public'::regnamespace
+                and proname in ('trainer_billing','trainer_billing_access')
+                and (prosecdef or has_function_privilege('anon',oid,'execute')
+                    or has_function_privilege('service_role',oid,'execute')
+                    or not has_function_privilege('authenticated',oid,'execute')))
+     or exists (select from pg_roles where rolname='trainer_billing_writer' and
+                (rolcanlogin or rolbypassrls or rolsuper or rolcreaterole or rolcreatedb or rolinherit))
+  then raise exception 'PILOT_INSTALLATION_NOT_CLOSED'; end if;
+end $assertions$;
+notify pgrst,'reload schema';
+commit;
+"""
+
+
+if __name__ == "__main__":
+    data = package().encode("utf-8")
+    print("SHA-256 " + sha256(data).hexdigest(), file=sys.stderr)
+    sys.stdout.buffer.write(data)

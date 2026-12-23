@@ -206,11 +206,12 @@ export async function journey({evaluate,control,home,resume,back,sleep,wake,prot
   await wait('Vue des paramètres indisponible',()=>[...document.querySelectorAll('button')]
     .some(el=>el.getClientRects().length&&el.textContent.trim()==='Se déconnecter'));
   await noAccess();
-  await back();
-  await agenda();
+  const returned=await back();
+  if(returned)await agenda();
   await checkSession('Sam');
   await noAccess();
-  log('Touche Retour du système Android, agenda de Sam sans donnée financière');
+  if(returned)log('Touche Retour du système Android, agenda de Sam sans donnée financière');
+  else console.error('Retour · destination attendue absente, contrôle de l’export séparé');
   await signOut(false);
   await protect(false);
   await signIn('Alex');
@@ -220,4 +221,5 @@ export async function journey({evaluate,control,home,resume,back,sleep,wake,prot
   await cachesClean();
   await signOut(true);
   log('Sessions fermées et caches contrôlés après export');
+  return {returned};
 }

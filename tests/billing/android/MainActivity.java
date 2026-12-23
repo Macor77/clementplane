@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.webkit.ServiceWorkerClient;
 import android.webkit.ServiceWorkerController;
 import android.webkit.WebChromeClient;
@@ -90,8 +91,17 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (page != null && page.canGoBack()) page.goBack();
+        if (page != null && page.canGoBack()) {
+            android.util.Log.i("CpLab", "Back index " + page.copyBackForwardList().getCurrentIndex());
+            page.goBack();
+        }
         else super.onBackPressed();
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event);
+        if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) onBackPressed();
+        return true;
     }
 
     @Override protected void onDestroy() {

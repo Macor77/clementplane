@@ -1,8 +1,28 @@
-# Tester la facturation sur un téléphone Android
+# Tester la facturation sur Android
 
-**État au 22 décembre 2026.** Ce parcours local utilise l’application, deux comptes de test et un serveur d’authentification temporaire. Le [contrôle sous Linux](https://github.com/Macor77/clementplane/actions/runs/51094037873) a vérifié le démarrage dans Docker et le parcours mobile dans Chromium. La redirection USB a été testée avec un outil Android simulé. Le lancement sur Windows et le parcours sur appareil physique restent à confirmer. N’utilise aucun mot de passe Clementplane, aucune coordonnée de client et aucun moyen de paiement réel.
+## Parcours automatique sans téléphone personnel
 
-## Démarrage rapide sur un PC Windows x64
+La [vérification Android](../../../.github/workflows/android-billing.yml) utilise un émulateur Android 15 (API 35, x86-64) sur une machine GitHub temporaire. Elle se déclenche sur la branche de composition pour les fichiers listés dans le workflow. Aucun câble, réglage sur le téléphone, compte Google ou mot de passe Clementplane n’est nécessaire.
+
+Le [lanceur de recette](../../../tests/billing/android/run.sh) refuse de démarrer en présence d’un autre appareil. Il construit un hôte WebView temporaire. Quand Chrome est inclus dans l’image du SDK, le même parcours est relancé dans le navigateur. Les deux passages utilisent des bases, des identités et des sessions distinctes. En l’absence de Chrome, seule la WebView est contrôlée et la tâche signale cette limite. L’hôte Android, les bases et les comptes jetables disparaissent avec la machine. Aucun APK destiné à la distribution n’est produit.
+
+Le [parcours](../../../tests/billing/android/journey.mjs) combine des actions Android (accueil, mise en veille, réveil, retour) et des interactions avec les formulaires de l’application. Les requêtes aboutissent aux services d’authentification et de facturation locaux, dans un conteneur sans réseau externe. Les commandes de suspension et de rétablissement du pilote passent par un canal distinct du navigateur.
+
+| Contrôle | Critère |
+| --- | --- |
+| Alex, titulaire | Afficher QA-0001 à 480 € TTC. Retrouver la saisie non enregistrée après un passage par l’accueil Android. |
+| Suspension | Retirer le droit pendant la veille, retrouver l’agenda sans réaffichage de la facture et récupérer la même pièce après rétablissement. |
+| Sam, hors pilote | Vérifier le refus de l’ancienne entrée d’historique puis du lien direct. Tester séparément la touche Retour du système. Surveiller les apparitions transitoires et les lectures financières. |
+| Export | Refuser le premier essai sans second facteur et le code erroné. Après validation, attendre une demande explicite et comparer le fichier en mémoire à la pièce consultée. |
+| Connexion | Couper la redirection du serveur local et vérifier sa reprise. |
+
+Ne pas additionner ces résultats aux tests de Chromium sur ordinateur. Le [contrôle de l’export](../../../tests/billing/android/export.mjs) lit le fichier généré en mémoire. L’écriture dans le dossier Téléchargements du téléphone, l’installation de l’application depuis Chrome, les particularités des constructeurs et les notifications réelles restent distinctes. Aucun identifiant, code de vérification ou QR code ne doit apparaître dans les journaux.
+
+## Essai complémentaire sur un appareil dédié
+
+Le parcours USB ci-dessous est facultatif pour diagnostiquer un point propre à un appareil. Le démarrage du serveur sur Windows et la création des comptes fictifs ont été observés le 23 décembre 2026. La liaison avec un téléphone personnel ne fait pas partie de la vérification automatique. N’utilise aucun mot de passe Clementplane, aucune coordonnée de client et aucun moyen de paiement réel.
+
+### Démarrage sur un PC Windows x64
 
 Prévoir Python 3.10 ou plus récent, Docker Desktop en mode conteneurs Linux et un câble USB de données. Le lanceur n’installe rien sur le PC. La première préparation de l’image nécessite Internet et peut prendre plusieurs minutes.
 

@@ -49,7 +49,8 @@ if device shell pm path com.android.chrome | grep -q package; then
   # Official SDK browser on this fresh emulator only. No account or Play Store.
   device shell am force-stop com.android.chrome
   device shell am set-debug-app --persistent com.android.chrome
-  device shell 'echo "chrome --disable-fre --no-default-browser-check --no-first-run --disable-background-networking --disable-sync --disable-component-update --disable-search-engine-choice-screen" > /data/local/tmp/chrome-command-line'
+  device shell 'echo "_ --disable-fre --no-default-browser-check --no-first-run --remote-debugging-socket-name=chrome_devtools_remote --disable-background-networking --disable-sync --disable-component-update --disable-search-engine-choice-screen" > /data/local/tmp/chrome-command-line'
+  device shell dumpsys package com.android.chrome | grep -m1 'versionName=' || true
   export CP_CHROME=bundled
 else
   echo '::warning::Chrome absent de cette image. Seule la WebView sera contrôlée.'

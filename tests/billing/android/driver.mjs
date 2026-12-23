@@ -16,6 +16,15 @@ function adb(...args){
   }catch{throw new Error('Commande Android interrompue · '+args[0]);}
 }
 const shell=(...args)=>adb('shell',...args);
+function foreground(){
+  const line=shell('dumpsys','window','windows').split('\n').find(line=>/mCurrentFocus=/.test(line))||
+    shell('dumpsys','activity','activities').split('\n').find(line=>/topResumedActivity=|mResumedActivity[:=]/.test(line))||'';
+  return line.match(/\b[\w.]+\/[\w.$]+/)?.[0]||'indéterminé';
+}
+function sockets(){
+  try{return shell('cat','/proc/net/unix').match(/@chrome_devtools_remote(?:_\d+)?\b/g)?.map(s=>s.slice(1))||[];}
+  catch{return [];}
+}
 const key=async code=>{shell('input','keyevent','KEYCODE_'+code);await delay(400);};
 const resume=async()=>{
   if(chrome)shell('am','start','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER',
@@ -41,15 +50,29 @@ async function run(){
   network(true);
   await key('WAKEUP');
   shell('wm','dismiss-keyguard');
-  if(chrome)shell('am','start','-W','-a','android.intent.action.VIEW','-d','http://127.0.0.1:4279/connexion',
-    '-n','com.android.chrome/com.google.android.apps.chrome.Main');
+  if(chrome){
+    const launch=()=>shell('am','start','-W','-a','android.intent.action.VIEW','-d','http://127.0.0.1:4279/connexion',
+      '-n','com.android.chrome/com.google.android.apps.chrome.Main');
+    let status=launch();
+    for(let i=0;i<24&&!sockets().length;i++){
+      if(i===12){
+        console.error('État Android · premier démarrage',foreground(),status.includes('Status: ok'));
+        shell('am','force-stop',app);
+        shell('am','clear-debug-app');
+        status=launch();
+      }
+      await delay(500);
+    }
+    console.error('État Android · Chrome',foreground(),status.includes('Status: ok'),'points de connexion',sockets().length);
+  }
   else await resume();
   const pid=shell('pidof',app);
   ensure(/^\d+$/.test(pid),'Activité Android absente');
-  adb('forward','tcp:9237',chrome?'localabstract:chrome_devtools_remote':'localabstract:webview_devtools_remote_'+pid);
+  adb('forward','tcp:9237','localabstract:'+(chrome?(sockets()[0]||'chrome_devtools_remote'):'webview_devtools_remote_'+pid));
   const cdp=await connect(chrome).catch(error=>{
-    const activity=shell('dumpsys','activity','activities').split('\n').find(line=>/mResumedActivity|topResumedActivity/.test(line))||'';
-    console.error('État Android · navigateur actif',activity.includes(app),'première ouverture',/FirstRun|Welcome/.test(activity));
+    console.error('État Android · application',foreground(),'points de connexion',sockets().length);
+    const logs=adb('logcat','-t','400','-v','brief','AndroidRuntime:E','chromium:E','ActivityTaskManager:W','*:S');
+    console.error('État Android · erreurs système',logs.match(/\b(?:[\w.]+(?:Exception|Error)|FATAL|ANR)\b/g)?.slice(-5)||[]);
     throw error;
   });
   const {evaluate,protect,counts}=cdp;
@@ -71,15 +94,23 @@ async function run(){
     };
     const back=async()=>{
       await delay(650);
-      await key('BACK');
-      await delay(1000);
-      const state=await evaluate(()=>[
+      const state=()=>evaluate(()=>[
         document.hidden,document.hasFocus(),navigation.currentEntry.index,
-        ['planning','propositions','parametres'].find(p=>location.pathname==='/formateur/'+p)||'autre'
+        ['planning','propositions','parametres'].find(p=>location.pathname==='/formateur/'+p)||'autre',
       ]);
-      console.error('Retour · visibilité, focus, index, rubrique',!state[0],...state.slice(1));
+      const start=await state();
+      console.error('Retour · départ',foreground(),start[2],start[3]);
+      for(let i=0;i<2;i++){
+        await key('BACK');
+        await delay(1250);
+        const [hidden,focused,index,view]=await state();
+        console.error('Retour · visibilité, focus, index, rubrique',!hidden,focused,index,view);
+        if(!chrome)console.error('Retour · réception',adb('logcat','-d','-s','CpLab:I').match(/Back index \d+/g)||[]);
+        if(hidden||index!==start[2]||view!==start[3])return !hidden&&index<start[2]&&view==='planning';
+      }
+      return false;
     };
-    await journey({
+    const {returned}=await journey({
       evaluate,control,resume,log,protect,counts,
       home:()=>key('HOME'),back,tap,sleep:()=>key('SLEEP'),
       wake:async()=>{await key('WAKEUP');shell('wm','dismiss-keyguard');await delay(500);},
@@ -99,6 +130,7 @@ async function run(){
     ensure(await probe()===403,'Le relais ne répond plus');
     cdp.verify();
     log('Rupture puis rétablissement du lien avec le serveur local');
+    ensure(returned,'Agenda absent après Retour Android');
   }finally{
     cdp.close();
     adb('forward','--remove','tcp:9237');

@@ -66,7 +66,7 @@ Le test de reprise couvre le contenu applicatif PostgreSQL, la connexion de comp
 
 Le contrôle par ClamAV avec définitions officielles a eu lieu sur le poste de recette avant le transfert, puis sur les originaux relus après la restauration. Le test à trois conteneurs s’est déroulé sur un runner distinct. La branche Supabase n’était pas reliée en continu au scanner. Il reste à raccorder le service privé sur une cible de recette dédiée, observer plusieurs cycles automatiques de mise à jour et vérifier la remise en service sur cette cible. Ne pas monter les sockets ou les secrets du dossier professionnel de production sur un poste de test.
 
-L’essai sur [Android physique](ESSAI_TELEPHONE.md), la revue des conditions de service et la désignation des formateurs par Vincent restent ouverts. Ni l’émission réelle ni les corrections automatiques d’encaissement auprès de SUPER PDP ne sont activées.
+La [recette Android](ESSAI_TELEPHONE.md) distingue les contrôles automatisés et l’installation sur un appareil. La revue des conditions de service et la désignation des formateurs par Vincent restent ouvertes. Ni l’émission réelle ni les corrections automatiques d’encaissement auprès de SUPER PDP ne sont activées.
 
 ## Justificatifs de litige et réouverture du pilote · 22 décembre 2026
 
@@ -106,7 +106,7 @@ La machine locale utilise la boucle réseau privée et des ports temporaires. Le
 - Maintenir les accès suspendus. Réserver la route `POST /rest/v1/rpc/store_evidence` à la passerelle privée. Ne jamais rendre le rôle technique accessible au navigateur. Le code livré ici vise une instance de recette sur la boucle locale.
 - Raccorder le scanner isolé avec les définitions officielles actualisées et contrôler la surveillance de leur âge, la rotation des accès et le refus en cas de panne. Ne jamais déployer le banc de test ou sa date simulée.
 - Comparer les pièces à un inventaire indépendant issu d’un export contrôlé avant l’incident. Ne jamais reconstituer cet inventaire depuis la base que l’on vérifie. En cas de divergence, conserver la suspension et récupérer l’original.
-- Rejouer ces contrôles sur la cible d’hébergement et le parcours [Android](ESSAI_TELEPHONE.md) sur appareil physique. L’ouverture aux quatre ou cinq personnes choisies nécessite la décision de Vincent.
+- Rejouer ces contrôles sur la cible d’hébergement et vérifier les résultats du parcours [Android](ESSAI_TELEPHONE.md). L’ouverture aux quatre ou cinq personnes choisies nécessite la décision de Vincent.
 
 ## Quatrième essai Supabase · installation isolée en une opération · 22 décembre 2026
 
@@ -144,7 +144,7 @@ La dernière commande génère uniquement `qa_isolated_installation.sql` dans un
 
 ### Conditions d’ouverture du pilote
 
-- Valider sur un [véritable téléphone Android](ESSAI_TELEPHONE.md) la connexion, la reprise du brouillon, l’export avec double authentification et le retour après coupure.
+- Contrôler la connexion, la reprise de saisie, l’export avec double authentification et le retour après coupure sur [Android virtuel](ESSAI_TELEPHONE.md). Consigner séparément les vérifications propres à un appareil installé avant toute décision d’ouverture.
 - Vérifier séparément les services sur un hébergement de recette, notamment les accès externes, la rotation des secrets, les fonctions distantes et l’analyse antivirus. Les documents testés ici résident dans PostgreSQL. Aucun transfert de fichiers d’un espace Storage réel n’a été éprouvé.
 - Avant les invitations, faire valider les quatre ou cinq personnes, leurs entreprises, leurs droits et leur numérotation. Rejouer le [contrôle de préparation](../../../tests/billing/pilot_readiness.py) avec les accès suspendus et consigner la décision d’ouverture. Les données fictives restent isolées.
 - Maintenir la correction automatique des encaissements déjà déclarés désactivée en l’absence de validation du fournisseur. Une reprise locale ne prouve aucune transmission à SUPER PDP.

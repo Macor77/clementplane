@@ -22,6 +22,14 @@ class ArchiveLine:
 
 
 @dataclass(frozen=True, repr=False)
+class EvidenceLine:
+    attachment: UUID
+    document: UUID
+    sha256: str
+    metadata_sha256: str
+
+
+@dataclass(frozen=True, repr=False)
 class ContinuityPlan:
     opening: SeriesPlan
     archives: tuple[ArchiveLine, ...]  # ordered by issuance, last approved number at the end
@@ -30,6 +38,7 @@ class ContinuityPlan:
     # for an empty collection, even for the new fifth issuer.
     draft_digests: tuple[str, ...] | None = None
     action_digests: tuple[str, ...] | None = None
+    evidence: tuple[EvidenceLine, ...] | None = None
 
     @property
     def entity(self):
@@ -58,6 +67,18 @@ def _ledger_issues(conn, plan):
         issues.append("draft_mismatch")
     if tuple(actions) != plan.action_digests:
         issues.append("actions_mismatch")
+    # Compare original bytes as well as the stored digest and ownership.
+    # Keep filenames, file content and authorization tokens out of the report.
+    actual = conn.execute("""
+        select id, document_id, encode(digest,'hex'),
+               encode(sha256(convert_to(jsonb_build_array(name,kind,at)::text,'UTF8')),'hex'),
+               digest=sha256(bytes)
+        from billing.evidence where entity_id=%s order by id
+    """, (plan.entity,)).fetchall()
+    if (len(actual) != len(plan.evidence) or
+            any(valid is not True or EvidenceLine(key, doc, digest, meta) != line
+                for (key, doc, digest, meta, valid), line in zip(actual, plan.evidence))):
+        issues.append("evidence_mismatch")
     return issues
 
 
@@ -91,6 +112,17 @@ def _verify(conn, today, plan):
                 or line.number != start.prefix + str(first + position).zfill(start.min_digits)):
             return ["inventory_sequence"]
         approved[line.document] = line
+
+    if type(plan.evidence) is not tuple:
+        return ["invalid_inventory"]
+    previous = None
+    for entry in plan.evidence:
+        if (type(entry) is not EvidenceLine or type(entry.attachment) is not UUID
+                or type(entry.document) is not UUID or entry.document not in approved
+                or not _digest(entry.sha256) or not _digest(entry.metadata_sha256)
+                or (previous is not None and entry.attachment <= previous)):
+            return ["invalid_inventory"]
+        previous = entry.attachment
 
     series = conn.execute("select to_jsonb(s) from billing.series s where entity_id=%s",
                           (start.entity,)).fetchone()

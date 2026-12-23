@@ -173,14 +173,23 @@ async function run(){
   await withBrowser(true,async({evaluate,counts},pid)=>{
     ensure(pid!==previous.pid,'Processus du navigateur non renouvelé');
     ensure(await probe(evaluate)===0,'Relais encore actif au redémarrage');
-    ensure(await evaluate(before=>{
+    const state=await evaluate(before=>{
       const nav=performance.getEntriesByType('navigation')[0];
-      return performance.timeOrigin!==before&&location.pathname==='/connexion'&&
-        navigator.serviceWorker.controller?.scriptURL===location.origin+'/sw.js'&&nav?.workerStart>0&&
-        !Object.keys(localStorage).some(k=>/^sb-.*-auth-token$/.test(k))&&
-        !document.querySelector('.billing,.bill-paper,a[href^="/formateur/facturation"]')&&
-        !/QA-0001|PRIVATE_FIXTURE_ONLY/.test(document.body.textContent);
-    },previous.time),'Reprise hors ligne incorrecte');
+      return {
+        newPage:performance.timeOrigin!==before&&location.pathname==='/connexion',
+        worker:navigator.serviceWorker.controller?.scriptURL===location.origin+'/sw.js',
+        timed:nav?.workerStart>0,
+        signedOut:!Object.keys(localStorage).some(k=>/^sb-.*-auth-token$/.test(k)),
+        clean:!document.querySelector('.billing,.bill-paper,a[href^="/formateur/facturation"]')&&
+          !/QA-0001|PRIVATE_FIXTURE_ONLY/.test(document.body.textContent),
+      };
+    },previous.time);
+    // At browser startup a worker can handle navigation before the page's
+    // timing origin. In that case use Chrome's direct response attribution.
+    console.error('État Android · nouvel écran, contrôle, chronométrage, réponse du cache, déconnexion, confidentialité',
+      state.newPage,state.worker,state.timed,counts.workerDocument,state.signedOut,state.clean);
+    ensure(state.newPage&&state.signedOut&&state.clean,'Reprise hors ligne incorrecte');
+    ensure(state.worker&&(counts.workerDocument||state.timed),'Service worker non confirmé au démarrage');
     ensure(counts.logins===0&&counts.invoices===0,'Lecture financière au redémarrage');
     network(true);
     ensure(await probe(evaluate)===403,'Serveur non retrouvé après le redémarrage');

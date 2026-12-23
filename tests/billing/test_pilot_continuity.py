@@ -11,7 +11,7 @@ from psycopg.types.json import Jsonb
 
 from cluster import Cluster
 import pilot_continuity
-from pilot_continuity import ArchiveLine, ContinuityPlan, check_continuity
+from pilot_continuity import ArchiveLine, ContinuityPlan, EvidenceLine, check_continuity
 from pilot_readiness import check_readiness
 from pilot_roster import Seat, check_roster
 from pilot_series import SeriesPlan, initialize_series
@@ -137,7 +137,7 @@ class PilotLedger:
         with self.pg.connect(role="authenticated", user=self.seats[slot - 1].account) as conn:
             # Derive the reference from the one owner export, never by
             # querying the live tables again or decoding numbers as floats.
-            bundle, drafts, actions = conn.execute("""
+            bundle, drafts, actions, metadata = conn.execute("""
                 with src as materialized (select billing_api.export_entity(%s) as bundle)
                 select bundle,
                        array(select encode(sha256(convert_to(d::text,'UTF8')),'hex')
@@ -145,7 +145,11 @@ class PilotLedger:
                              where d->>'status'='draft' order by (d->>'id')::uuid),
                        array(select encode(sha256(convert_to(a::text,'UTF8')),'hex')
                              from jsonb_array_elements(bundle->'actions') as history(a)
-                             order by (a->>'id')::uuid)
+                             order by (a->>'id')::uuid),
+                       array(select encode(sha256(convert_to(
+                               jsonb_build_array(e->'name',e->'kind',e->'at')::text,'UTF8')),'hex')
+                             from jsonb_array_elements(bundle->'evidence') as files(e)
+                             order by (e->>'id')::uuid)
                 from src
             """, (opening.entity,)).fetchone()
         hashes = verify_export(bundle, opening.entity)
@@ -154,7 +158,10 @@ class PilotLedger:
         lines = tuple(ArchiveLine(UUID(d["id"]), d["number"], digests[d["id"]],
                                   hashes.get(("pdf_copies", d["id"], None)))
                       for d in sorted(issued, key=lambda row: (len(row["number"]), row["number"])))
-        return ContinuityPlan(opening, lines, expected_next, tuple(drafts), tuple(actions))
+        attachments = sorted(bundle["evidence"], key=lambda row: UUID(row["id"]))
+        evidence = tuple(EvidenceLine(UUID(e["id"]), UUID(e["document_id"]), e["sha256"], meta)
+                         for e, meta in zip(attachments, metadata, strict=True))
+        return ContinuityPlan(opening, lines, expected_next, tuple(drafts), tuple(actions), evidence)
 
     def start_four(self):
         for slot in range(1, 5):
@@ -198,6 +205,7 @@ class PilotContinuityTest(PilotLedger, unittest.TestCase):
         for field, value, reason in (
             ("draft_digests", None, "invalid_inventory"),
             ("action_digests", None, "invalid_inventory"),
+            ("evidence", None, "invalid_inventory"),
             ("draft_digests", ("bad",), "invalid_inventory"),
             ("action_digests", first.action_digests * 2, "invalid_inventory"),
             ("draft_digests", (), "draft_mismatch"),
@@ -318,7 +326,7 @@ class PilotContinuityTest(PilotLedger, unittest.TestCase):
         self.prepare_owner(5)
         self.assertTrue(check_roster(self.pg, self.seats)["ready"])
         self.assertEqual(check_continuity(self.pg, self.seats, plans)["issues"], ["missing_plan:5"])
-        plans.append(ContinuityPlan(self.plans[4], (), "QA-0001", (), ()))
+        plans.append(ContinuityPlan(self.plans[4], (), "QA-0001", (), (), ()))
         result = check_continuity(self.pg, self.seats[::-1], plans[::-1])
         self.assertTrue(result["ready"], result["issues"])
         self.assertEqual(result["summary"]["verified_series"], 5)

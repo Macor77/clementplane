@@ -44,7 +44,7 @@ export async function connect(chrome=false,protectInitially=false){
   const ws=await openPage(chrome);
   const waiting=new Map();
   let seq=0,restricted=protectInitially,leak=false,unexpected=false,external=false,dialogs=0;
-  const counts={access:0,invoices:0,logins:0,logouts:0,visits:0,html:0,scripts:0,errors:0};
+  const counts={access:0,invoices:0,logins:0,logouts:0,visits:0,html:0,scripts:0,errors:0,workerDocument:false};
   await new Promise((ok,fail)=>{
     ws.onopen=ok;
     ws.onerror=()=>fail(new Error('Connexion au navigateur Android impossible'));
@@ -90,7 +90,10 @@ export async function connect(chrome=false,protectInitially=false){
     }
     if(method==='Network.responseReceived'){
       const r=params.response;
-      if(r.url===local+'/connexion'&&params.type==='Document')counts.html=r.status;
+      if(r.url===local+'/connexion'&&params.type==='Document'){
+        counts.html=r.status;
+        counts.workerDocument=r.status===200&&r.fromServiceWorker===true;
+      }
       if(params.type==='Script'&&r.url.startsWith(local+'/assets/')&&r.status===200)counts.scripts++;
       if(!/^https?:/.test(r.url)||r.status<200||r.status>=300)return;
       const url=new URL(r.url);

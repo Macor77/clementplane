@@ -1,6 +1,8 @@
 """Recover a suspended cohort on a second disposable server, then extend it."""
 from contextlib import ExitStack, closing
-from datetime import date
+from dataclasses import replace
+from datetime import date, timedelta
+import json
 import os
 from pathlib import Path
 import secrets
@@ -74,6 +76,71 @@ class PilotRecoveryTest(PilotLedger, unittest.TestCase):
         self.assertTrue(report["ready"], report["issues"])
         self.assertEqual(report["summary"]["verified_series"], len(plans))
 
+    @unittest.skipUnless(os.environ.get("BILLING_TEST_CLAMD"), "Configurer le scanner de recette")
+    def test_suspension_reconciles_evidence_with_its_original_invoice(self):
+        from evidence_lab import worker_connection
+        from scan_lab import ScannerLab
+        from services.billing.evidence import EvidenceGateway
+        from test_auxiliary_files import png
+        from test_evidence_intake import attachment, download
+
+        self.accounts = []
+        with fresh() as (source, conn), ExitStack() as stack:
+            install_on_blank(source, conn)
+            self.initialize_pilot(source)
+            jwt = secrets.token_urlsafe(48)
+            auth_password, rest_password = _service_roles(source)
+            with ExitStack() as signup:
+                self.enrollment = _auth(signup, source, auth_password, jwt, signup=True)
+                self.start_four()
+            self.connect_group(stack, jwt, auth_password, rest_password, (None, "QA-0001"))
+            owner, other = (s["access_token"] for s in self.sessions[:2])
+            entity = str(self.plans[0].entity)
+            self.assertEqual(self.issue_http(owner, entity)["number"], "QA-0002")
+            doc = {"p_entity": entity, "p_document": str(self.draft)}
+            financial(self.api, owner, "/rpc/record_action", {
+                **doc, "p_command": str(uuid4()), "p_kind": "open_case", "p_data": {"type": "dispute"}})
+            original = png(768)
+            payload = attachment(doc, original)
+            with ScannerLab() as scanner:
+                if not scanner.official:
+                    scanner.age = timedelta(hours=1)
+                gateway = EvidenceGateway(self.api, worker_connection(source), scanner.scan)
+                response = gateway.submit("Bearer " + owner, json.dumps(payload).encode())
+                self.assertTrue(response == (200, payload["p_command"]))
+            self.assertTrue(download(self.api, owner, payload) == original)
+            self.assertIsNone(download(self.api, other, payload))
+            plans = [self.record_inventory(i, "QA-0003" if i == 1 else "QA-0002") for i in range(1, 5)]
+            self.set_control(False)
+            self.set_seats(False, 1, 2, 3, 4)
+            self.verify_suspension(plans)
+            first = plans[0]
+            line, = first.evidence
+            self.assertTrue(line.document == self.draft)
+            for entries, error in (
+                ((), "evidence_mismatch"),
+                ((replace(line, document=self.invoice),), "evidence_mismatch"),
+                ((replace(line, sha256="0"*64),), "evidence_mismatch"),
+                ((replace(line, metadata_sha256="0"*64),), "evidence_mismatch"),
+                ((replace(line, document=uuid4()),), "invalid_inventory"),
+                ((line, line), "invalid_inventory"),
+            ):
+                changed = replace(first, evidence=entries)
+                result = check_continuity(self.pg, self.seats, [changed, *plans[1:]])
+                self.assertFalse(result["ready"])
+                self.assertEqual(result["issues"], [error + ":1"])
+                self.assertTrue(all(private not in json.dumps(result) for private in (
+                    str(line.attachment), str(line.document), line.sha256, line.metadata_sha256, payload["p_name"])))
+
+            # Missing original in this disposable database, unchanged action history.
+            with source.connect() as operator:
+                operator.execute("truncate billing.evidence")
+            result = check_continuity(self.pg, self.seats, plans)
+            self.assertEqual(result["issues"], ["evidence_mismatch:1"])
+            with source.connect() as operator:
+                self.assertEqual(operator.execute("select count(*) from billing.export_log").fetchone(), (4,))
+                self.assertEqual(operator.execute("select count(*) from billing.pilot_seats where enabled").fetchone(), (0,))
+
     def test_loss_of_suspended_pilot_then_fifth_owner(self):
         self.accounts = []
         four, five = range(1, 5), range(1, 6)
@@ -113,7 +180,7 @@ class PilotRecoveryTest(PilotLedger, unittest.TestCase):
         with ExitStack() as signup:
             self.enrollment = _auth(signup, self.pg, auth_password, jwt, signup=True)
             self.prepare_owner(5)
-        plans.append(ContinuityPlan(self.plans[4], (), "QA-0001", (), ()))
+        plans.append(ContinuityPlan(self.plans[4], (), "QA-0001", (), (), ()))
         self.verify_suspension(plans)
         with ExitStack() as stack:
             self.connect_group(stack, jwt, auth_password, rest_password, ())

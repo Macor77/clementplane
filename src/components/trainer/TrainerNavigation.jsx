@@ -9,7 +9,7 @@ import { rememberTrainer, trainerStorage } from '../../utils/trainerNavigation';
 
 const base = '/formateur/';
 const documentSharingTab = 'dossier?vue=partager';
-const sectionsFor = billingEnabled => [
+const sectionsFor = (billingEnabled,setup) => [
   { id: 'agenda', title: 'Agenda', tabs: [['Planning','planning'], ['Mes disponibilités','disponibilites?mode=visualiser']] },
   { id: 'missions', title: 'Missions', tabs: [['Propositions reçues','propositions','proposals'], ['Toutes mes missions','missions'], ['Bilans à compléter','bilans','reports'], ['Statistiques','statistiques']] },
   { id: 'of', title: 'Mes OF', tabs: [
@@ -18,7 +18,8 @@ const sectionsFor = billingEnabled => [
     ['Partager mes disponibilités', 'partage-disponibilites'],
   ] },
   { id: 'profil', title: 'Mon profil', mobile: 'Profil', tabs: [['Ma fiche','profil'], ...(enabled ? [['Mes documents','dossier','documents']] : []), ...(billingEnabled ? [['Paramètres','parametres']] : [])] },
-  ...(billingEnabled ? [{id:'billing',title:'Facturation',mobile:'Factures',tabs:[['Factures','facturation'],['Clients','facturation/clients'],['Paramètres de facturation','facturation/parametres']]}] : []),
+  ...(billingEnabled ? [{id:'billing',title:'Facturation',mobile:'Factures',tabs:setup ? [['Mon entreprise','facturation']] :
+    [['Factures','facturation'],['Clients','facturation/clients'],['Paramètres de facturation','facturation/parametres']]}] : []),
   ...(!billingEnabled ? [{id:'settings',title:'Paramètres',tabs:[['Mon compte','parametres']]}] : []),
 ];
 export {default as SectionIcon} from './SectionIcon';
@@ -32,10 +33,10 @@ function activeTab(pathname, search) {
   if (page === 'disponibilites') return 'disponibilites?mode=visualiser';
   return page;
 }
-function useCurrentSection() {
+function useCurrentSection(setup) {
   const { pathname, search } = useLocation();
   const pilot = usePilotScope();
-  const sections = sectionsFor(Boolean(pilot));
+  const sections = sectionsFor(Boolean(pilot) || setup, setup);
   const tab = activeTab(pathname, search);
   const section = sections.find(item => item.tabs.some(link => link[1] === tab)) || sections[0];
   const company = section.id === 'billing' ? issuerQuery(pilot,search) : '';
@@ -48,8 +49,8 @@ function useCounts() {
   const { pending, pendingRows, documentCount } = useTrainerWorkspace();
   return { proposals: pending.length, reports: pendingRows?.length, documents: documentCount };
 }
-export function TrainerMenu({ mobile = false }) {
-  const { section, sections, company } = useCurrentSection();
+export function TrainerMenu({ mobile = false, setup = false }) {
+  const { section, sections, company } = useCurrentSection(setup);
   const counts = useCounts();
   return <nav className={mobile ? 'tn-bottom' : 'tn-menu'} aria-label={mobile ? 'Navigation mobile formateur' : 'Navigation espace formateur'}>
     {sections.map(item => <Link key={item.id} to={base + item.tabs[0][1] + (item.id === 'billing' ? company : '')} aria-current={section.id === item.id ? 'page' : undefined}>
@@ -58,8 +59,8 @@ export function TrainerMenu({ mobile = false }) {
     </Link>)}
   </nav>;
 }
-export function TrainerTabs() {
-  const { tab, section, company } = useCurrentSection();
+export function TrainerTabs({setup = false}) {
+  const { tab, section, company } = useCurrentSection(setup);
   const counts = useCounts();
   if (section.tabs.length < 2) return null;
   return <nav className="tn-tabs" aria-label={'Rubriques ' + section.title}>{section.tabs.map(([label, slug, count]) =>

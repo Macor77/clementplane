@@ -85,7 +85,8 @@ function TrainerShell() {
     signOut,
   } = useAuth();
 
-  const { scope: pilot, paused } = usePilotAccess(session, trainerProfile.id, location.pathname);
+  const { scope: pilot, paused, enrollment, onSubmitted } = usePilotAccess(session, trainerProfile.id, location.pathname);
+  const setup = Boolean(enrollment) && !paused;
   const displayName =
     [profile?.first_name, profile?.last_name]
       .filter(Boolean)
@@ -147,7 +148,7 @@ function TrainerShell() {
           ESPACE FORMATEUR
         </div>
 
-        <TrainerMenu />
+        <TrainerMenu setup={setup} />
 
         <div className="app-sidebar__footer">
           <TrainerNavigationFooter
@@ -165,13 +166,13 @@ function TrainerShell() {
         <TrainerDraftGuard />
         <ProposalBanner />
         <TrainerDiscovery />
-        <TrainerTabs />
+        <TrainerTabs setup={setup} />
         <GoogleCalendarInvitation />
         <Routes>
           {billingEnabled && <Route path="/formateur/facturation/*" element={
-            <PilotScreen scope={pilot} paused={paused} denied={<Navigate replace to="/formateur/planning" />}>
+            <PilotScreen viewKey={enrollment ? 'enrollment' : pilot} paused={paused} denied={<Navigate replace to="/formateur/planning" />}>
               <Suspense fallback={<span role="status">Chargement…</span>}>
-                <BillingPage />
+                <BillingPage enrollment={enrollment} onSubmitted={onSubmitted} />
               </Suspense>
             </PilotScreen>
           } />}
@@ -244,7 +245,7 @@ function TrainerShell() {
         </Routes>
       </main>
       <QuickAdd key={location.key} />
-      <TrainerMenu mobile />
+      <TrainerMenu mobile setup={setup} />
     </div>
     </PilotScope.Provider>
   );

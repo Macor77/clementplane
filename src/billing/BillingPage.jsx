@@ -17,6 +17,7 @@ import DocumentPreview from './DocumentPreview';
 import Delivery from './Delivery';
 import OwnerExport from './OwnerExport';
 import IssuerPicker from './IssuerPicker';
+import EnrollmentForm from './EnrollmentForm';
 
 function Workspace({entity,permission,multiple}) {
   const location=useLocation(),navigate=useNavigate();
@@ -123,7 +124,12 @@ function Workspace({entity,permission,multiple}) {
   </>;
 }
 
-export default function BillingPage(){
+export default function BillingPage({enrollment,onSubmitted}){
+  if(durablePilot&&enrollment)return <EnrollmentForm enrollment={enrollment} onSubmitted={onSubmitted}/>;
+  return <AuthorizedBilling/>;
+}
+
+function AuthorizedBilling(){
   const [entities,setEntities]=useState([]),[error,setError]=useState(''),[loading,setLoading]=useState(true);
   const navigate=useNavigate();
   const {search,pathname,hash}=useLocation();

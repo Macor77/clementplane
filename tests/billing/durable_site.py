@@ -6,6 +6,7 @@ from uuid import uuid4
 import psycopg
 from psycopg.types.json import Jsonb
 from private_site import PrivateSite, run
+from durable_continuity import check as verify_continuity
 
 from supabase.operations.pilot.package import package
 
@@ -21,7 +22,8 @@ class Handler(PrivateSite):
             if self.headers.get("Accept-Profile", "public") != "public" or self.headers.get(
                     "Content-Profile", "public") != "public":
                 return False
-            if self.path in {"/rest/v1/rpc/trainer_billing_access", "/rest/v1/rpc/trainer_billing"}:
+            if self.path in {"/rest/v1/rpc/trainer_billing_access", "/rest/v1/rpc/trainer_billing",
+                             "/rest/v1/rpc/trainer_billing_enrollment"}:
                 return self.command == "POST" and self.headers.get_content_type() == "application/json"
         return super().allowed()
 
@@ -69,47 +71,113 @@ def prepare(pg):
                "Pilot must be closed at installation")
         ensure(not conn.execute("select from trainer_billing.pilot_seats").fetchall(), "Unexpected enrollment")
         ensure(not conn.execute("""select from pg_proc where pronamespace='trainer_billing'::regnamespace
-                and proname in ('stage_owner','seat_access')
+                and proname in ('stage_owner','seat_access','offer_setup','approve_setup')
                 and (prosecdef or has_function_privilege('authenticated',oid,'execute')
                     or has_function_privilege('trainer_billing_writer',oid,'execute'))""").fetchall(),
                "Unexpected operator grants")
         ensure(not conn.execute("""select from pg_class where relnamespace='trainer_billing'::regnamespace
                 and relkind='r' and not relrowsecurity""").fetchall(), "Missing row security")
         ensure(not conn.execute("""select from pg_proc where pronamespace='public'::regnamespace
-            and proname in ('trainer_billing','trainer_billing_access')
+            and proname in ('trainer_billing','trainer_billing_access','trainer_billing_enrollment')
             and (prosecdef or has_function_privilege('anon',oid,'execute')
                  or has_function_privilege('service_role',oid,'execute'))""").fetchall(), "Public API privileges")
         ensure(not conn.execute("""select from pg_class where relnamespace='trainer_billing'::regnamespace
               and relkind='r' and has_table_privilege('authenticated',oid,'select,insert,update,delete')
               """).fetchall(), "Direct client privileges")
-        roster = []
-        for slot, name in enumerate(("alex", "sam"), 1):
-            user, trainer = conn.execute("""select u.id,t.id from auth.users u join public.trainers t
-                on t.user_id=u.id where u.email=%s""", (name+"-test@example.invalid",)).fetchone()
-            statement = "select trainer_billing.stage_owner(%s,%s,%s,%s,%s,'Avenue du test')"
-            params = (slot, user, trainer, f"{slot:09}", "Entreprise fictive "+str(slot))
-            entity, = conn.execute(statement, params).fetchone()
-            ensure(conn.execute(statement, params).fetchone() == (entity,), "Duplicate admission")
-            roster.append((slot, user, entity))
-        try:
-            with conn.transaction():
-                conn.execute("select trainer_billing.seat_access(%s,%s,%s,true)",
-                             (1, roster[0][1], roster[1][2]))
-        except psycopg.errors.RaiseException as exc:
-            ensure(exc.diag.message_primary == "PILOT_SEAT_MISMATCH", "Unexpected seat error")
-        else:
-            raise RuntimeError("Cross-issuer admission")
-        conn.execute("update trainer_billing.pilot_control set enabled=true")
+        (user, trainer), (other, profile) = conn.execute("""select u.id,t.id from auth.users u
+            join public.trainers t on t.user_id=u.id where u.email in
+            ('alex-test@example.invalid','sam-test@example.invalid') order by u.email""").fetchall()
+        identity = (1, user, trainer)
+        offer = "select trainer_billing.offer_setup(%s,%s,%s)"
+        stage = "select trainer_billing.stage_owner(%s,%s,%s,%s,%s,'Avenue du test')"
+        reject(conn, offer, (1, user, profile), "PILOT_IDENTITY_REQUIRED")
+        conn.execute(offer, identity)
+        conn.execute(offer, identity)
+        reject(conn, offer, (1, other, profile), "PILOT_EXISTING_ALLOCATION")
+        reject(conn, stage, (1, user, trainer, '000000018', 'Reserved'), "PILOT_EXISTING_ALLOCATION")
+        params = (2, other, profile, '000000026', 'Entreprise fictive 2')
+        entity, = conn.execute(stage, params).fetchone()
+        ensure(conn.execute(stage, params).fetchone() == (entity,), "Duplicate admission")
     with pg.connect(role="authenticated", user=user) as conn:
-        ensure(not access(conn), "Inactive seat")
+        ensure(not access(conn) and enrollment(conn) is None, "Premature invitation")
     with pg.connect(role="postgres") as conn:
-        for entry in roster:
-            conn.execute("select trainer_billing.seat_access(%s,%s,%s,true)", entry)
+        conn.execute("update trainer_billing.pilot_control set enabled=true")
+    with pg.connect(role="authenticated", user=other) as conn:
+        ensure(not access(conn) and enrollment(conn) is None, "Inactive seat")
+        ensure(enrollment(conn, "submit", {}) is None, "Other identity can apply")
+    with pg.connect(role="postgres") as conn:
+        conn.execute("select trainer_billing.seat_access(2,%s,%s,true)", (other, entity))
     print("PASS pilote · installation fermée, aucune inscription implicite, droits directs refusés", flush=True)
+
+
+def reject(conn, sql, params, reason):
+    try:
+        with conn.transaction():
+            conn.execute(sql, params)
+    except psycopg.errors.RaiseException as exc:
+        ensure(exc.diag.message_primary == reason, "Unexpected rejection")
+    else:
+        raise RuntimeError("Missing rejection " + reason)
+
+
+SETUP = "select public.trainer_billing_enrollment(%s,%s)"
+
+
+def enrollment(conn, action="status", data=None):
+    return conn.execute(SETUP, (action, Jsonb(data or {}))).fetchone()[0]
+
+
+def onboarding(pg, browser):
+    approve = "select trainer_billing.approve_setup(%s,%s,%s,%s)"
+    review = "select revision from trainer_billing.setup_requests where slot=1"
+    with pg.connect(role="postgres") as conn:
+        user, trainer = conn.execute("select user_id,trainer_id from trainer_billing.setup_requests").fetchone()
+        second, = conn.execute("select id from trainer_billing.entities").fetchone()
+    identity = (1, user, trainer)
+    actor = {"account_id": str(user), "trainer_id": str(trainer)}
+    with pg.connect(role="authenticated", user=user, aal="aal1") as conn:
+        ensure(enrollment(conn) == dict(actor, state="invited"), "Invitation missing")
+        claim = dict(actor, siren="000000026", legal_name="Entreprise déclarée", address="Adresse fictive")
+        for patch in ({"siren": "000000000"}, {"siren": "000000019"}, {"legal_name": " "},
+                      {"account_id": str(uuid4())}, {"trainer_id": str(uuid4())}, {"role": "owner"}):
+            reject(conn, SETUP, ("submit", Jsonb({**claim, **patch})), "BILLING_INVALID_SETUP")
+        pending = enrollment(conn, "submit", claim)
+        ensure(pending == dict(claim, state="pending") and not access(conn), "Duplicate issuer leak")
+        refused(conn, "workspace", {"p_entity": str(second)})
+    with pg.connect(role="postgres") as conn:
+        old, = conn.execute(review).fetchone()
+        reject(conn, approve, (*identity, old), "PILOT_EXISTING_ALLOCATION")
+        ensure(conn.execute(review).fetchone() == (old,), "Lost request on conflict")
+    with pg.connect(role="authenticated", user=user) as conn:
+        corrected = enrollment(conn, "submit", dict(claim, siren="000 000 034"))
+        ensure(corrected["siren"] == "000000034", "Correction failed")
+    with pg.connect(role="postgres") as conn:
+        reject(conn, approve, (*identity, old), "PILOT_SETUP_CHANGED")
+        conn.execute("delete from trainer_billing.setup_requests where slot=1 and user_id=%s and trainer_id=%s",
+                     (user, trainer))
+    with pg.connect(role="authenticated", user=user) as conn:
+        ensure(enrollment(conn, "submit", claim) is None and not access(conn), "Revoked invitation")
+    with pg.connect(role="postgres") as conn:
+        conn.execute("select trainer_billing.offer_setup(%s,%s,%s)", identity)
+    browser("enroll")
+    with pg.connect(role="authenticated", user=user) as conn:
+        ensure(not access(conn) and enrollment(conn) == dict(actor, state="pending", siren="000000018",
+               legal_name="Entreprise fictive 1", address="Avenue du test"), "Missing declaration")
+    with pg.connect(role="postgres") as conn:
+        revision, = conn.execute(review).fetchone()
+        entity, = conn.execute(approve, (*identity, revision)).fetchone()
+        reject(conn, approve, (*identity, revision), "PILOT_SETUP_CHANGED")
+        reject(conn, "select trainer_billing.seat_access(1,%s,%s,true)", (user, second), "PILOT_SEAT_MISMATCH")
+    with pg.connect(role="authenticated", user=user) as conn:
+        ensure(enrollment(conn) is None and not access(conn), "Approval activated a seat")
+    with pg.connect(role="postgres") as conn:
+        conn.execute("select trainer_billing.seat_access(1,%s,%s,true)", (user, entity))
+    print("PASS pilote · demande personnelle, révision, doublon, retrait et activation distincte", flush=True)
 
 
 def exercise(backend, browser):
     pg = backend._pg
+    onboarding(pg, browser)
     with pg.connect() as conn:
         first, second = conn.execute("""select s.user_id,m.entity_id from trainer_billing.pilot_seats s
             join trainer_billing.memberships m using(user_id) order by slot""").fetchall()
@@ -122,7 +190,7 @@ def exercise(backend, browser):
             refused(conn, name, args)
         settings = {**args, "p_kind": "settings", "p_document": None, "p_command": str(uuid4()),
                     "p_data": {"id": str(entity), "revision": 0, "name": "Entreprise fictive 1",
-                               "siren": "000000001", "address": "Avenue du test", "terms": "30 jours", "days": 30}}
+                               "siren": "000000018", "address": "Avenue du test", "terms": "30 jours", "days": 30}}
         refused(conn, "record_action", settings)
     with pg.connect(role="authenticated", user=user) as conn:
         saved = api(conn, "record_action", settings)
@@ -186,6 +254,7 @@ def exercise(backend, browser):
         api(conn, "discard_draft", {**args, "p_document": linked["p_document"],
                                    "p_command": str(uuid4()), "p_revision": 1})
         ensure(api(conn, "draft_for_mission", query_link) is None, "Stale reservation")
+    verify_continuity(pg)
     print("PASS pilote · une seule réservation par mission, libération après retrait du brouillon")
     print("PASS pilote · clients et brouillons cloisonnés, suspension et reprise, doublons et conflits refusés")
 

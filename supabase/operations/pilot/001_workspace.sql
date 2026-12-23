@@ -504,4 +504,3 @@ return trainer_billing.dispatch(p_action,p_args);
 revoke all on function public.trainer_billing_access(), public.trainer_billing(text,jsonb)
   from public,anon,authenticated,service_role;
 grant execute on function public.trainer_billing_access(), public.trainer_billing(text,jsonb) to authenticated;
-revoke trainer_billing_writer from current_user;

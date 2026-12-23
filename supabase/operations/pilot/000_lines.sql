@@ -1,4 +1,4 @@
--- First part of the durable pilot. Install 000, 001 and 002 together in
+-- First part of the durable pilot. Install all package.py parts together in
 -- a single reviewed transaction. Never install a fixture on this target.
 -- Fail on any existing installation or conflicting application names.
 do $preflight$
@@ -9,7 +9,7 @@ begin
      or to_regprocedure('auth.jwt()') is null
      or exists (select from pg_roles where rolname='trainer_billing_writer')
      or exists (select from pg_proc where pronamespace='public'::regnamespace
-                and proname in ('trainer_billing','trainer_billing_access')) then
+                and proname in ('trainer_billing','trainer_billing_access','trainer_billing_enrollment')) then
     raise exception 'PILOT_INSTALLATION_CONFLICT';
   end if;
 end $preflight$;

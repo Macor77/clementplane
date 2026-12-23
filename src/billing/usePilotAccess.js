@@ -1,4 +1,4 @@
-import {createContext, useContext, useEffect, useState} from 'react';
+import {createContext, useContext, useEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {supabase} from '../lib/supabaseClient';
 import {billingEnabled,durablePilot} from './config';
@@ -30,12 +30,30 @@ function readScope(rows,accountId,trainerId){
   return JSON.stringify(rows.map(row=>[row.entity_id,row.permission]));
 }
 
+// An invitation never goes into PilotScope. Like grants it must belong to
+// the mounted identity, even when another tab has switched accounts.
+export function readEnrollment({status,error,data},accountId,trainerId){
+  if(status!==200||error||data?.account_id!==accountId||data?.trainer_id!==trainerId)return null;
+  const identity={account_id:accountId,trainer_id:trainerId};
+  if(data.state==='invited')return {...identity,state:'invited'};
+  const {siren,legal_name,address}=data;
+  if(data.state!=='pending'||typeof siren!=='string'||!/^\d{9}$/.test(siren)||
+     typeof legal_name!=='string'||!legal_name.trim()||typeof address!=='string'||!address.trim())return null;
+  return {...identity,state:'pending',siren,legal_name,address};
+}
+
 // undefined while checking a direct link, null for a denied or failed check.
 // TrainerWorkspace is keyed by account, trainer and sign-in session.
 export function usePilotAccess(session,trainerId,pathname){
   const accountId=session?.user?.id,expiresAt=billingEnabled?pilotDeadline(session):0;
   const [paused,setPaused]=useState(false);
   const [scope,setScope]=useState(undefined);
+  const [enrollment,setEnrollment]=useState(null);
+  const saved=useRef(0);
+  function onSubmitted(value){
+    saved.current++;
+    setEnrollment(previous=>previous?value:null);
+  }
   const billingRoute=/^\/formateur\/facturation(?:\/|$)/.test(pathname);
   const eligible=!!(billingEnabled&&accountId&&trainerId&&expiresAt);
   useEffect(()=>{
@@ -51,29 +69,40 @@ export function usePilotAccess(session,trainerId,pathname){
     function deny(){
       cancel();
       setScope(null);
+      setEnrollment(null);
       setPaused(false);
     }
     async function refresh(){
       if(!valid()){if(active&&!suspended)deny();return;}
       cancel();
       if(document.visibilityState!=='visible'){setPaused(true);return;}
-      const request={controller:new AbortController()};
+      const request={controller:new AbortController(),saved:saved.current};
       current=request;
       request.timer=setTimeout(()=>{if(current===request)deny();},6000);
-      let next=null;
+      let next=null,invitation=null;
       try{
         const access=durablePilot?supabase.rpc('trainer_billing_access',{}):
           supabase.schema('billing_api').from('pilot_access')
             .select('account_id,trainer_id,entity_id,permission').order('entity_id');
         const {status,error,data}=await access.abortSignal(request.controller.signal);
-        if(status===200&&!error)next=readScope(data,accountId,trainerId);
+        if(status===200&&!error){
+          next=readScope(data,accountId,trainerId);
+          if(durablePilot&&Array.isArray(data)&&data.length===0&&valid()&&current===request){
+            const result=await supabase.rpc('trainer_billing_enrollment',{p_action:'status',p_args:{}})
+              .abortSignal(request.controller.signal);
+            invitation=readEnrollment(result,accountId,trainerId);
+          }
+        }
       }catch{ /* A failed check cannot grant or extend access. */ }
       if(!active||current!==request)return;
       clearTimeout(request.timer);
       current=null;
       if(!valid()){deny();return;}
       if(document.visibilityState!=='visible'){setPaused(true);return;}
+      // Discard a poll started before a successful submission.
+      if(request.saved!==saved.current){refresh();return;}
       setScope(next);
+      setEnrollment(invitation);
       setPaused(false);
     }
     function visible(){
@@ -90,7 +119,7 @@ export function usePilotAccess(session,trainerId,pathname){
       suspended=true;
       cancel();
       // Remove the page and its loaded data before a back/forward cache snapshot.
-      flushSync(()=>setScope(undefined));
+      flushSync(()=>{setScope(undefined);setEnrollment(null);});
     }
     function show(event){
       if(event.persisted||suspended){suspended=false;refresh();}
@@ -118,5 +147,6 @@ export function usePilotAccess(session,trainerId,pathname){
     };
   },[eligible,accountId,trainerId,expiresAt,billingRoute]);
   const current=eligible&&Date.now()<expiresAt;
-  return {scope:current?scope:null,paused:current&&paused};
+  return {scope:current?scope:null,paused:current&&paused,
+    enrollment:current&&scope===null?enrollment:null,onSubmitted};
 }

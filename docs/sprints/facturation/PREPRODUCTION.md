@@ -13,6 +13,16 @@ Le déploiement Vercel de production vérifié le 23 décembre pointe sur `2f19b
 
 Les trois identités sont des témoins techniques fictifs. Un seul volontaire suffit pour démarrer le futur pilote. La [recette HTTP locale](../../../tests/billing/test_preproduction.py) exerce aussi les écritures sur la base jetable. L’hébergement dédié, son contrôle sur HTTPS, le raccordement des services privés et l’accord d’ouverture restent distincts de cette simulation. La sonde livrée n’a pas de cible distante et le navigateur de recette reste limité à la boucle locale.
 
+## Connexion en HTTPS sur une machine isolée
+
+Le [scénario de connexion privée](../../../tests/billing/private_site.py) lance une copie de Clementplane dans Chromium au format mobile. Il utilise un certificat temporaire de boucle locale, deux comptes inventés, Auth, PostgREST et une base réinitialisée à chaque exécution. Le navigateur vérifie la clé du certificat de cet essai. La vérification HTTP indépendante contrôle également le certificat et son adresse. Aucun certificat n’est installé sur un appareil.
+
+Le [contrôle automatisé](../../../.github/workflows/billing-foundation.yml) exécute ce scénario dans un conteneur sans réseau extérieur. Le formulaire de connexion reste celui de l’application. La passerelle limite les routes aux lectures requises et à la gestion de session. Les raccourcis du banc téléphonique, les inscriptions, les envois et les modifications de factures sont interdits. La page et ses réponses doivent interdire la mise en cache. Ce parcours n’installe aucun service worker.
+
+Le premier titulaire doit retrouver la facture fictive QA-0001 de 480 € TTC. Après sa déconnexion, le second compte doit retrouver l’agenda en revenant dans l’historique ou en ouvrant le lien de la pièce. Le dernier essai ouvre ce lien sans session. Le contrôle final exige deux comptes, une pièce, zéro courriel et zéro transmission. Le seul événement de mission créé par le scénario initial doit rester en attente avec zéro tentative.
+
+Cette vérification reste locale. Le programme ne publie aucun port et ne reçoit ni adresse distante ni identifiant humain. L’accès depuis Internet, le filtrage de l’hébergeur et le certificat de la future cible restent à vérifier séparément.
+
 ## Restauration après évolution des missions · essai local du 22 décembre 2026
 
 Le [générateur](../../../tests/billing/preview_install.py) vérifie les 28 définitions de déclencheurs du [socle](../../../tests/billing/replay/preview_triggers.txt). La migration `20261222073500_close_obsolete_revalidations.sql` impose en plus le déclencheur `guard_mission_revalidation`. L’installation et la reprise comparent aussi les définitions actives de la base avec la liste attendue avant de valider la transaction. Un remplacement à nombre constant, un ajout inconnu ou une absence entraîne un refus.

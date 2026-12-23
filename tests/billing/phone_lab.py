@@ -120,7 +120,7 @@ class App(BaseHTTPRequestHandler):
 
     def handle_lab(self):
         srv = self.server
-        if self.headers.get_all("Host") != [srv.origin[7:]] or self.headers.get("Transfer-Encoding"):
+        if self.headers.get_all("Host") != [urlsplit(srv.origin).netloc] or self.headers.get("Transfer-Encoding"):
             return self.send(403)
         if self.headers.get("Sec-Fetch-Site", "none") not in ("same-origin", "none"):
             return self.send(403)

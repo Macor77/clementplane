@@ -5,10 +5,12 @@ import react from '@vitejs/plugin-react';
 import {VitePWA} from 'vite-plugin-pwa';
 import {PWA_OPTIONS} from '../../pwa.config.js';
 
-const [origin, outDir] = process.argv.slice(2);
-assert.match(origin, /^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/);
+const [origin, outDir, mode] = process.argv.slice(2);
+const privateSite=mode==='private-https';
+assert.ok(privateSite||mode===undefined);
+assert.match(origin, privateSite ? /^https:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/ : /^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/);
 assert.equal(new URL(origin).origin, origin);
-assert.ok(outDir && outDir.endsWith('/phone-site'));
+assert.ok(outDir && outDir.endsWith(privateSite?'/private-site':'/phone-site'));
 const env = {
   VITE_SUPABASE_URL: origin, VITE_SUPABASE_ANON_KEY: 'phone-lab-public',
   VITE_BILLING_FIXTURE: 'true', VITE_BILLING_DIRECTORY_MODE: 'recorded',
@@ -38,6 +40,7 @@ const lab = {
   transform(code,id){
     // The usual preview instructions point to production. Keep the exercise local.
     if(id.endsWith('/src/components/pwa/PwaManager.jsx')){
+      if(privateSite)return 'export default function PwaManager(){return null}';
       assert.ok(code.includes('showInstallHint && !needRefresh'));
       // Only this disposable build lets Chrome offer its native install action.
       const hook="window.addEventListener('beforeinstallprompt', handleInstallPrompt);";
@@ -46,7 +49,7 @@ const lab = {
     }
     if(id.endsWith('/src/pages/trainer/TrainerSettings.jsx')){
       const local=code.replace(/<details><summary>Instructions d’installation<\/summary>.*?<\/details>/,
-        '<p>Pour cet essai, utilise le menu de Chrome sur ce téléphone.</p>');
+        privateSite?'':'<p>Pour cet essai, utilise le menu de Chrome sur ce téléphone.</p>');
       assert.ok(!local.includes('href={OFFICIAL_APP_URL}'));
       return local;
     }
@@ -55,6 +58,13 @@ const lab = {
     const end=code.indexOf('{error ? (',start);
     const footer=code.indexOf('</form>',end);
     assert.ok(start>0 && end>start && footer>end);
+    if(privateSite){
+      const login=(code.slice(0,start)+'<p className="auth-muted">Utilise uniquement le compte fictif attribué à ce test.</p>'+
+        code.slice(end,footer)+'</form></div></div>);}')
+        .replace(/<div className="auth-form__helper">[\s\S]*?<\/div>/,'');
+      assert.ok(login.includes('await supabase.auth.signInWithPassword({')&&!login.includes('<Link'));
+      return login;
+    }
     const result = (code.slice(0,start)+welcome+code.slice(end,footer)+'</form></div></div>);}')
       .replace('async (event) =>', 'async (event, testAccount) =>')
       .replace('await supabase.auth.signInWithPassword({',`await supabase.auth.signInWithPassword(
@@ -80,7 +90,8 @@ const lab = {
 await build({
   configFile:false,envFile:false,envPrefix:[],logLevel:'error',
   define:Object.fromEntries(Object.entries(env).map(([k,v])=>['import.meta.env.'+k,JSON.stringify(v)])),
-  plugins:[lab,react(),VitePWA({...PWA_OPTIONS,manifest:{...PWA_OPTIONS.manifest,
+  publicDir:privateSite?false:'public',
+  plugins:[lab,react(),!privateSite&&VitePWA({...PWA_OPTIONS,manifest:{...PWA_OPTIONS.manifest,
     name:'Clementplane · Essai local',short_name:'CP Essai',start_url:'/connexion'},
     workbox:{...PWA_OPTIONS.workbox,navigateFallbackDenylist:[...PWA_OPTIONS.workbox.navigateFallbackDenylist,
       /^\/(?:__lab|auth|rest|functions)(?:\/|$)/]}})],

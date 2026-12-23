@@ -21,7 +21,8 @@ function start(step){
   lastStatus='';
 }
 const mobile=process.argv[2]!=='desktop';
-const mode=mobile?'mobile':'ordinateur';
+const privateSite=process.argv[2]==='private-https';
+const mode=privateSite?'HTTPS local':mobile?'mobile':'ordinateur';
 function pass(label){console.log('PASS '+mode+' · '+label);}
 
 async function checkExport(download,invoice){
@@ -41,10 +42,11 @@ async function checkExport(download,invoice){
     await download.delete();
   }
 }
-try{
+async function exercise(){
   const base=process.env.CP_LAB_ORIGIN;
   const origin=new URL(base);
-  check(origin.origin===base&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(base),'origine locale attendue');
+  check(origin.origin===base&&origin.hostname==='127.0.0.1'&&origin.port&&
+    origin.protocol===(privateSite?'https:':'http:'),'origine locale attendue');
   const viaRelay=process.argv[2]==='relay';
   const accounts=viaRelay?['alex','sam'].map(name=>({email:name+'-test@example.invalid'})):
     JSON.parse(process.env.CP_LAB_ACCOUNTS);
@@ -53,9 +55,15 @@ try{
     a=>typeof a.email==='string'&&/^[^\s@]+@example\.invalid$/i.test(a.email)&&
        (viaRelay||typeof a.password==='string'&&a.password.length>0))&&accounts[0].email!==accounts[1].email,
        'deux identifiants fictifs distincts attendus');
+  const args=['--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'];
+  if(privateSite){
+    const pin=process.env.CP_TEST_SPKI;
+    check(/^[A-Za-z0-9+/]{43}=$/.test(pin),'certificat éphémère absent');
+    args.push('--ignore-certificate-errors-spki-list='+pin);
+  }
   browser=await chromium.launch({
     executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined,
-    args:['--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+    args,
   });
   const context=await browser.newContext({
     serviceWorkers:'allow',isMobile:mobile,hasTouch:mobile,viewport:mobile?{width:390,height:844}:{width:1440,height:940},locale:'fr-FR',
@@ -89,6 +97,7 @@ try{
   context.on('response',res=>{
     const url=new URL(res.url());
     if(url.origin!==base)return;
+    if(privateSite&&res.headers()['cache-control']!=='private, no-store')unexpected++;
     if(!res.ok()&&res.status()>=400){
       const label=url.pathname.match(/^\/(?:auth|rest)\/v1\/(?:rpc\/)?([a-z0-9_]+)$/)?.[1];
       if(label)lastStatus=' ('+label+' HTTP '+res.status()+')';
@@ -108,6 +117,11 @@ try{
     check(!unexpected,'appel financier hors pilote');
   };
   const cleanCaches=async()=>{
+    if(privateSite){
+      check(await page.evaluate(async()=>!(await caches.keys()).length&&
+        !(await navigator.serviceWorker.getRegistrations()).length),'cache ou installation inattendue');
+      return;
+    }
     const result=await page.evaluate(async()=>{
       let installed=false,privateEntry=false;
       for(const name of await caches.keys()){
@@ -129,7 +143,7 @@ try{
   const signIn=async index=>{
     const account=accounts[index];
     await ui(login).toBeVisible();
-    const form=index===0&&!viaRelay;
+    const form=privateSite||(index===0&&!viaRelay);
     if(form){
       await login.locator('input[type=email]').fill(account.email);
       await login.locator('input[autocomplete=current-password]').fill(account.password);
@@ -170,38 +184,47 @@ try{
     await noLeak();
     forbid=true;
   };
-  start('installation du service worker');
+  start('ouverture de la connexion');
   await page.goto(base+'/connexion');
   await ui(login).toBeVisible();
-  await ui.poll(()=>page.evaluate(async()=>(await navigator.serviceWorker.getRegistration())?.active?.state),
-    {timeout:30000}).toBe('activated');
-  start('configuration de CP Essai');
-  const manifestUrl=await page.locator('link[rel=manifest]').evaluate(el=>el.href);
-  check(manifestUrl===base+'/manifest.webmanifest','manifeste local absent');
-  const manifest=await page.evaluate(async url=>(await fetch(url)).json(),manifestUrl);
-  check(manifest.name==='Clementplane · Essai local'&&manifest.short_name==='CP Essai'&&
-    manifest.scope==='/'&&manifest.display==='standalone'&&manifest.start_url==='/connexion',
-    'nom, périmètre ou lancement incorrect');
-  for(const [size,purpose] of [[192,'any'],[512,'any'],[512,'maskable']]){
-    const icon=manifest.icons.find(i=>i.type==='image/png'&&i.sizes===size+'x'+size&&i.purpose===purpose);
-    check(icon&&new URL(icon.src,base).origin===base,'icône locale absente');
-    const loaded=await page.evaluate(async ({src,size})=>{
-      const image=new Image();
-      image.src=src;
-      await image.decode();
-      return image.naturalWidth===size&&image.naturalHeight===size;
-    },{src:icon.src,size});
-    check(loaded,'dimensions incorrectes de l’icône');
+  if(privateSite){
+    check(await page.evaluate(()=>window.isSecureContext&&location.protocol==='https:'),'contexte HTTPS absent');
+    await ui(page.getByRole('button',{name:demo})).toHaveCount(0);
+    await ui(page.locator('a,link[rel=manifest]')).toHaveCount(0);
+    await cleanCaches();
+    pass('connexion sans raccourci de démonstration ni installation');
+  }else{
+    start('installation du service worker');
+    await ui.poll(()=>page.evaluate(async()=>(await navigator.serviceWorker.getRegistration())?.active?.state),
+      {timeout:30000}).toBe('activated');
+    start('configuration de CP Essai');
+    const manifestUrl=await page.locator('link[rel=manifest]').evaluate(el=>el.href);
+    check(manifestUrl===base+'/manifest.webmanifest','manifeste local absent');
+    const manifest=await page.evaluate(async url=>(await fetch(url)).json(),manifestUrl);
+    check(manifest.name==='Clementplane · Essai local'&&manifest.short_name==='CP Essai'&&
+      manifest.scope==='/'&&manifest.display==='standalone'&&manifest.start_url==='/connexion',
+      'nom, périmètre ou lancement incorrect');
+    for(const [size,purpose] of [[192,'any'],[512,'any'],[512,'maskable']]){
+      const icon=manifest.icons.find(i=>i.type==='image/png'&&i.sizes===size+'x'+size&&i.purpose===purpose);
+      check(icon&&new URL(icon.src,base).origin===base,'icône locale absente');
+      const loaded=await page.evaluate(async ({src,size})=>{
+        const image=new Image();
+        image.src=src;
+        await image.decode();
+        return image.naturalWidth===size&&image.naturalHeight===size;
+      },{src:icon.src,size});
+      check(loaded,'dimensions incorrectes de l’icône');
+    }
+    const shell=await page.goto(base+manifest.start_url);
+    check(shell?.fromServiceWorker(),'le service worker ne sert pas la navigation');
+    await ui(login).toBeVisible();
+    await ui(page.getByText('Essai local · Données fictives',{exact:true})).toBeVisible();
+    check(await page.evaluate(()=>window.dispatchEvent(new Event('beforeinstallprompt',{cancelable:true}))),
+      'invitation native annulée par le banc de test');
+    check(await page.evaluate(()=>navigator.serviceWorker.controller?.scriptURL)===base+'/sw.js','worker hors de contrôle');
+    await cleanCaches();
+    pass('CP Essai, icônes et lancement par le service worker vérifiés, cache sans données privées');
   }
-  const shell=await page.goto(base+manifest.start_url);
-  check(shell?.fromServiceWorker(),'le service worker ne sert pas la navigation');
-  await ui(login).toBeVisible();
-  await ui(page.getByText('Essai local · Données fictives',{exact:true})).toBeVisible();
-  check(await page.evaluate(()=>window.dispatchEvent(new Event('beforeinstallprompt',{cancelable:true}))),
-    'invitation native annulée par le banc de test');
-  check(await page.evaluate(()=>navigator.serviceWorker.controller?.scriptURL)===base+'/sw.js','worker hors de contrôle');
-  await cleanCaches();
-  pass('CP Essai, icônes et lancement par le service worker vérifiés, cache sans données privées');
 
   start('connexion du pilote');
   await signIn(0);
@@ -211,6 +234,7 @@ try{
   await page.getByRole('button',{name:'Voir la facture et le PDF'}).click();
   const paper=page.locator('.bill-paper');
   await ui(paper).toContainText('QA-0001');
+  if(privateSite)await ui(paper.locator('dd.bill-grand')).toHaveText(/480,00\s*€/);
   await ui(paper).not.toContainText('PRIVATE_FIXTURE_ONLY');
   const invoiceURL=page.url(),parsed=new URL(invoiceURL);
   check(list>0&&parsed.origin===base&&parsed.pathname==='/formateur/facturation'&&
@@ -221,7 +245,7 @@ try{
   start('déconnexion du pilote');
   await signOut(true);
   pass('déconnexion confirmée, session retirée');
-  start('connexion de Sam via le bouton de démonstration');
+  start('connexion du deuxième compte');
   await signIn(1);
   await noLeak();
   pass('compte non pilote connecté sans accès à la facturation');
@@ -261,6 +285,17 @@ try{
   await signOut(false);
   await cleanCaches();
   pass('les deux sessions sont fermées');
+  if(privateSite){
+    await page.goto(invoiceURL);
+    await ui(page).toHaveURL(base+'/connexion');
+    await ui(login).toBeVisible();
+    await checkSession(null);
+    await noLeak();
+    await cleanCaches();
+    check(jsErrors===0&&external===0&&unexpected===0,'erreur de page, requête externe ou en-têtes incorrects');
+    pass('lien privé sans session refusé, aucune requête externe, réponses non stockables');
+    return;
+  }
 
   // A deliberately opened private link still carries its own destination.
   // Never reuse the previous session or read the document before sign-in.
@@ -384,6 +419,10 @@ try{
   check(discarded,'aucune confirmation avant abandon de la saisie');
   check(jsErrors===0&&external===0,'erreur de page ou demande externe');
   pass('second facteur validé, export unique de QA-0001 relu puis supprimé et session fermée');
+}
+
+try {
+  await exercise();
 } catch {
   // Avoid Playwright logs, form values, URLs, screenshots or tokens in CI.
   console.error('ÉCHEC '+mode+' · '+stage+' · '+problem+lastStatus);

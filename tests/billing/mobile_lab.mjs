@@ -8,7 +8,7 @@ const {chromium,expect}=createRequire(resolve('package.json'))('@playwright/test
 const ui=expect.configure({timeout:15000});
 const hidden='.billing,.bill-paper,a[href^="/formateur/facturation"]';
 const demo=/^Essayer avec (?:Alex|Sam)$/;
-const privateText=/QA-0001|PRIVATE_FIXTURE_ONLY/;
+const privateText=/QA-0001|PRIVATE_FIXTURE_ONLY|preuve-recette\.png/;
 const here='/formateur/planning';
 const endpoint='/rest/v1/pilot_access';
 let browser,stage='configuration',problem='échec de vérification',lastStatus='';
@@ -44,6 +44,55 @@ async function checkExport(download,invoice){
     await download.delete();
   }
 }
+async function checkIntake(page,base){
+  const {readFile,writeFile}=await import('node:fs/promises');
+  const {existsSync}=await import('node:fs');
+  const original=await readFile(resolve(process.env.HOME,'original.png'));
+  const marker=await readFile(resolve(process.env.HOME,'marker.png'));
+  const card=page.locator('section.bill-card').filter({has:page.getByRole('heading',{name:'Justificatifs',exact:true})});
+  const input=card.locator('input[type=file]');
+  const attach=card.getByRole('button',{name:'Joindre le justificatif'});
+  const downloads=card.getByRole('button',{name:/^Télécharger /});
+  const send=async expected=>{
+    const [reply]=await Promise.all([
+      page.waitForResponse(r=>r.url()===base+'/rest/v1/rpc/store_evidence'&&r.request().method()==='POST'),
+      attach.click(),
+    ]);
+    check(reply.status()===expected,'réponse inattendue du dépôt');
+    return reply.request().postDataJSON().p_command;
+  };
+  start('justificatif pendant la panne du validateur');
+  await input.setInputFiles({name:'preuve-recette.png',mimeType:'image/png',buffer:original});
+  const command=await send(503);
+  await ui(card.getByRole('alert')).toHaveText(/indisponible.*Aucun justificatif enregistré.*Réessaie/);
+  await ui(input).toHaveValue(/preuve-recette\.png$/);
+  await ui(attach).toBeEnabled();
+  await ui(downloads).toHaveCount(0);
+  pass('analyse indisponible, sélection conservée et aucun justificatif proposé');
+  start('redémarrage du validateur isolé');
+  await writeFile('/tmp/cp-observed-outage','',{flag:'wx'});
+  await ui.poll(()=>existsSync('/tmp/cp-validator-ready'),{timeout:35000}).toBe(true);
+  start('nouvel essai du même justificatif');
+  check(command&&await send(200)===command,'identifiant de commande modifié');
+  await ui(card.getByRole('status')).toHaveText('Justificatif enregistré.');
+  await ui(input).toHaveValue('');
+  await ui(attach).toBeDisabled();
+  await ui(downloads).toHaveCount(1);
+  start('relecture de la pièce originale');
+  const [file]=await Promise.all([page.waitForEvent('download'),downloads.click()]);
+  try{
+    check(file.suggestedFilename()==='preuve-recette.png'&&original.equals(await readFile(await file.path())),
+      'fichier téléchargé différent de l’original');
+  }finally{await file.delete();}
+  pass('même sélection et même commande, un justificatif téléchargé à l’identique');
+  start('refus du témoin de détection');
+  await input.setInputFiles({name:'temoin.png',mimeType:'image/png',buffer:marker});
+  await send(422);
+  await ui(card.getByRole('alert')).toHaveText(/a refusé ce fichier/);
+  await ui(downloads).toHaveCount(1);
+  await ui(downloads).toHaveText('Télécharger preuve-recette.png');
+  pass('témoin refusé, seul le premier justificatif est proposé');
+}
 async function exercise(){
   const base=process.env.CP_LAB_ORIGIN;
   const origin=new URL(base);
@@ -78,7 +127,7 @@ async function exercise(){
     if(window!==window.top)return;
     let previous=false;
     const inspect=()=>{
-      const visible=Boolean(document.querySelector(hidden))||/QA-0001|PRIVATE_FIXTURE_ONLY/.test(document.body?.textContent||'');
+      const visible=Boolean(document.querySelector(hidden))||/QA-0001|PRIVATE_FIXTURE_ONLY|preuve-recette\.png/.test(document.body?.textContent||'');
       if(visible&&!previous)void window.__labFinanceVisible();
       previous=visible;
     };
@@ -298,6 +347,10 @@ async function exercise(){
   start('lecture de QA-0001');
   await menu.getByRole('link',{name:mobile?'Factures':'Facturation',exact:true}).click();
   await page.getByRole('button',{name:/Suivi · QA-0001/}).click();
+  if(privateSite&&process.argv[3]==='intake'){
+    await checkIntake(page,base);
+    start('retour à la facture après analyse');
+  }
   await page.getByRole('button',{name:'Voir la facture et le PDF'}).click();
   const paper=page.locator('.bill-paper');
   await ui(paper).toContainText('QA-0001');

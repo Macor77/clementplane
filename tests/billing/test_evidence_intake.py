@@ -3,11 +3,13 @@ import base64
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from datetime import timedelta
+from http.client import HTTPResponse
 from io import BytesIO
 import json
 import os
 import secrets
 import unittest
+from unittest.mock import Mock
 from uuid import uuid4
 
 import psycopg
@@ -15,7 +17,7 @@ import psycopg
 from cluster import Cluster
 from evidence_lab import worker_connection
 from phone_backend import _auth, _request, _rest, _service_roles, start
-from services.billing.evidence import EvidenceGateway, MAX, Refusal, validate_response
+from services.billing.evidence import EvidenceGateway, MAX, Refusal, scan_over, validate_response
 from test_account_recovery import TRANSIENT, financial
 from test_auxiliary_files import png
 from test_pdf_disaster_recovery import run_node
@@ -38,6 +40,32 @@ def download(api, token, payload):
 
 
 class EvidenceContractTest(unittest.TestCase):
+    def test_scanner_success_needs_a_complete_bounded_response(self):
+        image = png(16)
+
+        def scan(headers, data):
+            wire = ("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\n" + headers + "\r\n\r\n").encode()
+            sock = Mock()
+            sock.makefile.return_value = BytesIO(wire + data)
+            reply = HTTPResponse(sock)
+            reply.begin()
+            client = Mock()
+            client.getresponse.return_value = reply
+            try:
+                return scan_over(client, image, "image/png")
+            finally:
+                client.close.assert_called_once()
+
+        length = f"Content-Length: {len(image)}"
+        self.assertIs(scan(length, image), True)
+        for headers, body in ((length, image[:12]), ("", image), (length + "\r\n" + length, image),
+                              (length + "\r\nTransfer-Encoding: chunked", image),
+                              ("Content-Length: +12", image), (f"Content-Length: {5*MAX+1}", image)):
+            with self.subTest(headers=headers):
+                with self.assertRaises(Refusal) as failure:
+                    scan(headers, body)
+                self.assertEqual(failure.exception.status, 503)
+
     def test_bad_envelope_cannot_call_authority_or_scanner(self):
         def forbidden(*_):
             self.fail("Unexpected service call")

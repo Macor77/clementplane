@@ -52,6 +52,11 @@ class PrivateSite(App):
             if self.command != "POST" or not name.startswith("rpc/"):
                 return False
             profile = self.headers.get_all("Content-Profile") or ["public"]
+            if name in {"rpc/store_evidence", "rpc/fetch_evidence"}:
+                return (self.server.intake is not None and path == self.path
+                        and profile == ["billing_api"]
+                        and self.headers.get_content_type() == "application/json"
+                        and len(self.headers.get_all("Authorization") or []) == 1)
             return ((profile == ["billing_api"] and name[4:] in self.RPC) or
                     (profile == ["public"] and name[4:] in self.AGENDA))
         if self.command not in ("GET", "HEAD"):
@@ -101,15 +106,25 @@ def check_gate(server, trust):
     for index in ("0", "1"):
         check("POST", "/__lab/choose/" + index, 404, **{"X-Phone-Lab": "choose"})
     for path in ("/auth/v1/signup", "/auth/v1/recover", "/auth/v1/invite", "/functions/v1/send",
-                 "/rest/v1/rpc/store_evidence", "/rest/v1/rpc/issue", "/rest/v1/invoice_list"):
+                 "/rest/v1/rpc/record_action", "/rest/v1/rpc/issue", "/rest/v1/invoice_list"):
         check("POST", path, 404)
+    for action in ("store_evidence", "fetch_evidence"):
+        path = "/rest/v1/rpc/" + action
+        headers = {"Content-Type": "application/json", "Authorization": "Bearer invalid"}
+        check("GET", path, 404)
+        check("POST", path, 404, **{"Content-Type": "application/json"})
+        check("POST", path + "?extra=1", 404, **headers)
+        check("POST", path, 404, **headers, **{"Content-Profile": "public"})
+        check("POST", path, 404 if server.intake is None else 403, Origin="https://example.invalid", **headers)
+        if server.intake is None:
+            check("POST", path, 404, **headers)
     for path in ("/sw.js", "/manifest.webmanifest", "/inscription", "/.env", "/key.pem"):
         check("GET", path, 404)
     check("GET", "/rest/v1/invoice_list", 404, **{"Accept-Profile": "public"})
-    print("PASS HTTPS · origine, raccourcis, inscription, envois et écritures bloqués", flush=True)
+    print("PASS HTTPS · origine contrôlée, raccourcis, inscription, envois et émission bloqués", flush=True)
 
 
-def check_sessions(server, trust, *, both=False):
+def check_sessions(server, trust, *, both=False, evidence=None):
     """Repeat the same reads at the server, independently of browser navigation."""
     def call(path, token=None, body=None, schema="billing_api"):
         headers = {"Origin": server.origin, "Content-Type": "application/json"}
@@ -165,6 +180,15 @@ def check_sessions(server, trust, *, both=False):
                     raise RuntimeError("Unexpected owner document")
             elif record is not None:
                 raise RuntimeError("Document visible outside the pilot")
+            if evidence:
+                evidence_id, expected = evidence
+                contents = call("/rest/v1/rpc/fetch_evidence", token,
+                                {"p_entity": query["p_entity"], "p_id": evidence_id})
+                if index == 0:
+                    if not contents or "".join(contents.split()) != b64encode(expected).decode():
+                        raise RuntimeError("Unexpected original")
+                elif contents is not None:
+                    raise RuntimeError("Evidence visible across accounts")
         finally:
             call("/auth/v1/logout", token, {})
     if both:
@@ -202,7 +226,7 @@ def check_state(backend):
             raise RuntimeError("Unexpected account, document or delivery state")
 
 
-def run():
+def run(*, intake_trial=None):
     with TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0), PrivateSite) as server:
         directory = Path(temp)
         server.origin = f"https://127.0.0.1:{server.server_port}"
@@ -239,6 +263,13 @@ def run():
                         env={**env, "CP_LAB_ORIGIN": server.origin, "CP_TEST_SPKI": pin,
                              "PLAYWRIGHT_CHROMIUM_EXECUTABLE": "/usr/bin/chromium",
                              "CP_LAB_ACCOUNTS": json.dumps(backend.accounts)})
+                if intake_trial:
+                    evidence = intake_trial(server, trust, browser)
+                    enable_second(backend, True)
+                    check_sessions(server, trust, both=True, evidence=evidence)
+                    check_state(backend)
+                    print("PASS HTTPS · original vérifié, autre titulaire refusé, zéro envoi")
+                    return
                 browser()
                 enable_second(backend, True)
                 check_sessions(server, trust, both=True)

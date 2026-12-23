@@ -68,6 +68,54 @@ def validator():
                     access_log=False, proxy_headers=False, ws="none", lifespan="off")
 
 
+def intake_trial(server, trust, browser):
+    from evidence_lab import worker_connection
+    from phone_backend import _request
+    from private_site import check_gate
+    from scan_lab import MARKER
+    from services.billing.evidence import EvidenceGateway
+    from test_account_recovery import financial
+    from test_auxiliary_files import png
+    from test_evidence_intake import sign_in
+
+    lab = server.backend
+    owner = sign_in(lab.auth, lab.accounts[0])
+    try:
+        [grant] = financial(lab.rest, owner, "/pilot_access")
+        [invoice] = financial(lab.rest, owner, "/invoice_list")
+        financial(lab.rest, owner, "/rpc/record_action", {
+            "p_entity": grant["entity_id"], "p_document": invoice["id"],
+            "p_command": str(uuid4()), "p_kind": "open_case", "p_data": {"type": "dispute"}})
+    finally:
+        _request(lab.auth, "/logout", token=owner, data={})
+
+    # Inspect the committed state after each response, including the first
+    # failure, before the browser can ask the runner to bring the parser back.
+    observations = []
+
+    class ObservedGateway(EvidenceGateway):
+        def submit(self, authorization, body):
+            status, value = super().submit(authorization, body)
+            with lab._pg.connect() as conn:
+                count, = conn.execute("select count(*) from billing.evidence").fetchone()
+            observations.append((status, count))
+            return status, value
+
+    original = png(768)
+    # Test input files stay outside the web root.
+    (server.site.parent / "original.png").write_bytes(original)
+    (server.site.parent / "marker.png").write_bytes(original + MARKER)
+    server.intake = ObservedGateway(lab.rest, worker_connection(lab._pg))
+    check_gate(server, trust)
+    browser("intake")
+    if observations != [(503, 0), (200, 1), (422, 1)]:
+        raise RuntimeError("Unexpected status or committed evidence count")
+    with lab._pg.connect() as conn:
+        [(identifier,)] = conn.execute("select id from billing.evidence").fetchall()
+    print("PASS HTTPS · panne, reprise, refus du témoin, décompte en base 0 puis 1 puis 1")
+    return str(identifier), original
+
+
 class PrivateIntake(unittest.TestCase):
     def test_gateway_only_sees_validator(self):
         check_mount(PARSER, writable=False)
@@ -112,6 +160,12 @@ class PrivateIntake(unittest.TestCase):
 if __name__ == "__main__":
     if sys.argv[1:] == ["gateway"]:
         unittest.main(argv=[sys.argv[0]], verbosity=2)
+    elif sys.argv[1:] == ["browser"]:
+        check_mount(PARSER, writable=False)
+        if ENGINE.exists() or {p.name for p in PARSER.iterdir()} != {"trial"}:
+            raise RuntimeError("Expected validator outage and no engine access")
+        from private_site import run
+        run(intake_trial=intake_trial)
     elif sys.argv[1:] == ["validator"]:
         validator()
     elif sys.argv[1:] == ["clamd"]:

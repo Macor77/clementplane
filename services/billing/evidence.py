@@ -94,8 +94,21 @@ def scan_private(raw, kind):
 def scan_over(connection, raw, kind):
     with closing(connection) as client:
         client.request("POST", "/validate", raw, {"Content-Type": "application/octet-stream"})
-        reply = client.getresponse()
-        return validate_response(reply.status, reply.getheader("Content-Type"), reply.read(5 * MAX + 1), kind, raw)
+        with client.getresponse() as reply:
+            mime = reply.getheader("Content-Type")
+            if reply.status != 200:
+                # Never consume or forward an error body from the parser.
+                return validate_response(reply.status, mime, b"", kind, raw)
+            # /validate returns a fixed-length buffer. A bounded read alone
+            # can return just the image signature if the parser dies mid-reply.
+            length = reply.getheader("Content-Length", "")
+            if (reply.getheader("Transfer-Encoding") is not None
+                    or not re.fullmatch(r"[1-9][0-9]{0,6}", length) or int(length) > 5 * MAX):
+                raise Refusal(503, UNAVAILABLE)
+            content = reply.read(int(length))
+            if len(content) != int(length):
+                raise Refusal(503, UNAVAILABLE)
+            return validate_response(reply.status, mime, content, kind, raw)
 
 
 class EvidenceGateway:

@@ -38,6 +38,9 @@ const welcome = `
 const lab = {
   name:'isolated-phone-build',enforce:'pre',
   transform(code,id){
+    if(privateSite&&id.endsWith('/src/services/productAnalyticsService.js')){
+      return 'export async function trackProductEvent(){}';
+    }
     // The usual preview instructions point to production. Keep the exercise local.
     if(id.endsWith('/src/components/pwa/PwaManager.jsx')){
       if(privateSite)return 'export default function PwaManager(){return null}';

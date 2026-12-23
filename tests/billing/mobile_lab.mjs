@@ -100,7 +100,7 @@ async function exercise(){
     if(privateSite&&res.headers()['cache-control']!=='private, no-store')unexpected++;
     if(!res.ok()&&res.status()>=400){
       const label=url.pathname.match(/^\/(?:auth|rest)\/v1\/(?:rpc\/)?([a-z0-9_]+)$/)?.[1];
-      if(label)lastStatus=' ('+label+' HTTP '+res.status()+')';
+      if(label)lastStatus=(lastStatus+' ('+label+' HTTP '+res.status()+')').slice(-200);
     }
     if(res.status()===200&&url.pathname===endpoint)checks++;
     if(res.status()===200&&url.pathname==='/rest/v1/invoice_list')list++;
@@ -108,6 +108,15 @@ async function exercise(){
   const page=await context.newPage();
   page.setDefaultTimeout(15000);
   page.on('pageerror',()=>jsErrors++);
+  if(privateSite&&!(await page.evaluate(()=>navigator.onLine))){
+    // Docker has only loopback. Simulate an online device, not the network responses.
+    // The container remains disconnected and Chromium must still reach the HTTPS server.
+    const cdp=await context.newCDPSession(page);
+    await cdp.send('Network.emulateNetworkConditions',{
+      offline:false,latency:1,downloadThroughput:-1,uploadThroughput:-1,
+    });
+    console.log('HTTPS local · état en ligne simulé sur réseau isolé');
+  }
   const menu=page.getByRole('navigation',{name:mobile?'Navigation mobile formateur':'Navigation espace formateur'});
   const login=page.locator('form.auth-form');
   const noLeak=async()=>{
@@ -156,8 +165,11 @@ async function exercise(){
         page.getByRole('button',{name:'Essayer avec '+(index===0?'Alex':'Sam'),exact:true}).click(),
     ]);
     check(result.ok()&&result.request().postDataJSON().email===account.email,'connexion du compte attendu refusée');
+    if(privateSite)stage='ouverture de l’agenda';
     await ui(page).toHaveURL(base+here);
+    if(privateSite)stage='navigation mobile';
     await ui(menu).toBeVisible();
+    if(privateSite)stage='lecture des droits';
     await ui.poll(()=>checks).toBeGreaterThan(previous);
     await checkSession(account.email);
     await ui(page.getByRole('button',{name:demo})).toHaveCount(0);
@@ -189,6 +201,7 @@ async function exercise(){
   await ui(login).toBeVisible();
   if(privateSite){
     check(await page.evaluate(()=>window.isSecureContext&&location.protocol==='https:'),'contexte HTTPS absent');
+    check(await page.evaluate(()=>navigator.onLine),'navigateur hors connexion');
     await ui(page.getByRole('button',{name:demo})).toHaveCount(0);
     await ui(page.locator('a,link[rel=manifest]')).toHaveCount(0);
     await cleanCaches();

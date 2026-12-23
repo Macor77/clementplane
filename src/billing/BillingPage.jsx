@@ -155,6 +155,14 @@ export default function BillingPage(){
   return <div className="billing">{durablePilot?<header className="inv-page-header">
     {!isList&&<h1>Facturation</h1>}
     <p><strong>Pilote privé · Brouillons</strong> · Tes saisies sont conservées après enregistrement. Aucun document n’est envoyé.</p>
+    <details className="bill-help">
+      <summary>Que devient mon brouillon ?</summary>
+      <p>Il reste rattaché à ton entreprise, même si ton accès au pilote est suspendu.
+        Aucun numéro n’est attribué. Continue d’émettre tes factures dans ton logiciel habituel.</p>
+      <p>Utilise uniquement les coordonnées professionnelles utiles à la facturation.
+        Évite les données sur les stagiaires, les informations médicales et les coordonnées bancaires dans les champs libres.</p>
+      <p>Pour une demande d’accès, de correction ou d’effacement, écris à <a href="mailto:contact@clementplane.fr">contact@clementplane.fr</a>.</p>
+    </details>
   </header>:isList?<p className="inv-demo">Recette fictive · Envois désactivés</p>:
     <header className="inv-page-header"><h1>Facturation</h1><p>Recette fictive · Envois désactivés</p></header>}
     {error?<p role="alert">{error}</p>:loading?<p role="status">Chargement…</p>:invalid?

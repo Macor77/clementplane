@@ -386,11 +386,13 @@ export default function InvoiceEditor({entity,data,document:existing,credit,sour
       {write&&<button className={durablePilot?'bill-primary':undefined} type="submit" disabled={op.busy||choosingClient||unresolved}>Enregistrer le brouillon</button>}
       {write&&!durablePilot&&<button className="bill-primary" type="button" disabled={op.busy||reviewBlocked} onClick={()=>{if(!pendingSessions())op.run(checkForIssue);}}>Vérifier avant émission</button>}
     </div>
-    {write&&existing?.status==='draft'&&<div className="bill-tools">{removing?<><span>Supprimer ce brouillon ?</span>
+    {write&&existing?.status==='draft'&&<div className="bill-tools">{removing?<><span>{durablePilot?
+      'Retirer ce brouillon de la liste ? Ses missions seront libérées. Le brouillon restera conservé avec sa date de retrait.':
+      'Supprimer ce brouillon ?'}</span>
       <button type="button" className="bill-danger" disabled={op.busy} onClick={()=>op.run(async()=>{
         await command('discard_draft',{p_entity:entity,p_document:id,p_revision:revision});await reload();back();
-      })}>Confirmer la suppression</button><button type="button" onClick={()=>setRemoving(false)}>Conserver le brouillon</button></>:
-      <button type="button" className="bill-danger" onClick={()=>setRemoving(true)}>Supprimer le brouillon</button>}</div>}
+      })}>{durablePilot?'Confirmer le retrait':'Confirmer la suppression'}</button><button type="button" onClick={()=>setRemoving(false)}>Conserver le brouillon</button></>:
+      <button type="button" className="bill-danger" onClick={()=>setRemoving(true)}>{durablePilot?'Retirer le brouillon':'Supprimer le brouillon'}</button>}</div>}
     {cancel&&<section className="bill-card" role="group" aria-label="Annuler les modifications"><p>Quitter et abandonner les modifications non enregistrées ?</p>
       <button type="button" onClick={()=>setCancel(false)}>Continuer la saisie</button><button type="button" onClick={leave}>Quitter sans enregistrer</button></section>}
     {!durablePilot&&review&&!reviewBlocked&&<IssueReview panel={panel} series={review.series}

@@ -7,6 +7,10 @@ export function issuerLabel(company){
 }
 
 const errors = {
+  BILLING_PARTY_REQUIRED:'Vérifie le nom, les coordonnées et les conditions de règlement avant d’enregistrer.',
+  BILLING_INVALID_DRAFT:'Vérifie les champs du brouillon et les dates des prestations.',
+  BILLING_COMMAND_CONFLICT:'Cette demande a déjà été utilisée. Recharge le brouillon pour vérifier la dernière version.',
+  BILLING_ACCESS_DENIED:'Ton accès à cette entreprise a changé. Reviens à ton agenda puis rouvre Factures.',
   BILLING_EVIDENCE_UNCONFIRMED:'Le dépôt du justificatif n’a pas pu être confirmé. Recharge la facture pour vérifier sa présence avant de réessayer.',
   BILLING_EVIDENCE_REFUSED:'Le contrôle de sécurité a refusé ce fichier. Choisis un autre justificatif.',
   BILLING_EVIDENCE_UNAVAILABLE:'Le contrôle de sécurité est indisponible. Aucun justificatif enregistré. Réessaie dans un instant.',

@@ -1,0 +1,75 @@
+// Android system actions apply only to the clean CI emulator. No physical device selection.
+import {execFileSync} from 'node:child_process';
+import {setTimeout as delay} from 'node:timers/promises';
+import {journey} from './journey.mjs';
+import {connect} from './cdp.mjs';
+
+const serial='emulator-5554';
+const app='fr.clementplane.recette';
+const log=text=>console.error('PASS Android · '+text);
+const ensure=(value,label)=>{if(!value)throw new Error(label);};
+function adb(...args){
+  try{
+    return execFileSync('adb',['-s',serial,...args],{encoding:'utf8',timeout:20000,stdio:['ignore','pipe','pipe']}).trim();
+  }catch{throw new Error('Commande Android interrompue · '+args[0]);}
+}
+const shell=(...args)=>adb('shell',...args);
+const key=async code=>{shell('input','keyevent','KEYCODE_'+code);await delay(400);};
+const resume=async()=>{shell('am','start','-W','-n',app+'/.MainActivity');await delay(350);};
+const network=on=>on?adb('reverse','tcp:4279','tcp:4279'):adb('reverse','--remove','tcp:4279');
+function control(action){
+  return new Promise((ok,fail)=>{
+    const timer=setTimeout(()=>fail(new Error('Accès pilote sans réponse')),15000);
+    process.stdin.once('data',reply=>{
+      clearTimeout(timer);
+      if(reply.toString()!==action+'\n')fail(new Error('Commande pilote refusée'));
+      else ok();
+    });
+    process.stdout.write(action+'\n');
+  });
+}
+async function run(){
+  ensure(process.env.CP_ANDROID_LAB==='temporary'&&shell('getprop','ro.kernel.qemu')==='1'&&
+    shell('getprop','ro.build.version.sdk')==='35','Émulateur temporaire requis');
+  network(true);
+  await resume();
+  const pid=shell('pidof',app);
+  ensure(/^\d+$/.test(pid),'Activité Android absente');
+  adb('forward','tcp:9237','localabstract:webview_devtools_remote_'+pid);
+  const cdp=await connect();
+  const {evaluate,protect,counts}=cdp;
+  try{
+    const info=await evaluate(()=>[navigator.userAgent,innerWidth,navigator.maxTouchPoints]);
+    ensure(/Android 15|Android 1[0-9]/.test(info[0])&&/; wv\)/.test(info[0])&&
+      info[1]>280&&info[1]<=600&&info[2]>0,'Écran mobile Android attendu');
+    log('WebView du système, largeur '+info[1]+' px et entrée tactile');
+    await journey({
+      evaluate,control,resume,log,protect,
+      home:()=>key('HOME'),back:()=>key('BACK'),sleep:()=>key('SLEEP'),
+      wake:async()=>{await key('WAKEUP');shell('wm','dismiss-keyguard');await delay(500);},
+    });
+    ensure(counts.logins>=2&&counts.logouts>=2&&counts.invoices>=1&&counts.access>=2,
+      'Réponses des services d’authentification ou de facturation manquantes');
+    cdp.verify();
+    // Endpoint is intentionally rejected by the server. An HTTP response proves connectivity.
+    const probe=()=>evaluate(async()=>{
+      try{return (await fetch('/__lab/probe',{cache:'no-store',signal:AbortSignal.timeout(3500)})).status;}
+      catch{return 0;}
+    });
+    ensure(await probe()===403,'Adresse de contrôle indisponible');
+    network(false);
+    ensure(await probe()===0,'La coupure du relais n’est pas observée');
+    network(true);
+    ensure(await probe()===403,'Le relais ne répond plus');
+    cdp.verify();
+    log('Rupture puis rétablissement du lien avec le serveur local');
+  }finally{cdp.close();}
+}
+
+try{await run();}
+catch(error){
+  // Never emit CDP events, request bodies, DOM, stack traces or credentials.
+  const text=error?.message||'incident';
+  console.error('ÉCHEC Android · '+(/^[\p{L}\d /·’'(),.–€-]{1,140}$/u.test(text)?text:'Incident du pilote'));
+  process.exitCode=1;
+}finally{process.stdin.pause();}

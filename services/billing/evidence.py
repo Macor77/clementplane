@@ -5,9 +5,11 @@ potentially slow scan. A separate restricted worker writes the exact bytes
 which were examined. Its SQL function rechecks permissions and the case.
 """
 import base64
-from contextlib import closing
+from contextlib import closing, contextmanager
 from http.client import HTTPConnection, HTTPException
 import json
+import os
+from pathlib import Path
 import re
 import socket
 from urllib.parse import urlsplit
@@ -109,6 +111,43 @@ def scan_over(connection, raw, kind):
             if len(content) != int(length):
                 raise Refusal(503, UNAVAILABLE)
             return validate_response(reply.status, mime, content, kind, raw)
+
+
+@contextmanager
+def trial_worker_tls(port, user, password, root):
+    """Direct connection for the isolated trial. No DSN or remotely selectable host."""
+    if (type(port) is not int or not 1 <= port <= 65535
+            or not re.fullmatch(r"trial_intake_[a-f0-9]{12}", user)
+            or not password or not Path(root).is_absolute() or not Path(root).is_file()
+            or any(key.startswith("PG") for key in os.environ)):
+        raise Refusal(503, UNAVAILABLE)
+    with psycopg.connect(host="127.0.0.1", hostaddr="127.0.0.1", port=port, dbname="postgres",
+                         user=user, password=password, connect_timeout=5,
+                         sslmode="verify-full", sslrootcert=str(root), ssl_min_protocol_version="TLSv1.2",
+                         gssencmode="disable",
+                         options="-c search_path=pg_catalog -c statement_timeout=10000 -c lock_timeout=3000") as conn:
+        # Check the login, its only membership and the effective transport
+        # before passing any identity, file contents or statement to the worker.
+        eligible = conn.execute("""
+            select s.ssl and s.version in ('TLSv1.2','TLSv1.3')
+              and current_user = session_user and current_database() = 'postgres'
+              and r.rolcanlogin and not (r.rolsuper or r.rolinherit or r.rolbypassrls
+                  or r.rolcreatedb or r.rolcreaterole or r.rolreplication)
+              and not (w.rolcanlogin or w.rolsuper or w.rolinherit or w.rolbypassrls
+                  or w.rolcreatedb or w.rolcreaterole or w.rolreplication)
+              and not m.admin_option and not m.inherit_option and m.set_option
+              and not exists (select from pg_auth_members x where x.member=w.oid
+                  or (x.member=r.oid and x.roleid<>w.oid))
+              and not has_schema_privilege(r.oid, 'billing', 'USAGE')
+            from pg_roles r
+            join pg_auth_members m on m.member=r.oid
+            join pg_roles w on w.oid=m.roleid and w.rolname='billing_evidence_worker'
+            cross join pg_stat_ssl s
+            where r.rolname=session_user and r.rolname=%s and s.pid=pg_backend_pid()
+        """, (user,)).fetchall()
+        if eligible != [(True,)]:
+            raise Refusal(503, UNAVAILABLE)
+        yield conn
 
 
 class EvidenceGateway:

@@ -11,7 +11,7 @@ from psycopg import sql
 from services.billing.evidence import EvidenceGateway, MAX_BODY
 
 
-def worker_connection(pg):
+def worker_credentials(pg):
     # This password is generated after every restore. The session has
     # no access to the application, Auth, files or other workers.
     password = secrets.token_urlsafe(32)
@@ -20,6 +20,11 @@ def worker_connection(pg):
         admin.execute(sql.SQL("create role {} login noinherit password {}").format(
             sql.Identifier(user), sql.Literal(password)))
         admin.execute(sql.SQL("grant billing_evidence_worker to {}").format(sql.Identifier(user)))
+    return user, password
+
+
+def worker_connection(pg):
+    user, password = worker_credentials(pg)
 
     def connect():
         return psycopg.connect(host="127.0.0.1", port=pg.port, dbname="postgres",

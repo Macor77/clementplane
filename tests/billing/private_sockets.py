@@ -68,8 +68,64 @@ def validator():
                     access_log=False, proxy_headers=False, ws="none", lifespan="off")
 
 
+def checked_connection(pg, unrelated_root):
+    """Enable TLS only on this run's temporary PostgreSQL cluster."""
+    import time
+    import psycopg
+    from psycopg import sql
+    from evidence_lab import worker_credentials
+    from private_site import certificate
+    from services.billing.evidence import Refusal, trial_worker_tls
+
+    data = pg.base / "data"
+    certificate(data)
+    (data / "key.pem").chmod(0o600)
+    login, password = worker_credentials(pg)
+
+    def connect(root=data / "cert.pem"):
+        return trial_worker_tls(pg.port, login, password, root)
+
+    try:
+        with connect():
+            raise RuntimeError("Plaintext connection accepted")
+    except psycopg.OperationalError:
+        pass
+    with (data / "postgresql.conf").open("a") as out:
+        out.write("\nssl=on\nssl_cert_file='cert.pem'\nssl_key_file='key.pem'\n")
+    pg.tool("pg_ctl", "-D", data, "reload")
+    for _ in range(50):
+        with pg.connect() as conn:
+            if conn.execute("show ssl").fetchone() == ("on",):
+                break
+        time.sleep(.1)
+    else:
+        raise RuntimeError("TLS not enabled on fixture cluster")
+
+    with connect():
+        pass
+    try:
+        with connect(unrelated_root):
+            raise RuntimeError("Untrusted server certificate accepted")
+    except psycopg.OperationalError:
+        pass
+    with pg.connect() as admin:
+        admin.execute(sql.SQL("grant pg_monitor to {}").format(sql.Identifier(login)))
+    try:
+        with connect():
+            raise RuntimeError("Additional membership accepted")
+    except Refusal as exc:
+        if exc.status != 503:
+            raise
+    finally:
+        with pg.connect() as admin:
+            admin.execute(sql.SQL("revoke pg_monitor from {}").format(sql.Identifier(login)))
+    with connect():
+        pass
+    print("PASS TLS · PostgreSQL en clair, autre certificat et rôle supplémentaire refusés", flush=True)
+    return connect
+
+
 def intake_trial(server, trust, browser):
-    from evidence_lab import worker_connection
     from phone_backend import _request
     from private_site import check_gate
     from scan_lab import MARKER
@@ -105,7 +161,8 @@ def intake_trial(server, trust, browser):
     # Test input files stay outside the web root.
     (server.site.parent / "original.png").write_bytes(original)
     (server.site.parent / "marker.png").write_bytes(original + MARKER)
-    server.intake = ObservedGateway(lab.rest, worker_connection(lab._pg))
+    connect = checked_connection(lab._pg, server.site.parent / "cert.pem")
+    server.intake = ObservedGateway(lab.rest, connect)
     check_gate(server, trust)
     browser("intake")
     if observations != [(503, 0), (200, 1), (422, 1)]:

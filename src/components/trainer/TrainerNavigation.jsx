@@ -1,3 +1,5 @@
+import SectionIcon from './SectionIcon';
+import { issuerQuery, usePilotScope } from '../../billing/usePilotAccess';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTrainerWorkspace } from '../../context/useTrainerWorkspace';
@@ -7,7 +9,7 @@ import { rememberTrainer, trainerStorage } from '../../utils/trainerNavigation';
 
 const base = '/formateur/';
 const documentSharingTab = 'dossier?vue=partager';
-const sections = [
+const sectionsFor = (billingEnabled,setup) => [
   { id: 'agenda', title: 'Agenda', tabs: [['Planning','planning'], ['Mes disponibilités','disponibilites?mode=visualiser']] },
   { id: 'missions', title: 'Missions', tabs: [['Propositions reçues','propositions','proposals'], ['Toutes mes missions','missions'], ['Bilans à compléter','bilans','reports'], ['Statistiques','statistiques']] },
   { id: 'of', title: 'Mes OF', tabs: [
@@ -15,19 +17,12 @@ const sections = [
     ...(enabled ? [['Partager mes documents', documentSharingTab]] : []),
     ['Partager mes disponibilités', 'partage-disponibilites'],
   ] },
-  { id: 'profil', title: 'Mon profil', mobile: 'Profil', tabs: [['Ma fiche','profil'], ...(enabled ? [['Mes documents','dossier','documents']] : [])] },
-  { id: 'settings', title: 'Paramètres', tabs: [['Mon compte','parametres']] },
+  { id: 'profil', title: 'Mon profil', mobile: 'Profil', tabs: [['Ma fiche','profil'], ...(enabled ? [['Mes documents','dossier','documents']] : []), ...(billingEnabled ? [['Paramètres','parametres']] : [])] },
+  ...(billingEnabled ? [{id:'billing',title:'Facturation',mobile:'Factures',tabs:setup ? [['Mon entreprise','facturation']] :
+    [['Factures','facturation'],['Clients','facturation/clients'],['Paramètres de facturation','facturation/parametres']]}] : []),
+  ...(!billingEnabled ? [{id:'settings',title:'Paramètres',tabs:[['Mon compte','parametres']]}] : []),
 ];
-const paths = {
-  agenda: 'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4',
-  missions: 'M3 8h18v12H3z M8 8V5h8v3 M3 12q9 5 18 0 M10 14h4',
-  of: 'M4 21V5l10-2v18 M14 9h6v12 M2 21h20 M7 8h1 M10 7h1 M7 12h1 M10 11h1 M8 21v-4h3v4',
-  profil: 'M15.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0 M4 21v-2a8 7 0 0 1 16 0v2',
-  settings: 'M4 6h7 M15 6h5 M4 12h2 M10 12h10 M4 18h10 M18 18h2 M11 3v6 M6 9v6 M14 15v6',
-};
-export function SectionIcon({ id }) {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[id]} /></svg>;
-}
+export {default as SectionIcon} from './SectionIcon';
 function activeTab(pathname, search) {
   const page = pathname.slice(base.length).replace(/\/$/, '');
   const view = new URLSearchParams(search).get('vue');
@@ -38,10 +33,14 @@ function activeTab(pathname, search) {
   if (page === 'disponibilites') return 'disponibilites?mode=visualiser';
   return page;
 }
-function useCurrentSection() {
+function useCurrentSection(setup) {
   const { pathname, search } = useLocation();
+  const pilot = usePilotScope();
+  const sections = sectionsFor(Boolean(pilot) || setup, setup);
   const tab = activeTab(pathname, search);
-  return { tab, section: sections.find(section => section.tabs.some(item => item[1] === tab)) || sections[0] };
+  const section = sections.find(item => item.tabs.some(link => link[1] === tab)) || sections[0];
+  const company = section.id === 'billing' ? issuerQuery(pilot,search) : '';
+  return { tab, sections, section, company };
 }
 function Counter({ count }) {
   return count > 0 ? <span className="tn-count" aria-label={count + ' à traiter'}>{count}</span> : null;
@@ -50,22 +49,22 @@ function useCounts() {
   const { pending, pendingRows, documentCount } = useTrainerWorkspace();
   return { proposals: pending.length, reports: pendingRows?.length, documents: documentCount };
 }
-export function TrainerMenu({ mobile = false }) {
-  const { section } = useCurrentSection();
+export function TrainerMenu({ mobile = false, setup = false }) {
+  const { section, sections, company } = useCurrentSection(setup);
   const counts = useCounts();
   return <nav className={mobile ? 'tn-bottom' : 'tn-menu'} aria-label={mobile ? 'Navigation mobile formateur' : 'Navigation espace formateur'}>
-    {sections.map(item => <Link key={item.id} to={base + item.tabs[0][1]} aria-current={section.id === item.id ? 'page' : undefined}>
+    {sections.map(item => <Link key={item.id} to={base + item.tabs[0][1] + (item.id === 'billing' ? company : '')} aria-current={section.id === item.id ? 'page' : undefined}>
       <SectionIcon id={item.id} /><span>{mobile && item.mobile ? item.mobile : item.title}</span>
       <Counter count={item.id === 'missions' ? counts.proposals + (counts.reports || 0) : item.id === 'profil' ? counts.documents : 0} />
     </Link>)}
   </nav>;
 }
-export function TrainerTabs() {
-  const { tab, section } = useCurrentSection();
+export function TrainerTabs({setup = false}) {
+  const { tab, section, company } = useCurrentSection(setup);
   const counts = useCounts();
   if (section.tabs.length < 2) return null;
   return <nav className="tn-tabs" aria-label={'Rubriques ' + section.title}>{section.tabs.map(([label, slug, count]) =>
-    <Link key={slug} to={base + slug} aria-current={tab === slug ? 'page' : undefined}>{label}<Counter count={counts[count]} /></Link>)}</nav>;
+    <Link key={slug} to={base + slug + company} aria-current={tab === slug ? 'page' : undefined}>{label}<Counter count={counts[count]} /></Link>)}</nav>;
 }
 export function ProposalBanner() {
   const { pending, banner, dismissBanner } = useTrainerWorkspace();

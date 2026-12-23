@@ -1,0 +1,6 @@
+.bill-issuer {box-sizing:border-box;display:grid;gap:.4rem;width:100%;max-width:36rem;min-width:0;margin:.65rem 0 1rem;}
+.bill-issuer label {font-weight:650;}
+.bill-issuer select {width:100%;min-width:0;min-height:44px;font:inherit;border:1px solid #9db5c8;border-radius:8px;
+  color:#142d44;background:#fff;padding:.55rem .65rem;text-overflow:ellipsis;}
+.bill-issuer select:focus-visible {outline:3px solid #317acc;outline-offset:2px;}
+.bill-issuer small {color:#465f70;font-variant-numeric:tabular-nums;}

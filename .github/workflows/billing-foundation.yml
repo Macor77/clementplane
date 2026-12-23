@@ -1,0 +1,120 @@
+name: Facturation isolée
+on:
+  pull_request:
+    branches: [main, feature/facturation-cadrage-20261210, feature/facturation-socle-isole-20261210, feature/facturation-formateur-recette, feature/facturation-electronique-recette, feature/facturation-validation-recette, feature/facturation-retours-formateur, feature/facturation-parcours-annuaire, feature/facturation-composition]
+    paths:
+      - 'supabase/operations/billing/**'
+      - 'supabase/operations/pilot/**'
+      - 'tests/billing/**'
+      - 'services/billing/**'
+      - 'services/dossier/scanner.py'
+      - 'services/dossier/validator.py'
+      - 'services/dossier/clamd.conf'
+      - 'services/dossier/requirements*.txt'
+      - 'src/billing/**'
+      - 'src/lib/fixtureAuthStorage.js'
+      - 'src/lib/supabaseClient.js'
+      - 'src/components/trainer/TrainerApp.jsx'
+      - 'pwa.config.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/billing-foundation.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Installer le moteur PDF et la CLI de recette depuis le verrou npm
+        run: npm ci --ignore-scripts
+      - name: Vérifier les contrats et les calculs hors ligne
+        run: node --test tests/billing/*.test.mjs
+      - name: Préparer PostgreSQL, Auth, PostgREST et les validateurs publics
+        run: docker build --tag billing-test tests/billing
+      - name: Vérifier l’accès privé en HTTPS dans Chromium sans réseau externe
+        run: |
+          docker build --tag billing-https -f tests/billing/private.Dockerfile tests/billing
+          docker run --rm --network none --user postgres --entrypoint python3 \
+            --cap-drop=ALL --security-opt=no-new-privileges --read-only \
+            --tmpfs /tmp:rw,mode=1777 --tmpfs /var/lib/postgresql/data \
+            -v "$GITHUB_WORKSPACE:/checkout:ro" -w /checkout billing-https \
+            tests/billing/private_site.py
+      - name: Vérifier les droits et la conservation des brouillons avec les sessions normales
+        run: |
+          docker run --rm --network none --user postgres --entrypoint python3 \
+            --cap-drop=ALL --security-opt=no-new-privileges --read-only \
+            --tmpfs /tmp:rw,mode=1777 --tmpfs /var/lib/postgresql/data \
+            -v "$GITHUB_WORKSPACE:/checkout:ro" -w /checkout billing-https \
+            tests/billing/durable_site.py
+      - name: Vérifier les justificatifs en HTTPS avec arrêt et reprise du validateur isolé
+        run: bash tests/billing/private_sockets.sh --browser
+      - name: Tester sur loopback sans réseau externe
+        run: |
+          docker run --rm --network none --user postgres --entrypoint python3 \
+            -e BILLING_TEST_PGBIN=/usr/lib/postgresql/17/bin -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$GITHUB_WORKSPACE:/checkout:ro" -w /checkout billing-test \
+            -m unittest discover -s tests/billing -v
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event.pull_request.number == 55 && '0' || '1' }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Préparer les dépendances de recette
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql postgresql-contrib python3-psycopg python3-cryptography
+          curl -fsSL --retry 3 https://github.com/PostgREST/postgrest/releases/download/v14.1/postgrest-v14.1-linux-static-x86-64.tar.xz -o "$RUNNER_TEMP/postgrest.tar.xz"
+          echo "bdab6ab3389ca0d6c1f3b8363491674dbca71875c3f30261d92d8fecdde35277  $RUNNER_TEMP/postgrest.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/postgrest.tar.xz" -C "$RUNNER_TEMP" postgrest
+      - name: Vérifier les tests généraux de l’application
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_ANON_KEY: ci-test-anon-key
+          VITE_DOSSIER_ENABLED: 'true'
+          VITE_DOSSIER_API: https://dossier.example.invalid
+          VITE_GOOGLE_CALENDAR_ENABLED: 'true'
+          VITE_MICROSOFT_CALENDAR_ENABLED: 'true'
+        run: npm test
+      - name: Vérifier les écrans et les originaux sur données fictives
+        run: |
+          node --test tests/billing/portable_trial.mjs
+          BILLING_TEST_POSTGREST="$RUNNER_TEMP/postgrest" /usr/bin/python3 tests/billing/browser_trial.py
+      - name: Démarrer le banc Android isolé et vérifier le relais local dans Chromium
+        run: python3 tests/billing/phone_launcher.py --check
+      - name: Vérifier la compatibilité avec la version du 22 décembre sur une copie temporaire
+        if: github.event.pull_request.number == 55 && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          PILOT_SHA: ${{ github.event.pull_request.head.sha }}
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_ANON_KEY: ci-test-anon-key
+          VITE_DOSSIER_ENABLED: 'true'
+          VITE_DOSSIER_API: https://dossier.example.invalid
+          VITE_GOOGLE_CALENDAR_ENABLED: 'true'
+          VITE_MICROSOFT_CALENDAR_ENABLED: 'true'
+          CP_COMBINED_NAV: '1'
+        run: |
+          python3 tests/billing/compose_preview.py "$PILOT_SHA" "$RUNNER_TEMP/cp-combined"
+          cd "$RUNNER_TEMP/cp-combined"
+          npm ci --prefer-offline
+          npm test
+          npm run build
+          npm run lint
+          unset VITE_GOOGLE_CALENDAR_ENABLED VITE_MICROSOFT_CALENDAR_ENABLED VITE_DOSSIER_API
+          BILLING_TEST_POSTGREST="$RUNNER_TEMP/postgrest" /usr/bin/python3 tests/billing/browser_trial.py

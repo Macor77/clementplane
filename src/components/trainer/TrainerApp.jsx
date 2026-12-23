@@ -1,3 +1,7 @@
+import { lazy, Suspense } from 'react';
+import { billingEnabled } from '../../billing/config';
+import PilotScreen from '../../billing/PilotScreen';
+import { PilotScope, usePilotAccess } from '../../billing/usePilotAccess';
 import RetainedActivityReport from '../../pages/trainer/RetainedActivityReport';
 import TrainerActivity from '../../pages/trainer/TrainerActivity';
 import PersonalMissionForm from '../../pages/trainer/PersonalMissionForm';
@@ -30,6 +34,7 @@ import { Dossier } from '../../dossier/Dossier';
 import { enabled as dossierEnabled } from '../../dossier/client';
 
 const ACTIVE_SPACE_KEY = 'timeforma_active_space';
+const BillingPage = lazy(() => import('../../billing/BillingPage'));
 
 function TrainerNavigationFooter({
   initials,
@@ -74,11 +79,14 @@ function TrainerShell() {
 
   const {
     profile,
+    session,
     trainerProfile,
     memberships,
     signOut,
   } = useAuth();
 
+  const { scope: pilot, paused, enrollment, onSubmitted } = usePilotAccess(session, trainerProfile.id, location.pathname);
+  const setup = Boolean(enrollment) && !paused;
   const displayName =
     [profile?.first_name, profile?.last_name]
       .filter(Boolean)
@@ -107,11 +115,12 @@ function TrainerShell() {
 
   const handleLogout = async () => {
     sessionStorage.removeItem(ACTIVE_SPACE_KEY);
-    await signOut();
+    await signOut({ forgetEntry: location.key });
     navigate('/connexion', { replace: true });
   };
 
   return (
+    <PilotScope.Provider value={paused ? undefined : pilot}>
     <div className="app-shell trainer-app">
       <aside className="app-sidebar">
         <div
@@ -139,7 +148,7 @@ function TrainerShell() {
           ESPACE FORMATEUR
         </div>
 
-        <TrainerMenu />
+        <TrainerMenu setup={setup} />
 
         <div className="app-sidebar__footer">
           <TrainerNavigationFooter
@@ -157,9 +166,16 @@ function TrainerShell() {
         <TrainerDraftGuard />
         <ProposalBanner />
         <TrainerDiscovery />
-        <TrainerTabs />
+        <TrainerTabs setup={setup} />
         <GoogleCalendarInvitation />
         <Routes>
+          {billingEnabled && <Route path="/formateur/facturation/*" element={
+            <PilotScreen scope={enrollment ? 'enrollment' : pilot} paused={paused} denied={<Navigate replace to="/formateur/planning" />}>
+              <Suspense fallback={<span role="status">Chargement…</span>}>
+                <BillingPage enrollment={enrollment} onSubmitted={onSubmitted} />
+              </Suspense>
+            </PilotScreen>
+          } />}
           {dossierEnabled && <Route path="/formateur/dossier" element={<Dossier key={location.pathname + location.search} />} />}
           <Route path="/formateur/bilans" element={<TrainerReports />} />
           <Route path="/formateur/bilans/:id" element={<RetainedActivityReport />} />
@@ -229,8 +245,9 @@ function TrainerShell() {
         </Routes>
       </main>
       <QuickAdd key={location.key} />
-      <TrainerMenu mobile />
+      <TrainerMenu mobile setup={setup} />
     </div>
+    </PilotScope.Provider>
   );
 }
 

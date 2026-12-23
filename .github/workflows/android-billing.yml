@@ -1,0 +1,51 @@
+name: Facturation sur Android virtuel
+on:
+  pull_request:
+    branches: [main, feature/facturation-composition]
+    paths:
+      - '.github/workflows/android-billing.yml'
+      - 'tests/billing/android/**'
+      - 'tests/billing/session_store.mjs'
+      - 'tests/billing/fixture_totp.mjs'
+      - 'tests/billing/phone_*'
+      - 'tests/billing/phone.Dockerfile'
+      - 'src/billing/**'
+      - 'src/lib/fixtureAuthStorage.js'
+      - 'src/lib/supabaseClient.js'
+      - 'src/components/trainer/**'
+      - 'pwa.config.js'
+permissions:
+  contents: read
+jobs:
+  android:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: chrome
+            api: 36
+          - browser: webview
+            api: 35
+    env:
+      CP_API: ${{ matrix.api }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Préparer Android sur la machine temporaire
+        run: |
+          test -c /dev/kvm
+          sudo chown "$(id -u)" /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'emulator' 'platform-tools' \
+            'build-tools;35.0.0' 'platforms;android-35' "system-images;android-$CP_API;google_apis;x86_64" </dev/null
+      - name: Lancer le parcours avec deux comptes fictifs
+        env:
+          CP_RUNNER_TYPE: ${{ runner.environment }}
+          CP_BROWSER: ${{ matrix.browser }}
+        run: bash tests/billing/android/run.sh

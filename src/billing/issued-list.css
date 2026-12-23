@@ -1,0 +1,33 @@
+.bill-issued {
+  container-type:inline-size;
+  margin:1.2rem 0 0;
+  color:#17364f;
+  overflow-wrap:anywhere;
+}
+.bill-issued h2 {margin:0 0 .25rem;font-size:1.2rem;}
+.bill-issued p,.bill-issued time,.bill-issued dt {font-size:.9rem;color:#49627c;}
+.bill-issued p {margin:0 0 .75rem;}
+.bill-issued article {
+  display:flex;
+  flex-wrap:wrap;
+  gap:.75rem;
+  border-top:1px solid #d5e0eb;
+  padding:1rem 0;
+}
+.bill-issued article>div {display:grid;gap:.2rem;flex:1 1 13rem;min-width:0;}
+.bill-issued dl {
+  flex:2 1 24rem;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:.5rem;
+  min-width:0;
+  text-align:right;
+  margin:0;
+}
+.bill-issued dd {margin:.3rem 0 0;font-weight:650;font-variant-numeric:tabular-nums;}
+.bill-issued dl>div:last-child dd {color:#105797;}
+@container (max-width:28rem) {
+  .bill-issued dl {grid-template-columns:1fr;text-align:left;}
+  .bill-issued dl>div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem;}
+  .bill-issued dd {margin:0;}
+}

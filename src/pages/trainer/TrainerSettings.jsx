@@ -3,7 +3,7 @@ import { FORMPLANE_VERSION } from '../../content/discoverContent';
 import ActivityHelp from '../../components/trainer/ActivityHelp';
 import { isStandalone, OFFICIAL_APP_URL } from '../../pwa/pwaEnvironment';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { updateCurrentUserProfile } from '../../services/currentUserService';
 import { requestCurrentUserEmailChange } from '../../services/authService';
@@ -16,6 +16,7 @@ const ACTIVE_SPACE_KEY = 'timeforma_active_space';
 
 export default function TrainerSettings() {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const {
     memberships,
@@ -156,7 +157,7 @@ export default function TrainerSettings() {
 
   const handleLogout = async () => {
     sessionStorage.removeItem(ACTIVE_SPACE_KEY);
-    await signOut();
+    await signOut({ forgetEntry: location.key });
     navigate('/connexion', { replace: true });
   };
 
@@ -288,7 +289,7 @@ export default function TrainerSettings() {
         <p>Version {FORMPLANE_VERSION}</p></section>
       <section className="panel-card trainer-settings-card"><h2>Aide et découverte</h2><div className="trainer-settings-actions">
         <button type="button" className="button button--soft" onClick={() => { window.dispatchEvent(new Event('cp-trainer-tour')); window.scrollTo({top:0}); }}>Découvrir Clementplane</button>
-        <Link to="/formateur/decouvrir#tutoriels">Guides et FAQ</Link><Link to="/formateur/decouvrir#transparence">Les nouveautés</Link><Link to="/formateur/decouvrir#contact">Nous contacter</Link>
+        <Link to="/formateur/decouvrir#tutoriels">Guides</Link><Link to="/formateur/decouvrir#faq">FAQ</Link><Link to="/formateur/decouvrir#transparence">Les nouveautés</Link><Link to="/formateur/decouvrir#contact">Nous contacter</Link>
       </div></section>
 
       <div className="panel-card trainer-settings-card" style={{ marginTop: 20 }}>

@@ -18,6 +18,24 @@ import Delivery from './Delivery';
 import OwnerExport from './OwnerExport';
 import IssuerPicker from './IssuerPicker';
 import EnrollmentForm from './EnrollmentForm';
+import IssuedDetail from './IssuedDetail';
+
+function PrivateHeader({live,isList}){
+  return <header className="inv-page-header">
+    {!isList&&<h1>Facturation</h1>}
+    {live?<p><strong>Pilote privé · Émission réelle</strong> · Après confirmation, transmets la pièce toi-même. Aucun envoi automatique.</p>:
+      <p><strong>Pilote privé · Brouillons</strong> · Tes saisies sont conservées après enregistrement. Aucun document n’est envoyé.</p>}
+    <details className="bill-help">
+      <summary>Que devient mon brouillon ?</summary>
+      <p>Il reste rattaché à ton entreprise, même si ton accès au pilote est suspendu.
+        {live?' Un numéro définitif lui sera attribué uniquement à l’émission.':
+          ' Aucun numéro n’est attribué. Continue d’émettre tes factures dans ton logiciel habituel.'}</p>
+      <p>Utilise uniquement les coordonnées professionnelles utiles à la facturation.
+        Évite les données sur les stagiaires, les informations médicales et les coordonnées bancaires dans les champs libres.</p>
+      <p>Pour une demande d’accès, de correction ou d’effacement, écris à <a href="mailto:contact@clementplane.fr">contact@clementplane.fr</a>.</p>
+    </details>
+  </header>;
+}
 
 function Workspace({entity,permission,multiple}) {
   const location=useLocation(),navigate=useNavigate();
@@ -64,6 +82,30 @@ function Workspace({entity,permission,multiple}) {
   if(error)return <p role="alert">{error} <button onClick={()=>{setError('');setEpoch(n=>n+1);op.run(reload);}}>Réessayer</button>{op.feedback}</p>;
   if(!data)return <p role="status">Chargement de la facturation…</p>;
   const write=permission!=='reader';
+  const live=durablePilot&&permission==='owner'&&data.live===true;
+  const issued=query.get('emission');
+  async function afterIssue(){
+    const signal=screenSignal();
+    await reload();
+    checkBillingAction(signal);
+    navigate('/formateur/facturation'+companyQuery,{replace:true});
+  }
+  function openIssued(id){
+    screenSignal();
+    navigate('/formateur/facturation?'+new URLSearchParams({emetteur:entity,emission:id}));
+  }
+  return <>
+    {durablePilot&&<PrivateHeader live={live} isList={!piece&&!issued&&tab==='factures'}/>}
+    {renderWorkspace()}
+  </>;
+  function renderWorkspace(){
+  if(durablePilot&&query.has('emission')){
+    const row=live&&query.getAll('emission').length===1&&query.get('emetteur')===entity&&!query.has('piece')&&
+      data.issued?.find(item=>item.id===issued&&item.entity_id===entity&&['invoice','credit'].includes(item.kind));
+    if(!row)return <section className="bill-card"><p role="alert">Pièce indisponible pour cette entreprise.</p>
+      <button type="button" onClick={home}>Retour aux factures</button></section>;
+    return <IssuedDetail key={row.id} {...{entity,row,home,reload,afterIssue}}/>;
+  }
   if(tab==='clients')return <Parties key={search} contactId={durablePilot?null:query.get('contact')} customerId={query.get('client')} {...{entity,data,command,reload,write}}/>;
   if(tab==='parametres')return <><Parties settings owner={permission==='owner'} {...{entity,data,command,reload}}/>
     {!durablePilot&&permission==='owner'&&<OwnerExport entity={entity} screenSignal={screenSignal}/>}</>;
@@ -108,8 +150,8 @@ function Workspace({entity,permission,multiple}) {
       </>}
     </section>;
   }
-  if(piece)return <InvoiceEditor owner={permission==='owner'} saved={state?.saved} key={piece==='new'?'new:'+(sourceId||''):piece+':'+record.status} document={piece==='new'?null:record} {...{entity,data,source,command,reload,openDocument,write}} back={home}/>;
-  if(durablePilot)return <DraftList data={data} write={write} open={openDocument}/>;
+  if(piece)return <InvoiceEditor owner={permission==='owner'} saved={state?.saved} key={piece==='new'?'new:'+(sourceId||''):piece+':'+record.status} document={piece==='new'?null:record} {...{entity,data,source,command,reload,openDocument,write,afterIssue}} back={home}/>;
+  if(durablePilot)return <DraftList data={data} write={write} open={openDocument} openIssued={live?openIssued:null}/>;
   return <>{permission==='owner'&&(!data.settings.recovery_notice||!data.settings.penalty_notice||!data.settings.discount_notice)&&
     <section className="bill-card"><h3>Préparer mes conditions de facturation</h3><p>Renseigne ton délai de paiement et tes mentions pour les reprendre sur chaque facture.</p>
       <button onClick={()=>navigate('/formateur/facturation/parametres'+companyQuery)}>Régler mes conditions par défaut</button></section>}
@@ -122,6 +164,7 @@ function Workspace({entity,permission,multiple}) {
       },'Facturation externe enregistrée.')}>Marquer comme facturée</button>
       {data.missions.filter(m=>m.billing_state==='external').map(m=><p key={m.origin+m.mission_id}>{m.title} · Facturée ailleurs</p>)}</details>}{op.feedback}
   </>;
+  }
 }
 
 export default function BillingPage({enrollment,onSubmitted}){
@@ -158,18 +201,7 @@ function AuthorizedBilling(){
       .finally(()=>{if(!signal.aborted)setLoading(false);});
     return ()=>controller.abort();
   },[]);
-  return <div className="billing">{durablePilot?<header className="inv-page-header">
-    {!isList&&<h1>Facturation</h1>}
-    <p><strong>Pilote privé · Brouillons</strong> · Tes saisies sont conservées après enregistrement. Aucun document n’est envoyé.</p>
-    <details className="bill-help">
-      <summary>Que devient mon brouillon ?</summary>
-      <p>Il reste rattaché à ton entreprise, même si ton accès au pilote est suspendu.
-        Aucun numéro n’est attribué. Continue d’émettre tes factures dans ton logiciel habituel.</p>
-      <p>Utilise uniquement les coordonnées professionnelles utiles à la facturation.
-        Évite les données sur les stagiaires, les informations médicales et les coordonnées bancaires dans les champs libres.</p>
-      <p>Pour une demande d’accès, de correction ou d’effacement, écris à <a href="mailto:contact@clementplane.fr">contact@clementplane.fr</a>.</p>
-    </details>
-  </header>:isList?<p className="inv-demo">Recette fictive · Envois désactivés</p>:
+  return <div className="billing">{durablePilot?null:isList?<p className="inv-demo">Recette fictive · Envois désactivés</p>:
     <header className="inv-page-header"><h1>Facturation</h1><p>Recette fictive · Envois désactivés</p></header>}
     {error?<p role="alert">{error}</p>:loading?<p role="status">Chargement…</p>:invalid?
       <section className="bill-card"><p role="alert">Entreprise indisponible. Vérifie le lien ou tes droits d’accès.</p>

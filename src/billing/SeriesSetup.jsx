@@ -104,7 +104,7 @@ function Declaration({record,onSaved}){
   </>;
 }
 
-export default function SeriesSetup({entity,company}){
+export default function SeriesSetup({entity,company,live}){
   const [attempt,setAttempt]=useState(0),[record,setRecord]=useState(null);
   useEffect(()=>{
     if(!attempt)return;
@@ -121,15 +121,15 @@ export default function SeriesSetup({entity,company}){
     <p><strong>{issuerLabel(company)}</strong></p>
     <p>Tu peux consulter ton espace et préparer tes brouillons sans remplir ce formulaire.
       Ne soumets la demande qu’après avoir convenu du passage avec Clementplane.</p>
-    <p>Ce pilote ne permet pas encore d’émettre des factures. Aucun numéro n’est réservé.
-      Si tu découvres simplement le service, garde ton mode de facturation habituel.</p>
+    {!live&&<p>Ce pilote ne permet pas encore d’émettre des factures. Aucun numéro n’est réservé.
+      Si tu découvres simplement le service, garde ton mode de facturation habituel.</p>}
     {record===null?<p role="status">Vérification en cours…</p>:record===false?
       <><p role="alert">Numérotation indisponible.</p>
         <button type="button" onClick={()=>{setRecord(null);setAttempt(n=>n+1);}}>Vérifier à nouveau</button></>:
       record.state==='approved'?<section className="bill-series">
         <h3>Numérotation validée</h3>
         <dl>{record.last_reference&&<div><dt>Dernière pièce</dt><dd>{record.last_reference} du {displayDate(record.last_issue_date)}</dd></div>}
-          <div><dt>Prochain numéro attendu</dt><dd>{record.expected_next}</dd></div></dl>
+          <div><dt>Premier numéro prévu lors de la reprise</dt><dd>{record.expected_next}</dd></div></dl>
       </section>:<Declaration record={record} onSaved={setRecord}/>}
   </details>;
 }

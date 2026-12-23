@@ -50,13 +50,16 @@ function embedLogo(doc, page, logo) {
   page.pushOperators(pushGraphicsState(),concatTransformationMatrix(w*scale,0,0,h*scale,RIGHT-w*scale,HEIGHT-78),drawObject(key),popGraphicsState());
 }
 
-export async function renderPrintInvoice(s) {
+export async function renderPrintInvoice(s,{issued=false}={}) {
+  if (issued && (s.simulation!==false || !s.number || !s.issued_on || !['invoice','credit'].includes(s.kind))) {
+    throw Error('BILLING_INVALID_SNAPSHOT');
+  }
   const doc = await PDFDocument.create({updateMetadata:false});
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const title = kinds[s.kind], number = s.number || 'Brouillon';
   doc.setTitle(title+' '+number);
-  doc.setProducer('Clementplane · recette');
+  doc.setProducer(issued?'Clementplane':'Clementplane · recette');
   if (s.issued_at) doc.setCreationDate(new Date(s.issued_at));
 
   let page, y;
@@ -231,7 +234,7 @@ export async function renderPrintInvoice(s) {
     for (const t of terms) paragraph(t,{gap:1});
     y -= 5;
   }
-  const notes = [...taxNotices(s),s.notices,s.notes].filter(Boolean);
+  const notes = [...taxNotices(s),s.notices,s.notes,issued && s.credit_reason && s.notes!==s.credit_reason?'Motif de l’avoir · '+s.credit_reason:null].filter(Boolean);
   if (notes.length) {
     room(32);
     paragraph('Mentions',{font:bold,size:11,gap:2});
@@ -241,7 +244,7 @@ export async function renderPrintInvoice(s) {
   pages.forEach((p,i)=>{
     page=p;
     rule(43);
-    text('Simulation Clementplane · Sans transmission',LEFT,28,8,regular,muted);
+    text(issued?'Clementplane · '+number:'Simulation Clementplane · Sans transmission',LEFT,28,8,regular,muted);
     right((i+1)+' / '+pages.length,RIGHT,28,8,bold,muted);
   });
   return doc.save();

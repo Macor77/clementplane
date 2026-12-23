@@ -10,7 +10,7 @@ const hidden='.billing,.bill-paper,a[href^="/formateur/facturation"]';
 const demo=/^Essayer avec (?:Alex|Sam)$/;
 const privateText=/QA-0001|PRIVATE_FIXTURE_ONLY|preuve-recette\.png/;
 const here='/formateur/planning';
-const durable=process.argv[2]==='private-https'&&['enroll','drafts','blocked','retained','company'].includes(process.argv[3]);
+const durable=process.argv[2]==='private-https'&&['enroll','drafts','blocked','retained','company','issue','credit'].includes(process.argv[3]);
 const endpoint=durable?'/rest/v1/rpc/trainer_billing_access':'/rest/v1/pilot_access';
 let browser,stage='configuration',problem='échec de vérification',lastStatus='';
 function check(pass,reason){
@@ -23,7 +23,7 @@ function start(step){
 }
 const mobile=process.argv[2]!=='desktop';
 const privateSite=process.argv[2]==='private-https';
-const dual=privateSite&&['dual','suspended','company'].includes(process.argv[3]);
+const dual=privateSite&&['dual','suspended','company','issue','credit'].includes(process.argv[3]);
 const admitted=process.argv[3]==='dual';
 const mode=privateSite?'HTTPS local':mobile?'mobile':'ordinateur';
 function pass(label){console.log('PASS '+mode+' · '+label);}
@@ -144,7 +144,7 @@ async function exercise(){
     }
     const headers=req.headers();
     const financial=headers['accept-profile']==='billing_api'||headers['content-profile']==='billing_api'||
-      url.pathname==='/rest/v1/rpc/trainer_billing';
+      url.pathname.startsWith('/rest/v1/rpc/trainer_billing')||url.pathname==='/functions/v1/billing-finalize';
     if(forbid&&((financial&&url.pathname!==endpoint)||url.pathname.startsWith('/__billing/')))unexpected++;
   });
   context.on('response',res=>{
@@ -152,7 +152,7 @@ async function exercise(){
     if(url.origin!==base)return;
     if(privateSite&&res.headers()['cache-control']!=='private, no-store')unexpected++;
     if(!res.ok()&&res.status()>=400){
-      const label=url.pathname.match(/^\/(?:auth|rest)\/v1\/(?:rpc\/)?([a-z0-9_]+)$/)?.[1];
+      const label=url.pathname==='/functions/v1/billing-finalize'?'finalize':url.pathname.match(/^\/(?:auth|rest)\/v1\/(?:rpc\/)?([a-z0-9_]+)$/)?.[1];
       if(label)lastStatus=(lastStatus+' ('+label+' HTTP '+res.status()+')').slice(-200);
     }
     if(res.status()===200&&url.pathname===endpoint)checks++;
@@ -316,7 +316,67 @@ async function exercise(){
     start('pilote durable · ouverture avec la session habituelle');
     forbid=action==='blocked';
     await signIn(0);
-    if(action==='company'){
+    if(action==='issue'||action==='credit'){
+      const credit=action==='credit';
+      const number=credit?'FA-10002':'FA-10001';
+      start('émission · sélection de la pièce');
+      await menu.getByRole('link',{name:'Factures',exact:true}).click();
+      if(credit){
+        await button('Ouvrir FA-10001').click();
+        await field('Motif de l’avoir').fill('Annulation de la prestation');
+      }else{
+        await page.getByRole('button',{name:/Reprendre · Pratique facturation/}).click();
+        await ui(field('Désignation')).toHaveValue('Pratique facturation');
+      }
+      start('émission · relecture et retour sans consommation de numéro');
+      const review=button(credit?'Vérifier l’avoir intégral':'Vérifier avant émission');
+      const modal=page.getByRole('dialog',{name:credit?'Confirmer l’avoir ?':'Confirmer l’émission ?'});
+      await review.click();
+      await ui(modal).toContainText(number);
+      await ui(modal).toContainText(/120,00\s*€/);
+      await button('Revenir sans émettre').click();
+      await ui(modal).toHaveCount(0);
+      await review.click();
+      await ui(modal).toContainText(number);
+      start('émission · confirmation de '+number);
+      await button(credit?'Confirmer l’avoir':'Confirmer l’émission').click();
+      await ui(button('Ouvrir '+number)).toBeVisible();
+      if(credit)await ui(page.getByText('Facture annulée par un avoir',{exact:true})).toBeVisible();
+      await button('Ouvrir '+number).click();
+      for(const type of ['PDF','XML']){
+        start('original · téléchargement '+type);
+        const [file]=await Promise.all([page.waitForEvent('download'),button('Télécharger le '+type).click()]);
+        const stream=await file.createReadStream(),parts=[];
+        for await(const part of stream)parts.push(part);
+        const contents=Buffer.concat(parts);
+        check(file.suggestedFilename().includes(number)&&contents.length>500,'original absent');
+        if(type==='PDF')check(contents.subarray(0,5).toString()==='%PDF-','format PDF');
+        else check(contents.includes(number)&&!contents.includes('Simulation Clementplane'),'format UBL');
+        await file.delete();
+      }
+      if(!credit){
+        start('suivi · règlement intégral');
+        await field('Montant reçu (€)').fill('120');
+        await field('Mode de règlement').selectOption('transfer');
+        await button('Enregistrer le règlement').click();
+        await ui(button('Annuler ce règlement')).toBeVisible();
+        await ui(button('Vérifier l’avoir intégral')).toHaveCount(0);
+        start('suivi · annulation du règlement');
+        await button('Annuler ce règlement').click();
+        await button('Confirmer l’annulation').click();
+        await ui(page.getByText('Écriture annulée',{exact:true})).toBeVisible();
+        start('suivi · référence du dépôt manuel');
+        await field('Plateforme utilisée').fill('Plateforme de recette');
+        await field('Référence du dépôt').fill('DEPOT-TEST-1');
+        await button('Enregistrer le dépôt').click();
+        await ui(page.getByText('Dépôt déclaré · Plateforme de recette',{exact:true})).toBeVisible();
+      }else{
+        await ui(button('Enregistrer le règlement')).toHaveCount(0);
+        await ui(button('Vérifier l’avoir intégral')).toHaveCount(0);
+      }
+      await signOut(true);
+      pass('confirmation, originaux, historique · '+number);
+    }else if(action==='company'){
       const verifyHistory=async()=>{
         const history=page.getByRole('region',{name:'Factures émises',exact:true});
         await ui(history.getByText('FA-10000',{exact:true})).toBeVisible();

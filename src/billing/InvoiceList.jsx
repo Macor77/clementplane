@@ -17,7 +17,7 @@ export function InvoiceState({state}){
 }
 
 // Draft search and edit controls never apply to the read-only issued list.
-export function DraftList({data,open,write}){
+export function DraftList({data,open,write,openIssued}){
   const [search,setSearch]=useState('');
   const fold=value=>value.trim().normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('fr');
   const query=fold(search);
@@ -52,7 +52,7 @@ export function DraftList({data,open,write}){
       </article>)}
     </>}
   </section>
-  <IssuedList rows={data.issued} entity={data.settings?.id}/></>;
+  <IssuedList rows={data.issued} entity={data.settings?.id} open={openIssued}/></>;
 }
 
 function PeriodFilter({filters,patch,day}){

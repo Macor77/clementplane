@@ -34,7 +34,9 @@ begin
     from trainer_billing.issued_records a join trainer_billing.documents d
       on d.entity_id=a.entity_id and d.id=a.document_id
     where a.entity_id=new.entity_id and a.document_id=new.document_id;
-  if not found or new.received_on<issued
+  if not found or exists(select from trainer_billing.credit_links c where c.entity_id=new.entity_id
+          and new.document_id in (c.credit_id,c.original_id))
+     or new.received_on<issued
      or new.received_on>(statement_timestamp() at time zone 'Europe/Paris')::date
      or not trainer_billing.series_owner(new.entity_id,new.recorded_by)
     then raise exception 'BILLING_INVALID_SETTLEMENT'; end if;

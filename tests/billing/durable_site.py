@@ -1,11 +1,17 @@
 """Acceptance of the installed pilot API, isolated from the simulation API."""
 from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
 import sys
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 import psycopg
 from psycopg.types.json import Jsonb
 from private_site import PrivateSite, run
+from phone_backend import _request
+from durable_issuance import check as verify_issuance
 from durable_continuity import check as verify_continuity
 from durable_series import check as verify_series
 from durable_archive import check as verify_archive
@@ -19,6 +25,48 @@ def ensure(condition, reason):
 
 
 class Handler(PrivateSite):
+    def do_POST(self):
+        if self.path != "/functions/v1/billing-finalize":
+            return super().do_POST()
+        origin = self.server.origin
+        length = self.headers.get("Content-Length", "")
+        auth = self.headers.get("Authorization", "")
+        if (self.headers.get_all("Origin") != [origin] or self.headers.get_all("Host") != [urlsplit(origin).netloc]
+                or self.headers.get("Transfer-Encoding") or self.headers.get_content_type() != "application/json"
+                or not auth.startswith("Bearer ") or self.headers.get_all("Authorization") != [auth]
+                or not length.isdecimal() or not 1 <= int(length) <= 256):
+            return self.send(403)
+        backend = self.server.backend
+        with subprocess.Popen(["node", str(Path(__file__).with_name("durable_render.mjs"))],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
+            def write(data):
+                proc.stdin.write(json.dumps(data) + "\n")
+                proc.stdin.flush()
+
+            try:
+                write(dict(origin=origin, body=self.rfile.read(int(length)).decode(), authorization=auth))
+                event = json.loads(proc.stdout.readline())
+                if event.get("rpc") == "trainer_billing_issue":
+                    ensure(event["data"]["p_action"] == "render", "Unexpected rendering request")
+                    data = _request(backend.rest, "/rpc/trainer_billing_issue", data=event["data"], token=auth[7:])
+                    write(data)
+                    event = json.loads(proc.stdout.readline())
+                    if event.get("rpc") == "trainer_billing_finalize":
+                        args = event["data"]
+                        ensure(args["p_account"] == data["account_id"] and args["p_ticket"] == data["ticket"],
+                               "Renderer changed ticket or identity")
+                        with backend._pg.connect(role="service_role") as conn:
+                            final, = conn.execute("select public.trainer_billing_finalize(%s,%s,%s)",
+                                (args["p_ticket"], args["p_account"], args["p_pdf"])).fetchone()
+                        write(final)
+                        event = json.loads(proc.stdout.readline())
+                proc.stdin.close()
+                ensure(proc.wait(timeout=10) == 0, "Renderer failed")
+                return self.send(event["status"], json.dumps(event["result"]).encode())
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+
     def allowed(self):
         if self.path.startswith("/rest/v1/"):
             if self.headers.get("Accept-Profile", "public") != "public" or self.headers.get(
@@ -26,7 +74,8 @@ class Handler(PrivateSite):
                 return False
             if self.path in {"/rest/v1/rpc/trainer_billing_access", "/rest/v1/rpc/trainer_billing",
                              "/rest/v1/rpc/trainer_billing_enrollment", "/rest/v1/rpc/trainer_billing_series",
-                             "/rest/v1/rpc/trainer_billing_organization"}:
+                             "/rest/v1/rpc/trainer_billing_organization", "/rest/v1/rpc/trainer_billing_issue",
+                             "/rest/v1/rpc/trainer_billing_followup"}:
                 return self.command == "POST" and self.headers.get_content_type() == "application/json"
         return super().allowed()
 
@@ -82,7 +131,7 @@ def prepare(pg):
                 and relkind='r' and not relrowsecurity""").fetchall(), "Missing row security")
         ensure(not conn.execute("""select from pg_proc where pronamespace='public'::regnamespace
             and proname in ('trainer_billing','trainer_billing_access','trainer_billing_enrollment',
-                             'trainer_billing_series','trainer_billing_organization')
+                             'trainer_billing_series','trainer_billing_organization','trainer_billing_issue','trainer_billing_followup')
             and (prosecdef or has_function_privilege('anon',oid,'execute')
                  or has_function_privilege('service_role',oid,'execute'))""").fetchall(), "Public API privileges")
         ensure(not conn.execute("""select from pg_class where relnamespace='trainer_billing'::regnamespace
@@ -347,6 +396,7 @@ def exercise(backend, browser):
     verify_series(pg)
     invoice = settlement_history(pg, first, second)
     organization(pg, browser, first, second, doc, invoice)
+    verify_issuance(pg, browser)
     verify_continuity(pg)
     print("PASS pilote · une seule réservation par mission, libération après retrait du brouillon")
     print("PASS pilote · clients et brouillons cloisonnés, suspension et reprise, doublons et conflits refusés")

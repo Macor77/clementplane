@@ -467,3 +467,7 @@ verify_jwt = true
 # Dedicated constant-time worker secret; never expose it in the browser.
 [functions.microsoft-calendar-worker]
 verify_jwt = false
+
+[functions.billing-finalize]
+verify_jwt = true
+import_map = "./functions/billing-finalize/deno.json"

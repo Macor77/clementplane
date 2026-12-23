@@ -10,7 +10,8 @@ begin
      or exists (select from pg_roles where rolname='trainer_billing_writer')
      or exists (select from pg_proc where pronamespace='public'::regnamespace
                 and proname in ('trainer_billing','trainer_billing_access','trainer_billing_enrollment',
-                             'trainer_billing_series','trainer_billing_organization')) then
+                             'trainer_billing_series','trainer_billing_organization',
+                             'trainer_billing_issue','trainer_billing_followup','trainer_billing_finalize')) then
     raise exception 'PILOT_INSTALLATION_CONFLICT';
   end if;
 end $preflight$;

@@ -15,6 +15,7 @@ import MissionPicker from './MissionPicker';
 import {suggestedCustomer} from '../../services/billing/mission-customer.mjs';
 import LineIntervention from './LineIntervention';
 import IssueReview from './IssueReview';
+import LiveReview from './LiveReview';
 import {datesForNewLine,dateOptions} from '../../services/billing/line-dates.mjs';
 import './editor-review.css';
 import {focusBillingField,legalItem,lineItems} from './invoiceReviewFields';
@@ -52,7 +53,7 @@ function initialDraft(existing,setting,source,customer,missions) {
 function billingParty(row) {
   return {name:row.legal_name,address:row.address,siren:row.siren,vat_number:row.vat_number,country:row.country};
 }
-export default function InvoiceEditor({entity,data,document:existing,credit,source,command,reload,openDocument,back,write,saved,owner}) {
+export default function InvoiceEditor({entity,data,document:existing,credit,source,command,reload,openDocument,back,write,saved,owner,afterIssue}) {
   const directory=durablePilot?[]:data.directory;
   const preferred=credit?data.customers.find(c=>c.id===credit.customer_id):
     source?suggestedCustomer([source],data.customers,directory):null;
@@ -245,7 +246,8 @@ export default function InvoiceEditor({entity,data,document:existing,credit,sour
     contact={contact} initialName={contact?.organization_name||(!customer?payerName:'')} done={row=>{if(row?.id){selectClient(row);setChoosingClient(false);}setCreatingClient(false);}}/>;
   if(!durablePilot&&preview)return <DocumentPreview snapshot={preview} onClose={()=>setPreview(null)}/>;
   const changed=durablePilot&&JSON.stringify([customer,kind,original,draft])!==initial;
-  return <form ref={form} noValidate onSubmit={e=>{
+  const live=durablePilot&&data.live===true&&owner&&kind==='invoice';
+  return <><form ref={form} noValidate onSubmit={e=>{
     e.preventDefault();
     if(!write||choosingClient||unresolved||pendingSessions())return;
     op.run(async()=>{
@@ -400,5 +402,16 @@ export default function InvoiceEditor({entity,data,document:existing,credit,sour
       client={client} printedName={draft.buyer_name?.trim()} endpoint={route?.address||confirmedEndpoint} issues={review.items} stale={review.signature!==signature}
       owner={owner} busy={op.busy} onFix={correct} onCheck={()=>{if(!pendingSessions())op.run(checkForIssue);}}
       onClose={()=>setReview(null)} onConfirm={()=>op.run(issue)}/>}
-  </form>;
+  </form>
+  {live&&(!revision||changed?<small>Enregistre le brouillon pour le vérifier avant émission.</small>:
+    !op.busy&&!cancel&&!removing&&!choosingClient&&!unresolved&&
+      <LiveReview key={revision} entity={entity} invoice={id} revision={revision}
+        beforeReview={()=>{
+          if(pendingSessions())return false;
+          if(!client)throw Error('Choisis le client puis enregistre ton brouillon.');
+          checkLineDates();
+          return true;
+        }}
+        afterIssue={result=>{formSaved(form.current);return afterIssue(result);}}/>)}
+  </>;
 }

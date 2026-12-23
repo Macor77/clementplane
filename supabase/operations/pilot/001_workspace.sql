@@ -312,9 +312,13 @@ begin
     then raise insufficient_privilege using message='BILLING_ACCESS_DENIED'; end if;
   return (select coalesce(jsonb_agg(jsonb_build_object(
       'id',r.document_id,'entity_id',p_entity,'number',r.number,'issued_on',r.issued_on,'customer',r.customer,
-      'gross',r.gross,'paid',r.paid,'remaining',r.gross-r.paid) order by r.sequence_value desc),'[]'::jsonb)
+      'kind',r.kind,'credited',r.credited,'gross',r.gross,'paid',r.paid,
+      'remaining',case when r.kind='credit' or r.credited then 0 else r.gross-r.paid end) order by r.sequence_value desc),'[]'::jsonb)
     from (
       select a.document_id,a.number,a.issued_on,a.sequence_value,d.gross,
+        coalesce(convert_from(a.snapshot,'UTF8')::jsonb->>'kind','invoice') as kind,
+        exists(select from trainer_billing.credit_links c
+          where c.entity_id=a.entity_id and c.original_id=a.document_id) as credited,
         convert_from(a.snapshot,'UTF8')::jsonb#>>'{buyer,name}' as customer,
         coalesce((select sum(case when f.reverses is null then f.amount else -f.amount end)
           from trainer_billing.settlements f
@@ -399,6 +403,7 @@ begin
           left join trainer_billing.customers c on c.entity_id=d.entity_id and c.id=d.customer_id
           where d.entity_id=company and d.discarded_at is null),'[]'),
       'missions',trainer_billing.mission_options_for_invoice(company),
+      'live',trainer_billing.is_live(company),
       'issued',trainer_billing.history_rows(company,false),
       'balances','[]'::jsonb,'deposits','[]'::jsonb,'history','[]'::jsonb,
       'evidence','[]'::jsonb,'directory','[]'::jsonb);

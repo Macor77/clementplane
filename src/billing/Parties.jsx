@@ -144,6 +144,13 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {!settings&&field('country','Pays (code ISO)',{pattern:'[A-Z]{2}',required:true})}
       {!settings&&field('category','Type de client',{options:[['business','Entreprise'],['public','Secteur public'],['individual','Particulier']]})}
       {field('vat_number','Numéro de TVA intracommunautaire')}
+      {durablePilot&&<>
+        {field('routing_address','Adresse de facturation électronique',{maxLength:110})}
+        <p className="bill-help">{settings?'Indique l’adresse de ton entreprise.':'Renseigne l’adresse indiquée par ton client pour son service de facturation.'} Elle commence par le SIREN, éventuellement suivi d’un tiret bas et du code du service. Ce champ ne déclenche aucun envoi.</p>
+        {settings?<>{field('reform_group','Catégorie de l’entreprise',{options:[['unknown','À vérifier'],['sme_micro','Microentreprise ou PME'],['large_eti','ETI ou grande entreprise']]})}
+          {check('french_services','Prestations de services en France')}</>:
+          check('fiscal_verified','Informations fiscales du client vérifiées')}
+      </>}
       {!settings&&row&&(row.siren!==values.siren||row.country!==values.country||row.category!==values.category)&&
         <p className="bill-help">L’identité ou le type du client a changé. Vérifie de nouveau son adresse électronique et sa situation fiscale avant d’enregistrer.</p>}
       {!durablePilot&&!settings&&<RecipientDirectory entity={entity} customer={values} onSingle={fillSingle} busy={op.busy}/>}
@@ -184,7 +191,7 @@ export default function Parties({data,entity,command,reload,settings=false,owner
   const [editing,setEditing]=useState(null),[linkedChoice,setLinkedChoice]=useState('');
   const context=editing??(contactId?'contact/'+contactId:customerId||'');
   if(settings)return owner?<><PartyForm row={data.settings} settings entity={entity} command={command} reload={reload} done={()=>{}}/>
-    {durablePilot&&<SeriesSetup key={entity} entity={entity} company={data.settings}/>}</>:
+    {durablePilot&&<SeriesSetup key={entity} entity={entity} company={data.settings} live={data.live===true}/>}</>:
     <section className="bill-card"><h3>{data.settings.legal_name}</h3><p>{data.settings.address}</p></section>;
   const contact=!durablePilot&&context.startsWith('contact/')?data.directory.find(c=>c.contact_id===context.slice(8)):null;
   if(context.startsWith('contact/')&&!contact)return <p>Ce contact est indisponible pour cet émetteur.</p>;

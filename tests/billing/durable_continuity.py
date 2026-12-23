@@ -35,9 +35,29 @@ def _inventory(pg, added=()):
             result[table] = rows.fetchall()
         if not all(result.get(name) for name in ("customers", "events", "documents", "memberships",
                                                  "series_plans", "draft_sources", "issued_records",
-                                                 "organization_views", "settlements")):
+                                                 "organization_views", "settlements", "credit_links",
+                                                 "live_issuers", "issue_tickets", "handoffs", "followup_commands")):
             raise RuntimeError("Pilot ledger must already contain a saved draft")
         return result
+
+
+def _restored_history(conn, issuer, rows):
+    """Keep the original partial balance and distinguish a reversed payment from a refund."""
+    expected = [
+        ("FA-10002", "credit", 120, 0, 0),
+        ("FA-10001", "invoice", 120, 0, 0),
+        ("FA-10000", "invoice", 672, 200, 472),
+    ]
+    if [(r["number"], r["kind"], r["gross"], r["paid"], r["remaining"]) for r in rows] != expected:
+        raise RuntimeError("Missing pilot invoice, credit or settlement")
+    if len({r["id"] for r in rows}) != 3 or not rows[1]["credited"]:
+        raise RuntimeError("Missing full credit reference")
+    detail, = conn.execute("""select public.trainer_billing_followup('detail',
+        jsonb_build_object('p_entity',%s::uuid,'p_document',%s::uuid))""", (issuer, rows[1]["id"])).fetchone()
+    receipt, = detail["receipts"]
+    if (not receipt["reversed"] or receipt["amount"] != 120 or detail["remaining"] != 0
+            or detail["handoff"]["reference"] != "DEPOT-TEST-1"):
+        raise RuntimeError("Incorrect payment correction or manual handoff after recovery")
 
 
 def _views(pg, owners):
@@ -57,15 +77,17 @@ def _views(pg, owners):
             if index == 0:
                 if not panel or panel["issued"] != workspace["issued"]:
                     raise RuntimeError("The two restored profiles disagree on invoice or balance")
-                (draft,), (client,) = workspace["documents"], workspace["customers"]
-                draft_id, customer_id = draft["id"], client["id"]
+                draft, = workspace["documents"]
+                customers = {c["legal_name"]: c["id"] for c in workspace["customers"]}
+                if (len(workspace["customers"]) != 2
+                        or set(customers) != {"Atelier fictif du canal", "Pratique facturation"}):
+                    raise RuntimeError("Missing or duplicated customer in restored workspace")
+                draft_id, customer_id = draft["id"], customers["Atelier fictif du canal"]
                 if [r["id"] for r in panel["drafts"]] != [draft_id]:
                     raise RuntimeError("Lost or duplicated OF draft")
                 if draft["customer_id"] != customer_id or draft["entity_id"] != str(issuer):
                     raise RuntimeError("Missing pilot reference")
-                issued, = workspace["issued"]
-                if issued["remaining"] != 472 or issued["number"] != "FA-10000":
-                    raise RuntimeError("Missing pilot invoice or payments")
+                _restored_history(conn, issuer, workspace["issued"])
             elif panel is not None or workspace["documents"] or workspace["customers"] or workspace["issued"]:
                 raise RuntimeError("Unexpected pilot records for another owner")
             try:
@@ -134,4 +156,4 @@ def check(pg):
         copy.close()
     if _inventory(pg) != baseline:
         raise RuntimeError("Unexpected change to the original pilot")
-    print("PASS pilote · restauration sur un second serveur puis six accès isolés, originaux, numéros et soldes identiques")
+    print("PASS pilote · restauration puis six accès isolés, factures, avoir, règlements et dépôt identiques")

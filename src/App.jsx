@@ -1,6 +1,6 @@
-import { billingEnabled } from './billing/config';
+import { billingEnabled, durablePilot } from './billing/config';
 import { dossierOrganizationFromLocation, isOrganizationPath } from './utils/navigation';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   NavLink,
   Route,
@@ -58,6 +58,7 @@ import './App.css';
 
 import OrganizationDossiers from './dossier/OrganizationDossiers';
 import { enabled as dossierEnabled } from './dossier/client';
+const OrganizationBilling = lazy(() => import('./billing/OrganizationBilling'));
 const ACTIVE_SPACE_KEY = 'timeforma_active_space';
 
 const navigationItems = [
@@ -194,6 +195,7 @@ function OrganizationApp() {
         </aside>
 
         <main className="app-main">
+          {durablePilot && <Suspense fallback={null}><OrganizationBilling /></Suspense>}
           <Routes>
             {dossierEnabled && <Route path="/dossiers-recus" element={<OrganizationDossiers />} />}
             <Route

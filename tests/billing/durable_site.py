@@ -7,6 +7,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from private_site import PrivateSite, run
 from durable_continuity import check as verify_continuity
+from durable_series import check as verify_series
 
 from supabase.operations.pilot.package import package
 
@@ -23,7 +24,8 @@ class Handler(PrivateSite):
                     "Content-Profile", "public") != "public":
                 return False
             if self.path in {"/rest/v1/rpc/trainer_billing_access", "/rest/v1/rpc/trainer_billing",
-                             "/rest/v1/rpc/trainer_billing_enrollment"}:
+                             "/rest/v1/rpc/trainer_billing_enrollment", "/rest/v1/rpc/trainer_billing_series",
+                             "/rest/v1/rpc/trainer_billing_organization"}:
                 return self.command == "POST" and self.headers.get_content_type() == "application/json"
         return super().allowed()
 
@@ -71,14 +73,15 @@ def prepare(pg):
                "Pilot must be closed at installation")
         ensure(not conn.execute("select from trainer_billing.pilot_seats").fetchall(), "Unexpected enrollment")
         ensure(not conn.execute("""select from pg_proc where pronamespace='trainer_billing'::regnamespace
-                and proname in ('stage_owner','seat_access','offer_setup','approve_setup')
+                and proname in ('stage_owner','seat_access','offer_setup','approve_setup','organization_view','same_company')
                 and (prosecdef or has_function_privilege('authenticated',oid,'execute')
                     or has_function_privilege('trainer_billing_writer',oid,'execute'))""").fetchall(),
                "Unexpected operator grants")
         ensure(not conn.execute("""select from pg_class where relnamespace='trainer_billing'::regnamespace
                 and relkind='r' and not relrowsecurity""").fetchall(), "Missing row security")
         ensure(not conn.execute("""select from pg_proc where pronamespace='public'::regnamespace
-            and proname in ('trainer_billing','trainer_billing_access','trainer_billing_enrollment')
+            and proname in ('trainer_billing','trainer_billing_access','trainer_billing_enrollment',
+                             'trainer_billing_series','trainer_billing_organization')
             and (prosecdef or has_function_privilege('anon',oid,'execute')
                  or has_function_privilege('service_role',oid,'execute'))""").fetchall(), "Public API privileges")
         ensure(not conn.execute("""select from pg_class where relnamespace='trainer_billing'::regnamespace
@@ -175,6 +178,47 @@ def onboarding(pg, browser):
     print("PASS pilote · demande personnelle, révision, doublon, retrait et activation distincte", flush=True)
 
 
+def organization(pg, browser, first, second, doc):
+    user, entity = first
+    other, issuer = second
+    link = "select trainer_billing.organization_view(%s,%s,%s,true)"
+    with pg.connect() as conn:
+        org, = conn.execute("""insert into public.organizations(id,name,slug,siren)
+            values(gen_random_uuid(),'Atelier double profil','atelier-double','000000018') returning id""").fetchone()
+        conn.execute("""insert into public.organization_members(organization_id,user_id,role,status)
+             values (%s,%s,'owner','active')""", (org, user))
+
+    def view(account, details=True):
+        with pg.connect(role="authenticated", user=account, aal="aal1") as conn:
+            return conn.execute("select public.trainer_billing_organization(%s,%s)", (org, details)).fetchone()[0]
+
+    ensure(view(user) is None, "OF membership implicitly authorized")
+    with pg.connect(role="postgres") as conn:
+        reject(conn, link, (other, issuer, org), "PILOT_COMPANY_MISMATCH")
+        reject(conn, link, (user, issuer, org), "PILOT_COMPANY_MISMATCH")
+        conn.execute(link, (user, entity, org))
+    ensure(view(other) is None and view(user, False)["drafts"] is None, "Company panel overexposed")
+    visible = view(user)
+    ensure(visible["entity_id"] == str(entity) and [r["id"] for r in visible["drafts"]] == [str(doc)],
+           "Company panel points to a different ledger")
+    browser("company")
+    with pg.connect() as conn:
+        conn.execute("update public.organizations set siren='000000026' where id=%s", (org,))
+    ensure(view(user) is None, "Company mismatch ignored")
+    with pg.connect() as conn:
+        conn.execute("update public.organizations set siren='000000018' where id=%s", (org,))
+        conn.execute("select trainer_billing.seat_access(1,%s,%s,false)", (user, entity))
+    ensure(view(user) is None, "OF view after suspension")
+    with pg.connect(role="postgres") as conn:
+        conn.execute("select trainer_billing.seat_access(1,%s,%s,true)", (user, entity))
+        conn.execute("select trainer_billing.organization_view(%s,%s,%s,false)", (user, entity, org))
+    ensure(view(user) is None, "Revoked OF link")
+    with pg.connect(role="postgres") as conn:
+        conn.execute(link, (user, entity, org))
+    ensure(view(user) == visible, "Reopening created another ledger")
+    print("PASS pilote · double profil, émetteur unique, droit personnel, refus si SIREN différent ou accès retiré")
+
+
 def exercise(backend, browser):
     pg = backend._pg
     onboarding(pg, browser)
@@ -254,6 +298,8 @@ def exercise(backend, browser):
         api(conn, "discard_draft", {**args, "p_document": linked["p_document"],
                                    "p_command": str(uuid4()), "p_revision": 1})
         ensure(api(conn, "draft_for_mission", query_link) is None, "Stale reservation")
+    verify_series(pg)
+    organization(pg, browser, first, second, doc)
     verify_continuity(pg)
     print("PASS pilote · une seule réservation par mission, libération après retrait du brouillon")
     print("PASS pilote · clients et brouillons cloisonnés, suspension et reprise, doublons et conflits refusés")

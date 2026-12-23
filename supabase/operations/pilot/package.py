@@ -4,7 +4,8 @@ from pathlib import Path
 import re
 import sys
 
-FILES = ("000_lines.sql", "001_workspace.sql", "002_sources.sql", "003_admission.sql", "004_onboarding.sql")
+FILES = ("000_lines.sql", "001_workspace.sql", "002_sources.sql", "003_admission.sql", "004_onboarding.sql",
+         "005_series.sql", "006_organization.sql")
 ROOT = Path(__file__).resolve().parent
 
 
@@ -29,6 +30,8 @@ do $assertions$
 begin
   if (select count(*) from trainer_billing.pilot_control where not enabled)<>1
      or exists (select from trainer_billing.pilot_seats)
+     or exists (select from trainer_billing.series_plans)
+     or exists (select from trainer_billing.organization_views)
      or exists (select from trainer_billing.setup_requests)
      or exists (select from trainer_billing.entities)
      or exists (select from trainer_billing.documents)
@@ -37,7 +40,8 @@ begin
                 has_table_privilege('authenticated',oid,'select,insert,update,delete')
                 or has_table_privilege('anon',oid,'select,insert,update,delete')))
      or exists (select from pg_proc where pronamespace='public'::regnamespace
-                and proname in ('trainer_billing','trainer_billing_access','trainer_billing_enrollment')
+                and proname in ('trainer_billing','trainer_billing_access','trainer_billing_enrollment',
+                             'trainer_billing_series','trainer_billing_organization')
                 and (prosecdef or has_function_privilege('anon',oid,'execute')
                     or has_function_privilege('service_role',oid,'execute')
                     or not has_function_privilege('authenticated',oid,'execute')))

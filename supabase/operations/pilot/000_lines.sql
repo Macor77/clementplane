@@ -9,7 +9,8 @@ begin
      or to_regprocedure('auth.jwt()') is null
      or exists (select from pg_roles where rolname='trainer_billing_writer')
      or exists (select from pg_proc where pronamespace='public'::regnamespace
-                and proname in ('trainer_billing','trainer_billing_access','trainer_billing_enrollment')) then
+                and proname in ('trainer_billing','trainer_billing_access','trainer_billing_enrollment',
+                             'trainer_billing_series','trainer_billing_organization')) then
     raise exception 'PILOT_INSTALLATION_CONFLICT';
   end if;
 end $preflight$;

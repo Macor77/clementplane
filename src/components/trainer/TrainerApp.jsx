@@ -170,7 +170,7 @@ function TrainerShell() {
         <GoogleCalendarInvitation />
         <Routes>
           {billingEnabled && <Route path="/formateur/facturation/*" element={
-            <PilotScreen viewKey={enrollment ? 'enrollment' : pilot} paused={paused} denied={<Navigate replace to="/formateur/planning" />}>
+            <PilotScreen scope={enrollment ? 'enrollment' : pilot} paused={paused} denied={<Navigate replace to="/formateur/planning" />}>
               <Suspense fallback={<span role="status">Chargement…</span>}>
                 <BillingPage enrollment={enrollment} onSubmitted={onSubmitted} />
               </Suspense>

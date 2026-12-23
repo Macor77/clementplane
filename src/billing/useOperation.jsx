@@ -10,7 +10,7 @@ export function useOperation(retryNotice) {
     lock.current=true;setBusy(true);setError('');setNotice('');setVerify(false);
     try { await work();setNotice(success); }
     catch(e){
-      if(retryNotice&&['BILLING_SETTINGS_MFA_REQUIRED','BILLING_OWNER_MFA_REQUIRED'].includes(e?.billingCode)){
+      if(retryNotice&&['BILLING_SETTINGS_MFA_REQUIRED','BILLING_OWNER_MFA_REQUIRED','BILLING_SERIES_MFA_REQUIRED'].includes(e?.billingCode)){
         setVerify(true);
       }else setError(e instanceof Error?e.message:'Opération non confirmée.');
     }

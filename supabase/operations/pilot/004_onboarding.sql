@@ -146,4 +146,3 @@ returns jsonb language sql volatile security invoker set search_path=''
 return trainer_billing.enrollment(p_action,p_args);
 revoke all on function public.trainer_billing_enrollment(text,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.trainer_billing_enrollment(text,jsonb) to authenticated;
-revoke trainer_billing_writer from current_user;

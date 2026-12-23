@@ -10,7 +10,7 @@ const hidden='.billing,.bill-paper,a[href^="/formateur/facturation"]';
 const demo=/^Essayer avec (?:Alex|Sam)$/;
 const privateText=/QA-0001|PRIVATE_FIXTURE_ONLY|preuve-recette\.png/;
 const here='/formateur/planning';
-const durable=process.argv[2]==='private-https'&&['enroll','drafts','blocked','retained'].includes(process.argv[3]);
+const durable=process.argv[2]==='private-https'&&['enroll','drafts','blocked','retained','company'].includes(process.argv[3]);
 const endpoint=durable?'/rest/v1/rpc/trainer_billing_access':'/rest/v1/pilot_access';
 let browser,stage='configuration',problem='échec de vérification',lastStatus='';
 function check(pass,reason){
@@ -23,7 +23,7 @@ function start(step){
 }
 const mobile=process.argv[2]!=='desktop';
 const privateSite=process.argv[2]==='private-https';
-const dual=privateSite&&['dual','suspended'].includes(process.argv[3]);
+const dual=privateSite&&['dual','suspended','company'].includes(process.argv[3]);
 const admitted=process.argv[3]==='dual';
 const mode=privateSite?'HTTPS local':mobile?'mobile':'ordinateur';
 function pass(label){console.log('PASS '+mode+' · '+label);}
@@ -316,7 +316,31 @@ async function exercise(){
     start('pilote durable · ouverture avec la session habituelle');
     forbid=action==='blocked';
     await signIn(0);
-    if(action==='enroll'){
+    if(action==='company'){
+      start('double profil · numérotation validée');
+      await open();
+      await page.getByRole('link',{name:'Paramètres de facturation',exact:true}).click();
+      await page.getByText('Préparer la numérotation',{exact:true}).click();
+      await ui(page.getByRole('heading',{name:'Numérotation validée'})).toBeVisible();
+      await ui(page.getByText('FA-10000',{exact:true})).toBeVisible();
+      start('double profil · suivi personnel depuis l’organisme');
+      await settings(true);
+      await button('Changer d’espace').filter({visible:true}).click();
+      await ui(page).toHaveURL(base+'/choisir-espace');
+      await page.getByRole('button',{name:/^Espace organisme/}).click();
+      await ui(page).toHaveURL(base+'/');
+      const panel=page.getByRole('region',{name:'Ma facturation'});
+      await ui(panel).not.toContainText('Atelier fictif du canal');
+      await panel.getByRole('button',{name:/Mes factures/}).click();
+      const original=panel.getByRole('link',{name:'Atelier fictif du canal',exact:true});
+      await ui(original).toBeVisible();
+      await ui(panel.getByRole('button',{name:/émettre|modifier|supprimer/i})).toHaveCount(0);
+      start('double profil · retour au même brouillon');
+      await original.click();
+      await ui(field('Désignation')).toHaveValue('Formation de contrôle');
+      await signOut(true);
+      pass('deux espaces, même brouillon, une seule numérotation et accès OF personnel');
+    }else if(action==='enroll'){
       start('pilote · déclaration sans droit sur les factures');
       await menu.getByRole('link',{name:'Factures',exact:true}).click();
       await ui(page.getByRole('heading',{name:'Identifier mon entreprise'})).toBeVisible();

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 
 // Keep the same form mounted while rechecking access on return.
-export default function PilotScreen({viewKey,paused,denied,children}){
+export default function PilotScreen({scope:viewKey,paused,denied,children}){
   const container=useRef(null),position=useRef(null);
   useLayoutEffect(()=>{
     // Capture before the form collapses. Never scroll another account,

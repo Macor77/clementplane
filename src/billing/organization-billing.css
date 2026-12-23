@@ -1,0 +1,37 @@
+.of-own-billing {
+  background: #fff;
+  border: 1px solid #d5e0eb;
+  border-radius: 12px;
+  color: #17364f;
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.of-own-billing > button {
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  color: #145493;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-weight: 650;
+  gap: 12px;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 14px 18px;
+  text-align: left;
+  width: 100%;
+}
+.of-own-billing > button:hover { background:#f3f8fe; }
+.of-own-billing > div { padding: 0 18px 16px; }
+.of-own-billing p { margin: 0 0 12px; color: #49627c; }
+.of-own-billing ul { list-style: none; padding: 0; margin: 0 0 14px; }
+.of-own-billing li {
+  border-top: 1px solid #e1e9ef;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 12px 0;
+}
+.of-own-billing a { color: #105797; text-decoration: underline; text-underline-offset: 3px; }

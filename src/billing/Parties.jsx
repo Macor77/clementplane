@@ -4,6 +4,7 @@ import InvoiceIdentity from './InvoiceIdentity';
 import {useLocation} from 'react-router-dom';
 import { durablePilot } from './config';
 import BankSettings from './BankSettings';
+import SeriesSetup from './SeriesSetup';
 import FixtureConnection from './FixtureConnection';
 import {newCustomerHelp} from './superPdpHelp';
 import {isExample} from '../../services/billing/directory-view.mjs';
@@ -182,7 +183,8 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
 export default function Parties({data,entity,command,reload,settings=false,owner,write=true,contactId,customerId}) {
   const [editing,setEditing]=useState(null),[linkedChoice,setLinkedChoice]=useState('');
   const context=editing??(contactId?'contact/'+contactId:customerId||'');
-  if(settings)return owner?<PartyForm row={data.settings} settings entity={entity} command={command} reload={reload} done={()=>{}}/>:
+  if(settings)return owner?<><PartyForm row={data.settings} settings entity={entity} command={command} reload={reload} done={()=>{}}/>
+    {durablePilot&&<SeriesSetup key={entity} entity={entity} company={data.settings}/>}</>:
     <section className="bill-card"><h3>{data.settings.legal_name}</h3><p>{data.settings.address}</p></section>;
   const contact=!durablePilot&&context.startsWith('contact/')?data.directory.find(c=>c.contact_id===context.slice(8)):null;
   if(context.startsWith('contact/')&&!contact)return <p>Ce contact est indisponible pour cet émetteur.</p>;

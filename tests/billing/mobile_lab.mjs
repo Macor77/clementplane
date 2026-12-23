@@ -10,7 +10,7 @@ const hidden='.billing,.bill-paper,a[href^="/formateur/facturation"]';
 const demo=/^Essayer avec (?:Alex|Sam)$/;
 const privateText=/QA-0001|PRIVATE_FIXTURE_ONLY|preuve-recette\.png/;
 const here='/formateur/planning';
-const durable=process.argv[2]==='private-https'&&['enroll','drafts','blocked','retained','company','issue','credit','readonly'].includes(process.argv[3]);
+const durable=process.argv[2]==='private-https'&&['enroll','enroll_correct','enroll_refused','drafts','blocked','retained','company','issue','credit','readonly'].includes(process.argv[3]);
 const endpoint=durable?'/rest/v1/rpc/trainer_billing_access':'/rest/v1/pilot_access';
 let browser,stage='configuration',problem='échec de vérification',lastStatus='';
 function check(pass,reason){
@@ -426,31 +426,71 @@ async function exercise(){
       await ui(field('Désignation')).toHaveValue('Formation de contrôle');
       await signOut(true);
       pass('deux espaces, même brouillon, une seule numérotation et accès OF personnel');
-    }else if(action==='enroll'){
-      start('pilote · déclaration sans droit sur les factures');
+    }else if(['enroll','enroll_correct','enroll_refused'].includes(action)){
+      start('pilote · déclaration sans droit sur les factures · '+action);
       await menu.getByRole('link',{name:'Factures',exact:true}).click();
       await ui(page.getByRole('heading',{name:'Identifier mon entreprise'})).toBeVisible();
       await ui(button('Nouvelle facture')).toHaveCount(0);
-      await field('SIREN').fill('000 000 019');
-      await field('Dénomination').fill('Entreprise fictive 1');
-      await field('Adresse').fill('Rue à corriger');
-      await button('Enregistrer ma demande').click();
-      await ui(page.getByText(/Vérifie les 9 chiffres/)).toBeVisible();
-      await field('SIREN').fill('000 000 018');
-      await button('Enregistrer ma demande').click();
-      await ui(page.getByText('En attente de validation',{exact:true})).toBeVisible();
-      start('pilote · correction de la demande et rechargement');
-      await field('Adresse').fill('Avenue du test');
-      await button('Mettre à jour ma demande').click();
-      await ui(button('Mettre à jour ma demande')).toBeDisabled();
-      await ui(field('Adresse')).toBeEnabled();
-      await page.reload();
-      await ui(field('SIREN')).toHaveValue('000000018');
-      await ui(field('Adresse')).toHaveValue('Avenue du test');
+      const dialog=page.getByRole('dialog',{name:'Demande enregistrée',exact:true});
+      const receipt=async()=>{
+        await ui(dialog).toBeVisible();
+        await ui(dialog).toContainText('1 à 2 jours ouvrés');
+        check(await dialog.evaluate(el=>el.matches(':modal')&&el.contains(document.activeElement)&&
+          el.scrollWidth<=el.clientWidth&&el.getBoundingClientRect().bottom<=window.innerHeight),
+          'confirmation mobile hors écran ou inactive');
+      };
+      await ui(dialog).toHaveCount(0);
+      if(action==='enroll'){
+        await field('SIREN').fill('000 000 019');
+        await field('Dénomination').fill('Entreprise fictive 1');
+        await field('Adresse').fill('Rue à corriger');
+        await button('Enregistrer ma demande').click();
+        await ui(page.getByText(/Vérifie les 9 chiffres/)).toBeVisible();
+        await ui(dialog).toHaveCount(0);
+        await field('SIREN').fill('000 000 018');
+        await button('Enregistrer ma demande').click();
+        await receipt();
+        await button('Revoir ma demande').click();
+        await ui(page.getByText('En attente de validation',{exact:true})).toBeVisible();
+        start('pilote · correction de la demande et rechargement');
+        await field('Adresse').fill('Avenue du test');
+        await button('Mettre à jour ma demande').click();
+        await receipt();
+        await page.keyboard.press('Escape');
+        await ui(dialog).toHaveCount(0);
+        await ui(button('Mettre à jour ma demande')).toBeDisabled();
+        await ui(field('Adresse')).toBeEnabled();
+        await page.reload();
+        await ui(field('SIREN')).toHaveValue('000000018');
+        await ui(field('Adresse')).toHaveValue('Avenue du test');
+      }else if(action==='enroll_correct'){
+        await ui(page.getByText('Correction demandée',{exact:true})).toBeVisible();
+        await ui(page.getByText('Vérifie le nom de la rue.',{exact:true})).toBeVisible();
+        await ui(field('Adresse')).toHaveAccessibleDescription(/Vérifie l’adresse/);
+        await ui(field('Adresse')).toHaveAttribute('aria-invalid','true');
+        await ui(field('Adresse')).toHaveValue('Avenue du test');
+        await field('Adresse').fill('  Avenue du test ');
+        await ui(button('Renvoyer ma demande')).toBeDisabled();
+        await field('Adresse').fill('Rue du test');
+        await button('Renvoyer ma demande').click();
+        await receipt();
+        await button('Retour à mon agenda').click();
+        await ui(page).toHaveURL(base+here);
+        await menu.getByRole('link',{name:'Factures',exact:true}).click();
+        await ui(page.getByText('En attente de validation',{exact:true})).toBeVisible();
+        await ui(page.getByText('Vérifie le nom de la rue.',{exact:true})).toHaveCount(0);
+        await ui(field('Adresse')).toHaveValue('Rue du test');
+      }else{
+        const notice=page.getByRole('alert').filter({hasText:'Accès refusé'});
+        await ui(notice).toContainText('vérifier que tu peux facturer');
+        await ui(notice.getByRole('link')).toHaveAttribute('href','mailto:contact@clementplane.fr');
+        await ui(page.locator('.billing form')).toHaveCount(0);
+      }
+      await ui(dialog).toHaveCount(0);
       await ui(button('Nouvelle facture')).toHaveCount(0);
       await ui(page.getByRole('link',{name:'Clients',exact:true})).toHaveCount(0);
       await signOut(true);
-      pass('demande réservée à l’invité, SIREN contrôlé, correction conservée et factures fermées');
+      pass('suivi de la demande réservé à l’invité et factures fermées · '+action);
     }else if(action==='blocked'){
       const previous=checks;
       await page.goto(base+'/formateur/facturation');

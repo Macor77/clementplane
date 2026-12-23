@@ -123,7 +123,7 @@ def prepare(pg):
                "Pilot must be closed at installation")
         ensure(not conn.execute("select from trainer_billing.pilot_seats").fetchall(), "Unexpected enrollment")
         ensure(not conn.execute("""select from pg_proc where pronamespace='trainer_billing'::regnamespace
-                and proname in ('stage_owner','seat_access','offer_setup','approve_setup','organization_view','same_company')
+                and proname in ('stage_owner','seat_access','offer_setup','approve_setup','review_setup','organization_view','same_company')
                 and (prosecdef or has_function_privilege('authenticated',oid,'execute')
                     or has_function_privilege('trainer_billing_writer',oid,'execute'))""").fetchall(),
                "Unexpected operator grants")
@@ -189,20 +189,21 @@ def onboarding(pg, browser):
     identity = (1, user, trainer)
     actor = {"account_id": str(user), "trainer_id": str(trainer)}
     with pg.connect(role="authenticated", user=user, aal="aal1") as conn:
-        ensure(enrollment(conn) == dict(actor, state="invited"), "Invitation missing")
+        ensure(enrollment(conn) == dict(actor, state="invited", notifications_enabled=False), "Invitation missing")
         claim = dict(actor, siren="000000026", legal_name="Entreprise déclarée", address="Adresse fictive")
         for patch in ({"siren": "000000000"}, {"siren": "000000019"}, {"legal_name": " "},
                       {"account_id": str(uuid4())}, {"trainer_id": str(uuid4())}, {"role": "owner"}):
             reject(conn, SETUP, ("submit", Jsonb({**claim, **patch})), "BILLING_INVALID_SETUP")
         pending = enrollment(conn, "submit", claim)
-        ensure(pending == dict(claim, state="pending") and not access(conn), "Duplicate issuer leak")
+        ensure(pending.get("revision") and pending == dict(claim, state="pending", notifications_enabled=False,
+               reason_code=None, review_note=None, revision=pending["revision"]) and not access(conn), "Duplicate issuer leak")
         refused(conn, "workspace", {"p_entity": str(second)})
     with pg.connect(role="postgres") as conn:
         old, = conn.execute(review).fetchone()
         reject(conn, approve, (*identity, old), "PILOT_EXISTING_ALLOCATION")
         ensure(conn.execute(review).fetchone() == (old,), "Lost request on conflict")
     with pg.connect(role="authenticated", user=user) as conn:
-        corrected = enrollment(conn, "submit", dict(claim, siren="000 000 034"))
+        corrected = enrollment(conn, "submit", dict(claim, siren="000 000 034", revision=str(old)))
         ensure(corrected["siren"] == "000000034", "Correction failed")
     with pg.connect(role="postgres") as conn:
         reject(conn, approve, (*identity, old), "PILOT_SETUP_CHANGED")
@@ -212,19 +213,103 @@ def onboarding(pg, browser):
         ensure(enrollment(conn, "submit", claim) is None and not access(conn), "Revoked invitation")
     with pg.connect(role="postgres") as conn:
         conn.execute("select trainer_billing.offer_setup(%s,%s,%s)", identity)
+        ensure(not conn.execute("select from trainer_billing.access_notices").fetchall(), "Mail when disabled")
+        conn.execute("update trainer_billing.pilot_control set notifications_enabled=true")
     browser("enroll")
     with pg.connect(role="authenticated", user=user) as conn:
-        ensure(not access(conn) and enrollment(conn) == dict(actor, state="pending", siren="000000018",
-               legal_name="Entreprise fictive 1", address="Avenue du test"), "Missing declaration")
+        saved = enrollment(conn)
+        ensure(not access(conn) and saved["state"] == "pending" and saved["notifications_enabled"] and
+               saved["siren"] == "000000018" and saved["legal_name"] == "Entreprise fictive 1" and
+               saved["address"] == "Avenue du test", "Missing declaration")
+        forged = dict(claim, revision=saved["revision"], review_state="pending", reason_code="address")
+        reject(conn, SETUP, ("submit", Jsonb(forged)), "BILLING_INVALID_SETUP")
+        for role in ("anon", "authenticated"):
+            ensure(not conn.execute("select has_function_privilege(%s,'public.trainer_billing_notice(text,jsonb)','execute')",
+                   (role,)).fetchone()[0], "Mail RPC exposed to browser")
+    decision = "select trainer_billing.review_setup(%s,%s,%s,%s,%s,%s,%s)"
+    note = "Vérifie le nom de la rue."
+
+    def next_notice():
+        with pg.connect(role="service_role") as worker:
+            return worker.execute("select public.trainer_billing_notice('take','{}')").fetchone()[0]
+
+    def finish(job, result="sent"):
+        with pg.connect(role="service_role") as worker:
+            args = Jsonb(dict(id=job["id"], token=job["token"], result=result))
+            return worker.execute("select public.trainer_billing_notice('finish',%s)", (args,)).fetchone()[0]
+
+    def notification(outcome, reason=None):
+        job = next_notice()
+        expected = "contact@clementplane.fr" if outcome == "review" else "alex-test@example.invalid"
+        ensure(job and job == dict(id=job["id"], token=job["token"], outcome=outcome, reason_code=reason,
+               recipient=expected), "Wrong destination or private content in the mail queue")
+        ensure(next_notice() is None, "Duplicate notification")
+        ensure(not finish(dict(job, token=str(uuid4()))), "Invalid lease accepted")
+        return job
+
+    job = notification("review")
+    ensure(finish(job) and not finish(job), "Completion replay")
     with pg.connect(role="postgres") as conn:
+        old, = conn.execute(review).fetchone()
+        reject(conn, decision, (*identity, old, "refused", "address", None), "PILOT_INVALID_REVIEW")
+        reject(conn, decision, (*identity, old, "correction", "address", "x"*281), "PILOT_INVALID_REVIEW")
+        conn.execute(decision, (*identity, old, "correction", "address", note))
+        revision, = conn.execute(review).fetchone()
+        reject(conn, approve, (*identity, old), "PILOT_SETUP_CHANGED")
+        reject(conn, approve, (*identity, revision), "PILOT_SETUP_CHANGED")
+        other, = conn.execute("select user_id from trainer_billing.pilot_seats where slot=2").fetchone()
+    with pg.connect(role="authenticated", user=other) as conn:
+        ensure(enrollment(conn) is None, "Review leaked to second account")
+    with pg.connect(role="authenticated", user=user) as conn:
+        correction = enrollment(conn)
+        ensure(correction["review_note"] == note and correction["state"] == "correction", "Missing private feedback")
+        values = dict(claim, siren="000000018", revision=str(revision), address="Avenue du test")
+        reject(conn, SETUP, ("submit", Jsonb(values)), "BILLING_REVIEW_CHANGED")
+        reject(conn, SETUP, ("submit", Jsonb(dict(values, address="Rue du test", revision=str(old)))),
+               "BILLING_REVIEW_CHANGED")
+    job = notification("correction", "address")
+    ensure(finish(job, "retry") and next_notice() is None, "Rate limit ignored")
+    browser("enroll_correct")
+    with pg.connect(role="postgres") as conn:
+        status, = conn.execute("select status from trainer_billing.access_notices where id=%s", (job["id"],)).fetchone()
+        ensure(status == "cancelled", "Obsolete correction still queued")
+        revision, = conn.execute(review).fetchone()
+        conn.execute(decision, (*identity, revision, "refused", "authority", None))
+    browser("enroll_refused")
+    with pg.connect(role="authenticated", user=user) as conn:
+        status = enrollment(conn)
+        ensure(status["state"] == "refused" and not status["review_note"] and status["address"] == "Rue du test",
+               "Unexpected refusal data")
+        reject(conn, SETUP, ("submit", Jsonb(dict(claim, revision=status["revision"]))), "BILLING_REVIEW_CHANGED")
+    job = notification("refused", "authority")
+    with pg.connect(role="postgres") as conn:
+        conn.execute("update trainer_billing.access_notices set started_at=now()-interval '10 minutes' where id=%s",
+                     (job["id"],))
+    ensure(next_notice() is None and not finish(job), "Ambiguous delivery replayed")
+    with pg.connect(role="postgres") as conn:
+        ensure(conn.execute("select status from trainer_billing.access_notices where id=%s", (job["id"],)).fetchone()
+               == ("uncertain",), "Lost provider response not tracked")
+        revision, = conn.execute(review).fetchone()
+        reject(conn, approve, (*identity, revision), "PILOT_SETUP_CHANGED")
+        conn.execute(decision, (*identity, revision, "reopen", None, None))
         revision, = conn.execute(review).fetchone()
         entity, = conn.execute(approve, (*identity, revision)).fetchone()
         reject(conn, approve, (*identity, revision), "PILOT_SETUP_CHANGED")
         reject(conn, "select trainer_billing.seat_access(1,%s,%s,true)", (user, second), "PILOT_SEAT_MISMATCH")
     with pg.connect(role="authenticated", user=user) as conn:
         ensure(enrollment(conn) is None and not access(conn), "Approval activated a seat")
+    ensure(next_notice() is None, "Premature approval email")
     with pg.connect(role="postgres") as conn:
         conn.execute("select trainer_billing.seat_access(1,%s,%s,true)", (user, entity))
+        conn.execute("select trainer_billing.seat_access(1,%s,%s,true)", (user, entity))
+    ensure(finish(notification("approved")), "Access notification failed")
+    with pg.connect(role="postgres") as conn:
+        conn.execute("select trainer_billing.seat_access(1,%s,%s,false)", (user, entity))
+        conn.execute("select trainer_billing.seat_access(1,%s,%s,true)", (user, entity))
+        ensure(not conn.execute("select from trainer_billing.live_issuers").fetchall(), "Issuance activated")
+        ensure(not conn.execute("select from trainer_billing.series_plans").fetchall(), "Series created")
+    ensure(next_notice() is None, "Activation replayed")
+    print("PASS pilote · correction, refus, recours, activation et file privée sans envoi externe", flush=True)
     print("PASS pilote · demande personnelle, révision, doublon, retrait et activation distincte", flush=True)
 
 

@@ -34,12 +34,17 @@ function readScope(rows,accountId,trainerId){
 // the mounted identity, even when another tab has switched accounts.
 export function readEnrollment({status,error,data},accountId,trainerId){
   if(status!==200||error||data?.account_id!==accountId||data?.trainer_id!==trainerId)return null;
-  const identity={account_id:accountId,trainer_id:trainerId};
+  const identity={account_id:accountId,trainer_id:trainerId,notifications_enabled:data.notifications_enabled===true};
   if(data.state==='invited')return {...identity,state:'invited'};
-  const {siren,legal_name,address}=data;
-  if(data.state!=='pending'||typeof siren!=='string'||!/^\d{9}$/.test(siren)||
+  const {state,siren,legal_name,address,reason_code,revision,review_note}=data;
+  if(!['pending','correction','refused'].includes(state)||typeof siren!=='string'||!/^\d{9}$/.test(siren)||
      typeof legal_name!=='string'||!legal_name.trim()||typeof address!=='string'||!address.trim())return null;
-  return {...identity,state:'pending',siren,legal_name,address};
+  if(revision!=null&&(typeof revision!=='string'||
+     !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(revision)))return null;
+  if(state==='correction'&&(!revision||!['address','siren','legal_name'].includes(reason_code)))return null;
+  if(state==='refused'&&(!revision||!['authority','duplicate','ineligible'].includes(reason_code)))return null;
+  const note=state==='correction'&&typeof review_note==='string'&&[...review_note].length<=280?review_note.trim():'';
+  return {...identity,state,siren,legal_name,address,revision,reason_code:state==='pending'?null:reason_code,review_note:note};
 }
 
 // undefined while checking a direct link, null for a denied or failed check.

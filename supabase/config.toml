@@ -471,3 +471,8 @@ verify_jwt = false
 [functions.billing-finalize]
 verify_jwt = true
 import_map = "./functions/billing-finalize/deno.json"
+
+# Private cron call. The function itself verifies the server-only worker secret.
+[functions.billing-access-notify]
+enabled = true
+verify_jwt = false

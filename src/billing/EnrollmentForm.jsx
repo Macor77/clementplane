@@ -18,7 +18,12 @@ const reasons={
   ineligible:'Ta demande ne remplit pas les conditions d’accès au pilote de facturation.',
 };
 
-const reviewMessage='L’équipe Clementplane doit vérifier ta demande avant d’ouvrir ton accès.';
+function ReviewMessage({email}){
+  return <>
+    <p>L’équipe Clementplane vérifie les informations de ton entreprise. Tu n’as rien à faire pour le moment.</p>
+    <p>{email?'Tu recevras la réponse par e-mail. Tu pourras aussi la consulter dans ':'Tu pourras consulter la réponse dans '}<strong>Factures</strong>.</p>
+  </>;
+}
 
 function Receipt({email,onDismiss}){
   const modal=useRef(null),title=useId(),description=useId();
@@ -40,9 +45,7 @@ function Receipt({email,onDismiss}){
     </svg>
     <h2 id={title}>Demande enregistrée</h2>
     <div id={description}>
-      <p>{reviewMessage}</p>
-      <p>Tu peux fermer cette page. Retrouve la réponse dans <strong>Factures</strong>.
-        {email&&' Nous te préviendrons aussi par e-mail.'}</p>
+      <ReviewMessage email={email}/>
     </div>
     <button type="button" className="bill-primary" onClick={()=>navigate('/formateur/planning')}>Retour à mon agenda</button>
     <button type="button" onClick={review}>Revoir ma demande</button>
@@ -115,9 +118,9 @@ export default function EnrollmentForm({enrollment,onSubmitted}){
         'Indique l’entreprise qui émettra tes factures. Nous vérifierons que tu peux facturer en son nom avant d’ouvrir ton accès.'}</p>}
     </header>
     {state==='pending'&&<div className="bill-setup-note" ref={notice} tabIndex={-1} role="status">
-      <strong>En attente de validation</strong>
-      <p>{reviewMessage}</p>
-      <p>Ta demande est enregistrée. Tu peux encore la corriger. Aucune facture ne peut être émise pour le moment.</p>
+      <strong>Demande en cours de vérification</strong>
+      <ReviewMessage email={notifications_enabled}/>
+      <p>Tu as repéré une erreur ? Tu peux la corriger ci-dessous.</p>
     </div>}
     {state==='correction'&&<div role="alert" className="bill-setup-note bill-setup-fix">
       <strong>Correction demandée</strong>

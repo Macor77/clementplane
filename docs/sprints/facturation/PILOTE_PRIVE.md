@@ -18,6 +18,10 @@ Déployer `billing-company` avec la vérification JWT et l’origine exacte de l
 
 Si la déclaration reste à examiner, une fenêtre confirme son enregistrement et explique la vérification à venir. Le formateur peut retourner à l’agenda ou revoir sa demande. Une absence de réponse ou une erreur du serveur ne déclenche aucune confirmation. Le statut reste consultable dans **Factures**, même en cas d’incident de messagerie. La fenêtre indique qu’un e-mail est prévu uniquement lorsque les notifications sont actives.
 
+La fenêtre et le statut précisent que le formateur n’a rien à faire pendant la vérification. Aucun délai fixe n’est annoncé. Au dépôt, seule l’équipe Clementplane reçoit un avis interne si les notifications sont actives. Le formateur reçoit un e-mail lors d’une demande de correction, d’un refus ou de l’ouverture effective de son espace. La correction conserve le dossier existant.
+
+Le message d’ouverture indique ce que le formateur peut préparer immédiatement. Il conserve son outil habituel pour émettre ses factures jusqu’au passage convenu avec l’équipe. Le contrôle du prochain numéro évite les doublons et ne demande aucune nouvelle inscription. L’autorisation d’émettre reste gérée par entreprise aux étapes 9 et 10. Cet avis d’accès ne confirme pas la mise en service de l’émission.
+
 L’opérateur Clementplane examine la file privée dans Supabase chaque jour ouvré, y compris si aucun e-mail n’est reçu. Trier les dossiers en attente par `submitted_at nulls first`. Les demandes antérieures à la mise à jour gardent leur révision et n’ont pas d’horodatage de dépôt. Consulter séparément les données du seul titulaire concerné. Aucun accès aux demandes depuis un espace OF. Le temps écoulé ne déclenche aucune approbation automatique.
 
 | Décision | Action du formateur | Opération de l’équipe habilitée |

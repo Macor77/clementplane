@@ -90,21 +90,24 @@ test('Validated access, three corrections and three refusals have safe text and 
     assert.deepEqual(mail.to,[{email:base.recipient}]);
     assert.deepEqual(mail.sender,sender);
     assert.deepEqual(mail.replyTo,sender);
-    assert.match(mail.subject,outcome==='refused'?/refusée/:outcome==='correction'?/correction/:/ouvert/);
+    assert.match(mail.subject,outcome==='refused'?/refusée/:outcome==='correction'?/correction/:/préparer tes factures/);
     for(const content of [mail.htmlContent,mail.textContent]){
       assert.match(content,expected);
       assert.equal(content.split(link).length,2);
       assert.ok(content.includes(sender.email));
+      assert.doesNotMatch(content,/jours? ouvrés?|1\s*à\s*2 jours|validation distincte|attend ton examen|Supabase|liste privée|Bonjour à l’équipe/i);
       for(const field of [base.token,base.id,base.recipient,'secret-note','wrong@example.invalid']){
         assert.ok(!content.includes(field));
       }
       if(outcome==='correction'){
         assert.match(content,/Renvoyer ma demande/);
-        assert.match(content,/La vérification reprend dès le renvoi/);
+        assert.match(content,/Tu conserves la même demande/);
       }else if(outcome==='approved'){
         assert.match(content,/clients/);
-        assert.match(content,/paramètres/);
-        assert.match(content,/validation distincte/);
+        assert.match(content,/conditions de paiement/);
+        assert.match(content,/Ton accès est validé/);
+        assert.match(content,/émettre tes factures avec ton outil habituel/);
+        assert.match(content,/ensemble le prochain numéro à utiliser pour éviter les doublons/);
       }else{
         assert.match(content,/réexamen/);
         assert.doesNotMatch(content,/autre entreprise|déjà enregistrée/);
@@ -119,9 +122,14 @@ test('Review is a fixed internal alert with no link or identifying details',asyn
   const [mail]=payloads;
   assert.equal(finished[0].result,'sent');
   assert.deepEqual(mail.to,[{email:sender.email}]);
+  assert.match(mail.subject,/Équipe Clementplane.*Un formateur demande l’accès à la facturation/);
+  assert.equal(mail.replyTo,undefined);
   for(const content of [mail.textContent,mail.htmlContent]){
-    assert.match(content,/file de validation privée/);
-    assert.match(content,/ne pas répondre/);
+    assert.match(content,/Bonjour à l’équipe Clementplane/);
+    assert.match(content,/vérification par l’équipe Clementplane/);
+    assert.match(content,/droit du formateur à facturer en son nom/);
+    assert.match(content,/ouvrir l’accès, demander une correction ou expliquer le motif du refus/);
+    assert.doesNotMatch(content,/ton examen|jours? ouvrés?|tes brouillons/i);
     assert.doesNotMatch(content,/https?:|@|href|00000000/);
   }
 });

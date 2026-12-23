@@ -454,7 +454,12 @@ async function exercise(){
       const dialog=page.getByRole('dialog',{name:'Demande enregistrée',exact:true});
       const receipt=async()=>{
         await ui(dialog).toBeVisible();
-        await ui(dialog).toContainText('vérifier ta demande');
+        await ui(dialog).toContainText('L’équipe Clementplane vérifie les informations de ton entreprise');
+        await ui(dialog).toContainText('Tu n’as rien à faire pour le moment');
+        await ui(dialog).toContainText('Tu recevras la réponse par e-mail');
+        await ui(dialog).toContainText('Factures');
+        check(!/jours? ouvrés?|1\s*à\s*2 jours|après chaque envoi|ton examen/i.test(await dialog.innerText()),
+          'délai arbitraire ou consigne interne dans la confirmation');
         check(await dialog.evaluate(el=>el.matches(':modal')&&el.contains(document.activeElement)&&
           el.scrollWidth<=el.clientWidth&&el.getBoundingClientRect().bottom<=window.innerHeight),
           'confirmation mobile hors écran ou inactive');
@@ -471,7 +476,7 @@ async function exercise(){
         await button('Enregistrer ma demande').click();
         await receipt();
         await button('Revoir ma demande').click();
-        await ui(page.getByText('En attente de validation',{exact:true})).toBeVisible();
+        await ui(page.getByText('Demande en cours de vérification',{exact:true})).toBeVisible();
         start('pilote · correction de la demande et rechargement');
         await field('Adresse').fill('Avenue du test');
         await button('Mettre à jour ma demande').click();
@@ -497,7 +502,7 @@ async function exercise(){
         await button('Retour à mon agenda').click();
         await ui(page).toHaveURL(base+here);
         await menu.getByRole('link',{name:'Factures',exact:true}).click();
-        await ui(page.getByText('En attente de validation',{exact:true})).toBeVisible();
+        await ui(page.getByText('Demande en cours de vérification',{exact:true})).toBeVisible();
         await ui(page.getByText('Vérifie le nom de la rue.',{exact:true})).toHaveCount(0);
         await ui(field('Adresse')).toHaveValue('Rue du test');
       }else{

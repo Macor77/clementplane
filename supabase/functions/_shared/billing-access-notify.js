@@ -16,27 +16,28 @@ const refusals = {
 // Only fixed texts reach the provider. No request values, review notes, IDs or tokens.
 function message({ outcome, reason_code: reason }) {
   if (outcome === 'review' && reason === null) return {
-    subject: 'Clementplane · Demande de facturation à examiner',
+    subject: '[Équipe Clementplane] Un formateur demande l’accès à la facturation',
     lines: [
-      'Une demande d’accès à la facturation attend ton examen.',
-      'Consulte la file de validation privée de Clementplane pour la traiter.',
-      'Merci de ne pas répondre à cet e-mail automatique.',
+      'Cette demande nécessite une vérification par l’équipe Clementplane.',
+      'Dans la liste privée des demandes en attente sur Supabase, vérifiez les coordonnées de l’entreprise et le droit du formateur à facturer en son nom.',
+      'Vous pouvez ensuite ouvrir l’accès, demander une correction ou expliquer le motif du refus.',
     ],
   };
   if (outcome === 'approved' && reason === null) return {
-    subject: 'Ton accès à la facturation est ouvert',
+    subject: 'Tu peux préparer tes factures dans Clementplane',
     lines: [
-      'Tu peux maintenant gérer tes clients, régler tes paramètres et préparer tes brouillons dans la rubrique Factures de ton espace formateur.',
-      'L’émission de factures réelles nécessite une validation distincte.',
+      'Ton accès est validé. Dans la rubrique Factures, tu peux ajouter tes clients, définir tes conditions de paiement et enregistrer tes brouillons.',
+      'Pour le moment, continue à émettre tes factures avec ton outil habituel.',
+      'Avant ta première facture sur Clementplane, nous vérifierons ensemble le prochain numéro à utiliser pour éviter les doublons.',
     ],
-    action: 'Ouvrir mes factures',
+    action: 'Ouvrir mon espace de facturation',
   };
   if (outcome === 'correction' && Object.hasOwn(corrections, reason)) return {
     subject: 'Une correction est nécessaire pour accéder à la facturation',
     lines: [
       corrections[reason],
       'Dans ton espace formateur, ouvre Factures, corrige le champ indiqué puis sélectionne « Renvoyer ma demande ».',
-      'La vérification reprend dès le renvoi. Tu retrouveras la réponse dans Factures.',
+      'Tu conserves la même demande et tu peux suivre son avancement dans Factures.',
     ],
     action: 'Corriger ma demande',
   };
@@ -60,7 +61,7 @@ function prepare(job) {
   const content = message(job);
   if (!content) return null;
   const { subject, lines, action } = content;
-  const intro = ['Bonjour,', ...lines];
+  const intro = [job.outcome === 'review' ? 'Bonjour à l’équipe Clementplane,' : 'Bonjour,', ...lines];
   const end = action ? ['Besoin d’aide ? Écris-nous à ' + sender.email + '.', 'L’équipe Clementplane'] : [];
   const paragraphs = items => items.map(line => '<p>' + line + '</p>').join('');
   const button = action

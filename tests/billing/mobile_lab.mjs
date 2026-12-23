@@ -10,7 +10,7 @@ const hidden='.billing,.bill-paper,a[href^="/formateur/facturation"]';
 const demo=/^Essayer avec (?:Alex|Sam)$/;
 const privateText=/QA-0001|PRIVATE_FIXTURE_ONLY|preuve-recette\.png/;
 const here='/formateur/planning';
-const durable=process.argv[2]==='private-https'&&['enroll','enroll_correct','enroll_refused','drafts','blocked','retained','company','issue','credit','readonly'].includes(process.argv[3]);
+const durable=process.argv[2]==='private-https'&&['enroll','enroll_correct','enroll_refused','enroll_fast','drafts','blocked','retained','company','issue','credit','readonly'].includes(process.argv[3]);
 const endpoint=durable?'/rest/v1/rpc/trainer_billing_access':'/rest/v1/pilot_access';
 let browser,stage='configuration',problem='échec de vérification',lastStatus='';
 function check(pass,reason){
@@ -426,6 +426,26 @@ async function exercise(){
       await ui(field('Désignation')).toHaveValue('Formation de contrôle');
       await signOut(true);
       pass('deux espaces, même brouillon, une seule numérotation et accès OF personnel');
+    }else if(action==='enroll_fast'){
+      start('pilote · confirmation immédiate sur compte déjà vérifié');
+      await menu.getByRole('link',{name:'Factures',exact:true}).click();
+      await ui(field('Adresse')).toHaveValue('Rue du test');
+      const started=Date.now();
+      await button('Retrouver les données du registre').click();
+      await ui(page.getByText('Entreprise en activité',{exact:true})).toBeVisible();
+      await ui(field('Adresse')).toHaveValue('1 place du Test, 75001 Paris');
+      await ui(page.getByText('85.59A',{exact:true})).toBeVisible();
+      await ui(page.getByText('00000001800010',{exact:true})).toBeVisible();
+      await button('Confirmer mon entreprise').click();
+      await ui(button('Nouvelle facture')).toBeVisible();
+      const elapsed=Date.now()-started;
+      check(elapsed<10000,'attente du prochain contrôle périodique');
+      await ui(page.getByText('Pilote privé · Brouillons',{exact:true})).toBeVisible();
+      await ui(page.getByRole('dialog')).toHaveCount(0);
+      await page.reload();
+      await ui(button('Nouvelle facture')).toBeVisible();
+      await signOut(true);
+      pass('annuaire local et ouverture des brouillons après confirmation en '+elapsed+' ms');
     }else if(['enroll','enroll_correct','enroll_refused'].includes(action)){
       start('pilote · déclaration sans droit sur les factures · '+action);
       await menu.getByRole('link',{name:'Factures',exact:true}).click();
@@ -434,7 +454,7 @@ async function exercise(){
       const dialog=page.getByRole('dialog',{name:'Demande enregistrée',exact:true});
       const receipt=async()=>{
         await ui(dialog).toBeVisible();
-        await ui(dialog).toContainText('1 à 2 jours ouvrés');
+        await ui(dialog).toContainText('vérifier ta demande');
         check(await dialog.evaluate(el=>el.matches(':modal')&&el.contains(document.activeElement)&&
           el.scrollWidth<=el.clientWidth&&el.getBoundingClientRect().bottom<=window.innerHeight),
           'confirmation mobile hors écran ou inactive');

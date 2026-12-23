@@ -100,7 +100,7 @@ test('Validated access, three corrections and three refusals have safe text and 
       }
       if(outcome==='correction'){
         assert.match(content,/Renvoyer ma demande/);
-        assert.match(content,/1 à 2 jours ouvrés/);
+        assert.match(content,/La vérification reprend dès le renvoi/);
       }else if(outcome==='approved'){
         assert.match(content,/clients/);
         assert.match(content,/paramètres/);

@@ -36,7 +36,7 @@ function message({ outcome, reason_code: reason }) {
     lines: [
       corrections[reason],
       'Dans ton espace formateur, ouvre Factures, corrige le champ indiqué puis sélectionne « Renvoyer ma demande ».',
-      'Prévois 1 à 2 jours ouvrés à partir de ce nouvel envoi pour le réexamen de ta demande. Ce délai est indicatif.',
+      'La vérification reprend dès le renvoi. Tu retrouveras la réponse dans Factures.',
     ],
     action: 'Corriger ma demande',
   };

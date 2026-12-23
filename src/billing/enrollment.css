@@ -39,3 +39,28 @@
   .bill-setup-modal svg {display:none}
   .billing .bill-setup-modal h2 {margin-top:0;font-size:1.2rem}
 }
+.bill-setup-form .bill-setup-search {margin:.3rem 0 .7rem}
+.bill-setup-match {
+  margin:.9rem 0;
+  padding:.85rem 1rem;
+  color:#114d45;
+  background:#e9f8f2;
+  border-inline-start:.25rem solid #218566;
+  border-radius:.6rem;
+  overflow-wrap:anywhere;
+}
+.bill-setup-match dl {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  column-gap:.6rem;
+  row-gap:.2rem;
+  margin:.45rem 0;
+  font-size:.94rem;
+}
+.billing .bill-setup-form small[hidden] {display:none}
+.bill-setup-match dd {margin:0;font-weight:600}
+.bill-setup-match p {margin:.5rem 0 0}
+@media(max-width:365px) {
+  .bill-setup-match dl {grid-template-columns:1fr;row-gap:0}
+  .bill-setup-match dd+dt {margin-top:.3rem}
+}

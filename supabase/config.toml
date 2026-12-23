@@ -476,3 +476,7 @@ import_map = "./functions/billing-finalize/deno.json"
 [functions.billing-access-notify]
 enabled = true
 verify_jwt = false
+
+[functions.billing-company]
+enabled = true
+verify_jwt = true

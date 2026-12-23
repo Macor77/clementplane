@@ -6,7 +6,7 @@ import sys
 
 FILES = ("000_lines.sql", "001_workspace.sql", "002_sources.sql", "003_admission.sql", "004_onboarding.sql",
          "005_series.sql", "006_organization.sql", "007_archive.sql", "008_settlements.sql",
-         "009_ubl.sql", "010_issue.sql", "011_followup.sql", "012_review.sql")
+         "009_ubl.sql", "010_issue.sql", "011_followup.sql", "012_review.sql", "013_registry.sql")
 ROOT = Path(__file__).resolve().parent
 
 
@@ -14,7 +14,7 @@ def package(*, review_only=False):
     if sorted(path.name for path in ROOT.glob("*.sql")) != list(FILES):
         raise ValueError("Unexpected installation inventory")
     fragments = []
-    for name in (("012_review.sql",) if review_only else FILES):
+    for name in (FILES[-2:] if review_only else FILES):
         text = (ROOT / name).read_text(encoding="utf-8")
         if re.search(r"(?im)^\s*(commit|rollback|begin)\s*;|clementplane\.billing_fixture|"
                      r"\b(billing_api|cp_rehearsal)\.|\bgrant\b[^;]+\bon\s+(?:schema\s+)?auth\b|"

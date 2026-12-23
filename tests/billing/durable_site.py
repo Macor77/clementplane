@@ -11,6 +11,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from private_site import PrivateSite, run
 from phone_backend import _request
+from durable_lookup import check as verify_lookup
 from durable_issuance import check as verify_issuance
 from durable_continuity import check as verify_continuity
 from durable_series import check as verify_series
@@ -26,6 +27,31 @@ def ensure(condition, reason):
 
 class Handler(PrivateSite):
     def do_POST(self):
+        if self.path == "/functions/v1/billing-company":
+            # Never contact a public registry in this network-isolated test.
+            # Only the registry reply is fictional. Bind it through real SQL,
+            # after checking the session with disposable Auth.
+            backend = self.server.backend
+            length = self.headers.get("Content-Length", "")
+            auth = self.headers.get("Authorization", "")
+            if (self.headers.get_all("Origin") != [self.server.origin]
+                    or self.headers.get_all("Host") != [urlsplit(self.server.origin).netloc]
+                    or self.headers.get("Transfer-Encoding") or not length.isdecimal() or not 1 <= int(length) <= 320
+                    or self.headers.get_content_type() != "application/json" or self.headers.get_all("Authorization") != [auth]
+                    or not auth.startswith("Bearer ") or not backend.can_enroll(auth[7:])):
+                return self.send(403)
+            args = json.loads(self.rfile.read(int(length)))
+            if (set(args) != {"account_id", "trainer_id", "siren"} or args["siren"] != "000000018"
+                    or args["account_id"] != _request(backend.auth, "/user", token=auth[7:])["id"]):
+                return self.send(403)
+            with backend._pg.connect(role="service_role") as conn:
+                query = "select public.trainer_billing_lookup(%s,%s)"
+                key, = conn.execute(query, ("begin", Jsonb(args))).fetchone()
+                response = dict(args, ticket=key["ticket"], status="active", legal_name="Entreprise fictive 1",
+                                address="1 place du Test, 75001 Paris", siret="00000001800010", ape="85.59A",
+                                legal_category="5710")
+                entry, = conn.execute(query, ("finish", Jsonb(response))).fetchone()
+            return self.send(200, json.dumps(entry).encode())
         if self.path != "/functions/v1/billing-finalize":
             return super().do_POST()
         origin = self.server.origin
@@ -189,13 +215,13 @@ def onboarding(pg, browser):
     identity = (1, user, trainer)
     actor = {"account_id": str(user), "trainer_id": str(trainer)}
     with pg.connect(role="authenticated", user=user, aal="aal1") as conn:
-        ensure(enrollment(conn) == dict(actor, state="invited", notifications_enabled=False), "Invitation missing")
+        ensure(enrollment(conn) == dict(actor, state="invited", lookup_enabled=False, notifications_enabled=False), "Invitation missing")
         claim = dict(actor, siren="000000026", legal_name="Entreprise déclarée", address="Adresse fictive")
         for patch in ({"siren": "000000000"}, {"siren": "000000019"}, {"legal_name": " "},
                       {"account_id": str(uuid4())}, {"trainer_id": str(uuid4())}, {"role": "owner"}):
             reject(conn, SETUP, ("submit", Jsonb({**claim, **patch})), "BILLING_INVALID_SETUP")
         pending = enrollment(conn, "submit", claim)
-        ensure(pending.get("revision") and pending == dict(claim, state="pending", notifications_enabled=False,
+        ensure(pending.get("revision") and pending == dict(claim, state="pending", lookup_enabled=False, notifications_enabled=False,
                reason_code=None, review_note=None, revision=pending["revision"]) and not access(conn), "Duplicate issuer leak")
         refused(conn, "workspace", {"p_entity": str(second)})
     with pg.connect(role="postgres") as conn:
@@ -293,14 +319,27 @@ def onboarding(pg, browser):
         reject(conn, approve, (*identity, revision), "PILOT_SETUP_CHANGED")
         conn.execute(decision, (*identity, revision, "reopen", None, None))
         revision, = conn.execute(review).fetchone()
-        entity, = conn.execute(approve, (*identity, revision)).fetchone()
-        reject(conn, approve, (*identity, revision), "PILOT_SETUP_CHANGED")
-        reject(conn, "select trainer_billing.seat_access(1,%s,%s,true)", (user, second), "PILOT_SEAT_MISMATCH")
+        # Exercise the manual two-step admission, then roll it back to let
+        # the same invited pilot confirm their company through the browser.
+        with conn.transaction(force_rollback=True):
+            entity, = conn.execute(approve, (*identity, revision)).fetchone()
+            reject(conn, approve, (*identity, revision), "PILOT_SETUP_CHANGED")
+            reject(conn, "select trainer_billing.seat_access(1,%s,%s,true)", (user, second), "PILOT_SEAT_MISMATCH")
+            ensure(conn.execute("select enabled from trainer_billing.pilot_seats where slot=1").fetchone()
+                   == (False,), "Premature approval")
+            ensure(not conn.execute("select from trainer_billing.access_notices where outcome='approved'").fetchall(),
+                   "Premature approval email")
+        conn.execute("update trainer_billing.pilot_control set lookup_enabled=true")
+        conn.execute("select trainer_billing.verify_authority(1,%s,%s,'000000018',%s)", (user, trainer, revision))
+    browser("enroll_fast")
     with pg.connect(role="authenticated", user=user) as conn:
-        ensure(enrollment(conn) is None and not access(conn), "Approval activated a seat")
-    ensure(next_notice() is None, "Premature approval email")
+        [(owner, profile, entity, permission)] = access(conn)
+        ensure(enrollment(conn) is None and (owner, profile, permission) == (user, trainer, "owner"),
+               "Immediate grant missing")
+        settings = api(conn, "workspace", {"p_entity": str(entity)})["settings"]
+        ensure(settings["print_identity"]["siret"] == "00000001800010" and settings["print_identity"]["ape"] == "85.59A",
+               "Head office not copied")
     with pg.connect(role="postgres") as conn:
-        conn.execute("select trainer_billing.seat_access(1,%s,%s,true)", (user, entity))
         conn.execute("select trainer_billing.seat_access(1,%s,%s,true)", (user, entity))
     ensure(finish(notification("approved")), "Access notification failed")
     with pg.connect(role="postgres") as conn:
@@ -394,6 +433,7 @@ def organization(pg, browser, first, second, doc, invoice):
 
 def exercise(backend, browser):
     pg = backend._pg
+    verify_lookup(pg)
     onboarding(pg, browser)
     with pg.connect() as conn:
         first, second = conn.execute("""select s.user_id,m.entity_id from trainer_billing.pilot_seats s

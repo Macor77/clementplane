@@ -70,7 +70,8 @@ language sql stable security definer set search_path='' as $$
   where not exists (
     select from trainer_billing.draft_sources r
     where r.trainer_id=s.trainer_id and r.origin=s.origin and r.mission_id=s.mission_id
-      and r.entity_id<>p_entity
+      and (r.entity_id<>p_entity or (r.allocation='final' and
+            trainer_billing.is_issued(r.entity_id,r.document_id)))
   )
 $$;
 

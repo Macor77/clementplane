@@ -1,6 +1,7 @@
 import {useMemo,useState} from 'react';
 import {today} from './client';
 import BillingHelp from './BillingHelp';
+import IssuedList from './IssuedList';
 import {money,kinds,displayDate} from '../../services/billing/display.mjs';
 import {initialList,invoiceOverview,invoiceViews,invoicePeriods,issuePeriod,selectInvoices} from '../../services/billing/invoice-list.mjs';
 import './invoice-list.css';
@@ -15,7 +16,7 @@ export function InvoiceState({state}){
   return <span className={'inv-status inv-'+state.tone}>{state.label}</span>;
 }
 
-// Keep the pilot list independent of payment summaries and issuance dates.
+// Draft search and edit controls never apply to the read-only issued list.
 export function DraftList({data,open,write}){
   const [search,setSearch]=useState('');
   const fold=value=>value.trim().normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('fr');
@@ -26,7 +27,7 @@ export function DraftList({data,open,write}){
     reference:d.reference||'',title:d.first_line||'',gross:d.gross,date:d.updated_at?.slice(0,10),
   }));
   const visible=drafts.filter(d=>fold([d.customer,d.reference,d.title].join(' ')).includes(query));
-  return <section className="inv-list" aria-label="Brouillons de facture">
+  return <><section className="inv-list" aria-label="Brouillons de facture">
     <div className="inv-heading"><h1>Factures</h1>
       {write&&<button type="button" className="bill-primary" onClick={()=>open('new')}><span aria-hidden="true">＋</span> Nouvelle facture</button>}
     </div>
@@ -50,7 +51,8 @@ export function DraftList({data,open,write}){
           onClick={()=>open(id)}>{write?'Reprendre':'Voir'}</button>
       </article>)}
     </>}
-  </section>;
+  </section>
+  <IssuedList rows={data.issued} entity={data.settings?.id}/></>;
 }
 
 function PeriodFilter({filters,patch,day}){

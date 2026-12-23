@@ -317,8 +317,16 @@ async function exercise(){
     forbid=action==='blocked';
     await signIn(0);
     if(action==='company'){
-      start('double profil · numérotation validée');
+      const verifyHistory=async()=>{
+        const history=page.getByRole('region',{name:'Factures émises',exact:true});
+        await ui(history.getByText('FA-10000',{exact:true})).toBeVisible();
+        await ui(history.locator('dd')).toHaveText([/672,00\s*€/u,/200,00\s*€/u,/472,00\s*€/u]);
+        await ui(history.getByRole('button')).toHaveCount(0);
+      };
+      start('double profil · historique du formateur');
       await open();
+      await verifyHistory();
+      start('double profil · numérotation validée');
       await page.getByRole('link',{name:'Paramètres de facturation',exact:true}).click();
       await page.getByText('Préparer la numérotation',{exact:true}).click();
       await ui(page.getByRole('heading',{name:'Numérotation validée'})).toBeVisible();
@@ -334,6 +342,7 @@ async function exercise(){
       await panel.getByRole('button',{name:/Mes factures/}).click();
       const original=panel.getByRole('link',{name:'Atelier fictif du canal',exact:true});
       await ui(original).toBeVisible();
+      await verifyHistory();
       await ui(panel.getByRole('button',{name:/émettre|modifier|supprimer/i})).toHaveCount(0);
       start('double profil · retour au même brouillon');
       await original.click();

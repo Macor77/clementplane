@@ -5,7 +5,7 @@ import re
 import sys
 
 FILES = ("000_lines.sql", "001_workspace.sql", "002_sources.sql", "003_admission.sql", "004_onboarding.sql",
-         "005_series.sql", "006_organization.sql")
+         "005_series.sql", "006_organization.sql", "007_archive.sql", "008_settlements.sql")
 ROOT = Path(__file__).resolve().parent
 
 
@@ -30,6 +30,8 @@ do $assertions$
 begin
   if (select count(*) from trainer_billing.pilot_control where not enabled)<>1
      or exists (select from trainer_billing.pilot_seats)
+     or exists (select from trainer_billing.issued_records)
+     or exists (select from trainer_billing.settlements)
      or exists (select from trainer_billing.series_plans)
      or exists (select from trainer_billing.organization_views)
      or exists (select from trainer_billing.setup_requests)

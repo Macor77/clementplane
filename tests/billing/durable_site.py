@@ -8,6 +8,7 @@ from psycopg.types.json import Jsonb
 from private_site import PrivateSite, run
 from durable_continuity import check as verify_continuity
 from durable_series import check as verify_series
+from durable_archive import check as verify_archive
 
 from supabase.operations.pilot.package import package
 
@@ -178,7 +179,44 @@ def onboarding(pg, browser):
     print("PASS pilote · demande personnelle, révision, doublon, retrait et activation distincte", flush=True)
 
 
-def organization(pg, browser, first, second, doc):
+def settlement_history(pg, first, second):
+    company, document = verify_archive(pg)
+    owner, entity = first
+    ensure(company == entity, "Archive owner mismatch")
+    statement = """insert into trainer_billing.settlements
+        (entity_id,document_id,id,recorded_by,received_on,method,amount,reverses)
+        values(%s,%s,%s,%s,%s,'transfer',%s,%s)"""
+    with pg.connect(role="postgres") as conn:
+        recorded, = conn.execute("select issued_on from trainer_billing.issued_records").fetchone()
+        def payment(amount, reverse=None, actor=owner):
+            return (entity, document, uuid4(), actor, recorded, amount, reverse)
+        first_receipt = payment(100)
+        conn.execute(statement, first_receipt)
+        reject(conn, statement, payment(573), "BILLING_INVALID_SETTLEMENT")
+        reject(conn, statement, payment(100, actor=second[0]), "BILLING_INVALID_SETTLEMENT")
+        reject(conn, statement, payment(99, first_receipt[2]), "BILLING_INVALID_SETTLEMENT")
+        reversal = payment(100, first_receipt[2])
+        conn.execute(statement, reversal)
+        reject(conn, statement, payment(100, first_receipt[2]), "BILLING_INVALID_SETTLEMENT")
+        reject(conn, statement, payment(100, reversal[2]), "BILLING_INVALID_SETTLEMENT")
+        conn.execute(statement, payment(200))
+        reject(conn, "update trainer_billing.settlements set amount=1", (), "BILLING_SETTLEMENT_LOCKED")
+        reject(conn, "delete from trainer_billing.settlements", (), "BILLING_SETTLEMENT_LOCKED")
+        reject(conn, "truncate trainer_billing.settlements", (), "BILLING_SETTLEMENT_LOCKED")
+    with pg.connect(role="authenticated", user=owner, aal="aal1") as conn:
+        result = api(conn, "workspace", {"p_entity": str(entity)})
+        invoice, = result["issued"]
+        ensure(invoice["id"] == str(document) and invoice["number"] == "FA-10000"
+               and invoice["customer"] == "Atelier fictif du canal"
+               and (invoice["gross"], invoice["paid"], invoice["remaining"]) == (672, 200, 472)
+               and len(result["documents"]) == 1, "Invalid ledger")
+    with pg.connect(role="authenticated", user=second[0], aal="aal1") as conn:
+        ensure(not api(conn, "workspace", {"p_entity": str(second[1])})["issued"], "Cross-issuer history")
+    print("PASS pilote · règlement partiel et contrepassation, historique conservé, excédent refusé")
+    return invoice
+
+
+def organization(pg, browser, first, second, doc, invoice):
     user, entity = first
     other, issuer = second
     link = "select trainer_billing.organization_view(%s,%s,%s,true)"
@@ -201,6 +239,7 @@ def organization(pg, browser, first, second, doc):
     visible = view(user)
     ensure(visible["entity_id"] == str(entity) and [r["id"] for r in visible["drafts"]] == [str(doc)],
            "Company panel points to a different ledger")
+    ensure(visible["issued"] == [invoice] and view(user, False)["issued"] is None, "OF ledger mismatch")
     browser("company")
     with pg.connect() as conn:
         conn.execute("update public.organizations set siren='000000026' where id=%s", (org,))
@@ -298,8 +337,16 @@ def exercise(backend, browser):
         api(conn, "discard_draft", {**args, "p_document": linked["p_document"],
                                    "p_command": str(uuid4()), "p_revision": 1})
         ensure(api(conn, "draft_for_mission", query_link) is None, "Stale reservation")
+    with pg.connect() as conn:
+        conn.execute("update auth.users set banned_until=now()+interval '1 day' where id=%s", (user,))
+    with pg.connect(role="authenticated", user=user) as conn:
+        ensure(not access(conn), "Old token authorized despite account suspension")
+        refused(conn, "workspace", args)
+    with pg.connect() as conn:
+        conn.execute("update auth.users set banned_until=null where id=%s", (user,))
     verify_series(pg)
-    organization(pg, browser, first, second, doc)
+    invoice = settlement_history(pg, first, second)
+    organization(pg, browser, first, second, doc, invoice)
     verify_continuity(pg)
     print("PASS pilote · une seule réservation par mission, libération après retrait du brouillon")
     print("PASS pilote · clients et brouillons cloisonnés, suspension et reprise, doublons et conflits refusés")

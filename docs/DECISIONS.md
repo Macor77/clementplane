@@ -338,3 +338,9 @@ Cible de 8 Go de RAM à conserver en développement et pour préparer la product
 ## Espace formateur · décision du 3 décembre 2026
 
 Vincent a validé l’Agenda comme accueil, le bandeau fermable, une synthèse repliable et des compteurs dans les menus. Le partage des disponibilités conserve son fonctionnement. Après la recette, il a autorisé la publication de la V1.9.0. [Bilan de publication](sprints/v1.9.0/CLOSURE.md)
+
+## Facturation · décision du 23 décembre 2026
+
+Les premiers utilisateurs factureront avec leurs coordonnées réelles. Préparer un accès limité sur la base définitive. L’ouverture générale étendra les droits en conservant toutes les pièces et leur historique. Les données de simulation restent isolées.
+
+Le titulaire déclare son entreprise. Une invitation seule ou la connaissance d’un SIREN ne crée aucun droit de facturer. Pour un double profil, la vue personnelle dans son OF reprend le même émetteur, les mêmes pièces et la même série. Cette décision ne vaut pas autorisation de déploiement. [Conditions de mise en service](sprints/facturation/PILOTE_PRIVE.md).

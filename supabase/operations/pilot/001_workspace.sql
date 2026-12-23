@@ -94,6 +94,17 @@ create policy own_seat on trainer_billing.pilot_seats for select to trainer_bill
 create policy own_memberships on trainer_billing.memberships for select to trainer_billing_writer
   using(user_id=(select trainer_billing.uid()));
 
+-- Check revocation even if an old JWT has not expired.
+create function trainer_billing.confirmed_trainer() returns uuid
+language sql stable security definer set search_path='' as $$
+  select t.id from auth.users u join public.trainers t on t.user_id=u.id
+  where u.id=(select trainer_billing.uid()) and u.email_confirmed_at is not null
+    and u.deleted_at is null and (u.banned_until is null or u.banned_until<=now())
+    and not exists(select from public.trainers x where x.user_id=u.id and x.id<>t.id)
+$$;
+revoke all on function trainer_billing.confirmed_trainer() from public,anon,authenticated,service_role;
+grant execute on function trainer_billing.confirmed_trainer() to trainer_billing_writer;
+
 create function trainer_billing.access_grants()
 returns table(account_id uuid,trainer_id uuid,entity_id uuid,permission text)
 language sql stable security definer set search_path='' as $$
@@ -101,6 +112,7 @@ language sql stable security definer set search_path='' as $$
   from trainer_billing.pilot_seats s join trainer_billing.memberships m using(user_id)
   where s.enabled and s.user_id=(select trainer_billing.uid())
     and s.trainer_id=(select public.current_trainer_profile_id())
+    and s.trainer_id=(select trainer_billing.confirmed_trainer())
     and exists(select from trainer_billing.pilot_control where enabled)
 $$;
 
@@ -120,6 +132,19 @@ create policy add_customers on trainer_billing.customers for insert to trainer_b
   with check(trainer_billing.permitted(entity_id,true));
 create policy write_customers on trainer_billing.customers for update to trainer_billing_writer
   using(trainer_billing.permitted(entity_id,true)) with check(trainer_billing.permitted(entity_id,true));
+-- The private archive and settlement tables are created later in this
+-- same transaction. An incomplete installation must never expose drafts.
+create function trainer_billing.is_issued(p_entity uuid,p_document uuid) returns boolean
+language plpgsql stable security definer set search_path='' as $$
+begin
+  return exists(select from trainer_billing.issued_records a
+                where a.entity_id=p_entity and a.document_id=p_document);
+end $$;
+revoke all on function trainer_billing.is_issued(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function trainer_billing.is_issued(uuid,uuid) to trainer_billing_writer;
+create policy drafts_only on trainer_billing.documents as restrictive for all to trainer_billing_writer
+  using(not trainer_billing.is_issued(entity_id,id))
+  with check(not trainer_billing.is_issued(entity_id,id));
 create policy read_drafts on trainer_billing.documents for select to trainer_billing_writer
   using(trainer_billing.permitted(entity_id,false));
 create policy add_drafts on trainer_billing.documents for insert to trainer_billing_writer
@@ -278,6 +303,30 @@ begin
   return trainer_billing.priced_lines(prices);
 end $$;
 
+-- A single projection of frozen party names, numbering and signed payment
+-- events is used in both spaces. No archive bytes, bank data or user IDs.
+create function trainer_billing.history_rows(p_entity uuid,p_recent boolean) returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+begin
+  if not exists(select from trainer_billing.access_grants() g where g.entity_id=p_entity)
+    then raise insufficient_privilege using message='BILLING_ACCESS_DENIED'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object(
+      'id',r.document_id,'entity_id',p_entity,'number',r.number,'issued_on',r.issued_on,'customer',r.customer,
+      'gross',r.gross,'paid',r.paid,'remaining',r.gross-r.paid) order by r.sequence_value desc),'[]'::jsonb)
+    from (
+      select a.document_id,a.number,a.issued_on,a.sequence_value,d.gross,
+        convert_from(a.snapshot,'UTF8')::jsonb#>>'{buyer,name}' as customer,
+        coalesce((select sum(case when f.reverses is null then f.amount else -f.amount end)
+          from trainer_billing.settlements f
+          where f.entity_id=a.entity_id and f.document_id=a.document_id),0) as paid
+      from trainer_billing.issued_records a join trainer_billing.documents d
+        on d.entity_id=a.entity_id and d.id=a.document_id
+      where a.entity_id=p_entity order by a.sequence_value desc limit case when p_recent then 5 end
+    ) r);
+end $$;
+revoke all on function trainer_billing.history_rows(uuid,boolean) from public,anon,authenticated,service_role;
+grant execute on function trainer_billing.history_rows(uuid,boolean) to trainer_billing_writer;
+
 create function trainer_billing.dispatch(p_action text,p_args jsonb)
 returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare
@@ -350,6 +399,7 @@ begin
           left join trainer_billing.customers c on c.entity_id=d.entity_id and c.id=d.customer_id
           where d.entity_id=company and d.discarded_at is null),'[]'),
       'missions',trainer_billing.mission_options_for_invoice(company),
+      'issued',trainer_billing.history_rows(company,false),
       'balances','[]'::jsonb,'deposits','[]'::jsonb,'history','[]'::jsonb,
       'evidence','[]'::jsonb,'directory','[]'::jsonb);
   elsif p_action='document' then

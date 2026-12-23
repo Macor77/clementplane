@@ -33,7 +33,9 @@ def _inventory(pg, added=()):
                 from only {} as t {} order by 1
             """).format(sql.Identifier("trainer_billing", table), clause), params)
             result[table] = rows.fetchall()
-        if not all(result.get(name) for name in ("customers", "events", "documents", "memberships")):
+        if not all(result.get(name) for name in ("customers", "events", "documents", "memberships",
+                                                 "series_plans", "draft_sources", "issued_records",
+                                                 "organization_views", "settlements")):
             raise RuntimeError("Pilot ledger must already contain a saved draft")
         return result
 
@@ -54,7 +56,10 @@ def _views(pg, owners):
                 draft_id, customer_id = draft["id"], client["id"]
                 if draft["customer_id"] != customer_id or draft["entity_id"] != str(issuer):
                     raise RuntimeError("Missing pilot reference")
-            elif workspace["documents"] or workspace["customers"]:
+                issued, = workspace["issued"]
+                if issued["remaining"] != 472 or issued["number"] != "FA-10000":
+                    raise RuntimeError("Missing pilot invoice or payments")
+            elif workspace["documents"] or workspace["customers"] or workspace["issued"]:
                 raise RuntimeError("Unexpected pilot records for another owner")
             try:
                 with conn.transaction():
@@ -122,4 +127,4 @@ def check(pg):
         copy.close()
     if _inventory(pg) != baseline:
         raise RuntimeError("Unexpected change to the original pilot")
-    print("PASS pilote · restauration sur un second serveur puis six accès isolés, données initiales identiques")
+    print("PASS pilote · restauration sur un second serveur puis six accès isolés, originaux, numéros et soldes identiques")

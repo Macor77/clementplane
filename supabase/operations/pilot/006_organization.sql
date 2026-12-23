@@ -52,6 +52,7 @@ create function trainer_billing.organization_summary(p_org uuid,p_open boolean)
 returns jsonb language sql stable security definer set search_path='' as $$
   select jsonb_build_object('organization_id',v.organization_id,'account_id',v.user_id,
     'trainer_id',a.trainer_id,'entity_id',v.entity_id,'legal_name',e.legal_name,
+    'issued',case when p_open then trainer_billing.history_rows(v.entity_id,true) end,
     'drafts',case when p_open then coalesce((
       select jsonb_agg(jsonb_build_object('id',r.id,'gross',r.gross,'customer',r.customer)
         order by r.updated_at desc,r.id) from (
@@ -59,6 +60,7 @@ returns jsonb language sql stable security definer set search_path='' as $$
         from trainer_billing.documents d left join trainer_billing.customers c
           on c.entity_id=d.entity_id and c.id=d.customer_id
         where d.entity_id=v.entity_id and d.discarded_at is null
+          and not trainer_billing.is_issued(d.entity_id,d.id)
         order by d.updated_at desc,d.id limit 5
       ) r),'[]'::jsonb) end)
   from trainer_billing.organization_views v

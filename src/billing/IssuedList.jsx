@@ -1,0 +1,29 @@
+import {displayDate,money} from '../../services/billing/display.mjs';
+import {durablePilot} from './config';
+import './issued-list.css';
+
+// Both server projections are scoped to one issuer. Use only their immutable
+// invoice identity and calculated balances, never current customer details.
+export default function IssuedList({rows,entity,recent=false}){
+  if(!durablePilot||!entity||!Array.isArray(rows)||!rows.length)return null;
+  if(!rows.every(row=>row?.id&&(!Object.hasOwn(row,'entity_id')||row.entity_id===entity)&&
+      typeof row.number==='string'&&(row.customer==null||typeof row.customer==='string')&&typeof row.issued_on==='string'&&
+      [row.gross,row.paid,row.remaining].every(Number.isFinite)))return null;
+  const visible=recent?rows.slice(0,5):rows;
+  return <section className="bill-issued" aria-label="Factures émises">
+    <h2>Factures émises</h2>
+    <p>{recent&&visible.length===5?'Les 5 plus récentes · ':''}Lecture seule</p>
+    {visible.map(row=><article key={row.id}>
+      <div>
+        <strong>{row.number}</strong>
+        <span>{row.customer?.trim()||'Client non renseigné'}</span>
+        <time dateTime={row.issued_on}>{displayDate(row.issued_on)}</time>
+      </div>
+      <dl>
+        <div><dt>Total TTC</dt><dd>{money(row.gross)}</dd></div>
+        <div><dt>Encaissé</dt><dd>{money(row.paid)}</dd></div>
+        <div><dt>Reste à encaisser</dt><dd>{money(row.remaining)}</dd></div>
+      </dl>
+    </article>)}
+  </section>;
+}

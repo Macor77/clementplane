@@ -29,9 +29,7 @@ def run(container, browser):
 if __name__ == "__main__":
     if os.environ.get("CP_RUNNER_TYPE") != "github-hosted" or os.environ.get("ANDROID_SERIAL") != "emulator-5554":
         raise RuntimeError("Disposable hosted emulator required")
-    container = docker_command()
-    # Reset accounts, sessions and the complete server between browser engines.
-    result = run(container, "webview")
-    if os.environ.get("CP_CHROME") == "bundled":
-        result |= run(container, "chrome")
-    sys.exit(result)
+    browser = os.environ.get("CP_BROWSER")
+    if browser not in ("webview", "chrome"):
+        raise RuntimeError("Unknown browser")
+    sys.exit(run(docker_command(), browser))

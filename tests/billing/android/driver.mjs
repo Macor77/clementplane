@@ -51,21 +51,10 @@ async function run(){
   await key('WAKEUP');
   shell('wm','dismiss-keyguard');
   if(chrome){
-    const launch=()=>shell('am','start','-W','-a','android.intent.action.VIEW','-d','http://127.0.0.1:4279/connexion',
+    shell('am','start','-W','-a','android.intent.action.VIEW','-d','http://127.0.0.1:4279/connexion',
       '-n','com.android.chrome/com.google.android.apps.chrome.Main');
-    let status=launch();
-    for(let i=0;i<24&&!sockets().length;i++){
-      if(i===12){
-        console.error('État Android · premier démarrage',foreground(),status.includes('Status: ok'));
-        shell('am','force-stop',app);
-        shell('am','clear-debug-app');
-        status=launch();
-      }
-      await delay(500);
-    }
-    console.error('État Android · Chrome',foreground(),status.includes('Status: ok'),'points de connexion',sockets().length);
-  }
-  else await resume();
+    console.error('État Android · Chrome',foreground(),'points de connexion',sockets().length);
+  }else await resume();
   const pid=shell('pidof',app);
   ensure(/^\d+$/.test(pid),'Activité Android absente');
   adb('forward','tcp:9237','localabstract:'+(chrome?(sockets()[0]||'chrome_devtools_remote'):'webview_devtools_remote_'+pid));
@@ -110,26 +99,28 @@ async function run(){
       }
       return false;
     };
+    const reconnect=async()=>{
+      // Endpoint is intentionally rejected by the server. An HTTP response proves connectivity.
+      const probe=()=>evaluate(async()=>{
+        try{return (await fetch('/__lab/probe',{cache:'no-store',signal:AbortSignal.timeout(3500)})).status;}
+        catch{return 0;}
+      });
+      ensure(await probe()===403,'Adresse de contrôle indisponible');
+      network(false);
+      ensure(await probe()===0,'La coupure du relais n’est pas observée');
+      network(true);
+      ensure(await probe()===403,'Le relais ne répond plus');
+      cdp.verify();
+      log('Rupture puis rétablissement du lien avec le serveur local');
+    };
     const {returned}=await journey({
-      evaluate,control,resume,log,protect,counts,
+      evaluate,control,resume,log,protect,counts,reconnect,
       home:()=>key('HOME'),back,tap,sleep:()=>key('SLEEP'),
       wake:async()=>{await key('WAKEUP');shell('wm','dismiss-keyguard');await delay(500);},
     });
     ensure(counts.logins>=2&&counts.logouts>=2&&counts.invoices>=1&&counts.access>=2,
       'Réponses des services d’authentification ou de facturation manquantes');
     cdp.verify();
-    // Endpoint is intentionally rejected by the server. An HTTP response proves connectivity.
-    const probe=()=>evaluate(async()=>{
-      try{return (await fetch('/__lab/probe',{cache:'no-store',signal:AbortSignal.timeout(3500)})).status;}
-      catch{return 0;}
-    });
-    ensure(await probe()===403,'Adresse de contrôle indisponible');
-    network(false);
-    ensure(await probe()===0,'La coupure du relais n’est pas observée');
-    network(true);
-    ensure(await probe()===403,'Le relais ne répond plus');
-    cdp.verify();
-    log('Rupture puis rétablissement du lien avec le serveur local');
     ensure(returned,'Agenda absent après Retour Android');
   }finally{
     cdp.close();

@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/android-billing.yml'
       - 'tests/billing/android/**'
+      - 'tests/billing/fixture_totp.mjs'
       - 'tests/billing/phone_*'
       - 'tests/billing/phone.Dockerfile'
       - 'src/billing/**'
@@ -17,6 +18,10 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, webview]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,4 +38,5 @@ jobs:
       - name: Lancer le parcours avec deux comptes fictifs
         env:
           CP_RUNNER_TYPE: ${{ runner.environment }}
+          CP_BROWSER: ${{ matrix.browser }}
         run: bash tests/billing/android/run.sh

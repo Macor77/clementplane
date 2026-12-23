@@ -19,9 +19,8 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' INT TERM
 echo no | avdmanager create avd --name cp_test --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
-apk=$(bash tests/billing/android/build.sh)
-emulator -avd cp_test -port 5554 -accel on -gpu swiftshader -no-window -no-snapshot -no-audio \
-  -no-boot-anim -camera-back none -camera-front none -cores 2 -memory 2048 -no-metrics \
+emulator -avd cp_test -port 5554 -accel on -gpu swiftshader -feature -Vulkan -no-window -no-snapshot -no-audio \
+  -no-boot-anim -camera-back none -camera-front none -cores 2 -memory 3072 -no-metrics \
   >"$ANDROID_AVD_HOME/boot.log" 2>&1 &
 emulator_pid=$!
 booted=false
@@ -43,16 +42,37 @@ device shell settings put system screen_off_timeout 1800000
 device shell locksettings set-disabled true
 device shell input keyevent KEYCODE_WAKEUP
 device shell wm dismiss-keyguard
-device install -t "$apk"
-device shell dumpsys webviewupdate | grep -m1 'Current WebView package' || true
-if device shell pm path com.android.chrome | grep -q package; then
+if [[ "$CP_BROWSER" = webview ]]; then
+  apk=$(bash tests/billing/android/build.sh)
+  device install -t "$apk"
+  device shell dumpsys webviewupdate | grep -m1 'Current WebView package' || true
+elif [[ "$CP_BROWSER" = chrome ]]; then
   # Official SDK browser on this fresh emulator only. No account or Play Store.
+  device shell pm path com.android.chrome | grep -q package
+  device shell dumpsys package com.android.chrome | grep -m1 'versionName=' || true
   device shell am force-stop com.android.chrome
   device shell am set-debug-app --persistent com.android.chrome
-  device shell 'echo "_ --disable-fre --no-default-browser-check --no-first-run --remote-debugging-socket-name=chrome_devtools_remote --disable-background-networking --disable-sync --disable-component-update --disable-search-engine-choice-screen" > /data/local/tmp/chrome-command-line'
-  device shell dumpsys package com.android.chrome | grep -m1 'versionName=' || true
-  export CP_CHROME=bundled
+  # No accounts or application data exist until a blank tab is reachable.
+  ready=false
+  for mode in software default; do
+    flags="--disable-fre --no-default-browser-check --no-first-run --disable-background-networking --disable-sync"
+    if [[ "$mode" = software ]]; then flags="$flags --disable-gpu --disable-features=Vulkan"; fi
+    device shell "echo '_ $flags' > /data/local/tmp/chrome-command-line"
+    device logcat -c
+    device shell am start -W -a android.intent.action.VIEW -d about:blank -n com.android.chrome/com.google.android.apps.chrome.Main
+    for attempt in {1..60}; do
+      if device shell 'grep -q "@chrome_devtools_remote" /proc/net/unix'; then ready=true; break; fi
+      if [[ $attempt -ge 5 ]] && ! device shell pidof com.android.chrome >/dev/null; then break; fi
+      sleep 1
+    done
+    if [[ "$ready" = true ]]; then echo "Chrome · page de démarrage accessible ($mode)"; break; fi
+    device shell dumpsys activity exit-info com.android.chrome | grep -E 'reason=|status=' | head -6 || true
+    device shell dumpsys activity activities | grep -E 'topResumedActivity=|mResumedActivity' | head -2 || true
+    device logcat -d -v brief | grep -Ei 'fatal exception|fatal signal|abort message|chromium.*(FATAL|error)|RuntimeException|Caused by:|AndroidRuntime.*Exception|ANR in com.android.chrome|ActivityTaskManager.*com.android.chrome' | tail -22 || true
+    device shell am force-stop com.android.chrome
+  done
+  if [[ "$ready" != true ]]; then echo 'Chrome indisponible sur la page vide.' >&2; exit 1; fi
 else
-  echo '::warning::Chrome absent de cette image. Seule la WebView sera contrôlée.'
+  exit 1
 fi
 python3 tests/billing/android/lab.py

@@ -10,7 +10,7 @@ const days='input[aria-label="Délai de règlement (jours)"]';
 const content='.billing,.bill-paper,a[href^="/formateur/facturation"]';
 const ensure=(ok,label)=>{if(!ok)throw new Error(label);};
 
-export async function journey({evaluate,control,home,resume,back,sleep,wake,protect,log,counts,tap}){
+export async function journey({evaluate,control,home,resume,back,sleep,wake,protect,log,counts,tap,reconnect}){
   const wait=async(label,fn,arg)=>{
     const limit=Date.now()+30000;
     do{
@@ -213,8 +213,20 @@ export async function journey({evaluate,control,home,resume,back,sleep,wake,prot
   if(returned)log('Touche Retour du système Android, agenda de Sam sans donnée financière');
   else console.error('Retour · destination attendue absente, contrôle de l’export séparé');
   await signOut(false);
+  await reconnect();
+  // Request the link without a session. Only the authenticated owner should
+  // be able to resume reading the document after the connection comes back.
+  await navigate(invoice);
+  await login();
+  await checkSession(null);
+  await noAccess();
+  const prior=counts.invoices;
   await protect(false);
-  await signIn('Alex');
+  await click('Essayer avec Alex');
+  await paper();
+  await checkSession('Alex');
+  ensure(counts.invoices>prior&&await evaluate(url=>location.href===url,invoice),'Pièce non relue par le titulaire');
+  log('Après la coupure, lien protégé hors session et facture retrouvée après connexion');
   await navigate(origin+'/formateur/facturation/parametres');
   await click('Règlement','.bill-sections button');
   await exportJourney({evaluate,wait,click,log,invoice:new URL(invoice)});

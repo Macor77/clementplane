@@ -30,16 +30,31 @@ function readScope(rows,accountId,trainerId){
   return JSON.stringify(rows.map(row=>[row.entity_id,row.permission]));
 }
 
+const validUUID=id=>typeof id==='string'&&/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id);
+
+// A submit may return a new owner grant. A lookup or a poll of a pending
+// declaration cannot open the workspace, even if it includes an entity ID.
+export function readActivation({status,error,data},accountId,trainerId){
+  if(status!==200||error||data?.state!=='activated'||data.permission!=='owner'||
+     !validUUID(data.entity_id)||!readScope([data],accountId,trainerId))return null;
+  return {state:'activated',permission:'owner',account_id:accountId,trainer_id:trainerId,entity_id:data.entity_id};
+}
+
 // An invitation never goes into PilotScope. Like grants it must belong to
 // the mounted identity, even when another tab has switched accounts.
 export function readEnrollment({status,error,data},accountId,trainerId){
   if(status!==200||error||data?.account_id!==accountId||data?.trainer_id!==trainerId)return null;
-  const identity={account_id:accountId,trainer_id:trainerId};
+  const identity={account_id:accountId,trainer_id:trainerId,notifications_enabled:data.notifications_enabled===true,
+    lookup_enabled:data.lookup_enabled===true};
   if(data.state==='invited')return {...identity,state:'invited'};
-  const {siren,legal_name,address}=data;
-  if(data.state!=='pending'||typeof siren!=='string'||!/^\d{9}$/.test(siren)||
+  const {state,siren,legal_name,address,reason_code,revision,review_note}=data;
+  if(!['pending','correction','refused'].includes(state)||typeof siren!=='string'||!/^\d{9}$/.test(siren)||
      typeof legal_name!=='string'||!legal_name.trim()||typeof address!=='string'||!address.trim())return null;
-  return {...identity,state:'pending',siren,legal_name,address};
+  if(revision!=null&&!validUUID(revision))return null;
+  if(state==='correction'&&(!revision||!['address','siren','legal_name'].includes(reason_code)))return null;
+  if(state==='refused'&&(!revision||!['authority','duplicate','ineligible'].includes(reason_code)))return null;
+  const note=state==='correction'&&typeof review_note==='string'&&[...review_note].length<=280?review_note.trim():'';
+  return {...identity,state,siren,legal_name,address,revision,reason_code:state==='pending'?null:reason_code,review_note:note};
 }
 
 // undefined while checking a direct link, null for a denied or failed check.
@@ -49,10 +64,18 @@ export function usePilotAccess(session,trainerId,pathname){
   const [paused,setPaused]=useState(false);
   const [scope,setScope]=useState(undefined);
   const [enrollment,setEnrollment]=useState(null);
-  const saved=useRef(0);
+  const cancelPoll=useRef(null);
   function onSubmitted(value){
-    saved.current++;
-    setEnrollment(previous=>previous?value:null);
+    if(!enrollment||paused||!durablePilot||Date.now()>=expiresAt||
+       value.account_id!==accountId||value.trainer_id!==trainerId)return;
+    const grant=value.state==='activated'&&value.permission==='owner'&&validUUID(value.entity_id)
+      ?readScope([value],accountId,trainerId):null;
+    if(!grant&&value.state!=='pending')return;
+    // A poll started before the commit, including its timeout, cannot
+    // displace the new grant or revert the request to its prior revision.
+    cancelPoll.current?.();
+    setScope(grant);
+    setEnrollment(grant?null:value);
   }
   const billingRoute=/^\/formateur\/facturation(?:\/|$)/.test(pathname);
   const eligible=!!(billingEnabled&&accountId&&trainerId&&expiresAt);
@@ -66,6 +89,7 @@ export function usePilotAccess(session,trainerId,pathname){
       current.controller.abort();
       current=null;
     }
+    cancelPoll.current=cancel;
     function deny(){
       cancel();
       setScope(null);
@@ -76,7 +100,7 @@ export function usePilotAccess(session,trainerId,pathname){
       if(!valid()){if(active&&!suspended)deny();return;}
       cancel();
       if(document.visibilityState!=='visible'){setPaused(true);return;}
-      const request={controller:new AbortController(),saved:saved.current};
+      const request={controller:new AbortController()};
       current=request;
       request.timer=setTimeout(()=>{if(current===request)deny();},6000);
       let next=null,invitation=null;
@@ -99,8 +123,6 @@ export function usePilotAccess(session,trainerId,pathname){
       current=null;
       if(!valid()){deny();return;}
       if(document.visibilityState!=='visible'){setPaused(true);return;}
-      // Discard a poll started before a successful submission.
-      if(request.saved!==saved.current){refresh();return;}
       setScope(next);
       setEnrollment(invitation);
       setPaused(false);
@@ -135,6 +157,7 @@ export function usePilotAccess(session,trainerId,pathname){
     document.addEventListener('visibilitychange',visibility);
     return ()=>{
       active=false;
+      cancelPoll.current=null;
       cancel();
       clearTimeout(expiry);
       clearInterval(poll);

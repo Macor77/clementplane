@@ -6,27 +6,30 @@ import sys
 
 FILES = ("000_lines.sql", "001_workspace.sql", "002_sources.sql", "003_admission.sql", "004_onboarding.sql",
          "005_series.sql", "006_organization.sql", "007_archive.sql", "008_settlements.sql",
-         "009_ubl.sql", "010_issue.sql", "011_followup.sql")
+         "009_ubl.sql", "010_issue.sql", "011_followup.sql", "012_review.sql", "013_registry.sql")
 ROOT = Path(__file__).resolve().parent
 
 
-def package():
+def package(*, review_only=False):
     if sorted(path.name for path in ROOT.glob("*.sql")) != list(FILES):
         raise ValueError("Unexpected installation inventory")
     fragments = []
-    for name in FILES:
+    for name in (FILES[-2:] if review_only else FILES):
         text = (ROOT / name).read_text(encoding="utf-8")
         if re.search(r"(?im)^\s*(commit|rollback|begin)\s*;|clementplane\.billing_fixture|"
                      r"\b(billing_api|cp_rehearsal)\.|\bgrant\b[^;]+\bon\s+(?:schema\s+)?auth\b|"
                      r"https?://|@(?:outlook|gmail)\.", text):
             raise ValueError("Unexpected operation in " + name)
         fragments.append("-- " + name + "\n" + text)
-    return """begin;
+    base = """begin;
 set local lock_timeout='3s';
 set local statement_timeout='45s';
 set local search_path=pg_catalog,public;
 select pg_advisory_xact_lock(1946517362, 1);
-""" + "\n".join(fragments) + """
+""" + "\n".join(fragments)
+    if review_only:
+        return base + "\nnotify pgrst,'reload schema';\ncommit;\n"
+    return base + """
 do $assertions$
 begin
   if (select count(*) from trainer_billing.pilot_control where not enabled)<>1
@@ -70,6 +73,9 @@ commit;
 
 
 if __name__ == "__main__":
-    data = package().encode("utf-8")
+    import argparse
+    options = argparse.ArgumentParser()
+    options.add_argument("--review-only", action="store_true", help="Upgrade the existing pilot only")
+    data = package(review_only=options.parse_args().review_only).encode("utf-8")
     print("SHA-256 " + sha256(data).hexdigest(), file=sys.stderr)
     sys.stdout.buffer.write(data)

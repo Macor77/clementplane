@@ -1,5 +1,7 @@
 """One private HTTPS rehearsal. No remote host, user credentials or published port."""
 from base64 import b64encode
+from contextlib import closing
+from datetime import date, timedelta
 from hashlib import sha256
 from http.client import HTTPSConnection
 from http.server import ThreadingHTTPServer
@@ -24,8 +26,10 @@ class PrivateSite(App):
     # This gate precedes all dispatch, including the phone lab's credential shortcuts.
     BILLING = {"pilot_access", "my_entities", "settings", "customers", "invoice_list", "balances",
                "available_deposits", "history", "evidence_list"}
-    PUBLIC = {"profiles", "organization_members", "trainers", "missions", "mission_trainers",
-              "trainer_personal_missions", "trainer_availabilities", "organizations"}
+    PUBLIC = {"profiles", "organization_members", "trainers", "trainer_activity_private",
+              "trainer_personal_missions", "trainer_activity_reports"}
+    AGENDA = {"get_my_mission_proposals", "get_my_navigation_revalidations", "get_my_trainer_availability",
+              "get_my_trainer_commitments_with_mission"}
     RPC = {"mission_options_for_invoice", "directory", "document", "series_preview"}
 
     def send(self, status, data=b"", mime="application/json", headers=()):
@@ -45,12 +49,15 @@ class PrivateSite(App):
                 profile = self.headers.get_all("Accept-Profile") or ["public"]
                 return ((profile == ["billing_api"] and name in self.BILLING) or
                         (profile == ["public"] and name in self.PUBLIC))
-            return (self.command == "POST" and self.headers.get_all("Content-Profile") == ["billing_api"]
-                    and name.startswith("rpc/") and name[4:] in self.RPC)
+            if self.command != "POST" or not name.startswith("rpc/"):
+                return False
+            profile = self.headers.get_all("Content-Profile") or ["public"]
+            return ((profile == ["billing_api"] and name[4:] in self.RPC) or
+                    (profile == ["public"] and name[4:] in self.AGENDA))
         if self.command not in ("GET", "HEAD"):
             return False
         return path in {"/", "/connexion", "/index.html"} or bool(re.fullmatch(
-            r"/formateur(?:/[a-z0-9-]+)*|/(?:assets|icons|brand)/[\w.-]+|/(?:favicon.ico|apple-touch-icon.png)", path))
+            r"/formateur(?:/[a-z0-9-]+)*|/(?:assets|icons|brand)/[\w.-]+|/(?:favicon\.ico|apple-touch-icon\.png)", path))
 
     def restricted(self):
         if not self.allowed():
@@ -102,13 +109,69 @@ def check_gate(server, trust):
     print("PASS HTTPS · origine, raccourcis, inscription, envois et écritures bloqués", flush=True)
 
 
+def check_sessions(server, trust):
+    """Repeat the same reads at the server, independently of browser navigation."""
+    def call(path, token=None, body=None, schema="billing_api"):
+        headers = {"Origin": server.origin, "Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        if path.startswith("/rest/v1/"):
+            headers["Content-Profile" if body is not None else "Accept-Profile"] = schema
+        with closing(HTTPSConnection("127.0.0.1", server.server_port, timeout=8, context=trust)) as conn:
+            conn.request("GET" if body is None else "POST", path,
+                         None if body is None else json.dumps(body).encode(), headers)
+            reply = conn.getresponse()
+            if reply.status // 100 != 2 or reply.getheader("Cache-Control") != "private, no-store":
+                raise RuntimeError(f"Private check failed: {path.partition('?')[0]} HTTP {reply.status}")
+            data = reply.read()
+            return json.loads(data) if data else None
+
+    today = date.today()
+    period = {"p_start_day": str(today - timedelta(days=7)), "p_end_day": str(today + timedelta(days=1))}
+    query = None
+    for index, account in enumerate(server.backend.accounts):
+        session = call("/auth/v1/token?grant_type=password", body=account)
+        token = session["access_token"]
+        try:
+            user = call("/auth/v1/user", token)
+            if user["email"] != account["email"]:
+                raise RuntimeError("Account mismatch")
+            agenda = call("/rest/v1/rpc/get_my_trainer_commitments_with_mission", token, period, "public")
+            if len(agenda) != (0 if index else 3):
+                raise RuntimeError("Unexpected agenda")
+            grants = call("/rest/v1/pilot_access", token)
+            invoices = call("/rest/v1/invoice_list?select=id,entity_id,number", token)
+            if index == 0:
+                if (len(grants) != 1 or grants[0]["account_id"] != user["id"] or len(invoices) != 1
+                        or invoices[0]["number"] != "QA-0001" or invoices[0]["entity_id"] != grants[0]["entity_id"]):
+                    raise RuntimeError("Owner fixture mismatch")
+                query = {"p_entity": grants[0]["entity_id"], "p_document": invoices[0]["id"]}
+                series = call("/rest/v1/rpc/series_preview", token, {"p_entity": query["p_entity"]})
+                if series["next_number"] != "QA-0002":
+                    raise RuntimeError("Next number changed")
+            elif grants != [] or invoices != []:
+                raise RuntimeError("Financial rows outside the pilot")
+            record = call("/rest/v1/rpc/document", token, query)
+            if index == 0:
+                if record["id"] != query["p_document"] or record["snapshot"]["amounts"]["gross"] != 480:
+                    raise RuntimeError("Unexpected owner document")
+            elif record is not None:
+                raise RuntimeError("Document visible outside the pilot")
+        finally:
+            call("/auth/v1/logout", token, {})
+    print("PASS HTTPS · agendas séparés, QA-0002 conservé, aucun droit, facture ou détail pour le second compte",
+          flush=True)
+
+
 def check_state(backend):
     with backend._pg.connect() as conn:
+        # mission_invoice.sql adds one synthetic OF without credentials for the assignment.
         counts = conn.execute("""select (select count(*) from auth.users),
-            (select count(*) from billing.documents), (select count(*) from billing.dispatches),
+            (select count(*) from auth.users where email is not null and encrypted_password <> ''),
+            (select count(*) from public.trainers), (select count(*) from billing.documents), (select count(*) from billing.dispatches),
             (select count(*) from public.email_logs)""").fetchone()
         queue = conn.execute("select status, attempts from public.mission_response_outbox").fetchall()
-        if counts != (2, 1, 0, 0) or queue != [("pending", 0)]:
+        if counts != (3, 2, 2, 1, 0, 0) or queue != [("pending", 0)]:
             raise RuntimeError("Unexpected account, document or delivery state")
 
 
@@ -131,7 +194,7 @@ def run():
         with phone_backend.start() as backend:
             server.backend = backend
             check_state(backend)
-            forbidden = [b"/__lab/choose/", b"__lab/choose", *(a["password"].encode() for a in backend.accounts)]
+            forbidden = [b"__lab/choose", *(a["password"].encode() for a in backend.accounts)]
             for file in server.site.rglob("*"):
                 if not file.is_file():
                     continue
@@ -142,12 +205,13 @@ def run():
             thread.start()
             try:
                 check_gate(server, trust)
+                check_sessions(server, trust)
                 subprocess.run(["node", str(HERE / "mobile_lab.mjs"), "private-https"], cwd=ROOT, timeout=130,
                     check=True, env={**env, "CP_LAB_ORIGIN": server.origin, "CP_TEST_SPKI": pin,
                                      "PLAYWRIGHT_CHROMIUM_EXECUTABLE": "/usr/bin/chromium",
                                      "CP_LAB_ACCOUNTS": json.dumps(backend.accounts)})
                 check_state(backend)
-                print("PASS HTTPS · deux comptes, une pièce, aucune transmission ni tentative de notification")
+                print("PASS HTTPS · deux formateurs, un OF fictif, une pièce, aucune transmission ni tentative de notification")
             finally:
                 server.shutdown()
                 thread.join(timeout=8)

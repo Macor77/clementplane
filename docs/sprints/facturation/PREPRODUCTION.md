@@ -19,7 +19,9 @@ Le [scénario de connexion privée](../../../tests/billing/private_site.py) lanc
 
 Le [contrôle automatisé](../../../.github/workflows/billing-foundation.yml) exécute ce scénario dans un conteneur sans réseau extérieur. Le formulaire de connexion reste celui de l’application. La passerelle limite les routes aux lectures requises et à la gestion de session. Les raccourcis du banc téléphonique, les inscriptions, les envois et les modifications de factures sont interdits. La page et ses réponses doivent interdire la mise en cache. Ce parcours n’installe aucun service worker.
 
-Le premier titulaire doit retrouver la facture fictive QA-0001 de 480 € TTC. Après sa déconnexion, le second compte doit retrouver l’agenda en revenant dans l’historique ou en ouvrant le lien de la pièce. Le dernier essai ouvre ce lien sans session. Le contrôle final exige deux comptes, une pièce, zéro courriel et zéro transmission. Le seul événement de mission créé par le scénario initial doit rester en attente avec zéro tentative.
+Une première vérification interroge directement le serveur en HTTPS sous les deux identités. Le titulaire doit retrouver la facture fictive QA-0001 de 480 € TTC et le numéro suivant QA-0002. Le second formateur doit obtenir une liste vide et aucune pièce, même avec les identifiants exacts de la facture et de l’entreprise du premier. Les deux agendas restent accessibles à leurs propriétaires.
+
+Dans le navigateur, le premier titulaire doit retrouver QA-0001. Après sa déconnexion, le second compte doit retrouver l’agenda en revenant dans l’historique ou en ouvrant le lien de la pièce. Le dernier essai ouvre ce lien sans session. Le contrôle final exige deux formateurs avec accès à la connexion, un OF fictif sans mot de passe, une pièce, zéro courriel et zéro transmission. Le seul événement de mission créé par le scénario initial doit rester en attente avec zéro tentative.
 
 Cette vérification reste locale. Le programme ne publie aucun port et ne reçoit ni adresse distante ni identifiant humain. L’accès depuis Internet, le filtrage de l’hébergeur et le certificat de la future cible restent à vérifier séparément.
 

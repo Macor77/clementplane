@@ -10,7 +10,9 @@ async function openPage(chrome){
       const data=await fetch(endpoint+'/json/list',{signal:AbortSignal.timeout(1500)});
       const list=await data.json();
       observed='onglets '+list.length;
-      const page=list.find(p=>p.type!=='service_worker'&&p.url===(chrome?'about:blank':local+'/connexion'));
+      const tabs=list.filter(p=>p.type==='page'||p.type==='webview');
+      const page=list.find(p=>p.type!=='service_worker'&&p.url===local+'/connexion')||
+        (chrome&&tabs.length===1&&/^(?:about:blank|chrome(?:-native)?:\/\/newtab\/?|)$/.test(tabs[0].url)?tabs[0]:null);
       if(page){
         observed='page trouvée sans accès au moteur';
         const path=page.webSocketDebuggerUrl?new URL(page.webSocketDebuggerUrl).pathname:'/devtools/page/'+page.id;

@@ -51,6 +51,11 @@ async function run(){
   await key('WAKEUP');
   shell('wm','dismiss-keyguard');
   if(chrome){
+    // On Android the initial tab can be a native new-tab surface, and may
+    // have no renderer. Create a local target before driving its navigation.
+    shell('am','start','-W','-a','android.intent.action.VIEW','-d','http://127.0.0.1:4279/connexion',
+      '-n','com.android.chrome/com.google.android.apps.chrome.Main');
+    await delay(1200);
     console.error('État Android · Chrome',foreground(),'points de connexion',sockets().length);
   }else await resume();
   const pid=shell('pidof',app);
@@ -65,10 +70,9 @@ async function run(){
   const {evaluate,protect,counts}=cdp;
   try{
     if(chrome){
-      // Navigate an existing blank tab like an address-bar visit. A link from
-      // another app is a different origin and the relay rejects cross-site requests.
+      // Navigate from inside the tab with a fresh request and no external referrer.
       await cdp.call('Page.bringToFront');
-      const start=await cdp.call('Page.navigate',{url:'http://127.0.0.1:4279/connexion'});
+      const start=await cdp.call('Page.navigate',{url:'http://127.0.0.1:4279/connexion',transitionType:'typed'});
       if(start.errorText)throw new Error('Échec de navigation · '+start.errorText.replace(/[^a-zA-Z0-9]/g,' '));
     }
     for(let i=0;i<90&&!await evaluate(()=>!!document.querySelector('form.auth-form'));i++)await delay(220);

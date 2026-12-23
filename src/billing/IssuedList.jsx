@@ -10,9 +10,10 @@ export default function IssuedList({rows,entity,recent=false,open}){
       typeof row.number==='string'&&(row.customer==null||typeof row.customer==='string')&&typeof row.issued_on==='string'&&
       [row.gross,row.paid,row.remaining].every(Number.isFinite)))return null;
   const visible=recent?rows.slice(0,5):rows;
+  const canOpen=row=>open&&!recent&&row.originals===true&&['invoice','credit'].includes(row.kind);
   return <section className="bill-issued" aria-label="Factures émises">
     <h2>Factures émises</h2>
-    {!open&&<p>{recent&&visible.length===5?'Les 5 plus récentes · ':''}Lecture seule</p>}
+    {!visible.some(canOpen)&&<p>{recent&&visible.length===5?'Les 5 plus récentes · ':''}Lecture seule</p>}
     {visible.map(row=><article key={row.id}>
       <div>
         <strong>{row.number}</strong>
@@ -27,7 +28,7 @@ export default function IssuedList({rows,entity,recent=false,open}){
           <div><dt>Reste à encaisser</dt><dd>{money(row.remaining)}</dd></div>
         </>}
       </dl>
-      {open&&!recent&&row.entity_id===entity&&['invoice','credit'].includes(row.kind)&&
+      {canOpen(row)&&
         <button type="button" onClick={()=>open(row.id)}>Ouvrir {row.number}</button>}
     </article>)}
   </section>;

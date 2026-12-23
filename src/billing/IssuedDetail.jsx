@@ -8,7 +8,7 @@ import LiveReview from './LiveReview';
 import {useOperation} from './useOperation';
 import {useBillingSignal} from './useBillingSignal';
 
-export default function IssuedDetail({entity,row,home,reload,afterIssue}){
+export default function IssuedDetail({entity,row,home,reload,afterIssue,live=false}){
   const screen=useBillingSignal(useLocation()),op=useOperation();
   const [detail,setDetail]=useState(null);
   const [amount,setAmount]=useState(''),[method,setMethod]=useState('transfer'),[date,setDate]=useState(today());
@@ -25,6 +25,7 @@ export default function IssuedDetail({entity,row,home,reload,afterIssue}){
   },[entity,row,detail]);
 
   function record(action,params,form){
+    if(!live)return;
     op.run(async()=>{
       const signal=screen();
       const key=JSON.stringify([action,params]);
@@ -48,13 +49,17 @@ export default function IssuedDetail({entity,row,home,reload,afterIssue}){
   const back=<button type="button" disabled={op.busy} onClick={home}>Retour aux factures</button>;
   if(detail===false)return <article className="bill-card">
     <p role="alert">Pièce indisponible. Vérifie ton accès.</p>
-    <div className="bill-tools">{back}<button type="button" onClick={()=>setDetail(null)}>Réessayer</button></div>
+    <div className="bill-tools">{back}<button type="button" disabled={op.busy} onClick={()=>op.run(async()=>{
+      setDetail(await followup(entity,row,'detail',{},screen()));
+    })}>Réessayer</button></div>
+    {op.feedback}
   </article>;
   if(!detail)return <p role="status">Lecture de la pièce…</p>;
   const invoice=detail.kind==='invoice',collectible=invoice&&!detail.credited;
   const day={type:'date',required:true,min:detail.issued_on,max:today()};
   return <section aria-label="Suivi de la pièce">
     <div className="bill-tools">{back}</div>
+    {!live&&<p className="bill-help">Lecture seule · L’émission est désactivée. Tu peux consulter l’historique et télécharger les originaux.</p>}
     <article className="bill-card">
       <h2>{invoice?'Facture':'Avoir'} {detail.number}</h2>
       <p>{detail.customer} · {displayDate(detail.issued_on)}</p>
@@ -75,14 +80,15 @@ export default function IssuedDetail({entity,row,home,reload,afterIssue}){
       <h3>Règlements</h3>
       {detail.receipts.map(r=><div key={r.id} className="bill-tools">
         <span>{displayDate(r.received_on)} · {methods[r.method]} · {money(r.amount)}</span>
-        {r.reversed?<strong>Écriture annulée</strong>:collectible&&(receipt===r.id?<>
+        {r.reversed?<strong>Écriture annulée</strong>:live&&collectible&&(receipt===r.id?<>
           <span>Cette correction conserve l’historique. Elle ne rembourse pas le client.</span>
           <button type="button" disabled={op.busy} onClick={()=>setReceipt(null)}>Conserver</button>
           <button type="button" className="bill-danger" disabled={op.busy}
             onClick={()=>record('reverse',{p_receipt:r.id})}>Confirmer l’annulation</button></>:
           <button type="button" disabled={op.busy} onClick={()=>setReceipt(r.id)}>Annuler ce règlement</button>)}
       </div>)}
-      {collectible&&detail.remaining>0&&<form onSubmit={event=>{
+      {!live&&!detail.receipts.length&&<p>Aucun règlement enregistré.</p>}
+      {live&&collectible&&detail.remaining>0&&<form onSubmit={event=>{
         event.preventDefault();
         if(!op.busy&&Number(amount)>0&&Number(amount)<=detail.remaining)
           record('pay',{p_method:method,p_amount:Number(amount),p_date:date},event.currentTarget);
@@ -101,7 +107,7 @@ export default function IssuedDetail({entity,row,home,reload,afterIssue}){
       <h3>Dépôt sur une plateforme</h3>
       {detail.handoff?<><strong>Dépôt déclaré · {detail.handoff.provider}</strong>
         <p>{detail.handoff.reference} · {displayDate(detail.handoff.submitted_on)}</p>
-        <small>Vérifie la réception sur ta plateforme.</small></>:
+        <small>Vérifie la réception sur ta plateforme.</small></>:!live?<p>Aucun dépôt déclaré.</p>:
       <form onSubmit={event=>{
         event.preventDefault();
         if(!op.busy&&provider.trim()&&reference.trim())
@@ -116,7 +122,7 @@ export default function IssuedDetail({entity,row,home,reload,afterIssue}){
         <div className="bill-tools"><button disabled={op.busy||!provider.trim()||!reference.trim()}>Enregistrer le dépôt</button></div>
       </form>}
     </section>
-    {collectible&&detail.paid===0&&detail.remaining>0&&
+    {live&&collectible&&detail.paid===0&&detail.remaining>0&&
       <LiveReview entity={entity} original={detail} afterIssue={afterIssue} disabled={op.busy}/>}
   </section>;
 }

@@ -312,11 +312,12 @@ begin
     then raise insufficient_privilege using message='BILLING_ACCESS_DENIED'; end if;
   return (select coalesce(jsonb_agg(jsonb_build_object(
       'id',r.document_id,'entity_id',p_entity,'number',r.number,'issued_on',r.issued_on,'customer',r.customer,
-      'kind',r.kind,'credited',r.credited,'gross',r.gross,'paid',r.paid,
+      'kind',r.kind,'credited',r.credited,'originals',r.originals,'gross',r.gross,'paid',r.paid,
       'remaining',case when r.kind='credit' or r.credited then 0 else r.gross-r.paid end) order by r.sequence_value desc),'[]'::jsonb)
     from (
       select a.document_id,a.number,a.issued_on,a.sequence_value,d.gross,
         coalesce(convert_from(a.snapshot,'UTF8')::jsonb->>'kind','invoice') as kind,
+        (convert_from(a.snapshot,'UTF8')::jsonb->'simulation' is not distinct from 'false'::jsonb) as originals,
         exists(select from trainer_billing.credit_links c
           where c.entity_id=a.entity_id and c.original_id=a.document_id) as credited,
         convert_from(a.snapshot,'UTF8')::jsonb#>>'{buyer,name}' as customer,

@@ -344,3 +344,5 @@ Vincent a validé l’Agenda comme accueil, le bandeau fermable, une synthèse r
 Les premiers utilisateurs factureront avec leurs coordonnées réelles. Préparer un accès limité sur la base définitive. L’ouverture générale étendra les droits en conservant toutes les pièces et leur historique. Les données de simulation restent isolées.
 
 Le titulaire déclare son entreprise. Une invitation seule ou la connaissance d’un SIREN ne crée aucun droit de facturer. Pour un double profil, la vue personnelle dans son OF reprend le même émetteur, les mêmes pièces et la même série. Cette décision ne vaut pas autorisation de déploiement. [Conditions de mise en service](sprints/facturation/PILOTE_PRIVE.md).
+
+La confirmation d’une pièce, la déclaration d’un dépôt et l’enregistrement d’un règlement sont trois opérations distinctes. Le titulaire sélectionne sa plateforme et y dépose lui-même les fichiers. La déclaration reste identifiée comme telle. Le service de rendu reprend exclusivement les données contrôlées par le serveur. La désactivation de l’émission conserve la consultation des originaux pour les titulaires toujours habilités.

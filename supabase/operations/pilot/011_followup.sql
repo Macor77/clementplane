@@ -84,7 +84,8 @@ begin
     into label,issued,total,buyer,category,credited
     from trainer_billing.issued_records a join trainer_billing.documents d
       on d.entity_id=a.entity_id and d.id=a.document_id
-    where a.entity_id=company and a.document_id=doc;
+    where a.entity_id=company and a.document_id=doc
+      and convert_from(a.snapshot,'UTF8')::jsonb->'simulation'='false'::jsonb;
   if not found then raise insufficient_privilege using message='BILLING_ACCESS_DENIED'; end if;
   if p_action='download' then
     if extras-'p_format'<>'{}' or coalesce(extras->>'p_format','') not in ('pdf','ubl')

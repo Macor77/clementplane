@@ -57,19 +57,38 @@ function delayLabel(days){
     'Échéance à '+Number(days)+(Number(days)===1?' jour':' jours');
 }
 
+function normalizeIdentifier(key,value){
+  if(!durablePilot)return value;
+  if(key==='siren')return value.replace(/\s/g,'');
+  if(key==='vat_number')return value.replace(/\s/g,'').toUpperCase();
+  if(key==='routing_address')return value.trim().replace(/^(?:[0-9]\s*){9}/,digits=>digits.replace(/\s/g,''));
+  return value;
+}
+
+function endpointProblem({siren,routing_address:address}){
+  if(!durablePilot||!address)return '';
+  if(!/^\d{9}$/.test(siren))return 'Renseigne les 9 chiffres du SIREN pour vérifier cette adresse.';
+  if(!address.startsWith(siren))return 'L’adresse de facturation électronique doit commencer par le SIREN indiqué, sans préfixe.';
+  if(!/^\d{9}(?:_[A-Za-z0-9_]{1,100})?$/.test(address)||/_replyto$/i.test(address))
+    return 'Vérifie le code du service. Après le SIREN, seuls un tiret bas et un code de réception sont acceptés.';
+  return '';
+}
+
 export function PartyForm({row,settings,entity,command,reload,done,defaults,initialName,contact,correction}) {
   const [values,set]=useState(()=>({
     ...(settings?{print_identity:row?.print_identity||{}}:{contacts:row?.contacts||[]}),
     id:row?.id||crypto.randomUUID(),revision:row?.revision||0,name:row?.legal_name||contact?.organization_name||initialName||'',address:row?.address||'',
-    email:row?.billing_email??contact?.email??'',siren:row?.siren||'',vat_number:row?.vat_number||'',country:row?.country||'FR',
-    routing_address:row?.routing_address||'',recovery_notice:row?.recovery_notice||'',penalty_notice:row?.penalty_notice||'',discount_notice:row?.discount_notice||'',
+    email:row?.billing_email??contact?.email??'',siren:normalizeIdentifier('siren',row?.siren||''),
+    vat_number:normalizeIdentifier('vat_number',row?.vat_number||''),country:row?.country||'FR',
+    routing_address:normalizeIdentifier('routing_address',row?.routing_address||''),recovery_notice:row?.recovery_notice||'',penalty_notice:row?.penalty_notice||'',discount_notice:row?.discount_notice||'',
     reform_group:row?.reform_group||'unknown',tax_basis:row?.tax_basis||'unknown',french_services:!!row?.french_services,
     training_certificate:!!row?.training_certificate,foreign_french_vat:!!row?.foreign_french_vat,fiscal_verified:!!row?.fiscal_verified,email_consent:!!row?.email_consent,
     category:row?.category||'business',terms:(settings?row?.default_terms:row?.payment_terms)||'',
     days:row?.terms_days??'',regime:row?.tax_regime||'standard',notices:row?.notices||'',
   }));
   const location=useLocation();
-  const delayHint=useId(),termsHint=useId();
+  const delayHint=useId(),termsHint=useId(),routingHint=useId();
+  const routingError=endpointProblem(values);
   const [tab,setTab]=useState(correction?.tab||(!durablePilot&&settings&&location.hash==='#transmission'?'delivery':'identity')),[uploading,setUploading]=useState(false),op=useOperation(settings&&'Vérifie tes paramètres puis clique sur « Enregistrer ».');
   const form=useRef(null);
   const addressEdited=useRef(false);
@@ -79,7 +98,8 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       ?{...old,routing_address:address}:old);
   },[]);
   useEffect(()=>{if(correction)focusBillingField(form.current,correction);},[correction]);
-  function changeField(key,value){
+  function changeField(key,input){
+    const value=normalizeIdentifier(key,input);
     const differentBuyer=!settings&&['siren','category','country'].includes(key)&&values[key]!==value;
     if(differentBuyer)addressEdited.current=false;
     if(key==='routing_address')addressEdited.current=true;
@@ -126,6 +146,11 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     const invalid=Array.from(node.elements).find(el=>el.willValidate&&!el.validity.valid);
     if(invalid){if(settings)setTab(invalid.closest('[data-settings-panel]')?.dataset.settingsPanel||'identity');
       requestAnimationFrame(()=>invalid.reportValidity());return;}
+    if(routingError){
+      if(settings)setTab('identity');
+      requestAnimationFrame(()=>node.querySelector('[data-field="routing_address"]')?.focus());
+      return;
+    }
     op.run(async()=>{
       const payload=!settings&&!customTerms?{...values,terms:''}:values;
       if(!durablePilot&&contact)await command('save_contact_customer',{p_entity:entity,p_contact:contact.contact_id,p_data:payload});
@@ -138,15 +163,19 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       <button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</div>}
     {section('identity',settings?'Entreprise émettrice':'Coordonnées de facturation',<>
       {field('name','Dénomination ou nom professionnel',{required:true})}
-      {field('siren','SIREN',{pattern:'[0-9]{9}',readOnly:settings})}
+      {field('siren','SIREN',{pattern:'[0-9]{9}',readOnly:settings,inputMode:'numeric'})}
       {field('address','Adresse de facturation',{required:true,multiline:true})}
       {!settings&&field('email','E-mail de facturation',{type:'email',required:true})}
       {!settings&&field('country','Pays (code ISO)',{pattern:'[A-Z]{2}',required:true})}
       {!settings&&field('category','Type de client',{options:[['business','Entreprise'],['public','Secteur public'],['individual','Particulier']]})}
       {field('vat_number','Numéro de TVA intracommunautaire')}
       {durablePilot&&<>
-        {field('routing_address','Adresse de facturation électronique',{maxLength:110})}
-        <p className="bill-help">{settings?'Indique l’adresse de ton entreprise.':'Renseigne l’adresse indiquée par ton client pour son service de facturation.'} Elle commence par le SIREN, éventuellement suivi d’un tiret bas et du code du service. Ce champ ne déclenche aucun envoi.</p>
+        {field('routing_address','Adresse de facturation électronique',{
+          'aria-invalid':!!routingError,'aria-describedby':routingHint,
+        })}
+        <p id={routingHint} className={routingError?'bill-help bill-error':'bill-help'} aria-live="polite">
+          {routingError||<>{settings?'Indique l’adresse de ton entreprise.':'Renseigne l’adresse indiquée par ton client pour son service de facturation.'} Elle commence par le SIREN, éventuellement suivi d’un tiret bas et du code du service. Ce champ ne déclenche aucun envoi.</>}
+        </p>
         {settings?<>{field('reform_group','Catégorie de l’entreprise',{options:[['unknown','À vérifier'],['sme_micro','Microentreprise ou PME'],['large_eti','ETI ou grande entreprise']]})}
           {check('french_services','Prestations de services en France')}</>:
           check('fiscal_verified','Informations fiscales du client vérifiées')}

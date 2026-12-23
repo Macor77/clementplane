@@ -82,6 +82,10 @@ def _preflight(pg, owner, other, issuer, target, draft):
             and not has_function_privilege('anon',oid,'execute')
             from pg_proc where pronamespace='public'::regnamespace and proname='trainer_billing_finalize'
             """).fetchall() == [(True,)], "Unexpected finalizer privileges")
+        _require(conn.execute("""select trainer_billing.issuer_identifiers('000000018','FR66000000018'),
+            trainer_billing.issuer_identifiers('000000034',''),trainer_billing.issuer_identifiers('000000035',''),
+            trainer_billing.issuer_identifiers('000000034','FR66000000018')""").fetchone()
+            == (True, True, False, False), "Identifier check")
         conn.execute("insert into trainer_billing.live_issuers(entity_id) values (%s)", (issuer,))
     with pg.connect(role="authenticated", user=owner, aal="aal1") as conn:
         proposal = _call(conn, _ISSUE, "review", initial)
@@ -240,6 +244,15 @@ def check(pg, browser):
     browser("issue")
     _history(pg, owner, other, issuer, target, False)
     print("PASS pilote · émission, règlement, correction et dépôt, rejeux sans doublon et accès croisés refusés")
+    with pg.connect(role="postgres") as conn:
+        conn.execute("delete from trainer_billing.live_issuers where entity_id=%s", (issuer,))
+    with pg.connect(role="authenticated", user=owner, aal="aal1") as conn:
+        _reject(conn, _FOLLOW, ("pay", Jsonb(dict(target, p_command=str(uuid4()), p_amount=1,
+                 p_method="transfer", p_date=today.isoformat()))), "BILLING_ISSUE_DISABLED")
+    browser("readonly")
+    with pg.connect(role="postgres") as conn:
+        conn.execute("insert into trainer_billing.live_issuers(entity_id) values (%s)", (issuer,))
+    print("PASS pilote · émission suspendue, consultation des originaux maintenue sans écriture")
     browser("credit")
     documents = _history(pg, owner, other, issuer, target, True)
     validate(documents)

@@ -43,6 +43,7 @@ function Workspace({entity,permission,multiple}) {
   const screenSignal=useBillingSignal(location);
   const tab=pathname.split('/')[3]||'factures',query=new URLSearchParams(search),piece=query.get('piece');
   const [data,setData]=useState(null),[error,setError]=useState(''),[record,setRecord]=useState(null),[epoch,setEpoch]=useState(0);
+  const [attempt,retry]=useState(0);
   const reporting=useReporting(entity,durablePilot?null:data);
   const [filters,setFilters]=useState(initialList);
   const [external,setExternal]=useState(''),[reference,setReference]=useState('');
@@ -59,7 +60,7 @@ function Workspace({entity,permission,multiple}) {
     workspace(entity,signal).then(d=>{if(!signal.aborted)setData(d);})
       .catch(e=>{if(!signal.aborted)setError(e.message);});
     return ()=>controller.abort();
-  },[entity]);
+  },[entity,attempt]);
   useEffect(()=>{
     const controller=new AbortController(),{signal}=controller;
     setRecord(null);setError('');
@@ -68,7 +69,7 @@ function Workspace({entity,permission,multiple}) {
       if(d)setRecord(d);else setError('Pièce introuvable.');
     }).catch(e=>{if(!signal.aborted)setError(e.message);});
     return ()=>controller.abort();
-  },[piece,entity,epoch]);
+  },[piece,entity,epoch,attempt]);
   const companyQuery=multiple?'?emetteur='+entity:'';
   const home=()=>{screenSignal();navigate('/formateur/facturation'+companyQuery);};
   function locationFor(id,follow=false){
@@ -79,10 +80,13 @@ function Workspace({entity,permission,multiple}) {
     setEpoch(n=>n+1);
     navigate(locationFor(id,follow),{replace:saved,state:{saved}});
   }
-  if(error)return <p role="alert">{error} <button onClick={()=>{setError('');setEpoch(n=>n+1);op.run(reload);}}>Réessayer</button>{op.feedback}</p>;
+  if(error)return <p role="alert">{error} <button type="button" onClick={()=>{
+    setError('');setData(null);setRecord(null);retry(n=>n+1);
+  }}>Réessayer</button></p>;
   if(!data)return <p role="status">Chargement de la facturation…</p>;
   const write=permission!=='reader';
-  const live=durablePilot&&permission==='owner'&&data.live===true;
+  const owner=durablePilot&&permission==='owner';
+  const live=owner&&data.live===true;
   const issued=query.get('emission');
   async function afterIssue(){
     const signal=screenSignal();
@@ -100,11 +104,11 @@ function Workspace({entity,permission,multiple}) {
   </>;
   function renderWorkspace(){
   if(durablePilot&&query.has('emission')){
-    const row=live&&query.getAll('emission').length===1&&query.get('emetteur')===entity&&!query.has('piece')&&
-      data.issued?.find(item=>item.id===issued&&item.entity_id===entity&&['invoice','credit'].includes(item.kind));
+    const row=owner&&query.getAll('emission').length===1&&query.get('emetteur')===entity&&!query.has('piece')&&
+      data.issued?.find(item=>item.id===issued&&item.entity_id===entity&&item.originals===true&&['invoice','credit'].includes(item.kind));
     if(!row)return <section className="bill-card"><p role="alert">Pièce indisponible pour cette entreprise.</p>
       <button type="button" onClick={home}>Retour aux factures</button></section>;
-    return <IssuedDetail key={row.id} {...{entity,row,home,reload,afterIssue}}/>;
+    return <IssuedDetail key={row.id+'/'+live} {...{entity,row,home,reload,afterIssue,live}}/>;
   }
   if(tab==='clients')return <Parties key={search} contactId={durablePilot?null:query.get('contact')} customerId={query.get('client')} {...{entity,data,command,reload,write}}/>;
   if(tab==='parametres')return <><Parties settings owner={permission==='owner'} {...{entity,data,command,reload}}/>
@@ -151,7 +155,7 @@ function Workspace({entity,permission,multiple}) {
     </section>;
   }
   if(piece)return <InvoiceEditor owner={permission==='owner'} saved={state?.saved} key={piece==='new'?'new:'+(sourceId||''):piece+':'+record.status} document={piece==='new'?null:record} {...{entity,data,source,command,reload,openDocument,write,afterIssue}} back={home}/>;
-  if(durablePilot)return <DraftList data={data} write={write} open={openDocument} openIssued={live?openIssued:null}/>;
+  if(durablePilot)return <DraftList data={data} write={write} open={openDocument} openIssued={owner?openIssued:null}/>;
   return <>{permission==='owner'&&(!data.settings.recovery_notice||!data.settings.penalty_notice||!data.settings.discount_notice)&&
     <section className="bill-card"><h3>Préparer mes conditions de facturation</h3><p>Renseigne ton délai de paiement et tes mentions pour les reprendre sur chaque facture.</p>
       <button onClick={()=>navigate('/formateur/facturation/parametres'+companyQuery)}>Régler mes conditions par défaut</button></section>}

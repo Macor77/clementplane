@@ -1,6 +1,6 @@
 ## 23 décembre 2026 · Facturation formateur en préparation
 
-Les premiers formateurs doivent pouvoir utiliser la facturation pour leur activité réelle et retrouver leurs données lors de l’ouverture générale. Le [pilote privé](sprints/facturation/PILOTE_PRIVE.md) prépare la déclaration d’entreprise par le titulaire, la reprise des séries et la consultation personnelle depuis son OF. L’émission réelle, les avoirs, les règlements et la transmission de bout en bout restent à valider avant ouverture.
+Les premiers formateurs doivent pouvoir utiliser la facturation pour leur activité réelle et retrouver leurs données lors de l’ouverture générale. Le [pilote privé](sprints/facturation/PILOTE_PRIVE.md) prépare la déclaration d’entreprise par le titulaire, la reprise des séries et la consultation personnelle depuis son OF. La branche candidate inclut la confirmation des factures et avoirs intégraux, le téléchargement des originaux, la saisie des règlements et le suivi des dépôts manuels. La mise en service hébergée et la remise effective à une plateforme restent à vérifier. Aucune invitation envoyée.
 
 ## 22 décembre 2026 · Accès à la saisie des disponibilités
 

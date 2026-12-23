@@ -124,6 +124,20 @@ begin
 end $$;
 
 -- All values shown for confirmation are resolved again at commit.
+-- A format and checksum check is not an entitlement to represent a business.
+create function trainer_billing.issuer_identifiers(siren text,vat text) returns boolean
+language plpgsql immutable security invoker set search_path='' as $$
+begin
+  if coalesce(siren,'') !~ '^[0-9]{9}$' or siren='000000000' then return false; end if;
+  if (select sum(n/10+n%10)%10 from (
+      select substr(siren,i,1)::integer * case when i%2=0 then 2 else 1 end as n
+      from generate_series(1,9) i
+    ) digits)<>0 then return false; end if;
+  return coalesce(vat,'')='' or vat ~ ('^FR[A-Z0-9]{2}'||siren||'$');
+end $$;
+revoke all on function trainer_billing.issuer_identifiers(text,text)
+  from public,anon,authenticated,service_role,trainer_billing_writer;
+
 create function trainer_billing.invoice_payload(q trainer_billing.issue_tickets,p_trainer uuid,p_day date)
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare
@@ -192,13 +206,19 @@ begin
     from unnest(array['recovery_notice','penalty_notice','discount_notice']) k;
   notices:=notices||jsonb_build_object('terms',coalesce(nullif(btrim(body->>'terms'),''),
        nullif(btrim(buyer->>'payment_terms'),''),nullif(btrim(seller->>'default_terms'),'')));
-  if exists(select from jsonb_each(notices) n where n.value='null')
+  if exists(select from jsonb_each_text(notices) n where coalesce(n.value,'') !~ U&'[^[:space:]\00A0\202F]')
+     or exists(select from unnest(array[e.legal_name,e.address,
+         coalesce(nullif(btrim(body->>'buyer_name'),''),buyer->>'legal_name'),
+         coalesce(nullif(btrim(body->>'buyer_address'),''),buyer->>'address')]) field
+         where coalesce(field,'') !~ U&'[^[:space:]\00A0\202F]')
+     or not trainer_billing.issuer_identifiers(e.siren,seller->>'vat_number')
+     or not trainer_billing.issuer_identifiers(buyer->>'siren',buyer->>'vat_number')
      or coalesce(seller#>>'{print_identity,status}','')=''
      or (body->'requires_nda'='true' and coalesce(seller#>>'{print_identity,nda}','')='')
      or (body->'requires_order'='true' and coalesce(btrim(body->>'reference'),'')='')
      or (training and seller->'training_certificate' is distinct from 'true'::jsonb)
      or (taxable and coalesce(btrim(seller->>'vat_number'),'')='')
-     or coalesce(buyer->>'siren','') !~ '^[0-9]{9}$' or buyer->>'siren' in ('000000000',e.siren)
+     or buyer->>'siren'=e.siren
      or coalesce(seller->>'routing_address','') !~ ('^'||e.siren||'(_[A-Za-z0-9_]{1,100})?$')
      or coalesce(buyer->>'routing_address','') !~ ('^'||(buyer->>'siren')||'(_[A-Za-z0-9_]{1,100})?$')
      or lower(right(seller->>'routing_address',8))='_replyto' or lower(right(buyer->>'routing_address',8))='_replyto'

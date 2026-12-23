@@ -10,7 +10,7 @@ const hidden='.billing,.bill-paper,a[href^="/formateur/facturation"]';
 const demo=/^Essayer avec (?:Alex|Sam)$/;
 const privateText=/QA-0001|PRIVATE_FIXTURE_ONLY|preuve-recette\.png/;
 const here='/formateur/planning';
-const durable=process.argv[2]==='private-https'&&['enroll','drafts','blocked','retained','company','issue','credit'].includes(process.argv[3]);
+const durable=process.argv[2]==='private-https'&&['enroll','drafts','blocked','retained','company','issue','credit','readonly'].includes(process.argv[3]);
 const endpoint=durable?'/rest/v1/rpc/trainer_billing_access':'/rest/v1/pilot_access';
 let browser,stage='configuration',problem='échec de vérification',lastStatus='';
 function check(pass,reason){
@@ -23,7 +23,7 @@ function start(step){
 }
 const mobile=process.argv[2]!=='desktop';
 const privateSite=process.argv[2]==='private-https';
-const dual=privateSite&&['dual','suspended','company','issue','credit'].includes(process.argv[3]);
+const dual=privateSite&&['dual','suspended','company','issue','credit','readonly'].includes(process.argv[3]);
 const admitted=process.argv[3]==='dual';
 const mode=privateSite?'HTTPS local':mobile?'mobile':'ordinateur';
 function pass(label){console.log('PASS '+mode+' · '+label);}
@@ -145,7 +145,10 @@ async function exercise(){
     const headers=req.headers();
     const financial=headers['accept-profile']==='billing_api'||headers['content-profile']==='billing_api'||
       url.pathname.startsWith('/rest/v1/rpc/trainer_billing')||url.pathname==='/functions/v1/billing-finalize';
-    if(forbid&&((financial&&url.pathname!==endpoint)||url.pathname.startsWith('/__billing/')))unexpected++;
+    // An empty seat list triggers one invitation status check before hiding the navigation.
+    const enrollment=durable&&url.pathname==='/rest/v1/rpc/trainer_billing_enrollment'&&
+      req.method()==='POST'&&JSON.stringify(req.postDataJSON())==='{"p_action":"status","p_args":{}}';
+    if(forbid&&((financial&&url.pathname!==endpoint&&!enrollment)||url.pathname.startsWith('/__billing/')))unexpected++;
   });
   context.on('response',res=>{
     const url=new URL(res.url());
@@ -316,7 +319,21 @@ async function exercise(){
     start('pilote durable · ouverture avec la session habituelle');
     forbid=action==='blocked';
     await signIn(0);
-    if(action==='issue'||action==='credit'){
+    if(action==='readonly'){
+      start('suivi · consultation après suspension de l’émission');
+      await menu.getByRole('link',{name:'Factures',exact:true}).click();
+      await button('Ouvrir FA-10001').click();
+      await ui(button('Télécharger le XML')).toBeVisible();
+      await ui(button('Enregistrer le règlement')).toHaveCount(0);
+      await ui(button('Vérifier l’avoir intégral')).toHaveCount(0);
+      await ui(page.getByText('Écriture annulée',{exact:true})).toBeVisible();
+      await ui(page.getByText(/DEPOT-TEST-1/)).toBeVisible();
+      const [file]=await Promise.all([page.waitForEvent('download'),button('Télécharger le PDF').click()]);
+      check(file.suggestedFilename().includes('FA-10001')&&!await file.failure(),'lecture du PDF impossible');
+      await file.delete();
+      await signOut(true);
+      pass('accès aux originaux pendant la suspension des émissions');
+    }else if(action==='issue'||action==='credit'){
       const credit=action==='credit';
       const number=credit?'FA-10002':'FA-10001';
       start('émission · sélection de la pièce');

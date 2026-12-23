@@ -49,7 +49,8 @@ const lab = {
     }
     if(id.endsWith('/src/pages/trainer/TrainerSettings.jsx')){
       const local=code.replace(/<details><summary>Instructions d’installation<\/summary>.*?<\/details>/,
-        privateSite?'':'<p>Pour cet essai, utilise le menu de Chrome sur ce téléphone.</p>');
+        privateSite?'<p>Installation désactivée pendant cet essai.</p>':
+          '<p>Pour cet essai, utilise le menu de Chrome sur ce téléphone.</p>');
       assert.ok(!local.includes('href={OFFICIAL_APP_URL}'));
       return local;
     }

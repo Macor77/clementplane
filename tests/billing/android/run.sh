@@ -18,8 +18,9 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM
-echo no | avdmanager create avd --name cp_test --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
-emulator -avd cp_test -port 5554 -accel on -gpu swiftshader -feature -Vulkan -no-window -no-snapshot -no-audio \
+[[ "$CP_API" = 35 || "$CP_API" = 36 ]] || exit 1
+echo no | avdmanager create avd --name cp_test --package "system-images;android-$CP_API;google_apis;x86_64" --device pixel_6
+emulator -avd cp_test -port 5554 -accel on -gpu swiftshader -no-window -no-snapshot -no-audio \
   -no-boot-anim -camera-back none -camera-front none -cores 2 -memory 3072 -no-metrics \
   >"$ANDROID_AVD_HOME/boot.log" 2>&1 &
 emulator_pid=$!
@@ -36,8 +37,8 @@ if [[ $booted != true ]]; then
   exit 1
 fi
 test "$(device shell getprop ro.kernel.qemu | tr -d '\r')" = 1
-test "$(device shell getprop ro.build.version.sdk | tr -d '\r')" = 35
-echo 'Android 15 · émulateur SDK 35 démarré'
+test "$(device shell getprop ro.build.version.sdk | tr -d '\r')" = "$CP_API"
+echo "Android virtuel · émulateur SDK $CP_API démarré"
 device shell settings put system screen_off_timeout 1800000
 device shell locksettings set-disabled true
 device shell input keyevent KEYCODE_WAKEUP
@@ -54,9 +55,9 @@ elif [[ "$CP_BROWSER" = chrome ]]; then
   device shell am set-debug-app --persistent com.android.chrome
   # No accounts or application data exist until a blank tab is reachable.
   ready=false
-  for mode in software default; do
-    flags="--disable-fre --no-default-browser-check --no-first-run --disable-background-networking --disable-sync"
-    if [[ "$mode" = software ]]; then flags="$flags --disable-gpu --disable-features=Vulkan"; fi
+  for mode in default gl; do
+    flags="--disable-fre --no-default-browser-check --no-first-run --disable-background-networking --disable-sync --disable-search-engine-choice-screen"
+    if [[ "$mode" = gl ]]; then flags="$flags --disable-features=Vulkan,DefaultANGLEVulkan --use-angle=gles"; fi
     device shell "echo '_ $flags' > /data/local/tmp/chrome-command-line"
     device logcat -c
     device shell am start -W -a android.intent.action.VIEW -d about:blank -n com.android.chrome/com.google.android.apps.chrome.Main
@@ -68,7 +69,7 @@ elif [[ "$CP_BROWSER" = chrome ]]; then
     if [[ "$ready" = true ]]; then echo "Chrome · page de démarrage accessible ($mode)"; break; fi
     device shell dumpsys activity exit-info com.android.chrome | grep -E 'reason=|status=' | head -6 || true
     device shell dumpsys activity activities | grep -E 'topResumedActivity=|mResumedActivity' | head -2 || true
-    device logcat -d -v brief | grep -Ei 'fatal exception|fatal signal|abort message|chromium.*(FATAL|error)|RuntimeException|Caused by:|AndroidRuntime.*Exception|ANR in com.android.chrome|ActivityTaskManager.*com.android.chrome' | tail -22 || true
+    device logcat -d -v brief | grep -Ei 'fatal exception|fatal signal|abort message|chromium.*(FATAL|error)|AndroidRuntime.*Exception|ANR in com.android.chrome|DEBUG.*#[0-4][0-9] pc' | head -15 || true
     device shell am force-stop com.android.chrome
   done
   if [[ "$ready" != true ]]; then echo 'Chrome indisponible sur la page vide.' >&2; exit 1; fi

@@ -46,7 +46,7 @@ function control(action){
 }
 async function run(){
   ensure(process.env.CP_ANDROID_LAB==='temporary'&&shell('getprop','ro.kernel.qemu')==='1'&&
-    shell('getprop','ro.build.version.sdk')==='35','Émulateur temporaire requis');
+    shell('getprop','ro.build.version.sdk')===(chrome?'36':'35'),'Émulateur temporaire requis');
   network(true);
   await key('WAKEUP');
   shell('wm','dismiss-keyguard');

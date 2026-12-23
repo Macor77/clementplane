@@ -21,7 +21,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chrome, webview]
+        include:
+          - browser: chrome
+            api: 36
+          - browser: webview
+            api: 35
+    env:
+      CP_API: ${{ matrix.api }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -29,12 +35,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Préparer Android 15 sur la machine temporaire
+      - name: Préparer Android sur la machine temporaire
         run: |
           test -c /dev/kvm
           sudo chown "$(id -u)" /dev/kvm
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'emulator' 'platform-tools' \
-            'build-tools;35.0.0' 'platforms;android-35' 'system-images;android-35;google_apis;x86_64' </dev/null
+            'build-tools;35.0.0' 'platforms;android-35' "system-images;android-$CP_API;google_apis;x86_64" </dev/null
       - name: Lancer le parcours avec deux comptes fictifs
         env:
           CP_RUNNER_TYPE: ${{ runner.environment }}

@@ -51,8 +51,6 @@ async function run(){
   await key('WAKEUP');
   shell('wm','dismiss-keyguard');
   if(chrome){
-    shell('am','start','-W','-a','android.intent.action.VIEW','-d','http://127.0.0.1:4279/connexion',
-      '-n','com.android.chrome/com.google.android.apps.chrome.Main');
     console.error('État Android · Chrome',foreground(),'points de connexion',sockets().length);
   }else await resume();
   const pid=shell('pidof',app);
@@ -66,7 +64,20 @@ async function run(){
   });
   const {evaluate,protect,counts}=cdp;
   try{
-    for(let i=0;i<60&&!await evaluate(()=>!!document.querySelector('form.auth-form'));i++)await delay(220);
+    if(chrome){
+      // Navigate an existing blank tab like an address-bar visit. A link from
+      // another app is a different origin and the relay rejects cross-site requests.
+      await cdp.call('Page.bringToFront');
+      const start=await cdp.call('Page.navigate',{url:'http://127.0.0.1:4279/connexion'});
+      if(start.errorText)throw new Error('Échec de navigation · '+start.errorText.replace(/[^a-zA-Z0-9]/g,' '));
+    }
+    for(let i=0;i<90&&!await evaluate(()=>!!document.querySelector('form.auth-form'));i++)await delay(220);
+    const state=await evaluate(()=>[location.origin==='http://127.0.0.1:4279',
+      !document.hidden,document.hasFocus(),!!document.querySelector('form.auth-form'),
+      document.body?.textContent.includes('Essai local · Données fictives')]);
+    console.error('État Android · origine, visibilité, focus, connexion, bandeau',...state,
+      'HTTP, scripts, erreurs',counts.html,counts.scripts,counts.errors);
+    ensure(state[0]&&state[3]&&state[4],'Formulaire local indisponible');
     const info=await evaluate(()=>[navigator.userAgent,innerWidth,navigator.maxTouchPoints]);
     ensure(/Android 1[0-9]/.test(info[0])&&/; wv\)/.test(info[0])!==chrome&&
       info[1]>280&&info[1]<=600&&info[2]>0,'Écran mobile Android attendu');

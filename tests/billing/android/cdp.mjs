@@ -7,16 +7,10 @@ async function openPage(chrome){
   let observed='socket indisponible';
   for(let i=0;i<100;i++){
     try{
-      if(chrome&&i===22){
-        // Chrome may start on a blank tab even when launched with an ACTION_VIEW.
-        await fetch(endpoint+'/json/new?'+encodeURIComponent(local+'/connexion'),{
-          method:'PUT',signal:AbortSignal.timeout(3000),
-        });
-      }
       const data=await fetch(endpoint+'/json/list',{signal:AbortSignal.timeout(1500)});
       const list=await data.json();
       observed='onglets '+list.length;
-      const page=list.find(p=>p.url===local+'/connexion'&&p.type!=='service_worker');
+      const page=list.find(p=>p.type!=='service_worker'&&p.url===(chrome?'about:blank':local+'/connexion'));
       if(page){
         observed='page trouvée sans accès au moteur';
         const path=page.webSocketDebuggerUrl?new URL(page.webSocketDebuggerUrl).pathname:'/devtools/page/'+page.id;
@@ -48,7 +42,7 @@ export async function connect(chrome=false){
   const ws=await openPage(chrome);
   const waiting=new Map();
   let seq=0,restricted=false,leak=false,unexpected=false,external=false,dialogs=0;
-  const counts={access:0,invoices:0,logins:0,logouts:0,visits:0};
+  const counts={access:0,invoices:0,logins:0,logouts:0,visits:0,html:0,scripts:0,errors:0};
   await new Promise((ok,fail)=>{
     ws.onopen=ok;
     ws.onerror=()=>fail(new Error('Connexion au navigateur Android impossible'));
@@ -73,6 +67,7 @@ export async function connect(chrome=false){
       waiting.delete(id);return;
     }
     if(method==='Runtime.bindingCalled'&&params.name==='__cpObserved'&&restricted)leak=true;
+    if(method==='Runtime.exceptionThrown')counts.errors++;
     if(method==='Page.navigatedWithinDocument'||method==='Page.frameNavigated'){
       const url=params.frame?.url??params.url;
       if(url?.startsWith(local+'/formateur/facturation?')&&new URL(url).searchParams.has('piece'))counts.visits++;
@@ -93,6 +88,8 @@ export async function connect(chrome=false){
     }
     if(method==='Network.responseReceived'){
       const r=params.response;
+      if(r.url===local+'/connexion'&&params.type==='Document')counts.html=r.status;
+      if(params.type==='Script'&&r.url.startsWith(local+'/assets/')&&r.status===200)counts.scripts++;
       if(!/^https?:/.test(r.url)||r.status<200||r.status>=300)return;
       const url=new URL(r.url);
       if(url.origin!==local)return;

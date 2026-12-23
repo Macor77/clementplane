@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate,useLocation,useNavigate } from 'react-router-dom';
 import { commandClient,rows,rpc,workspace } from './client';
+import { durablePilot } from './config';
 import { Field } from './forms';
 import { useOperation } from './useOperation';
 import { checkBillingAction,useBillingSignal } from './useBillingSignal';
@@ -9,7 +10,7 @@ import Parties from './Parties';
 import useReporting from './Reporting';
 import Receivables from './Receivables';
 import './billing.css';
-import InvoiceList from './InvoiceList';
+import InvoiceList, { DraftList } from './InvoiceList';
 import {initialList} from '../../services/billing/invoice-list.mjs';
 import {creditDraft} from '../../services/billing/credit-draft.mjs';
 import DocumentPreview from './DocumentPreview';
@@ -23,7 +24,7 @@ function Workspace({entity,permission,multiple}) {
   const screenSignal=useBillingSignal(location);
   const tab=pathname.split('/')[3]||'factures',query=new URLSearchParams(search),piece=query.get('piece');
   const [data,setData]=useState(null),[error,setError]=useState(''),[record,setRecord]=useState(null),[epoch,setEpoch]=useState(0);
-  const reporting=useReporting(entity,data);
+  const reporting=useReporting(entity,durablePilot?null:data);
   const [filters,setFilters]=useState(initialList);
   const [external,setExternal]=useState(''),[reference,setReference]=useState('');
   const op=useOperation(),submit=useMemo(()=>commandClient(),[]);
@@ -62,13 +63,18 @@ function Workspace({entity,permission,multiple}) {
   if(error)return <p role="alert">{error} <button onClick={()=>{setError('');setEpoch(n=>n+1);op.run(reload);}}>Réessayer</button>{op.feedback}</p>;
   if(!data)return <p role="status">Chargement de la facturation…</p>;
   const write=permission!=='reader';
-  if(tab==='clients')return <Parties key={search} contactId={query.get('contact')} customerId={query.get('client')} {...{entity,data,command,reload,write}}/>;
+  if(tab==='clients')return <Parties key={search} contactId={durablePilot?null:query.get('contact')} customerId={query.get('client')} {...{entity,data,command,reload,write}}/>;
   if(tab==='parametres')return <><Parties settings owner={permission==='owner'} {...{entity,data,command,reload}}/>
-    {permission==='owner'&&<OwnerExport entity={entity} screenSignal={screenSignal}/>}</>;
+    {!durablePilot&&permission==='owner'&&<OwnerExport entity={entity} screenSignal={screenSignal}/>}</>;
   if(tab==='paiements')return <Navigate replace to={'/formateur/facturation'+search}/>;
   const sourceId=query.get('mission'),source=data.missions.find(m=>m.mission_id===sourceId&&m.origin===query.get('origine'));
   if(piece&&piece!=='new'&&record?.id!==piece)return <p role="status">Chargement de la pièce…</p>;
-  const credit=write&&record?.id===piece?creditDraft(entity,record,data):null;
+  if(durablePilot&&(query.has('avoir')||query.has('suivi')||query.getAll('piece').length>1||
+      (piece==='new'&&!write)||(piece&&piece!=='new'&&(record.status!=='draft'||record.kind!=='invoice')))){
+    return <section className="bill-card"><p role="alert">Ce lien ne correspond à aucun brouillon disponible.</p>
+      <button type="button" onClick={home}>Voir mes brouillons</button></section>;
+  }
+  const credit=!durablePilot&&write&&record?.id===piece?creditDraft(entity,record,data):null;
   if(query.has('avoir')){
     if(!credit||query.get('avoir')!=='1'||query.getAll('avoir').length!==1||
        query.getAll('piece').length!==1||query.get('emetteur')!==entity||query.has('mission')||query.has('suivi')){
@@ -102,6 +108,7 @@ function Workspace({entity,permission,multiple}) {
     </section>;
   }
   if(piece)return <InvoiceEditor owner={permission==='owner'} saved={state?.saved} key={piece==='new'?'new:'+(sourceId||''):piece+':'+record.status} document={piece==='new'?null:record} {...{entity,data,source,command,reload,openDocument,write}} back={home}/>;
+  if(durablePilot)return <DraftList data={data} write={write} open={openDocument}/>;
   return <>{permission==='owner'&&(!data.settings.recovery_notice||!data.settings.penalty_notice||!data.settings.discount_notice)&&
     <section className="bill-card"><h3>Préparer mes conditions de facturation</h3><p>Renseigne ton délai de paiement et tes mentions pour les reprendre sur chaque facture.</p>
       <button onClick={()=>navigate('/formateur/facturation/parametres'+companyQuery)}>Régler mes conditions par défaut</button></section>}
@@ -145,7 +152,10 @@ export default function BillingPage(){
       .finally(()=>{if(!signal.aborted)setLoading(false);});
     return ()=>controller.abort();
   },[]);
-  return <div className="billing">{isList?<p className="inv-demo">Recette fictive · Envois désactivés</p>:
+  return <div className="billing">{durablePilot?<header className="inv-page-header">
+    {!isList&&<h1>Facturation</h1>}
+    <p><strong>Pilote privé · Brouillons</strong> · Tes saisies sont conservées après enregistrement. Aucun document n’est envoyé.</p>
+  </header>:isList?<p className="inv-demo">Recette fictive · Envois désactivés</p>:
     <header className="inv-page-header"><h1>Facturation</h1><p>Recette fictive · Envois désactivés</p></header>}
     {error?<p role="alert">{error}</p>:loading?<p role="status">Chargement…</p>:invalid?
       <section className="bill-card"><p role="alert">Entreprise indisponible. Vérifie le lien ou tes droits d’accès.</p>

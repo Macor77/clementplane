@@ -4,6 +4,7 @@ on:
     branches: [main, feature/facturation-cadrage-20261210, feature/facturation-socle-isole-20261210, feature/facturation-formateur-recette, feature/facturation-electronique-recette, feature/facturation-validation-recette, feature/facturation-retours-formateur, feature/facturation-parcours-annuaire, feature/facturation-composition]
     paths:
       - 'supabase/operations/billing/**'
+      - 'supabase/operations/pilot/**'
       - 'tests/billing/**'
       - 'services/billing/**'
       - 'services/dossier/scanner.py'
@@ -23,7 +24,7 @@ permissions:
 jobs:
   postgres:
     runs-on: ubuntu-latest
-    timeout-minutes: 13
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,6 +47,13 @@ jobs:
             --tmpfs /tmp:rw,mode=1777 --tmpfs /var/lib/postgresql/data \
             -v "$GITHUB_WORKSPACE:/checkout:ro" -w /checkout billing-https \
             tests/billing/private_site.py
+      - name: Vérifier les droits et la conservation des brouillons avec les sessions normales
+        run: |
+          docker run --rm --network none --user postgres --entrypoint python3 \
+            --cap-drop=ALL --security-opt=no-new-privileges --read-only \
+            --tmpfs /tmp:rw,mode=1777 --tmpfs /var/lib/postgresql/data \
+            -v "$GITHUB_WORKSPACE:/checkout:ro" -w /checkout billing-https \
+            tests/billing/durable_site.py
       - name: Vérifier les justificatifs en HTTPS avec arrêt et reprise du validateur isolé
         run: bash tests/billing/private_sockets.sh --browser
       - name: Tester sur loopback sans réseau externe

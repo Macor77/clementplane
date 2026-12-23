@@ -10,7 +10,8 @@ const hidden='.billing,.bill-paper,a[href^="/formateur/facturation"]';
 const demo=/^Essayer avec (?:Alex|Sam)$/;
 const privateText=/QA-0001|PRIVATE_FIXTURE_ONLY|preuve-recette\.png/;
 const here='/formateur/planning';
-const endpoint='/rest/v1/pilot_access';
+const durable=process.argv[2]==='private-https'&&['drafts','blocked','retained'].includes(process.argv[3]);
+const endpoint=durable?'/rest/v1/rpc/trainer_billing_access':'/rest/v1/pilot_access';
 let browser,stage='configuration',problem='échec de vérification',lastStatus='';
 function check(pass,reason){
   if(!pass){problem=reason;throw new Error('test');}
@@ -142,7 +143,8 @@ async function exercise(){
       return;
     }
     const headers=req.headers();
-    const financial=headers['accept-profile']==='billing_api'||headers['content-profile']==='billing_api';
+    const financial=headers['accept-profile']==='billing_api'||headers['content-profile']==='billing_api'||
+      url.pathname==='/rest/v1/rpc/trainer_billing';
     if(forbid&&((financial&&url.pathname!==endpoint)||url.pathname.startsWith('/__billing/')))unexpected++;
   });
   context.on('response',res=>{
@@ -197,7 +199,10 @@ async function exercise(){
     check(result.installed&&!result.privateEntry,'cache de la PWA inattendu');
   };
   const checkSession=async email=>{
-    const ok=await page.evaluate(sessionMatches,email);
+    const ok=await page.evaluate(durable?target=>{
+      const session=JSON.parse(localStorage.getItem('sb-127-auth-token')||'null');
+      return target===null?!session:!!session?.access_token&&session.user.email===target;
+    }:sessionMatches,email);
     check(ok,'état de session inattendu');
   };
   const signIn=async index=>{
@@ -298,6 +303,79 @@ async function exercise(){
     pass('CP Essai, icônes et lancement par le service worker vérifiés, cache sans données privées');
   }
 
+  if(durable){
+    const action=process.argv[3];
+    const button=name=>page.getByRole('button',{name,exact:true});
+    const field=name=>page.getByLabel(name,{exact:true});
+    const open=async()=>{
+      await menu.getByRole('link',{name:'Factures',exact:true}).click();
+      await ui(page.getByText('Pilote privé · Brouillons',{exact:true})).toBeVisible();
+      await ui(button('Nouvelle facture')).toBeVisible();
+      await ui(page.getByRole('button',{name:/émettre|envoyer|simulation|annuaire fictif/i})).toHaveCount(0);
+    };
+    start('pilote durable · ouverture avec la session habituelle');
+    forbid=action==='blocked';
+    await signIn(0);
+    if(action==='blocked'){
+      const previous=checks;
+      await page.goto(base+'/formateur/facturation');
+      await ui.poll(()=>checks).toBeGreaterThan(previous);
+      await ui(page).toHaveURL(base+here);
+      await noLeak();
+      await signOut(false);
+      pass('pilote suspendu, lien refusé et agenda accessible');
+    }else{
+      start('pilote durable · liste de brouillons');
+      await open();
+      if(action==='drafts'){
+        start('pilote durable · ajout d’un client');
+        await button('Nouvelle facture').click();
+        await field('Client').selectOption('create');
+        await field('Dénomination ou nom professionnel').fill('Atelier fictif du canal');
+        await field('Adresse de facturation').fill('1 rue de la Recette');
+        await field('E-mail de facturation').fill('compta@example.invalid');
+        await button('Enregistrer').click();
+        await ui(field('Client').locator('option:checked')).toHaveText('Atelier fictif du canal');
+        start('pilote durable · sauvegarde dans la base');
+        await field('Désignation').fill('Formation de contrôle');
+        await field('Date de prestation').fill('2026-12-22');
+        await field('Quantité').fill('2');
+        await field('Prix unitaire HT (€)').fill('280');
+        await ui(page.getByRole('button',{name:/émettre|simulation/i})).toHaveCount(0);
+        await button('Enregistrer le brouillon').click();
+        await ui(page.getByText('Brouillon enregistré.',{exact:true})).toBeVisible();
+        await page.reload();
+        await ui(field('Désignation')).toHaveValue('Formation de contrôle');
+        await checkSession(accounts[0].email);
+        pass('client et brouillon enregistrés, session et ligne conservées après rechargement');
+      }else{
+        start('pilote durable · reprise avec un nouveau navigateur');
+        await page.getByRole('button',{name:/Reprendre · Atelier fictif du canal/}).click();
+        await ui(field('Désignation')).toHaveValue('Formation de contrôle');
+        await ui(field('Quantité')).toHaveValue('2');
+        await ui(field('Prix unitaire HT (€)')).toHaveValue('280');
+        pass('brouillon initial retrouvé après suspension et réouverture');
+      }
+      const previousURL=page.url();
+      start('pilote durable · passage au deuxième titulaire');
+      await signOut(true);
+      forbid=false;
+      await signIn(1);
+      await open();
+      await ui(page.locator('body')).not.toContainText('Atelier fictif du canal');
+      await ui(page.getByRole('button',{name:/Reprendre ·/})).toHaveCount(0);
+      const before=checks;
+      await page.goto(previousURL);
+      await ui.poll(()=>checks).toBeGreaterThan(before);
+      await ui(page.locator('body')).not.toContainText('Atelier fictif du canal');
+      await ui(field('Désignation')).toHaveCount(0);
+      await signOut(true);
+      pass('mêmes outils pour le second titulaire, brouillon du premier inaccessible');
+    }
+    await cleanCaches();
+    check(!external&&!unexpected&&!jsErrors,'appel externe ou erreur pendant le pilote durable');
+    return;
+  }
   if(dual){
     start('compte formateur et organisme');
     forbid=!admitted;

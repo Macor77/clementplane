@@ -191,7 +191,7 @@ class Backend:
 
 
 @contextmanager
-def start():
+def start(*, before_rest=None):
     """Run isolated processes until the operator exits the context."""
     with ExitStack() as stack:
         pg = Cluster()
@@ -214,6 +214,8 @@ def start():
             conn.execute("reset clementplane.phone_users; reset clementplane.keep_fixture")
             if conn.execute("update billing.pilot_seats set enabled=false where slot=2").rowcount != 1:
                 raise RuntimeError("Second test seat missing")
+        if before_rest is not None:
+            before_rest(pg)
         auth = _auth(stack, pg, auth_password, jwt, signup=False)
         response = _request(auth, "/token?grant_type=password", data=accounts[0])
         session, owner = response["access_token"], response["user"]["id"]

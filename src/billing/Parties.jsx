@@ -2,6 +2,7 @@ import { useCallback,useEffect,useId,useRef,useState } from 'react';
 import {focusBillingField} from './invoiceReviewFields';
 import InvoiceIdentity from './InvoiceIdentity';
 import {useLocation} from 'react-router-dom';
+import { durablePilot } from './config';
 import BankSettings from './BankSettings';
 import FixtureConnection from './FixtureConnection';
 import {newCustomerHelp} from './superPdpHelp';
@@ -51,7 +52,7 @@ function RecipientStatus({customer,editing=false}){
 
 function delayLabel(days){
   if(days===''||days==null||!Number.isInteger(Number(days))||Number(days)<0||Number(days)>120)return 'Délai à renseigner';
-  return Number(days)===0?'Échéance le jour de l’émission (0 jour)':
+  return Number(days)===0?(durablePilot?'Règlement immédiat (0 jour)':'Échéance le jour de l’émission (0 jour)'):
     'Échéance à '+Number(days)+(Number(days)===1?' jour':' jours');
 }
 
@@ -68,7 +69,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
   }));
   const location=useLocation();
   const delayHint=useId(),termsHint=useId();
-  const [tab,setTab]=useState(correction?.tab||(settings&&location.hash==='#transmission'?'delivery':'identity')),[uploading,setUploading]=useState(false),op=useOperation(settings&&'Vérifie tes paramètres puis clique sur « Enregistrer ».');
+  const [tab,setTab]=useState(correction?.tab||(!durablePilot&&settings&&location.hash==='#transmission'?'delivery':'identity')),[uploading,setUploading]=useState(false),op=useOperation(settings&&'Vérifie tes paramètres puis clique sur « Enregistrer ».');
   const form=useRef(null);
   const addressEdited=useRef(false);
   const fillSingle=useCallback((siren,address)=>{
@@ -88,7 +89,8 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     onChange={v=>changeField(key,v)} {...props}/>;
   const check=(key,label)=><label className="bill-check"><input data-field={key} type="checkbox" checked={values[key]}
     onChange={e=>set(previous=>({...previous,[key]:e.target.checked}))}/>{label}</label>;
-  const panels=[['identity','Identité'],['document','Facture et logo'],['tax','TVA'],['payment','Règlement'],['delivery','Transmission']];
+  const panels=[['identity','Identité'],['document',durablePilot?'Mentions':'Facture et logo'],['tax','TVA'],['payment','Règlement']];
+  if(!durablePilot)panels.push(['delivery','Transmission']);
   function section(id,title,contents) {
     return <section data-settings-panel={id} hidden={settings&&tab!==id} className="bill-setting-section">
       <h3>{title}</h3><div className="bill-settings-grid">{contents}</div></section>;
@@ -101,12 +103,12 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {field('days','Délai de règlement (jours)',{type:'number',min:0,max:120,required:settings,'aria-describedby':delayHint,
         placeholder:settings?undefined:'Par défaut · '+defaults?.terms_days+' j'})}
       <small id={delayHint}>{settings?'Ce délai s’applique si la fiche client ne précise aucun délai.':
-        <>Laisse vide pour suivre tes paramètres ({defaults?.terms_days} j). Un délai de 0 jour fixe l’échéance au jour de l’émission.</>}</small>
+        <>Laisse vide pour suivre tes paramètres ({defaults?.terms_days} j). {durablePilot?'Indique 0 pour un règlement immédiat.':'Un délai de 0 jour fixe l’échéance au jour de l’émission.'}</>}</small>
     </div>
     <div>
       {field('terms',settings?'Conditions de règlement par défaut':'Conditions propres au client',{multiline:true,required:settings,
         'aria-describedby':termsHint,placeholder:defaults?.default_terms})}
-      <small id={termsHint}>Ce texte figure sur le PDF. Modifier le délai ne le réécrit pas.{!settings&&!customTerms?' Le texte de tes paramètres sera repris.':''}</small>
+      <small id={termsHint}>{durablePilot?'Ce texte est repris dans tes brouillons.':'Ce texte figure sur le PDF.'} Modifier le délai ne le réécrit pas.{!settings&&!customTerms?' Le texte de tes paramètres sera repris.':''}</small>
     </div>
     {!settings&&(customDelay||customTerms)&&<div className="bill-help">
       <button type="button" disabled={op.busy} onClick={()=>set(v=>({...v,days:'',terms:''}))}>
@@ -125,7 +127,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       requestAnimationFrame(()=>invalid.reportValidity());return;}
     op.run(async()=>{
       const payload=!settings&&!customTerms?{...values,terms:''}:values;
-      if(contact)await command('save_contact_customer',{p_entity:entity,p_contact:contact.contact_id,p_data:payload});
+      if(!durablePilot&&contact)await command('save_contact_customer',{p_entity:entity,p_contact:contact.contact_id,p_data:payload});
       else await command('record_action',{p_entity:entity,p_document:null,p_kind:settings?'settings':'customer',p_data:payload});
       formSaved(node);if(settings)set(previous=>({...previous,revision:(Number(values.revision)+1)}));await reload();done({id:values.id,terms_days:values.days===''?null:Number(values.days)});
     },'Informations enregistrées.');}}>
@@ -143,10 +145,10 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {field('vat_number','Numéro de TVA intracommunautaire')}
       {!settings&&row&&(row.siren!==values.siren||row.country!==values.country||row.category!==values.category)&&
         <p className="bill-help">L’identité ou le type du client a changé. Vérifie de nouveau son adresse électronique et sa situation fiscale avant d’enregistrer.</p>}
-      {!settings&&<RecipientDirectory entity={entity} customer={values} onSingle={fillSingle} busy={op.busy}/>}
-      {settings&&!correction&&tab==='identity'&&<SeriesDetails key={entity} entity={entity}/>}
+      {!durablePilot&&!settings&&<RecipientDirectory entity={entity} customer={values} onSingle={fillSingle} busy={op.busy}/>}
+      {!durablePilot&&settings&&!correction&&tab==='identity'&&<SeriesDetails key={entity} entity={entity}/>}
     </>)}
-    {settings&&section('document','Identité imprimée sur les factures',<InvoiceIdentity value={values.print_identity}
+    {settings&&section('document',durablePilot?'Mentions de l’entreprise':'Identité imprimée sur les factures',<InvoiceIdentity value={values.print_identity}
       onProcessing={setUploading} onChange={patch=>set(previous=>({...previous,print_identity:{...previous.print_identity,...patch}}))}/> )}
     {!settings&&<CustomerContacts contacts={values.contacts} onChange={contacts=>set(v=>({...v,contacts}))}/>}
     {settings&&section('tax','Situation au regard de la TVA',<>
@@ -160,7 +162,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       <details className="bill-card"><summary>Règlement et mentions propres à ce client
         <small aria-live="polite">{delaySummary} · {customDelay?'Délai du client':'Mes paramètres'}</small></summary>
       <p>Chaque champ vide reprend la valeur de tes paramètres.</p><div className="bill-settings-grid">{terms}</div></details>}
-    {settings?section('delivery','Facturation électronique',<>
+    {!durablePilot&&(settings?section('delivery','Facturation électronique',<>
       {field('routing_address','Adresse de facturation électronique')}
       {field('reform_group','Catégorie de l’entreprise',{options:[['unknown','À vérifier'],['sme_micro','PME ou microentreprise'],['large_eti','Grande entreprise ou ETI']]})}
       {check('french_services','Mon activité est établie en France métropolitaine et ces opérations relèvent de la TVA française')}
@@ -171,10 +173,10 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {values.country!=='FR'&&check('foreign_french_vat','Service international relevant de la TVA française, hors autoliquidation et régime particulier')}
       {check('email_consent','Le client accepte les factures PDF à cette adresse e-mail')}
       <p className="bill-help">Facultatif pour enregistrer la fiche. Cette préférence sert uniquement lorsqu’un envoi direct par e-mail est autorisé.</p>
-    </div></details>}
+    </div></details>)}
     {op.feedback}<div className="bill-tools"><button className="bill-primary" disabled={op.busy||uploading}>Enregistrer</button>
     {(!settings||correction)&&<button type="button" onClick={()=>done()}>{correction?'Revenir à la facture':'Annuler'}</button>}</div>
-  </form>{op.verification}{settings&&tab==='delivery'&&<FixtureConnection key={entity} entity={entity} company={row}/>}{settings&&tab==='payment'&&<BankSettings entity={entity} command={command}/>}</>;
+  </form>{op.verification}{!durablePilot&&settings&&tab==='delivery'&&<FixtureConnection key={entity} entity={entity} company={row}/>}{!durablePilot&&settings&&tab==='payment'&&<BankSettings entity={entity} command={command}/>}</>;
 }
 
 export default function Parties({data,entity,command,reload,settings=false,owner,write=true,contactId,customerId}) {
@@ -182,19 +184,22 @@ export default function Parties({data,entity,command,reload,settings=false,owner
   const context=editing??(contactId?'contact/'+contactId:customerId||'');
   if(settings)return owner?<PartyForm row={data.settings} settings entity={entity} command={command} reload={reload} done={()=>{}}/>:
     <section className="bill-card"><h3>{data.settings.legal_name}</h3><p>{data.settings.address}</p></section>;
-  const contact=context.startsWith('contact/')?data.directory.find(c=>c.contact_id===context.slice(8)):null;
+  const contact=!durablePilot&&context.startsWith('contact/')?data.directory.find(c=>c.contact_id===context.slice(8)):null;
   if(context.startsWith('contact/')&&!contact)return <p>Ce contact est indisponible pour cet émetteur.</p>;
   const row=data.customers.find(c=>c.id===(contact?.customer_id||linkedChoice||context));
+  if(durablePilot&&context&&context!=='new'&&!row)return <section className="bill-card">
+    <p role="alert">Fiche client introuvable.</p><button type="button" onClick={()=>setEditing('')}>Voir mes clients</button></section>;
   const free=data.customers.filter(c=>!c.directory_contact_id);
   if(context&&write)return <>{contact&&!contact.customer_id&&free.length>0&&<Field label="Associer une fiche de facturation existante"
     value={linkedChoice} onChange={setLinkedChoice} options={[[ '', 'Créer sa fiche de facturation'],...free.map(c=>[c.id,c.legal_name])]}/>}
     <PartyForm key={context+(row?.id||'')} row={row} contact={contact} defaults={data.settings} entity={entity} command={command} reload={reload}
       done={()=>{setEditing('');setLinkedChoice('');}}/></>;
   return <><h2>Clients et contacts</h2>{write&&<button className="bill-primary" onClick={()=>setEditing('new')}>Nouveau client</button>}
-    {data.directory.filter(c=>!c.customer_id).map(c=><article className="bill-card bill-row" key={c.contact_id}><div><strong>{c.organization_name}</strong><p>{c.email}</p></div>
+    {durablePilot&&!data.customers.length&&<p className="bill-help">Ajoute un client ici ou depuis un nouveau brouillon. Sa fiche sera disponible pour les prochaines prestations.</p>}
+    {!durablePilot&&data.directory.filter(c=>!c.customer_id).map(c=><article className="bill-card bill-row" key={c.contact_id}><div><strong>{c.organization_name}</strong><p>{c.email}</p></div>
       {write&&<button onClick={()=>setEditing('contact/'+c.contact_id)}>Compléter la facturation</button>}</article>)}
     {data.customers.map(c=><article className="bill-card bill-row" key={c.id}><div><strong>{c.legal_name}</strong><p>{c.billing_email||c.address}</p>
       <small>{delayLabel(c.terms_days??data.settings.terms_days)} · {c.terms_days!=null?'Délai du client':'Mes paramètres'}</small>
-      <RecipientStatus customer={c}/></div>
+      {!durablePilot&&<RecipientStatus customer={c}/>}</div>
       {write&&<button onClick={()=>setEditing(c.id)}>Modifier</button>}</article>)}</>;
 }

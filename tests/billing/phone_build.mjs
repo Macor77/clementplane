@@ -6,14 +6,16 @@ import {VitePWA} from 'vite-plugin-pwa';
 import {PWA_OPTIONS} from '../../pwa.config.js';
 
 const [origin, outDir, mode] = process.argv.slice(2);
-const privateSite=mode==='private-https';
+const durable=mode==='durable-https';
+const privateSite=mode==='private-https'||durable;
 assert.ok(privateSite||mode===undefined);
 assert.match(origin, privateSite ? /^https:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/ : /^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}$/);
 assert.equal(new URL(origin).origin, origin);
 assert.ok(outDir && outDir.endsWith(privateSite?'/private-site':'/phone-site'));
 const env = {
   VITE_SUPABASE_URL: origin, VITE_SUPABASE_ANON_KEY: 'phone-lab-public',
-  VITE_BILLING_FIXTURE: 'true', VITE_BILLING_DIRECTORY_MODE: 'recorded',
+  VITE_BILLING_FIXTURE: durable?'false':'true', VITE_BILLING_DIRECTORY_MODE: 'recorded',
+  VITE_BILLING_PILOT_ORIGIN: durable?origin:'', VITE_BILLING_PILOT_API: durable?origin:'',
   VITE_DOSSIER_ENABLED: 'false', VITE_GOOGLE_CALENDAR_ENABLED: 'false',
   VITE_MICROSOFT_CALENDAR_ENABLED: 'false',
 };

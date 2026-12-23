@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabaseClient';
 import { readAllRows } from '../services/readAllRows';
-import { billingEnabled } from './config';
+import { localFixture,durablePilot } from './config';
 
 export function issuerLabel(company){
   return company.legal_name+(company.siren?' · SIREN '+company.siren:'');
@@ -72,12 +72,15 @@ const errors = {
   BILLING_DATES_REQUIRED: 'Renseigne les dates de prestation et une échéance valide.',
 };
 function api() {
-  if (!billingEnabled) throw new Error('La facturation est disponible dans la recette locale.');
+  if (!localFixture) throw new Error('Cette opération est indisponible.');
   return supabase.schema('billing_api');
 }
+const pilotActions = new Set(['my_entities','workspace','document','record_action','save_draft',
+  'discard_draft','mission_options_for_invoice','mission_options','draft_for_mission']);
 export async function rpc(name, args, signal) {
   signal?.throwIfAborted();
-  const request=api().rpc(name,args);
+  if (durablePilot && !pilotActions.has(name)) throw new Error('Cette opération est indisponible pendant le pilote.');
+  const request=durablePilot?supabase.rpc('trainer_billing',{p_action:name,p_args:args??{}}):api().rpc(name,args);
   const {data,error} = await (signal?request.abortSignal(signal):request);
   signal?.throwIfAborted();
   if (error) throw Object.assign(new Error(errors[error.message] || (error.code==='42501' ? 'Accès refusé pour cet émetteur.' :
@@ -117,6 +120,7 @@ function pages(build,signal) {
   });
 }
 export function rows(table,entity,order='id',signal) {
+  if(durablePilot && table==='my_entities' && !entity) return rpc('my_entities',{},signal);
   return pages(() => {
     const query=api().from(table).select('*');
     if(entity) query.eq(table==='settings'?'id':'entity_id',entity);
@@ -129,6 +133,12 @@ export function reportRows(entity,days) {
     .order('actual_date').order('kind').order('source_id'));
 }
 export async function workspace(entity,signal) {
+  if(durablePilot){
+    const result=await rpc('workspace',{p_entity:entity},signal);
+    if(!result || result.settings?.id!==entity || !['customers','documents','missions'].every(k=>Array.isArray(result[k])))
+      throw new Error('Cet émetteur est indisponible.');
+    return {balances:[],deposits:[],history:[],evidence:[],directory:[],...result};
+  }
   const list=(table,order)=>rows(table,entity,order,signal);
   const [settings,customers,documents,balances,missions,deposits,history,evidence,directory]=await Promise.all([
     list('settings'),list('customers'),list('invoice_list'),list('balances'),

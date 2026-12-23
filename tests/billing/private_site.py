@@ -226,8 +226,9 @@ def check_state(backend):
             raise RuntimeError("Unexpected account, document or delivery state")
 
 
-def run(*, intake_trial=None):
-    with TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0), PrivateSite) as server:
+def run(*, intake_trial=None, durable=None):
+    handler = durable.Handler if durable else PrivateSite
+    with TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         directory = Path(temp)
         server.origin = f"https://127.0.0.1:{server.server_port}"
         server.site = directory / "private-site"
@@ -235,14 +236,15 @@ def run(*, intake_trial=None):
         context, trust, pin = certificate(directory)
         server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
         env = {"PATH": os.environ["PATH"], "HOME": temp}
-        subprocess.run(["node", str(HERE / "phone_build.mjs"), server.origin, str(server.site), "private-https"],
+        mode = "durable-https" if durable else "private-https"
+        subprocess.run(["node", str(HERE / "phone_build.mjs"), server.origin, str(server.site), mode],
                        cwd=ROOT, timeout=150, env=env, check=True)
         for name in ("brand/clementplane-logo.svg", "brand/clementplane-symbol.svg", "brand/clementplane-logo-light.svg",
                      "icons/clementplane-icon-32.png", "apple-touch-icon.png", "favicon.ico"):
             dest = server.site / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / "public" / name, dest)
-        with phone_backend.start() as backend:
+        with phone_backend.start(before_rest=durable.prepare if durable else None) as backend:
             server.backend = backend
             check_state(backend)
             forbidden = [b"__lab/choose", *(a["password"].encode() for a in backend.accounts)]
@@ -256,13 +258,17 @@ def run(*, intake_trial=None):
             thread.start()
             try:
                 check_gate(server, trust)
-                check_sessions(server, trust)
                 def browser(*args):
                     subprocess.run(["node", str(HERE / "mobile_lab.mjs"), "private-https", *args],
                         cwd=ROOT, timeout=130, check=True,
                         env={**env, "CP_LAB_ORIGIN": server.origin, "CP_TEST_SPKI": pin,
                              "PLAYWRIGHT_CHROMIUM_EXECUTABLE": "/usr/bin/chromium",
                              "CP_LAB_ACCOUNTS": json.dumps(backend.accounts)})
+                if durable:
+                    durable.exercise(backend, browser)
+                    check_state(backend)
+                    return
+                check_sessions(server, trust)
                 if intake_trial:
                     evidence = intake_trial(server, trust, browser)
                     enable_second(backend, True)

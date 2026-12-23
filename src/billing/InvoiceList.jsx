@@ -1,4 +1,4 @@
-import {useMemo} from 'react';
+import {useMemo,useState} from 'react';
 import {today} from './client';
 import BillingHelp from './BillingHelp';
 import {money,kinds,displayDate} from '../../services/billing/display.mjs';
@@ -13,6 +13,44 @@ function DocumentIcon(){
 
 export function InvoiceState({state}){
   return <span className={'inv-status inv-'+state.tone}>{state.label}</span>;
+}
+
+// Keep the pilot list independent of payment summaries and issuance dates.
+export function DraftList({data,open,write}){
+  const [search,setSearch]=useState('');
+  const fold=value=>value.trim().normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('fr');
+  const query=fold(search);
+  const names=new Map(data.customers.map(c=>[c.id,c.legal_name]));
+  const drafts=data.documents.filter(d=>d.status==='draft'&&d.kind==='invoice').map(d=>({
+    id:d.id,customer:names.get(d.customer_id)||d.customer_name||'Client à choisir',
+    reference:d.reference||'',title:d.first_line||'',gross:d.gross,date:d.updated_at?.slice(0,10),
+  }));
+  const visible=drafts.filter(d=>fold([d.customer,d.reference,d.title].join(' ')).includes(query));
+  return <section className="inv-list" aria-label="Brouillons de facture">
+    <div className="inv-heading"><h1>Factures</h1>
+      {write&&<button type="button" className="bill-primary" onClick={()=>open('new')}><span aria-hidden="true">＋</span> Nouvelle facture</button>}
+    </div>
+    {!drafts.length?<div className="inv-empty"><strong>Aucun brouillon enregistré.</strong>
+      {write&&<p>Crée une facture à partir de tes missions ou saisis tes prestations directement.</p>}
+    </div>:<>
+      <div className="bill-row">
+        <h2>Mes brouillons ({drafts.length})</h2>
+        <label className="bill-field"><input type="search" aria-label="Rechercher un brouillon" placeholder="Client, référence, prestation"
+          value={search} onChange={event=>setSearch(event.target.value)}/></label>
+      </div>
+      {!visible.length&&<p role="status">Aucun brouillon ne correspond à ta recherche.</p>}
+      {visible.map(({id,customer,reference,title,gross,date})=><article key={id} className="bill-card bill-row">
+        <div style={{flex:'1 1 16rem',minWidth:0,overflowWrap:'anywhere'}}><strong>{customer}</strong>
+          {title&&<small>{title}</small>}
+          {reference&&<small>Référence · {reference}</small>}
+          {date&&<small>Dernière modification le {displayDate(date)}</small>}
+        </div>
+        {gross!=null&&<strong>{money(gross)} TTC</strong>}
+        <button type="button" aria-label={[write?'Reprendre':'Voir',customer,reference||title].filter(Boolean).join(' · ')}
+          onClick={()=>open(id)}>{write?'Reprendre':'Voir'}</button>
+      </article>)}
+    </>}
+  </section>;
 }
 
 function PeriodFilter({filters,patch,day}){

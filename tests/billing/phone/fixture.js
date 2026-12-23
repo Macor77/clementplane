@@ -1,6 +1,6 @@
 // Build-time substitution in this standalone test only. No Supabase client,
 // account, network, application storage or configuration is bundled.
-export const billingEnabled=true;
+export const billingEnabled=true,durablePilot=false;
 export const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 export const grant={account_id:'camille',trainer_id:'camille-test',entity_id:'atelier',permission:'owner'};
 let actor='camille',last=0;

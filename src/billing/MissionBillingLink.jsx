@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {issuerLabel,rows,rpc} from './client';
 import IssuerPicker from './IssuerPicker';
+import {durablePilot} from './config';
 
 export default function MissionBillingLink({origin,id}){
   return <MissionChoice key={origin+'/'+id} origin={origin} id={id}/>;
@@ -14,7 +15,8 @@ function MissionChoice({origin,id}){
     async function load(){
       const companies=await rows('my_entities',null,'id',signal);
       const candidates=await Promise.all(companies.filter(e=>['owner','editor'].includes(e.permission)).map(async company=>{
-        const found=await rpc('mission_options',{p_entity:company.id,p_only:id},signal);
+        const found=durablePilot?await rpc('mission_options_for_invoice',{p_entity:company.id},signal):
+          await rpc('mission_options',{p_entity:company.id,p_only:id},signal);
         const source=found.find(s=>s.origin===origin&&s.mission_id===id);
         if(!source)return null;
         const draft=await rpc('draft_for_mission',{p_entity:company.id,p_origin:origin,p_mission:id},signal);
@@ -42,5 +44,5 @@ function MissionAction({origin,id,company,source,draft}){
   }[state]}</span>}
     {['external','final'].includes(state)?<Link to={'/formateur/facturation?emetteur='+company.id}>Voir la facturation</Link>:
     draft?<Link className="button button--primary" to={'/formateur/facturation?piece='+draft+'&emetteur='+company.id}>Reprendre le brouillon</Link>:
-    <Link className="button button--primary" to={'/formateur/facturation?piece=new&origine='+origin+'&mission='+id+'&emetteur='+company.id}>Facturer la prestation</Link>}</>;
+    <Link className="button button--primary" to={'/formateur/facturation?piece=new&origine='+origin+'&mission='+id+'&emetteur='+company.id}>{durablePilot?'Préparer un brouillon':'Facturer la prestation'}</Link>}</>;
 }

@@ -3,6 +3,7 @@ import {supabase} from '../lib/supabaseClient';
 import {useAuth} from '../context/AuthContext';
 import {sessionIdentity} from '../utils/trainerNavigation';
 import {useBillingSignal} from './useBillingSignal';
+import {durablePilot} from './config';
 
 // The server decides when an owner needs a second factor. A verified code
 // never retries a write or starts a download on the owner's behalf.
@@ -48,7 +49,7 @@ export default function OwnerVerification({onVerified}){
         if(active){setFactor({id:active.id});return;}
         // A previously abandoned setup may still exist after navigation.
         const setup=await auth.mfa.enroll({
-          factorType:'totp',issuer:'Clementplane · Essai',friendlyName:'Clementplane · '+crypto.randomUUID().slice(0,8),
+          factorType:'totp',issuer:durablePilot?'Clementplane':'Clementplane · Essai',friendlyName:'Clementplane · '+crypto.randomUUID().slice(0,8),
         });
         signal.throwIfAborted();
         if(setup.error||!setup.data?.totp?.qr_code)throw Error();
@@ -73,10 +74,11 @@ export default function OwnerVerification({onVerified}){
 
   return <form className="bill-card bill-verification" aria-labelledby={title} onSubmit={verify}>
     <h3 id={title}>Double authentification</h3>
-    {!factor||paused?<p role="status">Pour cette opération, confirme ton identité avec une application d’authentification.</p>:
+    {!factor||paused?<p role="status">Pour cette opération, confirme ton identité avec une application d’authentification.
+      {durablePilot&&' Si tu en ajoutes une, conserve-la pour les prochaines vérifications de ton compte Clementplane.'}</p>:
       <>
-        {factor.qr?<><p>Ajoute ce compte d’essai dans ton application d’authentification en scannant ce QR code. Garde-le privé.</p>
-          <img width="200" height="200" alt="QR code d’inscription du compte d’essai" src={factor.qr}/>
+        {factor.qr?<><p>Ajoute {durablePilot?'ton compte Clementplane':'ce compte d’essai'} dans ton application d’authentification en scannant ce QR code. Garde-le privé.</p>
+          <img width="200" height="200" alt={durablePilot?'QR code d’inscription du compte Clementplane':'QR code d’inscription du compte d’essai'} src={factor.qr}/>
           <details><summary>Je suis sur le même téléphone</summary>
             <p>Dans ton application d’authentification, ajoute un compte avec une clé basée sur l’heure. Saisis cette clé sans la partager.</p>
             <code>{factor.secret}</code>

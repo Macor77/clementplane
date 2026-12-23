@@ -1,10 +1,12 @@
 import {useEffect,useState} from 'react';
 import {Link} from 'react-router-dom';
 import {issuerLabel,rows} from './client';
+import {durablePilot} from './config';
 
 export default function DirectoryBillingCustomers({search=''}){
   const [customers,setCustomers]=useState([]),[error,setError]=useState('');
   useEffect(()=>{
+    if(durablePilot)return;
     let active=true;
     async function read(){
       const entities=await rows('my_entities');

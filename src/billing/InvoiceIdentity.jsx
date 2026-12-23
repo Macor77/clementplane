@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {Field} from './forms';
+import {durablePilot} from './config';
 
 export function InvoiceLogo({logo}) {
   const ref=useRef(null);
@@ -55,7 +56,7 @@ export default function InvoiceIdentity({value,onChange,onProcessing}) {
   const [error,setError]=useState(''),[reading,setReading]=useState(false);
   const field=(key,label,options={})=><Field data-field={key} label={label} value={value[key]} onChange={v=>onChange({[key]:v})} {...options}/>;
   return <div className="bill-identity-fields">
-    <div className="bill-logo-field"><div>{value.logo&&<InvoiceLogo logo={value.logo}/>}
+    {!durablePilot&&<div className="bill-logo-field"><div>{value.logo&&<InvoiceLogo logo={value.logo}/>}
       <label className="bill-field">Logo sur les factures<input type="file" accept="image/png,image/jpeg" disabled={reading} onChange={async e=>{
         const file=e.target.files[0];e.target.value='';if(!file)return;
         setError('');setReading(true);onProcessing(true);
@@ -63,7 +64,7 @@ export default function InvoiceIdentity({value,onChange,onProcessing}) {
         finally{setReading(false);onProcessing(false);}
       }}/></label><small>PNG ou JPEG, jusqu’à 4 Mo. Le logo est facultatif.</small>
       {value.logo&&<button type="button" disabled={reading} onClick={()=>{onChange({logo:null});setError('');}}>Retirer le logo</button>}
-      {error&&<p role="alert">{error}</p>}</div></div>
+      {error&&<p role="alert">{error}</p>}</div></div>}
     <div className="bill-settings-grid">
       {field('status','Statut juridique',{options:[['','À préciser'],['ei','Entreprise individuelle (micro-entreprise comprise)'],['company','Société'],['other','Autre structure']]})}
       {value.status==='ei'&&field('civil_name','Prénom et nom de l’entrepreneur',{required:true,maxLength:160})}
@@ -75,6 +76,6 @@ export default function InvoiceIdentity({value,onChange,onProcessing}) {
       {field('ape','Code APE / NAF (facultatif)',{pattern:'[0-9]{2}[.]?[0-9]{2}[a-zA-Z]',maxLength:6,placeholder:'85.59A'})}
       {field('nda','Numéro de déclaration d’activité de formation',{pattern:'[0-9]{11}',maxLength:11,required:!!value.region})}
       {field('region','Région d’enregistrement de la déclaration',{maxLength:80,required:!!value.nda})}
-    </div><small>Renseigne le numéro et la région pour les imprimer sur les factures comportant une prestation. Le régime de TVA se règle dans l’onglet TVA.</small>
+    </div><small>{durablePilot?'Renseigne ensemble le numéro de déclaration d’activité et la région d’enregistrement.':'Renseigne le numéro et la région pour les imprimer sur les factures comportant une prestation.'} Le régime de TVA se règle dans l’onglet TVA.</small>
   </div>;
 }

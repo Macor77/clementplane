@@ -1,7 +1,7 @@
 import {createContext, useContext, useEffect, useState} from 'react';
 import {flushSync} from 'react-dom';
 import {supabase} from '../lib/supabaseClient';
-import {billingEnabled} from './config';
+import {billingEnabled,durablePilot} from './config';
 import {pilotDeadline} from './pilotSession';
 
 // No browser flag or saved roster. A different scope remounts just the
@@ -62,9 +62,10 @@ export function usePilotAccess(session,trainerId,pathname){
       request.timer=setTimeout(()=>{if(current===request)deny();},6000);
       let next=null;
       try{
-        const {status,error,data}=await supabase.schema('billing_api').from('pilot_access')
-          .select('account_id,trainer_id,entity_id,permission').order('entity_id')
-          .abortSignal(request.controller.signal);
+        const access=durablePilot?supabase.rpc('trainer_billing_access',{}):
+          supabase.schema('billing_api').from('pilot_access')
+            .select('account_id,trainer_id,entity_id,permission').order('entity_id');
+        const {status,error,data}=await access.abortSignal(request.controller.signal);
         if(status===200&&!error)next=readScope(data,accountId,trainerId);
       }catch{ /* A failed check cannot grant or extend access. */ }
       if(!active||current!==request)return;

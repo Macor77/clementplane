@@ -204,6 +204,23 @@ python3 -m unittest discover -s tests/billing -p 'test_pilot*.py' -v
 
 Cette répétition concerne l’élargissement des droits sur les mêmes données. Les données fictives de recette restent séparées du futur pilote réel.
 
+### Répéter la bascule sans ouvrir les accès · 23 décembre 2026
+
+Le [scénario de bascule](../../../tests/billing/pilot_rehearsal.py) s’exécute exclusivement sur une base PostgreSQL jetable avec des identités fictives. Il réutilise la liste approuvée de quatre ou cinq personnes. Préciser séparément les places à essayer dans `slots`, sans inclure celles dont la suspension doit être maintenue. Une sélection vide, ambiguë ou non approuvée bloque le scénario.
+
+- Avant la première émission, utiliser `rehearse_opening` avec les plans de première ouverture. Après une émission, utiliser `rehearse_reopening` avec les inventaires indépendants complets, y compris pour chaque nouvelle entreprise.
+- La répétition reprend les contrôles sous verrou dans une seule transaction. Une modification concurrente incompatible provoque un refus immédiat. En cas d’écart, vérifier les droits et la série auprès de la source autorisée avant toute nouvelle tentative.
+- Contrôler les droits de chaque compte sur chaque entreprise avec l’interrupteur fermé, ouvert pour les seules places retenues, puis fermé à nouveau. Vérifier la vue de l’utilisateur, la lecture et l’écriture. Les autres connexions restent à l’écart de ces modifications.
+- La transaction est annulée même en cas de réussite. Le compte rendu contient seulement les places et les codes de contrôle. Il ne crée ni autorisation durable ni justificatif d’habilitation pour un autre environnement.
+
+Les [tests de première ouverture](../../../tests/billing/test_pilot_readiness.py) couvrent les interruptions avant et après le changement de l’interrupteur, les modifications concurrentes et les écarts de droits. La [restauration du groupe](../../../tests/billing/test_pilot_recovery.py) répète l’opération avec le cinquième accès suspendu puis inclus. L’ouverture effective, son journal opérateur et le raccordement des services d’hébergement restent à traiter séparément.
+
+### Compatibilité avec la version du 22 décembre
+
+Le [contrôle de composition](../../../tests/billing/compose_preview.py) rapproche la branche de facturation et la révision `2f19bcc` dans une copie temporaire. Deux conflits concernent les dépendances déjà reprises par la branche de facturation. La résolution du troisième conserve le menu « Mes OF » de l’application et la facturation conditionnelle du pilote. Le contrôle vérifie les versions des trois fichiers avant résolution. Si la base ou les fichiers changent, réexaminer la composition.
+
+Sur la PR 55, la [recette automatisée](../../../.github/workflows/billing-foundation.yml) exécute aussi les tests applicatifs, la compilation, l’analyse statique et les parcours Chromium sur cette copie. Les [tests du menu](../../../tests/billing/pilot-navigation.test.js) vérifient les liens de partage et l’accès conditionnel sur les deux formats. Ne pas additionner ces résultats à ceux de la branche seule. Cette étape ne fusionne aucune branche et ne lance aucune migration distante.
+
 ### Décision après le pilote
 
 Recueillir auprès des participants les difficultés, erreurs et besoins non couverts sur le parcours mission, facture, paiement, correction et export. Vérifier aussi l’absence d’impact pour les autres comptes. Faire le bilan avec Vincent et maintenir le périmètre fermé jusqu’à sa décision explicite d’élargir, poursuivre ou suspendre le pilote. Aucune généralisation automatique.

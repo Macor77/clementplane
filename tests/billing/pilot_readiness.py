@@ -5,8 +5,8 @@ from pilot_roster import _review_roster
 from pilot_series import SeriesPlan, _opening, _series_status
 
 
-def _review_plans(cluster, approved, plans, plan_type, verify):
-    """Check all disabled seats and all distinct issuers in one read-only snapshot.
+def _plan_review(plans, plan_type, verify):
+    """Check all disabled seats and all distinct issuers in the caller's snapshot.
 
     Issuer ranks follow first appearance by slot, then approved grant order.
     Unexpected or malformed plan entries are identified by their input position.
@@ -53,16 +53,21 @@ def _review_plans(cluster, approved, plans, plan_type, verify):
                     summary["verified_series"] += 1
         return {"ready": not issues, "issues": issues, "summary": summary}
 
-    return _review_roster(cluster, approved, finish=finish)
+    return finish
+
+
+def _review_plans(cluster, approved, plans, plan_type, verify):
+    return _review_roster(cluster, approved, finish=_plan_review(plans, plan_type, verify))
+
+
+def _verify_opening(conn, today, plan):
+    result = _series_status(conn, plan, _opening(plan, today))
+    if result["status"] == "ready":
+        # The operator could initialize this series but has not done so.
+        return ["series_uninitialized"]
+    return result["issues"]
 
 
 def check_readiness(cluster, approved, plans):
     """First opening only. A series with issued documents must never pass here."""
-    def verify(conn, today, plan):
-        result = _series_status(conn, plan, _opening(plan, today))
-        if result["status"] == "ready":
-            # The operator could initialize this series but has not done so.
-            return ["series_uninitialized"]
-        return result["issues"]
-
-    return _review_plans(cluster, approved, plans, SeriesPlan, verify)
+    return _review_plans(cluster, approved, plans, SeriesPlan, _verify_opening)

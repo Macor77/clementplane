@@ -52,6 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: ${{ github.event.pull_request.number == 55 && '0' || '1' }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -81,3 +82,23 @@ jobs:
           BILLING_TEST_POSTGREST="$RUNNER_TEMP/postgrest" /usr/bin/python3 tests/billing/browser_trial.py
       - name: Démarrer le banc Android isolé et vérifier le relais local dans Chromium
         run: python3 tests/billing/phone_launcher.py --check
+      - name: Vérifier la compatibilité avec la version du 22 décembre sur une copie temporaire
+        if: github.event.pull_request.number == 55 && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          PILOT_SHA: ${{ github.event.pull_request.head.sha }}
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_ANON_KEY: ci-test-anon-key
+          VITE_DOSSIER_ENABLED: 'true'
+          VITE_DOSSIER_API: https://dossier.example.invalid
+          VITE_GOOGLE_CALENDAR_ENABLED: 'true'
+          VITE_MICROSOFT_CALENDAR_ENABLED: 'true'
+          CP_COMBINED_NAV: '1'
+        run: |
+          python3 tests/billing/compose_preview.py "$PILOT_SHA" "$RUNNER_TEMP/cp-combined"
+          cd "$RUNNER_TEMP/cp-combined"
+          npm ci --prefer-offline
+          npm test
+          npm run build
+          npm run lint
+          unset VITE_GOOGLE_CALENDAR_ENABLED VITE_MICROSOFT_CALENDAR_ENABLED VITE_DOSSIER_API
+          BILLING_TEST_POSTGREST="$RUNNER_TEMP/postgrest" /usr/bin/python3 tests/billing/browser_trial.py

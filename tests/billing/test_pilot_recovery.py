@@ -14,6 +14,7 @@ from clean_start import fresh, install_on_blank
 from cluster import Cluster
 from phone_backend import _auth, _register, _request, _rest, _service_roles
 from pilot_continuity import ContinuityPlan, check_continuity
+from pilot_rehearsal import rehearse_reopening
 from recovery_inventory import inventory
 from services.billing.fixture_vault import FixtureVault
 from test_account_recovery import TRANSIENT, financial
@@ -181,6 +182,17 @@ class PilotRecoveryTest(PilotLedger, unittest.TestCase):
             self.enrollment = _auth(signup, self.pg, auth_password, jwt, signup=True)
             self.prepare_owner(5)
         plans.append(ContinuityPlan(self.plans[4], (), "QA-0001", (), (), ()))
+        self.verify_suspension(plans)
+        # No commitment, even after restoring the four original ledgers.
+        # Check both the postponed seat and the full five-person configuration.
+        for slots in (tuple(four), tuple(five)):
+            result = rehearse_reopening(self.pg, self.seats, plans, slots=slots)
+            self.assertEqual(result, {"rehearsed": True, "issues": [], "selected": list(slots),
+                                      "suspended": [] if 5 in slots else [5]})
+            self.verify_suspension(plans)
+        stale = [replace(plans[0], action_digests=()), *plans[1:]]
+        self.assertEqual(rehearse_reopening(self.pg, self.seats, stale, slots=tuple(five)),
+                         {"rehearsed": False, "issues": ["actions_mismatch:1"]})
         self.verify_suspension(plans)
         with ExitStack() as stack:
             self.connect_group(stack, jwt, auth_password, rest_password, ())

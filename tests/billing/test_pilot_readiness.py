@@ -10,6 +10,8 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from cluster import Cluster
+import pilot_rehearsal
+from pilot_rehearsal import rehearse_opening
 from pilot_readiness import check_readiness
 from pilot_roster import Seat, check_roster
 from pilot_series import SeriesPlan, _series_status, check_series, initialize_series
@@ -147,6 +149,93 @@ class ReadinessTest(unittest.TestCase):
         self.assertIn("control_not_closed", self.check()["issues"])
         with patch("pilot_readiness._series_status", side_effect=psycopg.Error(self.plans[0].siren)):
             self.assertEqual(self.check(), {"ready": False, "issues": ["check_unavailable"]})
+
+    def assert_closed(self):
+        with self.pg.connect() as outside:
+            self.assertEqual(outside.execute("select enabled from billing.pilot_control").fetchall(), [(False,)])
+            self.assertEqual(outside.execute("select slot from billing.pilot_seats where enabled").fetchall(), [])
+        with self.pg.connect(role="authenticated", user=self.seats[0].account) as owner:
+            self.assertEqual(owner.execute("select * from billing_api.pilot_access").fetchall(), [])
+
+    def test_rehearsal_projects_every_role_but_never_commits(self):
+        self.prepare()
+        observe = pilot_rehearsal._observe
+        stages = []
+
+        def inspect(conn, expected, active):
+            self.assert_closed()
+            stages.append(tuple(active))
+            self.assertEqual(conn.execute("show transaction_isolation").fetchone(), ("repeatable read",))
+            # Readers outside cannot see uncommitted changes. A competing writer
+            # cannot change a grant after the final check either.
+            with self.assertRaises(psycopg.errors.LockNotAvailable), self.pg.connect() as writer:
+                writer.execute("lock table billing.memberships in row exclusive mode nowait")
+            return observe(conn, expected, active)
+
+        for slots in ((1, 2, 3, 4), (1, 2, 4)):
+            with patch("pilot_rehearsal._observe", side_effect=inspect):
+                result = rehearse_opening(self.pg, self.seats, self.plans, slots=slots)
+            self.assertEqual(result, {"rehearsed": True, "issues": [], "selected": list(slots),
+                                      "suspended": [] if 3 in slots else [3]})
+            self.assert_closed()
+        self.assertEqual(stages, [(), (1, 2, 3, 4), (), (), (1, 2, 4), ()])
+        self.assertTrue(self.check()["ready"])
+
+    def test_rehearsal_blocks_stale_approval_contention_and_ambiguous_selection(self):
+        self.prepare()
+        self.assertTrue(self.check()["ready"])
+
+        def check(slots=(1, 2, 3, 4)):
+            return rehearse_opening(self.pg, self.seats, self.plans, slots=slots)
+
+        self.assertEqual(rehearse_opening(None, self.seats, self.plans, slots=(1,))["issues"],
+                         ["fixture_required"])
+        for slots in ((), [True], [1, 1], [1, 5], [0], ["1"], None, {1, 2}):
+            self.assertEqual(check(slots), {"rehearsed": False, "issues": ["invalid_selection"]})
+        with self.pg.connect() as writer:
+            writer.execute("update billing.memberships set permission='editor' where user_id=%s",
+                           (self.seats[1].account,))
+            self.assertEqual(check(), {"rehearsed": False, "issues": ["concurrent_change"]})
+        self.assertEqual(check(), {"rehearsed": False, "issues": ["grants_mismatch:2"]})
+        with self.pg.connect() as conn:
+            conn.execute("update billing.memberships set permission='reader' where user_id=%s",
+                         (self.seats[1].account,))
+            conn.execute("""insert into billing.mission_postings
+                (entity_id,source_user,origin,mission_id,allocation,reference)
+                values (%s,%s,'personal',%s,'external',%s)""",
+                         (self.plans[0].entity, self.seats[0].account, uuid4(), self.plans[0].expected_next))
+        self.assertEqual(check(), {"rehearsed": False, "issues": ["external_conflict:1"]})
+        self.assert_closed()
+
+    def test_rehearsal_rolls_back_on_interruption_before_or_after_switch(self):
+        self.prepare()
+        for stop_at in (False, True):
+            def interrupt(conn, expected, active):
+                if bool(active) == stop_at:
+                    self.assertEqual(conn.execute("select enabled from billing.pilot_control").fetchone(), (stop_at,))
+                    self.assertEqual(conn.execute("select count(*) from billing.pilot_seats where enabled").fetchone(), (3,))
+                    raise psycopg.Error(str(self.seats[0].account))
+                return []
+
+            with patch("pilot_rehearsal._observe", side_effect=interrupt):
+                result = rehearse_opening(self.pg, self.seats, self.plans, slots=(1, 3, 4))
+            self.assertEqual(result, {"rehearsed": False, "issues": ["check_unavailable"]})
+            self.assert_closed()
+
+    def test_rehearsal_detects_incorrect_effective_access(self):
+        self.prepare()
+        observe = pilot_rehearsal._observe
+
+        def changed(conn, expected, active):
+            if active:
+                # A fixture-only inconsistency between assignment and effective rights.
+                conn.execute("update billing.pilot_seats set enabled=true where slot=2")
+            return observe(conn, expected, active)
+
+        with patch("pilot_rehearsal._observe", side_effect=changed):
+            result = rehearse_opening(self.pg, self.seats, self.plans, slots=(1, 3, 4))
+        self.assertEqual(result, {"rehearsed": False, "issues": ["access_mismatch:2", "permissions_mismatch:2"]})
+        self.assert_closed()
 
     def test_first_simulated_issue_and_stop_preserve_the_number(self):
         self.prepare()

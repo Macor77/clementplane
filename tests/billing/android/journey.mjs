@@ -1,3 +1,4 @@
+import {sessionMatches} from '../session_store.mjs';
 // The Android Activity drives Home, power and Back. The JS driver uses only the
 // rendered UI, except for observing cache/session state and following an old link.
 import {setTimeout as delay} from 'node:timers/promises';
@@ -28,13 +29,7 @@ export async function journey({evaluate,control,home,resume,back,sleep,wake,prot
     return true;
   },[label,selector]);
   const checkSession=async actor=>{
-    await wait('Session inattendue',name=>{
-      const keys=Object.keys(localStorage).filter(key=>/^sb-.*-auth-token$/.test(key));
-      if(!name)return keys.length===0;
-      if(keys.length!==1)return false;
-      const session=JSON.parse(localStorage.getItem(keys[0]));
-      return session?.user?.email===name.toLowerCase()+'-test@example.invalid'&&!!session.access_token;
-    },actor);
+    await wait('Session inattendue',sessionMatches,actor?actor.toLowerCase()+'-test@example.invalid':null);
   };
   const cachesClean=async()=>{
     ensure(await evaluate(async()=>{
@@ -233,5 +228,5 @@ export async function journey({evaluate,control,home,resume,back,sleep,wake,prot
   await cachesClean();
   await signOut(true);
   log('Sessions fermées et caches contrôlés après export');
-  return {returned};
+  return {returned,invoice};
 }

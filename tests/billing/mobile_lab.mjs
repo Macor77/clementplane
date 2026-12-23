@@ -1,3 +1,4 @@
+import {sessionMatches} from './session_store.mjs';
 // Run from the repository root against an already-running disposable lab.
 // Neither the app's responses nor its browser sessions are stubbed here.
 import {createRequire} from 'node:module';
@@ -122,13 +123,7 @@ try{
     check(result.installed&&!result.privateEntry,'cache de la PWA inattendu');
   };
   const checkSession=async email=>{
-    const ok=await page.evaluate(expected=>{
-      const keys=Object.keys(localStorage).filter(key=>/^sb-.*-auth-token$/.test(key));
-      if(expected===null)return keys.length===0;
-      if(keys.length!==1)return false;
-      const s=JSON.parse(localStorage.getItem(keys[0]));
-      return s?.user?.email===expected&&!!s.access_token&&!!s.user.id;
-    },email);
+    const ok=await page.evaluate(sessionMatches,email);
     check(ok,'état de session inattendu');
   };
   const signIn=async index=>{

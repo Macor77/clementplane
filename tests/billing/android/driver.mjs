@@ -1,3 +1,4 @@
+import {sessionMatches} from '../session_store.mjs';
 // Android system actions apply only to the clean CI emulator. No physical device selection.
 import {execFileSync} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -146,7 +147,7 @@ async function run(){
       cdp.verify();
       log('Rupture puis rétablissement du lien avec le serveur local');
     };
-    const {returned}=await journey({
+    const {returned,invoice}=await journey({
       evaluate,control,resume,log,protect,counts,reconnect,downloads,
       home:()=>key('HOME'),back,tap,sleep:()=>key('SLEEP'),
       wake:async()=>{await key('WAKEUP');shell('wm','dismiss-keyguard');await delay(500);},
@@ -163,7 +164,7 @@ async function run(){
         manifest.short_name==='CP Essai'&&manifest.name==='Clementplane · Essai local';
     });
     ensure(declared,'Point de départ de l’application incorrect');
-    previous={pid,time:await evaluate(()=>performance.timeOrigin)};
+    previous={pid,invoice,time:await evaluate(()=>performance.timeOrigin)};
   });
   if(downloads){
     downloads.clear();
@@ -179,11 +180,11 @@ async function run(){
         newPage:performance.timeOrigin!==before&&location.pathname==='/connexion',
         worker:navigator.serviceWorker.controller?.scriptURL===location.origin+'/sw.js',
         timed:nav?.workerStart>0,
-        signedOut:!Object.keys(localStorage).some(k=>/^sb-.*-auth-token$/.test(k)),
         clean:!document.querySelector('.billing,.bill-paper,a[href^="/formateur/facturation"]')&&
           !/QA-0001|PRIVATE_FIXTURE_ONLY/.test(document.body.textContent),
       };
     },previous.time);
+    state.signedOut=await evaluate(sessionMatches,null);
     // At browser startup a worker can handle navigation before the page's
     // timing origin. In that case use Chrome's direct response attribution.
     console.error('État Android · nouvel écran, contrôle, chronométrage, réponse du cache, déconnexion, confidentialité',
@@ -194,6 +195,14 @@ async function run(){
     network(true);
     ensure(await probe(evaluate)===403,'Serveur non retrouvé après le redémarrage');
     log('Démarrage à froid sans serveur, connexion disponible depuis le cache sans session ni facture');
+    const before=await evaluate(()=>performance.timeOrigin);
+    await evaluate(url=>{location.assign(url);},previous.invoice);
+    const redirected=old=>performance.timeOrigin!==old&&location.pathname==='/connexion'&&
+      !!document.querySelector('form.auth-form')&&!document.querySelector('.billing,.bill-paper');
+    for(let i=0;i<60&&!await evaluate(redirected,before);i++)await delay(200);
+    ensure(await evaluate(redirected,before)&&await evaluate(sessionMatches,null)&&
+      counts.logins===0&&counts.invoices===0,'Ancien lien non protégé après redémarrage');
+    log('Retour du réseau et lien de facture toujours refusé après redémarrage');
   });
 }
 

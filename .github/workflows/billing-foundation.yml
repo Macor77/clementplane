@@ -11,6 +11,8 @@ on:
       - 'services/dossier/clamd.conf'
       - 'services/dossier/requirements*.txt'
       - 'src/billing/**'
+      - 'src/lib/fixtureAuthStorage.js'
+      - 'src/lib/supabaseClient.js'
       - 'src/components/trainer/TrainerApp.jsx'
       - 'pwa.config.js'
       - 'package.json'

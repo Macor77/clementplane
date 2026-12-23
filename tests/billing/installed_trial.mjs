@@ -1,3 +1,4 @@
+import {seedSession} from './seed_session.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {expect} from '@playwright/test';
@@ -56,11 +57,8 @@ export async function testInstalled({browser,base,api}){
   let checks=0,offline=false;
   try{
     await observeNotices(context,unexpected);
-    await context.addInitScript(({token,user,expires})=>{
-      localStorage.setItem('sb-127-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',
-        token_type:'bearer',expires_in:600,expires_at:expires,user}));
-      sessionStorage.setItem('timeforma_active_space','trainer');
-    },{token,user,expires});
+    await seedSession(context,base,{access_token:token,refresh_token:'fixture',
+      token_type:'bearer',expires_in:600,expires_at:expires,user});
     // Observe both ordinary requests and the worker's own installation fetches.
     context.on('request',req=>{
       const {origin,pathname}=new URL(req.url());

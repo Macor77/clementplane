@@ -1,3 +1,5 @@
+import {setTestSession} from '../seed_session.mjs';
+import {sessionMatches} from '../session_store.mjs';
 import assert from 'node:assert/strict';
 import {chromium,expect} from '@playwright/test';
 import {preview} from 'vite';
@@ -37,11 +39,10 @@ try {
     page.setDefaultTimeout(10000);
     page.on('pageerror',err=>errors.push(err.name));
     await page.goto(base);
-    await page.evaluate(({user,token})=>{
-      localStorage.setItem('sb-127-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_in:120,
-        expires_at:Math.floor(Date.now()/1000)+120,token_type:'bearer',user}));
-      sessionStorage.setItem('timeforma_active_space','trainer');
-    },{user,token:actor.token});
+    await page.evaluate(setTestSession,{value:{access_token:actor.token,refresh_token:'fixture',expires_in:120,
+      expires_at:Math.floor(Date.now()/1000)+120,token_type:'bearer',user}});
+    await page.evaluate(()=>sessionStorage.setItem('timeforma_active_space','trainer'));
+    assert.equal(await page.evaluate(sessionMatches,user.email),true);
     await page.goto(base+'/formateur/facturation/parametres');
     const series=page.getByRole('region',{name:'Numérotation des factures'});
     await expect(series).toContainText(index?'QA-0001':'QA-0002');
@@ -65,7 +66,7 @@ try {
     await expect.poll(()=>loggedOut).toBe(true);
     await expect(page.locator('.billing')).toHaveCount(0);
     await expect(page.getByRole('button',{name:'Se connecter',exact:true})).toBeVisible();
-    assert.equal(await page.evaluate(()=>localStorage.getItem('sb-127-auth-token')),null);
+    assert.equal(await page.evaluate(sessionMatches,null),true);
     await expect(page.locator('body')).not.toContainText(/QA-0001|Organisme fictif|Formation SST/);
     assert.deepEqual(errors,[]);
     await context.close();

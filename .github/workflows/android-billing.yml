@@ -5,10 +5,13 @@ on:
     paths:
       - '.github/workflows/android-billing.yml'
       - 'tests/billing/android/**'
+      - 'tests/billing/session_store.mjs'
       - 'tests/billing/fixture_totp.mjs'
       - 'tests/billing/phone_*'
       - 'tests/billing/phone.Dockerfile'
       - 'src/billing/**'
+      - 'src/lib/fixtureAuthStorage.js'
+      - 'src/lib/supabaseClient.js'
       - 'src/components/trainer/**'
       - 'pwa.config.js'
 permissions:

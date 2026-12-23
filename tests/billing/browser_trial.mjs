@@ -1,3 +1,4 @@
+import {seedSession} from './seed_session.mjs';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -45,8 +46,8 @@ try {
   const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
   const page=await context.newPage(), user={id:e.BILLING_TRIAL_OWNER,email:'test@example.invalid',aud:'authenticated',role:'authenticated'};
   debugPage=page;
-  await context.addInitScript(({token,user})=>{localStorage.setItem('sb-127-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_in:600,
-    expires_at:Math.floor(Date.now()/1000)+600,token_type:'bearer',user}));sessionStorage.setItem('timeforma_active_space','trainer');},{token:e.BILLING_TRIAL_TOKEN,user});
+  await seedSession(context,base,{access_token:e.BILLING_TRIAL_TOKEN,refresh_token:'fixture',expires_in:600,
+    expires_at:Math.floor(Date.now()/1000)+600,token_type:'bearer',user});
   page.on('dialog',d=>d.accept());
   page.on('pageerror',error=>console.error('Erreur de rendu',error.name,error.message.slice(0,250)));
   const mission={id:e.BILLING_TRIAL_MISSION,trainer_id:e.BILLING_TRIAL_TRAINER,title:'Mission fictive',formation:'Atelier mobile',client_name:'Client fictif',

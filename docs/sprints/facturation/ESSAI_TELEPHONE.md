@@ -20,6 +20,10 @@ Le [parcours](../../../tests/billing/android/journey.mjs) combine des actions An
 
 Ne pas additionner ces résultats aux tests de Chromium sur ordinateur. Le [contrôle de l’export](../../../tests/billing/android/export.mjs) lit le fichier généré en mémoire dans les deux moteurs. Seul Chrome passe par le [dossier Téléchargements](../../../tests/billing/android/downloads.mjs) de l’émulateur. Ni le fichier, ni son empreinte, ni les écrans, identifiants, codes ou QR codes ne doivent être joints aux journaux. La suppression du fichier est propre à cette recette. Une déconnexion ne supprime pas les copies que le formateur a téléchargées.
 
+Dans la version de recette locale uniquement, le client d’authentification attend la fin d’une transaction IndexedDB en mode de durabilité stricte avant de confirmer la déconnexion. Il ne relit pas les anciennes clés de session de localStorage. Ce choix répond à un échec observé après arrêt brutal du processus sur les deux émulateurs. Une ancienne clé réapparaissait malgré le retour au formulaire, sans facture visible. La version publique conserve son réglage habituel.
+
+Le [contrôle indépendant](../../../tests/billing/session_store.mjs) vérifie le compte attendu, puis exige un magasin vide et aucune clé de session dans les deux stockages Web. Au redémarrage hors ligne, le test répète la vérification. Il rétablit ensuite le relais et rouvre le lien de la facture avant toute reconnexion. L’écran de connexion doit rester la seule destination accessible depuis ce lien.
+
 Le redémarrage se fait à l’adresse de lancement du manifeste de test. L’écran de connexion disponible hors ligne ne permet pas de se connecter sans serveur. L’installation depuis Chrome, le lancement depuis une icône, les particularités des constructeurs et les notifications réelles restent des vérifications distinctes.
 
 ## Essai complémentaire sur un appareil dédié

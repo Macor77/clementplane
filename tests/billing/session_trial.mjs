@@ -1,3 +1,4 @@
+import {seedSession,setTestSession} from './seed_session.mjs';
 import assert from 'node:assert/strict';
 import {expect} from '@playwright/test';
 
@@ -12,7 +13,6 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
   const session=actor=>({access_token:actor.token,refresh_token:'fixture',expires_in:600,
     expires_at:JSON.parse(Buffer.from(actor.token.split('.')[1],'base64url')).exp,token_type:'bearer',
     user:{id:actor.id,email:'session@example.invalid',aud:'authenticated',role:'authenticated'}});
-  const key='sb-127-auth-token';
   const page=await context.newPage();
   const problems=[],downloads=[],secondReads=[],exportCalls=[];
   page.on('download',()=>downloads.push('download'));
@@ -84,12 +84,7 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
     console.log('PASS reprise automatique · aucun bouton de masquage, fenêtre inactive sans interruption, saisie et position retrouvées après vérification.');
   }
   async function change(value,event='SIGNED_IN'){
-    await page.evaluate(({key,value,event})=>{
-      localStorage.setItem(key,JSON.stringify(value));
-      const channel=new BroadcastChannel(key);
-      channel.postMessage({event,session:value});
-      channel.close();
-    },{key,value,event});
+    await page.evaluate(setTestSession,{value,event});
   }
   const closed=async()=>{
     await expect(page).toHaveURL(base+'/formateur/planning');
@@ -112,10 +107,7 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
     }
   }
   try{
-    await context.addInitScript(({key,value})=>{
-      if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(value));
-      sessionStorage.setItem('timeforma_active_space','trainer');
-    },{key,value:session(owner)});
+    await seedSession(context,base,session(owner));
     await context.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
       if(url.origin===base)return route.continue();

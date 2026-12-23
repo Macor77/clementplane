@@ -93,6 +93,11 @@ begin
     select * into d from billing.documents where entity_id=p_entity and id=p_document and status='issued' for update;
     if not found or d.kind='credit' then raise exception 'BILLING_RECEIVABLE_REQUIRED'; end if;
     select * into strict b from billing_api.balances where entity_id=p_entity and id=p_document;
+    -- Serialize the comparison with the write. An exact command replay
+    -- already returned above, even if its first response was lost.
+    if p_kind in ('payment','reverse') and p_data ? 'expected_remaining'
+      and (p_data->>'expected_remaining')::numeric is distinct from b.remaining
+      then raise exception 'BILLING_BALANCE_CHANGED'; end if;
     case p_kind
     when 'payment' then
       amount:=(p_data->>'amount')::numeric;
@@ -110,6 +115,9 @@ begin
       if exists(select from billing.applied_deposits where entity_id=p_entity and deposit_id=p_document) then raise exception 'BILLING_APPLIED_DEPOSIT'; end if;
       select * into entry from billing.actions where entity_id=p_entity and document_id=p_document and id=(p_data->>'payment_id')::uuid and kind='payment';
       if not found or coalesce(length(btrim(p_data->>'reason')),0)=0 then raise exception 'BILLING_PAYMENT_REQUIRED'; end if;
+      if exists(select from billing.actions a where a.entity_id=p_entity and a.document_id=p_document
+          and a.kind='reverse' and a.data->>'payment_id'=entry.id::text)
+        then raise exception 'BILLING_PAYMENT_REVERSED'; end if;
       payload:=jsonb_build_object('amount',entry.data->'amount','payment_id',entry.id,'reason',p_data->>'reason');
     when 'open_case' then
       if b.suspended or b.remaining<=0 or coalesce(p_data->>'type','') not in ('unpaid','dispute','safeguard','reorganization','liquidation')
@@ -122,7 +130,14 @@ begin
       payload:=jsonb_build_object('note',p_data->>'note','evidence',p_data->>'evidence','deadline',nullif(p_data->>'deadline','')::date);
     when 'reminder' then
       if b.suspended or b.remaining<=0 then raise exception 'BILLING_REMINDER_SUSPENDED'; end if;
-      if coalesce(length(btrim(p_data->>'subject')),0)=0 or coalesce(length(btrim(p_data->>'body')),0)=0
+      -- The invoice row is locked above. A retry of the same command was handled first.
+      if (p_data->>'previous_reminder')::uuid is distinct from
+           (select id from billing.actions where entity_id=p_entity and document_id=p_document and kind='reminder'
+            order by at desc,id desc limit 1)
+         or (p_data ? 'expected_remaining' and (p_data->>'expected_remaining')::numeric is distinct from b.remaining)
+      then raise exception 'BILLING_REMINDER_CHANGED'; end if;
+      if coalesce(length(btrim(p_data->>'subject')),0) not between 1 and 250
+        or p_data->>'subject' ~ '[[:cntrl:]]' or coalesce(length(btrim(p_data->>'body')),0)=0
         or coalesce(p_data->>'to','') !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then raise exception 'BILLING_INVALID_REMINDER'; end if;
       payload:=jsonb_build_object('subject',p_data->>'subject','body',p_data->>'body','to',p_data->>'to','status','simulated');
     else raise exception 'BILLING_UNKNOWN_ACTION'; end case;

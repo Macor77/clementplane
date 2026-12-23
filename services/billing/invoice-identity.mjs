@@ -1,4 +1,5 @@
 import {money} from './display.mjs';
+import {billingDay} from './billing-day.mjs';
 
 export function issuerName(s) {
   const profile=s.seller.print_identity || {};
@@ -20,9 +21,9 @@ export function identityLines(s) {
   ].filter(Boolean);
 }
 
-export function taxNotices(s) {
+export function taxNotices(s, now = new Date()) {
   const used=new Set(s.amounts.lines.map(l=>l.regime));
-  const newCode=(s.issued_on || new Date().toISOString().slice(0,10))>='2027-01-01';
+  const newCode=(s.issued_on || billingDay(0,now))>='2027-01-01';
   return [
     used.has('franchise') && ('TVA non applicable, '+(newCode?'article L. 233-3 du CIBS.':'article 293 B du CGI.')),
     used.has('training_exempt') && ('Formation professionnelle continue exonérée de TVA, '+(newCode?'article L. 213-93 du CIBS.':'article 261, 4, 4°, a du CGI.')),

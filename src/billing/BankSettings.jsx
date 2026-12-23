@@ -3,7 +3,7 @@ import {rows} from './client';
 import {useOperation} from './useOperation';
 
 export default function BankSettings({entity,command}){
-  const [record,setRecord]=useState(null),[iban,setIban]=useState(''),[error,setError]=useState(''),op=useOperation();
+  const [record,setRecord]=useState(null),[iban,setIban]=useState(''),[error,setError]=useState(''),op=useOperation('Vérifie le compte fictif puis enregistre-le.');
   useEffect(()=>{
     let active=true;
     rows('bank_summary',entity,'entity_id').then(r=>{if(active)setRecord(r[0]||{revision:0});})
@@ -21,5 +21,5 @@ export default function BankSettings({entity,command}){
       <label className="bill-field">IBAN fictif français · code banque 00000
         <input type="password" autoComplete="off" value={iban} required onChange={e=>setIban(e.target.value)}/></label>
       <button type="button" onClick={()=>setIban('FR4900000000000000000000001')}>Utiliser le compte exemple</button>
-      <button disabled={op.busy}>Enregistrer le compte fictif</button>{op.feedback}</form></section>;
+      <button disabled={op.busy}>Enregistrer le compte fictif</button>{op.feedback}</form>{op.verification}</section>;
 }

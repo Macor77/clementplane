@@ -1,9 +1,12 @@
 """Download public validation tools only. Receives no invoice, key or DSN."""
+from email.utils import parsedate_to_datetime
 import hashlib
 from pathlib import Path
 import shutil
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 from zipfile import ZipFile
 
@@ -19,13 +22,40 @@ ASSETS={
 }
 
 
+def download(name,url,dest):
+    """Retry temporary public host failures without ever accepting a different asset."""
+    print("Outil de validation",name,flush=True)
+    for delay in (5,15,45,None):
+        try:
+            with urllib.request.urlopen(url,timeout=60) as response,dest.open("wb") as file:
+                shutil.copyfileobj(response,file)
+            return
+        except urllib.error.HTTPError as error:
+            error.close()
+            if delay is None or error.code not in (429,500,502,503,504):
+                raise
+            after=error.headers.get("Retry-After")
+            if after:
+                try:
+                    wait=int(after) if after.isdecimal() else parsedate_to_datetime(after).timestamp()-time.time()
+                except (TypeError,ValueError,OverflowError):
+                    wait=0
+                if wait>90:
+                    raise
+                delay=max(delay,wait)
+        except (urllib.error.URLError,TimeoutError):
+            if delay is None:
+                raise
+        print("Téléchargement interrompu",name,"· reprise dans",round(delay),"s",flush=True)
+        time.sleep(delay)
+
+
 def prepare(target):
     target.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         for name,(url,digest) in ASSETS.items():
             dest=Path(tmp)/name
-            with urllib.request.urlopen(url,timeout=60) as response,dest.open("wb") as file:
-                shutil.copyfileobj(response,file)
+            download(name,url,dest)
             if hashlib.sha256(dest.read_bytes()).hexdigest()!=digest:
                 raise ValueError("Empreinte invalide pour "+name)
             if name=="cen.zip":

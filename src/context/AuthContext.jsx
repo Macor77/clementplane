@@ -22,6 +22,7 @@ const ACTIVE_SPACE_KEY = 'timeforma_active_space';
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
+  const [logoutEntry, setLogoutEntry] = useState(null);
   const [profile, setProfile] = useState(null);
   const [memberships, setMemberships] = useState([]);
   const [currentOrganizationId, setCurrentOrganizationId] =
@@ -41,6 +42,7 @@ export function AuthProvider({ children }) {
       const generation = ++loadGeneration;
 
       setSession(nextSession);
+      if (nextSession?.user) setLogoutEntry(null);
       setError(null);
 
       if (!nextSession?.user) {
@@ -128,7 +130,8 @@ export function AuthProvider({ children }) {
           // Replacing the page with a loading screen would destroy unsaved forms.
           // Only reuse a successfully loaded context for the same account.
           if (
-            (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || (event === 'USER_UPDATED' && updatingTrainerTour(nextSession?.user?.id))) &&
+            (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' ||
+              event === 'MFA_CHALLENGE_VERIFIED' || (event === 'USER_UPDATED' && updatingTrainerTour(nextSession?.user?.id))) &&
             nextSession?.user?.id &&
             nextSession.user.id === loadedUserId
           ) {
@@ -205,7 +208,10 @@ export function AuthProvider({ children }) {
       }
     }, [session]);
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async ({ forgetEntry } = {}) => {
+    // When the session disappears, the route guard can redirect before the
+    // logout button finishes navigating. Only forget this exact history entry.
+    setLogoutEntry(forgetEntry ?? null);
     /*
      * À chaque déconnexion, on oublie
      * volontairement l'espace utilisé.
@@ -242,6 +248,7 @@ export function AuthProvider({ children }) {
         signOutError,
       );
 
+      setLogoutEntry(null);
       setError(signOutError);
       throw signOutError;
     } finally {
@@ -308,6 +315,7 @@ export function AuthProvider({ children }) {
 
       setCurrentOrganizationId,
       signOut,
+      logoutEntry,
       refreshUserContext,
     }),
     [
@@ -320,6 +328,7 @@ export function AuthProvider({ children }) {
       loading,
       error,
       signOut,
+      logoutEntry,
       refreshUserContext,
     ],
   );

@@ -1,11 +1,59 @@
-import { useEffect,useRef,useState } from 'react';
-import {focusBillingField} from './IssueReview';
+import { useCallback,useEffect,useId,useRef,useState } from 'react';
+import {focusBillingField} from './invoiceReviewFields';
 import InvoiceIdentity from './InvoiceIdentity';
+import {useLocation} from 'react-router-dom';
 import BankSettings from './BankSettings';
+import FixtureConnection from './FixtureConnection';
+import {newCustomerHelp} from './superPdpHelp';
+import {isExample} from '../../services/billing/directory-view.mjs';
+import {recipientHint} from '../../services/billing/recipient-hint.mjs';
 import CustomerContacts from './CustomerContacts';
+import RecipientDirectory from './RecipientDirectory';
 import { Field } from './forms';
 import { useOperation } from './useOperation';
-import { formSaved,regimes } from './client';
+import { formSaved,regimes,readSeries } from './client';
+import {displayDate} from '../../services/billing/display.mjs';
+
+function SeriesDetails({entity}){
+  const [series,setSeries]=useState(null),[attempt,retry]=useState(0);
+  useEffect(()=>{
+    const controller=new AbortController();
+    readSeries(entity,controller.signal).then(result=>{
+      if(!controller.signal.aborted)setSeries(result);
+    }).catch(()=>{/* The settings panel was closed. */});
+    return ()=>controller.abort();
+  },[entity,attempt]);
+  return <section className="bill-series" aria-label="Numérotation des factures">
+    <h4>Numérotation des factures</h4>
+    {!series?<p role="status">Vérification en cours…</p>:series.problem?
+      <><p role="status">{series.problem}</p>
+        <button type="button" onClick={()=>{setSeries(null);retry(n=>n+1);}}>Vérifier à nouveau</button></>:
+      <><dl>
+        <div><dt>Dernier numéro utilisé</dt><dd>{series.last?
+          <>{series.last} <small>du {displayDate(series.date)}</small></>:'Aucun'}</dd></div>
+        <div><dt>Prochain numéro prévu</dt><dd>{series.next}</dd></div>
+      </dl><p>Les factures et les avoirs se suivent dans la même série. Un brouillon ne réserve aucun numéro.</p></>}
+  </section>;
+}
+
+function RecipientStatus({customer,editing=false}){
+  if(isExample(customer))return <small className="bill-recipient">Exemple public · Consultation et brouillons uniquement.</small>;
+  const hint=recipientHint(customer);
+  if(!hint)return null;
+  if(!editing)return <small className="bill-recipient" data-attention={hint.attention||undefined}>{hint.label}</small>;
+  return <div className="bill-help">
+    <strong>Où ira la facture ?</strong>
+    <p>{newCustomerHelp}</p>
+    <p className="bill-recipient" data-attention={hint.attention||undefined} role="status">{hint.detail}</p>
+    <small>En simulation, l’annuaire réel n’est pas consulté. Tu peux enregistrer la fiche et la compléter plus tard.</small>
+  </div>;
+}
+
+function delayLabel(days){
+  if(days===''||days==null||!Number.isInteger(Number(days))||Number(days)<0||Number(days)>120)return 'Délai à renseigner';
+  return Number(days)===0?'Échéance le jour de l’émission (0 jour)':
+    'Échéance à '+Number(days)+(Number(days)===1?' jour':' jours');
+}
 
 export function PartyForm({row,settings,entity,command,reload,done,defaults,initialName,contact,correction}) {
   const [values,set]=useState(()=>({
@@ -18,12 +66,26 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     category:row?.category||'business',terms:(settings?row?.default_terms:row?.payment_terms)||'',
     days:row?.terms_days??'',regime:row?.tax_regime||'standard',notices:row?.notices||'',
   }));
-  const [tab,setTab]=useState(correction?.tab||'identity'),[uploading,setUploading]=useState(false),op=useOperation();
+  const location=useLocation();
+  const delayHint=useId(),termsHint=useId();
+  const [tab,setTab]=useState(correction?.tab||(settings&&location.hash==='#transmission'?'delivery':'identity')),[uploading,setUploading]=useState(false),op=useOperation(settings&&'Vérifie tes paramètres puis clique sur « Enregistrer ».');
   const form=useRef(null);
+  const addressEdited=useRef(false);
+  const fillSingle=useCallback((siren,address)=>{
+    if(addressEdited.current)return;
+    set(old=>old.siren===siren&&old.country==='FR'&&old.category==='business'&&!old.routing_address
+      ?{...old,routing_address:address}:old);
+  },[]);
   useEffect(()=>{if(correction)focusBillingField(form.current,correction);},[correction]);
-  const field=(key,label,props={})=><Field data-field={key} label={label} value={values[key]} onChange={v=>set(previous=>({
-    ...previous,[key]:v,...(key==='email'?{email_consent:false}:{})
-  }))} {...props}/>;
+  function changeField(key,value){
+    const differentBuyer=!settings&&['siren','category','country'].includes(key)&&values[key]!==value;
+    if(differentBuyer)addressEdited.current=false;
+    if(key==='routing_address')addressEdited.current=true;
+    set(previous=>({...previous,[key]:value,...(key==='email'?{email_consent:false}:{}),
+      ...(differentBuyer?{routing_address:'',fiscal_verified:false}:{})}));
+  }
+  const field=(key,label,props={})=><Field data-field={key} label={label} value={values[key]}
+    onChange={v=>changeField(key,v)} {...props}/>;
   const check=(key,label)=><label className="bill-check"><input data-field={key} type="checkbox" checked={values[key]}
     onChange={e=>set(previous=>({...previous,[key]:e.target.checked}))}/>{label}</label>;
   const panels=[['identity','Identité'],['document','Facture et logo'],['tax','TVA'],['payment','Règlement'],['delivery','Transmission']];
@@ -31,9 +93,26 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     return <section data-settings-panel={id} hidden={settings&&tab!==id} className="bill-setting-section">
       <h3>{title}</h3><div className="bill-settings-grid">{contents}</div></section>;
   }
+  const customDelay=!settings&&values.days!=='';
+  const customTerms=!settings&&!!values.terms.trim();
+  const delaySummary=delayLabel(customDelay||settings?values.days:defaults?.terms_days);
   const terms=<>
-    {field('days','Délai de règlement (jours)',{type:'number',min:0,max:120,required:settings,placeholder:defaults?.terms_days})}
-    {field('terms',settings?'Conditions de règlement par défaut':'Conditions propres au client',{multiline:true,required:settings,placeholder:defaults?.default_terms})}
+    <div>
+      {field('days','Délai de règlement (jours)',{type:'number',min:0,max:120,required:settings,'aria-describedby':delayHint,
+        placeholder:settings?undefined:'Par défaut · '+defaults?.terms_days+' j'})}
+      <small id={delayHint}>{settings?'Ce délai s’applique si la fiche client ne précise aucun délai.':
+        <>Laisse vide pour suivre tes paramètres ({defaults?.terms_days} j). Un délai de 0 jour fixe l’échéance au jour de l’émission.</>}</small>
+    </div>
+    <div>
+      {field('terms',settings?'Conditions de règlement par défaut':'Conditions propres au client',{multiline:true,required:settings,
+        'aria-describedby':termsHint,placeholder:defaults?.default_terms})}
+      <small id={termsHint}>Ce texte figure sur le PDF. Modifier le délai ne le réécrit pas.{!settings&&!customTerms?' Le texte de tes paramètres sera repris.':''}</small>
+    </div>
+    {!settings&&(customDelay||customTerms)&&<div className="bill-help">
+      <button type="button" disabled={op.busy} onClick={()=>set(v=>({...v,days:'',terms:''}))}>
+        Reprendre mon délai et mon texte par défaut
+      </button>
+    </div>}
     {(settings||values.category!=='individual')&&field('recovery_notice','Indemnité de recouvrement',{multiline:true,placeholder:defaults?.recovery_notice})}
     {field('penalty_notice','Pénalités de retard',{multiline:true,placeholder:defaults?.penalty_notice})}
     {field('discount_notice','Conditions d’escompte',{multiline:true,placeholder:defaults?.discount_notice})}
@@ -45,8 +124,9 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     if(invalid){if(settings)setTab(invalid.closest('[data-settings-panel]')?.dataset.settingsPanel||'identity');
       requestAnimationFrame(()=>invalid.reportValidity());return;}
     op.run(async()=>{
-      if(contact)await command('save_contact_customer',{p_entity:entity,p_contact:contact.contact_id,p_data:values});
-      else await command('record_action',{p_entity:entity,p_document:null,p_kind:settings?'settings':'customer',p_data:values});
+      const payload=!settings&&!customTerms?{...values,terms:''}:values;
+      if(contact)await command('save_contact_customer',{p_entity:entity,p_contact:contact.contact_id,p_data:payload});
+      else await command('record_action',{p_entity:entity,p_document:null,p_kind:settings?'settings':'customer',p_data:payload});
       formSaved(node);if(settings)set(previous=>({...previous,revision:(Number(values.revision)+1)}));await reload();done({id:values.id,terms_days:values.days===''?null:Number(values.days)});
     },'Informations enregistrées.');}}>
     <h2>{settings?'Paramètres de facturation':row?'Modifier le client':'Nouveau client'}</h2>
@@ -61,6 +141,10 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {!settings&&field('country','Pays (code ISO)',{pattern:'[A-Z]{2}',required:true})}
       {!settings&&field('category','Type de client',{options:[['business','Entreprise'],['public','Secteur public'],['individual','Particulier']]})}
       {field('vat_number','Numéro de TVA intracommunautaire')}
+      {!settings&&row&&(row.siren!==values.siren||row.country!==values.country||row.category!==values.category)&&
+        <p className="bill-help">L’identité ou le type du client a changé. Vérifie de nouveau son adresse électronique et sa situation fiscale avant d’enregistrer.</p>}
+      {!settings&&<RecipientDirectory entity={entity} customer={values} onSingle={fillSingle} busy={op.busy}/>}
+      {settings&&!correction&&tab==='identity'&&<SeriesDetails key={entity} entity={entity}/>}
     </>)}
     {settings&&section('document','Identité imprimée sur les factures',<InvoiceIdentity value={values.print_identity}
       onProcessing={setUploading} onChange={patch=>set(previous=>({...previous,print_identity:{...previous.print_identity,...patch}}))}/> )}
@@ -73,13 +157,15 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {values.regime!=='training_exempt'&&<details><summary>Formations professionnelles exonérées</summary>{check('training_certificate','Je dispose de l’attestation d’exonération pour la formation professionnelle')}</details>}
     </>)}
     {settings?section('payment','Conditions de règlement par défaut',<>{terms}{field('notices','Autres mentions légales',{multiline:true})}</>):
-      <details className="bill-card"><summary>Règlement et mentions propres à ce client</summary>
-      <p>Les champs laissés vides reprennent les paramètres de l’entreprise.</p><div className="bill-settings-grid">{terms}</div></details>}
+      <details className="bill-card"><summary>Règlement et mentions propres à ce client
+        <small aria-live="polite">{delaySummary} · {customDelay?'Délai du client':'Mes paramètres'}</small></summary>
+      <p>Chaque champ vide reprend la valeur de tes paramètres.</p><div className="bill-settings-grid">{terms}</div></details>}
     {settings?section('delivery','Facturation électronique',<>
       {field('routing_address','Adresse de facturation électronique')}
       {field('reform_group','Catégorie de l’entreprise',{options:[['unknown','À vérifier'],['sme_micro','PME ou microentreprise'],['large_eti','Grande entreprise ou ETI']]})}
       {check('french_services','Mon activité est établie en France métropolitaine et ces opérations relèvent de la TVA française')}
     </>):<details className="bill-card"><summary>Transmission des factures</summary><div className="bill-settings-grid">
+      <RecipientStatus customer={values} editing/>
       {field('routing_address','Adresse de facturation électronique')}
       {check('fiscal_verified','J’ai vérifié la situation fiscale de ce client pour ces opérations')}
       {values.country!=='FR'&&check('foreign_french_vat','Service international relevant de la TVA française, hors autoliquidation et régime particulier')}
@@ -88,7 +174,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     </div></details>}
     {op.feedback}<div className="bill-tools"><button className="bill-primary" disabled={op.busy||uploading}>Enregistrer</button>
     {(!settings||correction)&&<button type="button" onClick={()=>done()}>{correction?'Revenir à la facture':'Annuler'}</button>}</div>
-  </form>{settings&&tab==='payment'&&<BankSettings entity={entity} command={command}/>}</>;
+  </form>{op.verification}{settings&&tab==='delivery'&&<FixtureConnection key={entity} entity={entity} company={row}/>}{settings&&tab==='payment'&&<BankSettings entity={entity} command={command}/>}</>;
 }
 
 export default function Parties({data,entity,command,reload,settings=false,owner,write=true,contactId,customerId}) {
@@ -107,6 +193,8 @@ export default function Parties({data,entity,command,reload,settings=false,owner
   return <><h2>Clients et contacts</h2>{write&&<button className="bill-primary" onClick={()=>setEditing('new')}>Nouveau client</button>}
     {data.directory.filter(c=>!c.customer_id).map(c=><article className="bill-card bill-row" key={c.contact_id}><div><strong>{c.organization_name}</strong><p>{c.email}</p></div>
       {write&&<button onClick={()=>setEditing('contact/'+c.contact_id)}>Compléter la facturation</button>}</article>)}
-    {data.customers.map(c=><article className="bill-card bill-row" key={c.id}><div><strong>{c.legal_name}</strong><p>{c.billing_email||c.address}</p></div>
+    {data.customers.map(c=><article className="bill-card bill-row" key={c.id}><div><strong>{c.legal_name}</strong><p>{c.billing_email||c.address}</p>
+      <small>{delayLabel(c.terms_days??data.settings.terms_days)} · {c.terms_days!=null?'Délai du client':'Mes paramètres'}</small>
+      <RecipientStatus customer={c}/></div>
       {write&&<button onClick={()=>setEditing(c.id)}>Modifier</button>}</article>)}</>;
 }

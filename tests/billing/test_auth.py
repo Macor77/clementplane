@@ -16,7 +16,7 @@ from urllib.error import URLError
 from uuid import uuid4
 
 from psycopg import sql
-from cluster import Cluster
+from cluster import Cluster, set_pilot
 import test_gateway
 
 
@@ -81,6 +81,7 @@ class AuthTest(unittest.TestCase):
             conn.execute("insert into trainers values(%s,%s)",(uuid4(),cls.owner))
             conn.execute("insert into billing.entities values(%s,'trainer','000000001','Atelier MFA','Rue de la recette','À réception')",(cls.entity,))
             conn.execute("insert into billing.memberships values(%s,'trainer',%s,'owner')",(cls.entity,cls.owner))
+            set_pilot(conn,cls.owner)
         cls.start_gateway(os.environ["BILLING_TEST_POSTGREST"],rest_password)
 
     @classmethod

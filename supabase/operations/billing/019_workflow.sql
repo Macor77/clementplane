@@ -68,7 +68,9 @@ begin
  values(p_entity,p_command,p_document,'draft_discarded',auth.uid(),digest,result);
  return result;
 end $$;
+grant create on schema billing to billing_writer;
 alter function billing.discard_draft(uuid,uuid,uuid,integer) owner to billing_writer;
+revoke create on schema billing from billing_writer;
 create function billing_api.discard_draft(p_entity uuid,p_document uuid,p_command uuid,p_revision integer)
 returns jsonb language sql security invoker set search_path='' as $$select billing.discard_draft(p_entity,p_document,p_command,p_revision)$$;
 revoke all on function billing.discard_draft(uuid,uuid,uuid,integer),billing_api.discard_draft(uuid,uuid,uuid,integer) from public,anon,authenticated,service_role;
@@ -79,25 +81,14 @@ begin
 end $$;
 create trigger guard_discarded before update on billing.documents for each row execute function billing.guard_discarded();
 
-create table billing.open_missions(entity_id uuid not null,origin text not null,mission_id uuid not null,document_id uuid not null,
- primary key(entity_id,origin,mission_id),foreign key(entity_id,document_id) references billing.documents(entity_id,id));
-alter table billing.open_missions enable row level security;
-create policy open_mission_read on billing.open_missions for select to authenticated using (billing.permitted(entity_id,false));
-revoke all on billing.open_missions from public,anon,authenticated,service_role;
-grant select on billing.open_missions to authenticated;
-grant select,insert,delete on billing.open_missions to billing_writer;
-create policy open_mission_write on billing.open_missions for all to billing_writer
- using (billing.permitted(entity_id,true)) with check (billing.permitted(entity_id,true));
-insert into billing.open_missions
- select distinct on (d.entity_id,m->>'origin',(m->>'id')::uuid) d.entity_id,m->>'origin',(m->>'id')::uuid,d.id
- from billing.documents d cross join lateral jsonb_array_elements(d.content->'missions') m
- where d.status='draft' and m->>'allocation'='final' order by d.entity_id,m->>'origin',(m->>'id')::uuid,d.id;
+-- Fresh fixture only. Reservation keys are declared with the mission sources in 006.
 create function billing.reserve_draft_missions() returns trigger language plpgsql security invoker set search_path='' as $$
 begin
  delete from billing.open_missions where entity_id=new.entity_id and document_id=new.id;
  if new.discarded_at is null and new.status='draft' then
-   insert into billing.open_missions select new.entity_id,m->>'origin',(m->>'id')::uuid,new.id
-   from jsonb_array_elements(new.content->'missions') m where m->>'allocation'='final' order by m->>'origin',m->>'id';
+   insert into billing.open_missions(source_user,origin,mission_id,entity_id,document_id)
+   select auth.uid(),m->>'origin',(m->>'id')::uuid,new.entity_id,new.id
+   from jsonb_array_elements(new.content->'missions') m where m->>'allocation'='final' order by m->>'origin',(m->>'id')::uuid;
  end if;
  return null;
 exception when unique_violation then raise exception 'BILLING_MISSION_DRAFT_EXISTS';
@@ -106,7 +97,9 @@ revoke all on function billing.reserve_draft_missions(),billing.guard_discarded(
 create trigger reserve_draft_missions after insert or update on billing.documents for each row execute function billing.reserve_draft_missions();
 create function billing_api.draft_for_mission(p_entity uuid,p_origin text,p_mission uuid) returns uuid
 language sql stable security invoker set search_path='' as $$
- select document_id from billing.open_missions where entity_id=p_entity and origin=p_origin and mission_id=p_mission;
+ select om.document_id from billing.open_missions om
+ where om.entity_id=p_entity and om.origin=p_origin and om.mission_id=p_mission
+   and exists (select from billing.sources(p_entity,p_mission) s where s.origin=p_origin);
 $$;
 revoke all on function billing_api.draft_for_mission(uuid,text,uuid) from public,anon,authenticated,service_role;
 grant execute on function billing_api.draft_for_mission(uuid,text,uuid) to authenticated;

@@ -1,6 +1,7 @@
 {
   "git": {
     "deploymentEnabled": {
+      "feature/facturation-releves-serveur-isoles": false,
       "feature/facturation-socle-isole-20261210": false,
       "feature/facturation-formateur-recette": false,
       "feature/facturation-electronique-recette": false,

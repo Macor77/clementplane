@@ -112,3 +112,30 @@ Vérifier concrètement : IDOR (changement d'UUID), liens de téléchargement de
 ## 9. Réalisation technique du 10 décembre 2026
 
 Le schéma candidat, les autorisations et le cycle brouillon/émission fictive se trouvent dans [le socle SQL isolé](../../../supabase/operations/billing/). La [recette et la matrice des permissions](RECETTE_SOCLE.md) précisent les contrôles exécutés, la reprise de numérotation et le passage aux mini-sprints suivants. Le [dossier données et contrats](DONNEES_ET_CONTRATS.md) recense les conditions encore ouvertes. Vincent a validé l'architecture multi-émetteurs pour la poursuite du développement isolé le 10 décembre 2026.
+
+## 10. Accès au pilote privé en recette
+
+### Ouverture progressive · 23 décembre 2026
+
+Le groupe envisagé le 17 décembre se constitue à partir du premier formateur volontaire, jusqu’à cinq participants désignés individuellement par Vincent. La limite technique s’applique aux comptes distincts, indépendamment du nombre d’entreprises. Une suspension individuelle peut réduire ce nombre à tout moment. Le contrôle comporte trois conditions cumulatives.
+
+1. L’environnement doit autoriser la recette locale. Le navigateur et la passerelle doivent être sur la boucle locale.
+2. Le pilote doit être ouvert côté serveur et le compte authentifié doit occuper une place active. La [migration de recette 042](../../../supabase/operations/billing/042_private_pilot.sql) ne préinscrit personne. Sans décision de l’opérateur, tout est fermé.
+3. Le compte doit toujours avoir un profil formateur et une habilitation pour l’entreprise demandée. Les permissions de lecture, modification, propriété et le second facteur existants continuent de s’appliquer.
+
+### Contrôles serveur
+
+- Les cinq numéros de place sont exclusifs et chaque compte ne peut en occuper qu’un. Le profil de l’entreprise ne transmet aucun droit de participation. Supprimer le compte libère sa place.
+- La politique restrictive sur les habilitations s’applique aussi au rôle d’écriture. Les fonctions de mission à privilèges élevés contrôlent également la participation via la fonction commune de permission.
+- La projection de recette `billing_api.pilot_access` renvoie les seules habilitations du formateur connecté, sans répertoire des participants ni numéro de place. Les droits dépendent de la base au moment de la requête. Le navigateur ne mémorise aucune liste sur le poste.
+- L’opérateur de recette est seul habilité à gérer les places et l’interrupteur général. Les interfaces applicatives de facturation ne proposent aucun droit d’administration du pilote.
+
+La [répétition de l’admission individuelle](VALIDATION_ET_BASCULE.md#ajouter-un-formateur-en-cours-de-pilote--23-décembre-2026) permet de préparer une nouvelle entreprise indépendante sans interrompre les lectures des participants déjà admis. Cette opération est limitée à la base de test jetable. Aucun droit d’administration n’est ajouté aux interfaces.
+
+### Révocation et retour arrière
+
+Dans la base jetable, détacher un compte ou désactiver sa place retire le droit dès la prochaine requête. Suspendre le pilote ferme l’accès pour tous sans supprimer les documents, les mouvements, les justificatifs ou les habilitations métier. Toute reprise doit respecter la liste validée. Un fichier déjà téléchargé demeure entre les mains de son détenteur.
+
+La [vérification dans le navigateur](../../../src/billing/usePilotAccess.js) actualise les droits lors du chargement, de l’entrée ou de la sortie du module, du retour au premier plan et de la reconnexion. Elle se répète toutes les 30 secondes au premier plan. La réponse doit correspondre au compte et au profil de la session courante. Une panne, une réponse incohérente ou un délai de six secondes dépassé masque le module. Le retour depuis le cache de navigation impose une nouvelle lecture. Une session hors ligne ou expirée perd également l’affichage.
+
+Cette recette n’active ni la production ni un canal de transmission. Avant une ouverture réelle, vérifier la gestion sécurisée et la traçabilité des attributions par l’opérateur, les accès avec des comptes réels autorisés en préproduction, le comportement sur une application installée et la reprise après incident. Voir les [critères et la décision d’élargissement](VALIDATION_ET_BASCULE.md#pilote-privé-de-facturation).

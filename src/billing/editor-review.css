@@ -1,0 +1,29 @@
+.billing .bill-compose-paper .bill-line{
+  padding:0 clamp(.8rem,2vw,1.15rem) 1rem;margin:1.55rem 0 1rem;
+  border:1px solid #b1c9da;border-top:3px solid #336895;border-radius:12px;
+}
+.billing .bill-compose-paper .bill-line+ .bill-line{margin-top:2rem}
+.billing .bill-line>legend{
+  padding:.28rem .85rem;color:white;background:#22547e;font-size:.92rem;font-weight:650;
+  letter-spacing:.015em;border-radius:7px;line-height:1.6;margin:0 0 .58rem -.15rem;
+}
+.billing .bill-line:focus-within{border-color:#1d609d;box-shadow:0 0 0 2px #1d609d17}
+.billing .bill-line .line-note{border-top:1px solid #deE7ee;margin:.9rem 0 .55rem;padding:.45rem 0 .2rem}
+.billing .bill-line .line-note textarea{resize:vertical;min-height:58px}
+.billing .bill-compose-paper .bill-line .bill-remove-line{font-size:.87rem;font-weight:570;color:#943729;background:#fff;border:1px solid #e6cdc9}
+.billing .bill-line .bill-copied{padding:.5rem .75rem;margin:.5rem 0;font-size:.86rem;background:#edf5fc;border-radius:7px;color:#24567e}
+.billing .bill-date-choice{max-width:100%;margin:.5rem 0 .8rem}
+.billing .bill-date-choice select{width:100%;min-width:0;text-overflow:ellipsis}
+.billing .bill-due small{overflow-wrap:anywhere;line-height:1.4;margin-top:.4rem}
+.billing .bill-due .bill-term-source{font-weight:600;color:#194e46}
+.billing .bill-due button{font-size:.88rem;margin:.25rem 0}
+.billing .bill-edit-heading small{margin-left:auto;font-size:.85rem}
+.billing .bill-lines .bill-line-note{color:#344d64;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.88rem}
+.billing .bill-paper .bill-draft-notice{display:inline-block;background:#f1f5fa;color:#2b506c;padding:.48rem .7rem;border-radius:.45rem;font-size:.9rem}
+.billing .bill-confirm-actions{border-top:1px solid #d5e0e9;padding-top:1rem}
+@media(max-width:600px){
+  .billing .bill-edit-heading{gap:.15rem}
+  .billing .bill-edit-heading small{margin:0 0 .55rem}
+  .billing .bill-line .bill-grid{grid-template-columns:1fr}
+  .billing .bill-confirm-actions .bill-primary{width:100%;font-size:1rem}
+}

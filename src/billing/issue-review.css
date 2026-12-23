@@ -1,0 +1,37 @@
+html:has(.bill-issue-dialog[open]) {overflow:hidden}
+.bill-issue-dialog {
+  box-sizing:border-box;width:min(32rem,calc(100vw - 1.5rem));max-width:none;
+  max-height:calc(100vh - 2rem);max-height:calc(100dvh - 2rem);padding:0;
+  border:0;border-radius:16px;background:white;color:#192f45;
+  box-shadow:0 20px 70px #11263e38;overscroll-behavior:contain;
+  overflow-wrap:anywhere;line-height:1.45;font-variant-numeric:tabular-nums;
+  --issue-pad:clamp(1rem,4vw,1.5rem);
+}
+.bill-issue-dialog::backdrop {background:#0d243db5}
+.bill-issue-body {padding:var(--issue-pad) var(--issue-pad) 1rem}
+.bill-issue-heading {display:flex;align-items:flex-start;justify-content:space-between;gap:.45rem}
+.bill-issue-step {font-size:.77rem;letter-spacing:.035em;font-weight:650;color:#1757a4}
+.billing .bill-issue-heading h2 {margin:.2rem 0 0;font-size:clamp(1.22rem,4.7vw,1.5rem);letter-spacing:-.025em;line-height:1.2}
+.billing .bill-issue-close {display:grid;place-items:center;min-width:44px;padding:0;border:0;color:#425d76}
+.billing .bill-issue-close:hover {background:#eff4fa}
+.bill-issue-summary {margin:1rem 0;padding:1rem;background:#f2f6fb;border:1px solid #dce5ef;border-radius:11px}
+.bill-issue-client {display:grid;gap:.15rem;color:#486079;font-size:.86rem}
+.bill-issue-client strong {color:#192f45;font-size:1.06rem}
+.bill-issue-client b {color:#243f5c;font-weight:600}
+.bill-issue-summary dl {margin:.8rem 0 0;border-top:1px solid #d5e0eb;padding-top:.45rem;font-size:.91rem}
+.bill-issue-summary dl>div {display:flex;align-items:baseline;justify-content:space-between;gap:.15rem .65rem;flex-wrap:wrap;padding-top:.35rem}
+.bill-issue-summary dd {margin:0 0 0 auto;font-weight:620}
+.bill-issue-summary .bill-issue-total {padding-top:.55rem;font-weight:700;color:#104b91;font-size:1.04rem}
+.bill-issue-total dd {font-size:1.18rem;font-weight:700}
+.bill-issue-body p {font-size:.91rem;margin:0;color:#465f70}
+.bill-issue-body p+p {margin-top:.65rem;font-weight:600;color:#1b3d5f}
+.bill-issue-actions {
+  display:flex;flex-wrap:wrap;gap:.65rem;justify-content:flex-end;
+  padding:1rem var(--issue-pad);border-top:1px solid #e0e8ef;background:white
+}
+.billing .bill-issue-actions button {max-width:100%;font-size:.92rem;padding:.6rem .8rem}
+@media (max-width:510px) {
+  .bill-issue-actions {gap:.45rem;padding-block:.85rem}
+  .billing .bill-issue-actions button {width:100%}
+  .bill-issue-summary {padding:.8rem}
+}

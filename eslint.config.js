@@ -27,6 +27,11 @@ export default defineConfig([
     },
   },
   {
+    // buildDemo inlines this fragment inside pilot_demo.html, without a module loader.
+    files: ['tests/billing/pilot_tracking.js'],
+    languageOptions: { sourceType: 'script' },
+  },
+  {
     files: [
       '**/*.config.js',
       'tests/**/*.js',

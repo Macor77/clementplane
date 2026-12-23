@@ -40,10 +40,10 @@ function watch(){
   inspect();
 }
 
-export async function connect(chrome=false){
+export async function connect(chrome=false,protectInitially=false){
   const ws=await openPage(chrome);
   const waiting=new Map();
-  let seq=0,restricted=false,leak=false,unexpected=false,external=false,dialogs=0;
+  let seq=0,restricted=protectInitially,leak=false,unexpected=false,external=false,dialogs=0;
   const counts={access:0,invoices:0,logins:0,logouts:0,visits:0,html:0,scripts:0,errors:0};
   await new Promise((ok,fail)=>{
     ws.onopen=ok;

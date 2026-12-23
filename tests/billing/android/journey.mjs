@@ -10,7 +10,7 @@ const days='input[aria-label="Délai de règlement (jours)"]';
 const content='.billing,.bill-paper,a[href^="/formateur/facturation"]';
 const ensure=(ok,label)=>{if(!ok)throw new Error(label);};
 
-export async function journey({evaluate,control,home,resume,back,sleep,wake,protect,log,counts,tap,reconnect}){
+export async function journey({evaluate,control,home,resume,back,sleep,wake,protect,log,counts,tap,reconnect,downloads}){
   const wait=async(label,fn,arg)=>{
     const limit=Date.now()+30000;
     do{
@@ -229,7 +229,7 @@ export async function journey({evaluate,control,home,resume,back,sleep,wake,prot
   log('Après la coupure, lien protégé hors session et facture retrouvée après connexion');
   await navigate(origin+'/formateur/facturation/parametres');
   await click('Règlement','.bill-sections button');
-  await exportJourney({evaluate,wait,click,log,invoice:new URL(invoice)});
+  await exportJourney({evaluate,wait,click,log,invoice:new URL(invoice),downloads});
   await cachesClean();
   await signOut(true);
   log('Sessions fermées et caches contrôlés après export');

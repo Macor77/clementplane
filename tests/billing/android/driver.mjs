@@ -3,6 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import {journey} from './journey.mjs';
 import {connect} from './cdp.mjs';
+import {monitorDownloads} from './downloads.mjs';
 
 const serial='emulator-5554';
 const chrome=process.argv[2]==='chrome';
@@ -44,10 +45,14 @@ function control(action){
     process.stdout.write(action+'\n');
   });
 }
-async function run(){
-  ensure(process.env.CP_ANDROID_LAB==='temporary'&&shell('getprop','ro.kernel.qemu')==='1'&&
-    shell('getprop','ro.build.version.sdk')===(chrome?'36':'35'),'Émulateur temporaire requis');
-  network(true);
+// Endpoint is intentionally rejected by the server. An HTTP response proves connectivity.
+const probe=evaluate=>evaluate(async()=>{
+  try{return (await fetch('/__lab/probe',{cache:'no-store',signal:AbortSignal.timeout(3500)})).status;}
+  catch{return 0;}
+});
+
+// Launch the installed browser, never a packaged copy of Clementplane.
+async function withBrowser(cold,exercise){
   await key('WAKEUP');
   shell('wm','dismiss-keyguard');
   if(chrome){
@@ -56,18 +61,19 @@ async function run(){
     shell('am','start','-W','-a','android.intent.action.VIEW','-d','http://127.0.0.1:4279/connexion',
       '-n','com.android.chrome/com.google.android.apps.chrome.Main');
     await delay(1200);
+    if(cold)for(let i=0;i<30&&!sockets().length;i++)await delay(400);
     console.error('État Android · Chrome',foreground(),'points de connexion',sockets().length);
   }else await resume();
   const pid=shell('pidof',app);
   ensure(/^\d+$/.test(pid),'Activité Android absente');
   adb('forward','tcp:9237','localabstract:'+(chrome?(sockets()[0]||'chrome_devtools_remote'):'webview_devtools_remote_'+pid));
-  const cdp=await connect(chrome).catch(error=>{
+  const cdp=await connect(chrome,cold).catch(error=>{
     console.error('État Android · application',foreground(),'points de connexion',sockets().length);
     const logs=adb('logcat','-t','400','-v','brief','AndroidRuntime:E','chromium:E','ActivityTaskManager:W','*:S');
     console.error('État Android · erreurs système',logs.match(/\b(?:[\w.]+(?:Exception|Error)|FATAL|ANR)\b/g)?.slice(-5)||[]);
     throw error;
   });
-  const {evaluate,protect,counts}=cdp;
+  const {evaluate,counts}=cdp;
   try{
     if(chrome){
       // Navigate from inside the tab with a fresh request and no external referrer.
@@ -85,7 +91,24 @@ async function run(){
     const info=await evaluate(()=>[navigator.userAgent,innerWidth,navigator.maxTouchPoints]);
     ensure(/Android 1[0-9]/.test(info[0])&&/; wv\)/.test(info[0])!==chrome&&
       info[1]>280&&info[1]<=600&&info[2]>0,'Écran mobile Android attendu');
-    log('Moteur '+info[0].match(/Chrome\/(\d+)/)?.[1]+', largeur '+info[1]+' px et entrée tactile');
+    if(!cold)log('Moteur '+info[0].match(/Chrome\/(\d+)/)?.[1]+', largeur '+info[1]+' px et entrée tactile');
+    await exercise(cdp,pid);
+    cdp.verify();
+  }finally{
+    cdp.close();
+    adb('forward','--remove','tcp:9237');
+    shell('am','force-stop',app);
+  }
+}
+
+async function run(){
+  ensure(process.env.CP_ANDROID_LAB==='temporary'&&shell('getprop','ro.kernel.qemu')==='1'&&
+    shell('getprop','ro.build.version.sdk')===(chrome?'36':'35'),'Émulateur temporaire requis');
+  network(true);
+  const downloads=chrome?monitorDownloads(shell):null;
+  let previous;
+  await withBrowser(false,async(cdp,pid)=>{
+    const {evaluate,protect,counts}=cdp;
     const tap=async selector=>{
       const position=await evaluate(s=>{
         const box=document.querySelector(s).getBoundingClientRect();
@@ -115,21 +138,16 @@ async function run(){
       return false;
     };
     const reconnect=async()=>{
-      // Endpoint is intentionally rejected by the server. An HTTP response proves connectivity.
-      const probe=()=>evaluate(async()=>{
-        try{return (await fetch('/__lab/probe',{cache:'no-store',signal:AbortSignal.timeout(3500)})).status;}
-        catch{return 0;}
-      });
-      ensure(await probe()===403,'Adresse de contrôle indisponible');
+      ensure(await probe(evaluate)===403,'Adresse de contrôle indisponible');
       network(false);
-      ensure(await probe()===0,'La coupure du relais n’est pas observée');
+      ensure(await probe(evaluate)===0,'La coupure du relais n’est pas observée');
       network(true);
-      ensure(await probe()===403,'Le relais ne répond plus');
+      ensure(await probe(evaluate)===403,'Le relais ne répond plus');
       cdp.verify();
       log('Rupture puis rétablissement du lien avec le serveur local');
     };
     const {returned}=await journey({
-      evaluate,control,resume,log,protect,counts,reconnect,
+      evaluate,control,resume,log,protect,counts,reconnect,downloads,
       home:()=>key('HOME'),back,tap,sleep:()=>key('SLEEP'),
       wake:async()=>{await key('WAKEUP');shell('wm','dismiss-keyguard');await delay(500);},
     });
@@ -137,11 +155,37 @@ async function run(){
       'Réponses des services d’authentification ou de facturation manquantes');
     cdp.verify();
     ensure(returned,'Agenda absent après Retour Android');
-  }finally{
-    cdp.close();
-    adb('forward','--remove','tcp:9237');
-    shell('am','force-stop',app);
+    const declared=await evaluate(async()=>{
+      const link=document.querySelector('link[rel="manifest"]')?.href;
+      if(link!==location.origin+'/manifest.webmanifest')return false;
+      const manifest=await (await fetch(link)).json();
+      return manifest.start_url==='/connexion'&&manifest.scope==='/'&&manifest.display==='standalone'&&
+        manifest.short_name==='CP Essai'&&manifest.name==='Clementplane · Essai local';
+    });
+    ensure(declared,'Point de départ de l’application incorrect');
+    previous={pid,time:await evaluate(()=>performance.timeOrigin)};
+  });
+  if(downloads){
+    downloads.clear();
+    log('Fichier toujours identique après déconnexion et arrêt de Chrome, puis supprimé du téléphone virtuel');
   }
+  network(false);
+  await withBrowser(true,async({evaluate,counts},pid)=>{
+    ensure(pid!==previous.pid,'Processus du navigateur non renouvelé');
+    ensure(await probe(evaluate)===0,'Relais encore actif au redémarrage');
+    ensure(await evaluate(before=>{
+      const nav=performance.getEntriesByType('navigation')[0];
+      return performance.timeOrigin!==before&&location.pathname==='/connexion'&&
+        navigator.serviceWorker.controller?.scriptURL===location.origin+'/sw.js'&&nav?.workerStart>0&&
+        !Object.keys(localStorage).some(k=>/^sb-.*-auth-token$/.test(k))&&
+        !document.querySelector('.billing,.bill-paper,a[href^="/formateur/facturation"]')&&
+        !/QA-0001|PRIVATE_FIXTURE_ONLY/.test(document.body.textContent);
+    },previous.time),'Reprise hors ligne incorrecte');
+    ensure(counts.logins===0&&counts.invoices===0,'Lecture financière au redémarrage');
+    network(true);
+    ensure(await probe(evaluate)===403,'Serveur non retrouvé après le redémarrage');
+    log('Démarrage à froid sans serveur, connexion disponible depuis le cache sans session ni facture');
+  });
 }
 
 try{await run();}

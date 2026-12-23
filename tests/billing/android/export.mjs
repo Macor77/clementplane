@@ -1,9 +1,9 @@
 import {decodeSeed,fixtureCode} from '../fixture_totp.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 
-// Check the actual in-memory JSON. WebView has no Android Downloads integration.
+// Check the actual in-memory JSON. Chrome also saves it to Android Downloads.
 // No identity, QR code, enrollment key or file ever goes to a test log.
-export async function exportJourney({evaluate,wait,click,log,invoice}){
+export async function exportJourney({evaluate,wait,click,log,invoice,downloads}){
   const assert=(ok,label)=>{if(!ok)throw new Error(label);};
   const action='Exporter les données de l’entreprise';
   const field='.bill-verification input[autocomplete="one-time-code"]';
@@ -13,15 +13,17 @@ export async function exportJourney({evaluate,wait,click,log,invoice}){
     input.dispatchEvent(new Event('input',{bubbles:true}));
   },[field,code]);
   await evaluate(([entity,id])=>{
-    const state={files:0,correct:false};
+    const state={files:0,correct:false,digest:null};
     const original=URL.createObjectURL;
     URL.createObjectURL=function(value){
       const url=original.call(URL,value);
       if(value instanceof Blob && value.type.startsWith('application/json')){
         state.files++;
-        void value.text().then(text=>{
+        void value.text().then(async text=>{
           const data=JSON.parse(text);
           const doc=data.documents?.[0];
+          const bytes=await crypto.subtle.digest('SHA-256',await value.arrayBuffer());
+          state.digest=Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
           state.correct=data.format==='clementplane-billing-fixture-v1'&&data.entity?.id===entity&&
             data.documents?.length===1&&doc?.id===id&&doc.status==='issued'&&
             doc.snapshot?.number==='QA-0001'&&doc.snapshot?.amounts?.gross===480&&
@@ -34,6 +36,7 @@ export async function exportJourney({evaluate,wait,click,log,invoice}){
     window.__cpReset=()=>{URL.createObjectURL=original;delete window.__cpExport;delete window.__cpReset;};
   },[invoice.searchParams.get('emetteur'),invoice.searchParams.get('piece')]);
   try{
+    downloads?.empty();
     await click(action);
     await wait('Second facteur non demandé',()=>!!document.querySelector('.bill-verification'));
     assert(await evaluate(()=>window.__cpExport.files===0),'Export prématuré');
@@ -63,10 +66,15 @@ export async function exportJourney({evaluate,wait,click,log,invoice}){
         document.querySelector('.bill-export')?.textContent.includes('Identité vérifiée'));
     }finally{seed.fill(0);}
     assert(await evaluate(()=>window.__cpExport.files===0),'Export sans demande explicite');
+    downloads?.empty();
     log('Code incorrect refusé et second facteur vérifié sans export automatique');
     await click(action);
     await wait('Dossier généré différent de la facture consultée',()=>window.__cpExport.correct);
     assert(await evaluate(()=>window.__cpExport.files===1),'Plusieurs fichiers produits');
     log('Un seul dossier en mémoire, une seule facture et une archive conformes à QA-0001');
+    if(downloads){
+      await downloads.check(await evaluate(()=>window.__cpExport.digest));
+      log('Chrome a enregistré dans Téléchargements un seul fichier identique au dossier vérifié');
+    }
   }finally{await evaluate(()=>window.__cpReset?.());}
 }

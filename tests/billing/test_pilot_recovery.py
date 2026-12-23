@@ -113,7 +113,7 @@ class PilotRecoveryTest(PilotLedger, unittest.TestCase):
         with ExitStack() as signup:
             self.enrollment = _auth(signup, self.pg, auth_password, jwt, signup=True)
             self.prepare_owner(5)
-        plans.append(ContinuityPlan(self.plans[4], (), "QA-0001"))
+        plans.append(ContinuityPlan(self.plans[4], (), "QA-0001", (), ()))
         self.verify_suspension(plans)
         with ExitStack() as stack:
             self.connect_group(stack, jwt, auth_password, rest_password, ())

@@ -135,14 +135,26 @@ class PilotLedger:
         # This write to the export log is outside the read-only review.
         opening = self.plans[slot - 1]
         with self.pg.connect(role="authenticated", user=self.seats[slot - 1].account) as conn:
-            bundle = conn.execute("select billing_api.export_entity(%s)", (opening.entity,)).fetchone()[0]
+            # Derive the reference from the one owner export, never by
+            # querying the live tables again or decoding numbers as floats.
+            bundle, drafts, actions = conn.execute("""
+                with src as materialized (select billing_api.export_entity(%s) as bundle)
+                select bundle,
+                       array(select encode(sha256(convert_to(d::text,'UTF8')),'hex')
+                             from jsonb_array_elements(bundle->'documents') as docs(d)
+                             where d->>'status'='draft' order by (d->>'id')::uuid),
+                       array(select encode(sha256(convert_to(a::text,'UTF8')),'hex')
+                             from jsonb_array_elements(bundle->'actions') as history(a)
+                             order by (a->>'id')::uuid)
+                from src
+            """, (opening.entity,)).fetchone()
         hashes = verify_export(bundle, opening.entity)
         digests = bundle["recovery_index"]["archives"]
         issued = [d for d in bundle["documents"] if d["status"] == "issued"]
         lines = tuple(ArchiveLine(UUID(d["id"]), d["number"], digests[d["id"]],
                                   hashes.get(("pdf_copies", d["id"], None)))
                       for d in sorted(issued, key=lambda row: (len(row["number"]), row["number"])))
-        return ContinuityPlan(opening, lines, expected_next)
+        return ContinuityPlan(opening, lines, expected_next, tuple(drafts), tuple(actions))
 
     def start_four(self):
         for slot in range(1, 5):
@@ -161,6 +173,83 @@ class PilotContinuityTest(PilotLedger, unittest.TestCase):
         pg.start()
         pg.install()
         self.initialize_pilot(pg)
+
+    def test_reopening_requires_complete_drafts_and_action_history(self):
+        self.start_four()
+        plans = [self.record_inventory(i, "QA-0002") for i in range(1, 5)]
+        self.set_control(False)
+        self.set_seats(False, 1, 2, 3, 4)
+        first, second = plans[:2]
+
+        def check(plan):
+            return check_continuity(self.pg, self.seats, [plan, *plans[1:]])
+
+        self.assertTrue(check(first)["ready"])
+        self.assertEqual((len(first.draft_digests), len(first.action_digests)), (1, 1))
+        # A changed amount with the same action, issuer and document IDs.
+        # Only alter the expected row, leaving append-only history untouched.
+        with self.pg.connect() as conn:
+            conn.execute("set local time zone 'UTC'")
+            changed, = conn.execute("""
+                select encode(sha256(convert_to(jsonb_set(to_jsonb(a),'{data,amount}',
+                       '11'::jsonb)::text,'UTF8')),'hex')
+                from billing.actions a where a.entity_id=%s and a.id=%s
+            """, (first.entity, self.payment)).fetchone()
+        for field, value, reason in (
+            ("draft_digests", None, "invalid_inventory"),
+            ("action_digests", None, "invalid_inventory"),
+            ("draft_digests", ("bad",), "invalid_inventory"),
+            ("action_digests", first.action_digests * 2, "invalid_inventory"),
+            ("draft_digests", (), "draft_mismatch"),
+            ("action_digests", (), "actions_mismatch"),
+            ("draft_digests", second.draft_digests, "draft_mismatch"),
+            ("action_digests", second.action_digests, "actions_mismatch"),
+            ("action_digests", (changed,), "actions_mismatch"),
+        ):
+            with self.subTest(field=field, reason=reason):
+                result = check(replace(first, **{field: value}))
+                self.assertFalse(result["ready"])
+                self.assertEqual(result["issues"], [reason + ":1"])
+                self.assertEqual(result["summary"]["verified_series"], 3)
+                for private in (str(first.entity), str(self.draft), str(self.payment), changed,
+                                *first.draft_digests, *first.action_digests, "Complément"):
+                    self.assertNotIn(private, json.dumps(result, ensure_ascii=False))
+
+        # Model a restored draft whose label changed without any change to
+        # the count, the issued documents, or their numbering.
+        with self.pg.connect() as conn:
+            self.assertEqual(conn.execute("""
+                update billing.documents set content=jsonb_set(content,'{lines,0,label}',
+                    to_jsonb('Libellé modifié'::text))
+                where entity_id=%s and id=%s and status='draft'
+            """, (first.entity, self.draft)).rowcount, 1)
+        self.assertEqual(check(first)["issues"], ["draft_mismatch:1"])
+        result = check(replace(first, action_digests=(changed,)))
+        self.assertEqual(result["issues"], ["draft_mismatch:1", "actions_mismatch:1"])
+        self.assertNotIn("Libellé", json.dumps(result, ensure_ascii=False))
+        with self.pg.connect() as conn:
+            self.assertEqual(conn.execute("select count(*) from billing.export_log").fetchone(), (4,))
+            self.assertEqual(conn.execute("select count(*) from billing.pilot_seats where enabled").fetchone(), (0,))
+            self.assertEqual(conn.execute("select enabled from billing.pilot_control").fetchall(), [(False,)])
+
+    def test_reopening_rejects_a_payment_added_since_export(self):
+        self.start_four()
+        plans = [self.record_inventory(i, "QA-0002") for i in range(1, 5)]
+        # Even a legitimate second payment makes the old reference stale.
+        account = self.seats[2].account
+        with self.pg.connect(role="authenticated", user=account) as conn:
+            data = {"amount": "5", "method": "transfer", "date": str(self.day), "expected_remaining": 330}
+            conn.execute("select billing_api.record_action(%s,%s,%s,'payment',%s)",
+                         (plans[2].entity, self.invoice, uuid4(), Jsonb(data)))
+        updated = self.record_inventory(3, "QA-0002")
+        self.assertEqual(len(updated.action_digests), 2)
+        self.set_control(False)
+        self.set_seats(False, 1, 2, 3, 4)
+        result = check_continuity(self.pg, self.seats, plans)
+        self.assertFalse(result["ready"])
+        self.assertEqual(result["issues"], ["actions_mismatch:3"])
+        plans[2] = updated
+        self.assertTrue(check_continuity(self.pg, self.seats, plans)["ready"])
 
     def test_reopening_keeps_original_pdfs_bound_to_the_issuer_and_snapshot(self):
         self.start_four()
@@ -229,7 +318,7 @@ class PilotContinuityTest(PilotLedger, unittest.TestCase):
         self.prepare_owner(5)
         self.assertTrue(check_roster(self.pg, self.seats)["ready"])
         self.assertEqual(check_continuity(self.pg, self.seats, plans)["issues"], ["missing_plan:5"])
-        plans.append(ContinuityPlan(self.plans[4], (), "QA-0001"))
+        plans.append(ContinuityPlan(self.plans[4], (), "QA-0001", (), ()))
         result = check_continuity(self.pg, self.seats[::-1], plans[::-1])
         self.assertTrue(result["ready"], result["issues"])
         self.assertEqual(result["summary"]["verified_series"], 5)

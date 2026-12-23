@@ -15,8 +15,12 @@ Le [parcours](../../../tests/billing/android/journey.mjs) combine des actions An
 | Sam, hors pilote | Vérifier le refus de l’ancienne entrée d’historique puis du lien direct. Tester séparément la touche Retour du système. Surveiller les apparitions transitoires et les lectures financières. |
 | Export | Refuser le premier essai sans second facteur et le code erroné. Après validation, attendre une demande explicite et comparer le fichier en mémoire à la pièce consultée. |
 | Connexion | Couper la redirection du serveur local et vérifier sa reprise. Ouvrir le lien sans session, puis retrouver la facture après identification du titulaire. |
+| Téléchargements sous Chrome | Vérifier que le dossier de test est vide avant la demande autorisée. Comparer le fichier unique à l’export en mémoire, contrôler de nouveau son empreinte après déconnexion et arrêt du navigateur, puis retirer uniquement cette copie identifiée. |
+| Redémarrage hors ligne | Après déconnexion, vérifier le manifeste de recette, arrêter le processus du navigateur et couper le relais. Dans un nouveau processus, retrouver l’écran de connexion depuis le cache sans session ni facture, puis vérifier le rétablissement du relais. |
 
-Ne pas additionner ces résultats aux tests de Chromium sur ordinateur. Le [contrôle de l’export](../../../tests/billing/android/export.mjs) lit le fichier généré en mémoire. L’écriture dans le dossier Téléchargements du téléphone, l’installation de l’application depuis Chrome, les particularités des constructeurs et les notifications réelles restent distinctes. Aucun identifiant, code de vérification ou QR code ne doit apparaître dans les journaux.
+Ne pas additionner ces résultats aux tests de Chromium sur ordinateur. Le [contrôle de l’export](../../../tests/billing/android/export.mjs) lit le fichier généré en mémoire dans les deux moteurs. Seul Chrome passe par le [dossier Téléchargements](../../../tests/billing/android/downloads.mjs) de l’émulateur. Ni le fichier, ni son empreinte, ni les écrans, identifiants, codes ou QR codes ne doivent être joints aux journaux. La suppression du fichier est propre à cette recette. Une déconnexion ne supprime pas les copies que le formateur a téléchargées.
+
+Le redémarrage se fait à l’adresse de lancement du manifeste de test. L’écran de connexion disponible hors ligne ne permet pas de se connecter sans serveur. L’installation depuis Chrome, le lancement depuis une icône, les particularités des constructeurs et les notifications réelles restent des vérifications distinctes.
 
 ## Essai complémentaire sur un appareil dédié
 

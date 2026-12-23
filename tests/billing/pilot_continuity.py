@@ -26,6 +26,10 @@ class ContinuityPlan:
     opening: SeriesPlan
     archives: tuple[ArchiveLine, ...]  # ordered by issuance, last approved number at the end
     expected_next: str
+    # Full exported rows ordered by UUID. An explicit empty tuple is required
+    # for an empty collection, even for the new fifth issuer.
+    draft_digests: tuple[str, ...] | None = None
+    action_digests: tuple[str, ...] | None = None
 
     @property
     def entity(self):
@@ -34,6 +38,27 @@ class ContinuityPlan:
 
 def _digest(value):
     return type(value) is str and re.fullmatch(r"[a-f0-9]{64}", value) is not None
+
+
+def _ledger_issues(conn, plan):
+    # Match the owner's export (prepare_export) without running that RPC or
+    # retrieving customer content. Hash PostgreSQL's JSONB directly to preserve
+    # amounts, decimal scale, and the original association with issuer and item.
+    conn.execute("set local time zone 'UTC'")
+    drafts, actions = conn.execute("""
+        select array(select encode(sha256(convert_to(to_jsonb(d)::text,'UTF8')),'hex')
+                     from billing.documents d
+                     where d.entity_id=%s and d.status='draft' and d.discarded_at is null
+                     order by d.id),
+               array(select encode(sha256(convert_to(to_jsonb(a)::text,'UTF8')),'hex')
+                     from billing.actions a where a.entity_id=%s order by a.id)
+    """, (plan.entity, plan.entity)).fetchone()
+    issues = []
+    if tuple(drafts) != plan.draft_digests:
+        issues.append("draft_mismatch")
+    if tuple(actions) != plan.action_digests:
+        issues.append("actions_mismatch")
+    return issues
 
 
 def _verify(conn, today, plan):
@@ -49,6 +74,10 @@ def _verify(conn, today, plan):
 
     if type(plan.archives) is not tuple or type(plan.expected_next) is not str:
         return ["invalid_inventory"]
+    for collection in (plan.draft_digests, plan.action_digests):
+        if (type(collection) is not tuple or not all(_digest(value) for value in collection)
+                or len(set(collection)) != len(collection)):
+            return ["invalid_inventory"]
     last = first + len(plan.archives)
     if last >= 999_999_999_999_999:
         return ["series_exhausted"]
@@ -128,7 +157,7 @@ def _verify(conn, today, plan):
         return ["external_conflict"]
     if plan.expected_next != upcoming or upcoming != start.prefix + str(last + 1).zfill(start.min_digits):
         return ["next_mismatch"]
-    return []
+    return _ledger_issues(conn, plan)
 
 
 def check_continuity(cluster, approved, plans):

@@ -10,7 +10,7 @@ const days='input[aria-label="Délai de règlement (jours)"]';
 const content='.billing,.bill-paper,a[href^="/formateur/facturation"]';
 const ensure=(ok,label)=>{if(!ok)throw new Error(label);};
 
-export async function journey({evaluate,control,home,resume,back,sleep,wake,protect,log,counts}){
+export async function journey({evaluate,control,home,resume,back,sleep,wake,protect,log,counts,tap}){
   const wait=async(label,fn,arg)=>{
     const limit=Date.now()+30000;
     do{
@@ -190,9 +190,21 @@ export async function journey({evaluate,control,home,resume,back,sleep,wake,prot
   await noAccess();
   await cachesClean();
   log('Lien direct de la facture refusé à Sam et cache sans pièce privée');
-  await navigate(origin+'/formateur/parametres');
-  await wait('Paramètres de Sam absents',()=>location.pathname==='/formateur/parametres'&&
-    !!document.querySelector('nav.tn-bottom'));
+  // Populate Android history through trusted touches on actual bottom-menu links.
+  // Script-directed navigation may be skipped by the browser's physical Back key.
+  for(const path of ['propositions','planning','parametres']){
+    const selector=mobile+'[href="/formateur/'+path+'"]';
+    await wait('Lien du menu indisponible',s=>{
+      const el=document.querySelector(s),box=el?.getBoundingClientRect();
+      return box?.width>0&&box?.height>0&&el.contains(document.elementFromPoint(
+        box.left+box.width/2,box.top+box.height/2));
+    },selector);
+    await tap(selector);
+    await wait('Changement de rubrique non observé',p=>location.pathname==='/formateur/'+p,path);
+    await noAccess();
+  }
+  await wait('Vue des paramètres indisponible',()=>[...document.querySelectorAll('button')]
+    .some(el=>el.getClientRects().length&&el.textContent.trim()==='Se déconnecter'));
   await noAccess();
   await back();
   await agenda();

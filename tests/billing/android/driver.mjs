@@ -18,7 +18,8 @@ function adb(...args){
 const shell=(...args)=>adb('shell',...args);
 const key=async code=>{shell('input','keyevent','KEYCODE_'+code);await delay(400);};
 const resume=async()=>{
-  if(chrome)shell('am','start','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p',app);
+  if(chrome)shell('am','start','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER',
+    '-n','com.android.chrome/com.google.android.apps.chrome.Main');
   else shell('am','start','-W','-n',app+'/.MainActivity');
   await delay(350);
 };
@@ -40,12 +41,17 @@ async function run(){
   network(true);
   await key('WAKEUP');
   shell('wm','dismiss-keyguard');
-  if(chrome)shell('am','start','-W','-a','android.intent.action.VIEW','-d','http://127.0.0.1:4279/connexion','-p',app);
+  if(chrome)shell('am','start','-W','-a','android.intent.action.VIEW','-d','http://127.0.0.1:4279/connexion',
+    '-n','com.android.chrome/com.google.android.apps.chrome.Main');
   else await resume();
   const pid=shell('pidof',app);
   ensure(/^\d+$/.test(pid),'Activité Android absente');
   adb('forward','tcp:9237',chrome?'localabstract:chrome_devtools_remote':'localabstract:webview_devtools_remote_'+pid);
-  const cdp=await connect();
+  const cdp=await connect(chrome).catch(error=>{
+    const activity=shell('dumpsys','activity','activities').split('\n').find(line=>/mResumedActivity|topResumedActivity/.test(line))||'';
+    console.error('État Android · navigateur actif',activity.includes(app),'première ouverture',/FirstRun|Welcome/.test(activity));
+    throw error;
+  });
   const {evaluate,protect,counts}=cdp;
   try{
     for(let i=0;i<60&&!await evaluate(()=>!!document.querySelector('form.auth-form'));i++)await delay(220);
@@ -53,9 +59,29 @@ async function run(){
     ensure(/Android 1[0-9]/.test(info[0])&&/; wv\)/.test(info[0])!==chrome&&
       info[1]>280&&info[1]<=600&&info[2]>0,'Écran mobile Android attendu');
     log('Moteur '+info[0].match(/Chrome\/(\d+)/)?.[1]+', largeur '+info[1]+' px et entrée tactile');
+    const tap=async selector=>{
+      const position=await evaluate(s=>{
+        const box=document.querySelector(s).getBoundingClientRect();
+        return {x:box.left+box.width/2,y:box.top+box.height/2};
+      },selector);
+      await cdp.call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[position]});
+      await delay(80);
+      await cdp.call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await delay(350);
+    };
+    const back=async()=>{
+      await delay(650);
+      await key('BACK');
+      await delay(1000);
+      const state=await evaluate(()=>[
+        document.hidden,document.hasFocus(),navigation.currentEntry.index,
+        ['planning','propositions','parametres'].find(p=>location.pathname==='/formateur/'+p)||'autre'
+      ]);
+      console.error('Retour · visibilité, focus, index, rubrique',!state[0],...state.slice(1));
+    };
     await journey({
       evaluate,control,resume,log,protect,counts,
-      home:()=>key('HOME'),back:()=>key('BACK'),sleep:()=>key('SLEEP'),
+      home:()=>key('HOME'),back,tap,sleep:()=>key('SLEEP'),
       wake:async()=>{await key('WAKEUP');shell('wm','dismiss-keyguard');await delay(500);},
     });
     ensure(counts.logins>=2&&counts.logouts>=2&&counts.invoices>=1&&counts.access>=2,

@@ -3,14 +3,23 @@ import {setTimeout as delay} from 'node:timers/promises';
 const local='http://127.0.0.1:4279';
 const endpoint='http://127.0.0.1:9237';
 
-async function openPage(){
+async function openPage(chrome){
+  let observed='socket indisponible';
   for(let i=0;i<100;i++){
     try{
+      if(chrome&&i===22){
+        // Chrome may start on a blank tab even when launched with an ACTION_VIEW.
+        await fetch(endpoint+'/json/new?'+encodeURIComponent(local+'/connexion'),{
+          method:'PUT',signal:AbortSignal.timeout(3000),
+        });
+      }
       const data=await fetch(endpoint+'/json/list',{signal:AbortSignal.timeout(1500)});
       const list=await data.json();
-      const page=list.find(p=>p.type==='page'&&p.url===local+'/connexion');
-      if(page?.webSocketDebuggerUrl){
-        const path=new URL(page.webSocketDebuggerUrl).pathname;
+      observed='onglets '+list.length;
+      const page=list.find(p=>p.url===local+'/connexion'&&p.type!=='service_worker');
+      if(page){
+        observed='page trouvée sans accès au moteur';
+        const path=page.webSocketDebuggerUrl?new URL(page.webSocketDebuggerUrl).pathname:'/devtools/page/'+page.id;
         if(/^\/devtools\/page\/[a-zA-Z0-9._-]+$/.test(path)){
           return new WebSocket('ws://127.0.0.1:9237'+path);
         }
@@ -18,7 +27,7 @@ async function openPage(){
     }catch{ /* The WebView is still starting. */ }
     await delay(350);
   }
-  throw new Error('Page locale Android introuvable');
+  throw new Error('Page locale Android introuvable · '+observed);
 }
 
 function watch(){
@@ -35,8 +44,8 @@ function watch(){
   inspect();
 }
 
-export async function connect(){
-  const ws=await openPage();
+export async function connect(chrome=false){
+  const ws=await openPage(chrome);
   const waiting=new Map();
   let seq=0,restricted=false,leak=false,unexpected=false,external=false,dialogs=0;
   const counts={access:0,invoices:0,logins:0,logouts:0,visits:0};

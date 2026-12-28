@@ -1,6 +1,7 @@
 -- No pre-existing person, invitation or organization is itself a billing mandate.
 alter table trainer_billing.pilot_control add column lookup_enabled boolean not null default false;
 alter table trainer_billing.setup_requests
+  add column self_series_account bytea,
   add column verified_siren text,
   add column verified_until timestamptz,
   add column verified_account bytea,
@@ -231,7 +232,10 @@ begin
     update trainer_billing.entities set settings=jsonb_build_object('print_identity',request.registry_identity)
       where id=issuer and revision=0 and settings='{}';
   end if;
-  update trainer_billing.pilot_seats set admission_revision=p_revision where slot=p_slot and user_id=p_account;
+  update trainer_billing.pilot_seats set admission_revision=p_revision,
+    self_series_account=request.self_series_account,
+    self_series_issuer=case when request.self_series_account is not null then issuer end
+    where slot=p_slot and user_id=p_account;
   update trainer_billing.access_notices set status='cancelled',finished_at=now()
     where user_id=p_account and revision=p_revision and status='pending';
   return issuer;

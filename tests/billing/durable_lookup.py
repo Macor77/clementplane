@@ -133,7 +133,17 @@ def check(pg):
 
         with conn.transaction(force_rollback=True):
             authorize()
-            _check(submit(search())["state"] == "activated", "First submission requires a second visit")
+            sql("select trainer_billing.allow_self_series(1,%s,%s,true)", (user, trainer))
+            created = submit(search())
+            _check(created["state"] == "activated", "First submission requires a second visit")
+            state, = sql("select public.trainer_billing_series('status',%s)",
+                         (Jsonb({"p_entity": created["entity_id"]}),)).fetchone()
+            _check(state.get("can_activate") and state["setup_issues"] and not state.get("live"),
+                   "Missing owner setup or premature live access")
+            sql("set local role service_role")
+            notice, = sql("select public.trainer_billing_notice('take','{}')").fetchone()
+            _check(notice["outcome"] == "approved" and notice["reason_code"] == "self_series",
+                   "Incorrect activation instructions")
 
         # An existing declaration with a typo must be correctable without a second invitation.
         old = pending(dict(claim, address="1 rue du Tset, 75001 Paris"))

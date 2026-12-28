@@ -15,6 +15,11 @@ alter table trainer_billing.setup_requests
       or (review_state='refused' and reason_code in ('authority','duplicate','ineligible') and review_note is null))));
 alter table trainer_billing.pilot_seats add column admission_revision uuid, add column first_activation timestamptz;
 
+alter table trainer_billing.pilot_seats
+  add column self_series_account bytea,
+  add column self_series_issuer uuid references trainer_billing.entities(id),
+  add constraint scoped_activation check ((self_series_account is null)=(self_series_issuer is null));
+
 -- Never store a recipient, address, SIREN, free text or provider body in the outbox.
 create table trainer_billing.access_notices (
   id uuid primary key default gen_random_uuid(),
@@ -224,9 +229,20 @@ begin
         and u.deleted_at is null and (u.banned_until is null or u.banned_until<=now())
         and not exists(select from public.trainers x where x.user_id=u.id and x.id<>t.id);
     if job.outcome='approved' then
-      if not exists(select from trainer_billing.pilot_seats s join trainer_billing.memberships m using(user_id)
-          where s.user_id=job.user_id and s.trainer_id=job.trainer_id and s.enabled
-            and s.admission_revision=job.revision and m.permission='owner') then destination:=null; end if;
+      -- Select the activation message only for a currently eligible account.
+      -- A generic access message must not promise a new series on a locked issuer.
+      select case when s.self_series_issuer=m.entity_id
+          and s.self_series_account=sha256(convert_to(lower(destination),'UTF8'))
+          and not exists(select from trainer_billing.memberships x
+            where x.user_id=s.user_id and x.entity_id<>m.entity_id)
+          and not exists(select from trainer_billing.series_plans p where p.entity_id=m.entity_id
+            and (p.approved_at is not null or p.submitted_by<>s.user_id))
+          and not exists(select from trainer_billing.live_issuers l where l.entity_id=m.entity_id)
+        then 'self_series' end into reason
+        from trainer_billing.pilot_seats s join trainer_billing.memberships m using(user_id)
+        where s.user_id=job.user_id and s.trainer_id=job.trainer_id and s.enabled
+          and s.admission_revision=job.revision and m.permission='owner';
+      if not found then destination:=null; end if;
     else
       select r.reason_code into reason from trainer_billing.setup_requests r
         where r.user_id=job.user_id and r.trainer_id=job.trainer_id and r.revision=job.revision

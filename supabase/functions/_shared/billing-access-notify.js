@@ -23,12 +23,23 @@ function message({ outcome, reason_code: reason }) {
       'Vous pouvez ensuite ouvrir l’accès, demander une correction ou expliquer le motif du refus.',
     ],
   };
+  if (outcome === 'approved' && reason === 'self_series') return {
+    subject: 'Active ta facturation dans Clementplane',
+    lines: [
+      'Ton accès est validé. Tu peux maintenant configurer ta facturation en toute autonomie.',
+      'Dans les paramètres, complète les informations de ton entreprise et tes conditions de paiement. Enregistre-les, puis ouvre « Préparer la numérotation ».',
+      'Si tu as déjà facturé, indique le dernier numéro utilisé et sa date d’émission. Sinon, choisis « Première facture de mon entreprise ».',
+      'Clementplane calcule le prochain numéro. Vérifie-le, puis confirme pour activer la facturation.',
+      'Dès l’activation, utilise uniquement Clementplane pour les nouvelles factures et les avoirs de cette série.',
+    ],
+    action: 'Configurer ma facturation',
+    target: link + '/parametres',
+  };
   if (outcome === 'approved' && reason === null) return {
-    subject: 'Tu peux préparer tes factures dans Clementplane',
+    subject: 'Ton espace de facturation Clementplane est ouvert',
     lines: [
       'Ton accès est validé. Dans la rubrique Factures, tu peux ajouter tes clients, définir tes conditions de paiement et enregistrer tes brouillons.',
-      'Pour le moment, continue à émettre tes factures avec ton outil habituel.',
-      'Avant ta première facture sur Clementplane, nous vérifierons ensemble le prochain numéro à utiliser pour éviter les doublons.',
+      'En haut de la page, tu peux vérifier si l’émission est active pour ton entreprise.',
     ],
     action: 'Ouvrir mon espace de facturation',
   };
@@ -60,19 +71,19 @@ function prepare(job) {
       (job.reason_code !== null && typeof job.reason_code !== 'string')) return null;
   const content = message(job);
   if (!content) return null;
-  const { subject, lines, action } = content;
+  const { subject, lines, action, target = link } = content;
   const intro = [job.outcome === 'review' ? 'Bonjour à l’équipe Clementplane,' : 'Bonjour,', ...lines];
   const end = action ? ['Besoin d’aide ? Écris-nous à ' + sender.email + '.', 'L’équipe Clementplane'] : [];
   const paragraphs = items => items.map(line => '<p>' + line + '</p>').join('');
   const button = action
-    ? `<p><a style="display:inline-block;background:#175bbc;color:white;padding:12px 18px;border-radius:8px;text-decoration:none" href="${link}">${action}</a></p>`
+    ? `<p><a style="display:inline-block;background:#175bbc;color:white;padding:12px 18px;border-radius:8px;text-decoration:none" href="${target}">${action}</a></p>`
     : '';
   return {
     sender,
     ...(action ? { replyTo: sender } : {}),
     to: [{ email: recipient }],
     subject,
-    textContent: [...intro, ...(action ? [action + ' · ' + link] : []), ...end].join('\n\n'),
+    textContent: [...intro, ...(action ? [action + ' · ' + target] : []), ...end].join('\n\n'),
     htmlContent: '<div lang="fr" style="max-width:580px;font:16px/1.5 Arial,sans-serif;color:#142e45">' +
       paragraphs(intro) + button + paragraphs(end) + '</div>',
   };

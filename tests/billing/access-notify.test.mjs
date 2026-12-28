@@ -77,7 +77,7 @@ test('Idle worker never sends, regardless of body',async()=>{
 
 test('Validated access, three corrections and three refusals have safe text and HTML',async()=>{
   for(const [outcome,reason_code,expected] of [
-    ['approved',null,/brouillons/],['correction','address',/adresse/],
+    ['approved',null,/brouillons/],['approved','self_series',/Préparer la numérotation/],['correction','address',/adresse/],
     ['correction','legal_name',/dénomination/],['correction','siren',/SIREN/],
     ['refused','authority',/facturer au nom/],['refused','duplicate',/rattachement/],
     ['refused','ineligible',/conditions/],
@@ -90,7 +90,8 @@ test('Validated access, three corrections and three refusals have safe text and 
     assert.deepEqual(mail.to,[{email:base.recipient}]);
     assert.deepEqual(mail.sender,sender);
     assert.deepEqual(mail.replyTo,sender);
-    assert.match(mail.subject,outcome==='refused'?/refusée/:outcome==='correction'?/correction/:/préparer tes factures/);
+    assert.match(mail.subject,outcome==='refused'?/refusée/:outcome==='correction'?/correction/:
+      reason_code==='self_series'?/Active ta facturation/:/espace de facturation/);
     for(const content of [mail.htmlContent,mail.textContent]){
       assert.match(content,expected);
       assert.equal(content.split(link).length,2);
@@ -103,11 +104,19 @@ test('Validated access, three corrections and three refusals have safe text and 
         assert.match(content,/Renvoyer ma demande/);
         assert.match(content,/Tu conserves la même demande/);
       }else if(outcome==='approved'){
-        assert.match(content,/clients/);
         assert.match(content,/conditions de paiement/);
         assert.match(content,/Ton accès est validé/);
-        assert.match(content,/émettre tes factures avec ton outil habituel/);
-        assert.match(content,/ensemble le prochain numéro à utiliser pour éviter les doublons/);
+        assert.doesNotMatch(content,/outil habituel|logiciel habituel|vérifierons ensemble|validation distincte/i);
+        if(reason_code==='self_series'){
+          assert.ok(content.includes(link+'/parametres'));
+          assert.match(content,/dernier numéro utilisé et sa date/);
+          assert.match(content,/Première facture de mon entreprise/);
+          assert.match(content,/Clementplane calcule le prochain numéro/);
+          assert.match(content,/Dès l’activation, utilise uniquement Clementplane/);
+        }else{
+          assert.match(content,/clients/);
+          assert.doesNotMatch(content,/active ta facturation|numérotation|uniquement Clementplane/i);
+        }
       }else{
         assert.match(content,/réexamen/);
         assert.doesNotMatch(content,/autre entreprise|déjà enregistrée/);

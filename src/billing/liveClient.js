@@ -5,7 +5,7 @@ import {checkBillingAction} from './useBillingSignal';
 const problems={
   BILLING_ACCESS_DENIED:'Ton accès à cette entreprise a changé. Rouvre ton espace de facturation.',
   BILLING_ISSUE_DISABLED:'Émission indisponible pour cette entreprise.',
-  BILLING_SERIES_REQUIRED:'Fais valider ta numérotation dans les paramètres de facturation.',
+  BILLING_SERIES_REQUIRED:'Configure ta numérotation dans les paramètres de facturation.',
   BILLING_REVISION_CONFLICT:'Ce brouillon a changé. Rouvre-le avant de poursuivre.',
   BILLING_BUYER_CHANGED:'Relis les coordonnées du client et enregistre à nouveau le brouillon.',
   BILLING_CREDIT_UNAVAILABLE:'Vérifie le solde de cette facture et ses avoirs avant de poursuivre.',

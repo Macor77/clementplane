@@ -58,13 +58,14 @@ export async function journey({evaluate,control,home,resume,back,sleep,wake,prot
     await click('Essayer avec '+name);
     await agenda();
     await checkSession(name);
-    await wait('Menu du profil',([selector,label])=>[...document.querySelectorAll(selector)]
-      .some(link=>link.textContent.trim()===label),[mobile,name==='Alex'?'Factures':'Paramètres']);
+    await wait('Menu du profil',([selector,path])=>[...document.querySelectorAll(selector)]
+      .some(link=>link.textContent.trim()==='Factures'&&link.getAttribute('href')===path),
+      [mobile,name==='Alex'?'/formateur/facturation':'/formateur/factures']);
     await evaluate(()=>[...document.querySelectorAll('.tn-tour-offer button')].find(b=>b.textContent.trim()==='Passer')?.click());
   };
-  const signOut=async pilot=>{
-    if(pilot)await click('Profil',mobile);
-    await click('Paramètres',pilot?'nav[aria-label="Rubriques Mon profil"] a':mobile);
+  const signOut=async()=>{
+    await click('Profil',mobile);
+    await click('Paramètres','nav[aria-label="Rubriques Mon profil"] a');
     await click('Se déconnecter');
     await login();
     await checkSession(null);
@@ -157,11 +158,11 @@ export async function journey({evaluate,control,home,resume,back,sleep,wake,prot
   await checkSession('Alex');
   log('Droit rétabli, même facture retrouvée');
 
-  await signOut(true);
+  await signOut();
   await protect(true);
   await signIn('Sam');
   await noAccess();
-  log('Session d’Alex fermée, Sam connecté sans menu financier');
+  log('Session d’Alex fermée, Sam connecté avec le lien vers l’annonce');
   // Test the exact saved entry even when Android skips intermediate SPA
   // entries without a user gesture. Test the hardware Back action separately.
   const indices=await evaluate(url=>{
@@ -187,7 +188,7 @@ export async function journey({evaluate,control,home,resume,back,sleep,wake,prot
   log('Lien direct de la facture refusé à Sam et cache sans pièce privée');
   // Populate Android history through trusted touches on actual bottom-menu links.
   // Script-directed navigation may be skipped by the browser's physical Back key.
-  for(const path of ['propositions','planning','parametres']){
+  for(const path of ['propositions','planning','factures']){
     const selector=mobile+'[href="/formateur/'+path+'"]';
     await wait('Lien du menu indisponible',s=>{
       const el=document.querySelector(s),box=el?.getBoundingClientRect();
@@ -198,8 +199,11 @@ export async function journey({evaluate,control,home,resume,back,sleep,wake,prot
     await wait('Changement de rubrique non observé',p=>location.pathname==='/formateur/'+p,path);
     await noAccess();
   }
-  await wait('Vue des paramètres indisponible',()=>[...document.querySelectorAll('button')]
-    .some(el=>el.getClientRects().length&&el.textContent.trim()==='Se déconnecter'));
+  await wait('Annonce indisponible',()=>[...document.querySelectorAll('h1')]
+    .some(el=>el.getClientRects().length&&el.textContent.trim()==='Factures')&&
+    document.body.innerText.includes('Fonctionnalité en cours de développement')&&
+    [...document.querySelectorAll('a[href="/formateur/planning"]')]
+      .some(el=>el.getClientRects().length&&el.textContent.trim()==='Retour à mon agenda'));
   await noAccess();
   const returned=await back();
   if(returned)await agenda();
@@ -207,7 +211,7 @@ export async function journey({evaluate,control,home,resume,back,sleep,wake,prot
   await noAccess();
   if(returned)log('Touche Retour du système Android, agenda de Sam sans donnée financière');
   else console.error('Retour · destination attendue absente, contrôle de l’export séparé');
-  await signOut(false);
+  await signOut();
   await reconnect();
   // Request the link without a session. Only the authenticated owner should
   // be able to resume reading the document after the connection comes back.
@@ -226,7 +230,7 @@ export async function journey({evaluate,control,home,resume,back,sleep,wake,prot
   await click('Règlement','.bill-sections button');
   await exportJourney({evaluate,wait,click,log,invoice:new URL(invoice),downloads});
   await cachesClean();
-  await signOut(true);
+  await signOut();
   log('Sessions fermées et caches contrôlés après export');
   return {returned,invoice};
 }

@@ -1,0 +1,49 @@
+.bill-opening {scroll-margin-top:5rem;overflow-wrap:anywhere}
+.bill-opening summary {cursor:pointer;font-weight:650;line-height:1.55}
+.bill-opening .bill-fields {margin:0}
+.bill-opening .bill-fields legend {font-weight:600;padding:0}
+.bill-opening .bill-check,.bill-series-options label {cursor:pointer}
+.bill-series-options {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));
+  gap:.65rem;
+  margin:.8rem 0;
+}
+.bill-series-options label {
+  display:flex;
+  align-items:center;
+  gap:.5rem;
+  padding:.65rem;
+  min-height:44px;
+  border:1px solid #acbfce;
+  border-radius:.6rem;
+}
+.bill-series-options label:has(:checked) {background:#e8f4fa;border-color:#155470}
+.bill-opening :is(input[type=radio],input[type=checkbox]) {width:1.15rem;height:1.15rem;flex:none;accent-color:#155470}
+.bill-opening .bill-help {margin:.55rem 0 .85rem}
+.bill-series-opening {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));
+  gap:.75rem;
+  background:#e9f7ef;
+  color:#15563e;
+  padding:1rem;
+  margin:1rem 0;
+  border-inline-start:.25rem solid #248056;
+  border-radius:.6rem;
+}
+.bill-series-opening dt {font-size:.92em}
+.bill-series-opening dd {margin:.25rem 0 0;font-weight:700;font-size:1.25rem;font-variant-numeric:tabular-nums}
+.bill-series-confirm h3 {scroll-margin-top:5rem}
+@media (max-width:480px) {
+  .bill-opening {padding:.8rem}
+  .bill-opening .bill-tools button,.bill-opening button[type=submit] {width:100%}
+}
+.bill-series-scope {padding:.8rem 1rem;margin:1rem 0;background:#f3f7fa;border-radius:.6rem}
+.bill-series-scope p {margin:0 0 .6rem;color:#364f60;font-size:.95rem}
+.bill-opening .bill-check {font-weight:550}
+.bill-opening .bill-series-rule {margin-top:1rem}
+.bill-opening .bill-series-rule .bill-series-options {grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
+.bill-opening .bill-field select {max-width:100%;min-width:0}
+.bill-opening .bill-series-opening + .bill-help {margin-top:-.45rem}
+.bill-opening .bill-year-warning {padding:.7rem;border-radius:.5rem;background:#fff3dc;color:#744116}

@@ -33,6 +33,6 @@ export default function GoogleCalendarInvitation(){
    <Link className="button button--primary" to="/formateur/parametres#google-agenda">Connecter Google Agenda</Link>
    <button type="button" className="button button--soft" onClick={dismiss}>Plus tard</button>
   </div>
-  <p>Vous pourrez retrouver ce choix dans Paramètres → Google Agenda.</p>
+  <p>Vous pourrez retrouver ce choix dans Mon profil → Paramètres → Google Agenda.</p>
  </section>;
 }

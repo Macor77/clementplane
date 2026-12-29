@@ -90,6 +90,7 @@ export async function testSessions({browser,base,api,gateway,owner,other,operato
     await expect(page).toHaveURL(base+'/formateur/planning');
     await expect(page.locator('.trainer-app')).toBeVisible();
     await expect(page.locator('.billing,a[href^="/formateur/facturation"]')).toHaveCount(0);
+    await expect(page.locator('.tn-bottom a[href="/formateur/factures"]')).toHaveText('Factures');
     await expect(page.locator('body')).not.toContainText(/TEST-1|Atelier fictif|Brouillon privé/);
   };
   async function interruptExport(interrupt){

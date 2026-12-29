@@ -1,0 +1,66 @@
+.bill-setup-modal {
+  box-sizing:border-box;
+  width:min(27rem,calc(100% - 2rem));
+  max-height:calc(100% - 2rem);
+  max-height:calc(100dvh - 2rem);
+  margin:auto;
+  padding:clamp(1rem,5vw,1.6rem);
+  overflow:auto;
+  overscroll-behavior:contain;
+  background:white;
+  color:#192f45;
+  line-height:1.45;
+  border:0;
+  border-radius:1rem;
+  box-shadow:0 12px 50px #08283d33;
+}
+.bill-setup-modal::backdrop {background:#0d243c99}
+.bill-setup-modal svg {display:block}
+.billing .bill-setup-modal h2 {margin:.8rem 0 .45rem;font-size:1.45rem;line-height:1.2}
+.bill-setup-modal button {width:100%;margin-top:.6rem}
+.bill-setup-modal p,.bill-setup-note p {margin:.5rem 0}
+.bill-setup-note {
+  padding:1rem;
+  color:#183e5b;
+  background:#e9f4fa;
+  border-inline-start:.25rem solid #216693;
+  border-radius:.6rem;
+  overflow-wrap:anywhere;
+  scroll-margin-top:1rem;
+}
+.bill-setup-note p:last-child {margin-bottom:0}
+.bill-setup-fix {color:#753d09;background:#fff3dd;border-color:#a85c13}
+.bill-setup-message {white-space:pre-line;font-weight:600}
+.billing .bill-setup-form [aria-invalid=true] {border:2px solid #a85c13}
+.bill-setup-refused {color:#7b2924;background:#fff0eb;border-color:#952e23}
+.billing .bill-setup-form small {overflow-wrap:anywhere}
+@media(max-width:480px){.billing .bill-setup-form button {width:100%}}
+@media(max-height:500px){
+  .bill-setup-modal svg {display:none}
+  .billing .bill-setup-modal h2 {margin-top:0;font-size:1.2rem}
+}
+.bill-setup-form .bill-setup-search {margin:.3rem 0 .7rem}
+.bill-setup-match {
+  margin:.9rem 0;
+  padding:.85rem 1rem;
+  color:#114d45;
+  background:#e9f8f2;
+  border-inline-start:.25rem solid #218566;
+  border-radius:.6rem;
+  overflow-wrap:anywhere;
+}
+.bill-setup-match dl {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  column-gap:.6rem;
+  row-gap:.2rem;
+  margin:.45rem 0;
+  font-size:.94rem;
+}
+.billing .bill-setup-form small[hidden] {display:none}
+.bill-setup-match dd {margin:0;font-weight:600}
+.bill-setup-match p {margin:.5rem 0 0}
+@media(max-width:365px) {
+  .bill-setup-match dl {grid-template-columns:1fr;row-gap:0}
+  .bill-setup-match dd+dt {margin-top:.3rem}
+}

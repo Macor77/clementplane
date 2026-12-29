@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Navigate,useLocation,useNavigate } from 'react-router-dom';
+import { Link,Navigate,useLocation,useNavigate } from 'react-router-dom';
 import { commandClient,rows,rpc,workspace } from './client';
 import { durablePilot } from './config';
 import { Field } from './forms';
@@ -20,16 +20,17 @@ import IssuerPicker from './IssuerPicker';
 import EnrollmentForm from './EnrollmentForm';
 import IssuedDetail from './IssuedDetail';
 
-function PrivateHeader({live,isList}){
+function PrivateHeader({live,isList,settingsPath}){
   return <header className="inv-page-header">
     {!isList&&<h1>Facturation</h1>}
-    {live?<p><strong>Pilote privé · Émission réelle</strong> · Après confirmation, transmets la pièce toi-même. Aucun envoi automatique.</p>:
+    {live?<p><strong>Pilote privé · Émission réelle</strong> · Utilise uniquement Clementplane pour cette série. Après confirmation, transmets la pièce toi-même. Aucun envoi automatique.</p>:
       <p><strong>Pilote privé · Brouillons</strong> · Tes saisies sont conservées après enregistrement. Aucun document n’est envoyé.</p>}
+    {!live&&isList&&settingsPath&&<p><Link to={settingsPath}>Configurer ma facturation</Link> · Entreprise, règlement et numérotation</p>}
     <details className="bill-help">
       <summary>Que devient mon brouillon ?</summary>
       <p>Il reste rattaché à ton entreprise, même si ton accès au pilote est suspendu.
         {live?' Un numéro définitif lui sera attribué uniquement à l’émission.':
-          ' Aucun numéro n’est attribué. Continue d’émettre tes factures dans ton logiciel habituel.'}</p>
+          ' Aucun numéro n’est attribué à un brouillon.'}</p>
       <p>Utilise uniquement les coordonnées professionnelles utiles à la facturation.
         Évite les données sur les stagiaires, les informations médicales et les coordonnées bancaires dans les champs libres.</p>
       <p>Pour une demande d’accès, de correction ou d’effacement, écris à <a href="mailto:contact@clementplane.fr">contact@clementplane.fr</a>.</p>
@@ -99,7 +100,7 @@ function Workspace({entity,permission,multiple}) {
     navigate('/formateur/facturation?'+new URLSearchParams({emetteur:entity,emission:id}));
   }
   return <>
-    {durablePilot&&<PrivateHeader live={live} isList={!piece&&!issued&&tab==='factures'}/>}
+    {durablePilot&&<PrivateHeader live={live} settingsPath={owner&&'/formateur/facturation/parametres'+companyQuery} isList={!piece&&!issued&&tab==='factures'}/>}
     {renderWorkspace()}
   </>;
   function renderWorkspace(){

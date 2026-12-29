@@ -68,6 +68,17 @@ for (const width of [390,1440]) test('cinq rubriques et actions · ' + width, as
   await page.getByRole('button',{name:'Refuser',exact:true}).click();
   await expect(banner).toHaveCount(0);
   await nav.getByRole('link',{name:'Agenda'}).click();
+  const invoices = nav.getByRole('link').last();
+  await expect(invoices).toHaveText(width === 390 ? 'Factures' : 'Facturation');
+  await expect(invoices).toHaveAttribute('href','/formateur/factures');
+  await invoices.click();
+  await expect(invoices).toHaveAttribute('aria-current','page');
+  await expect(page.getByRole('heading',{name:'Fonctionnalité en cours de développement'})).toBeVisible();
+  await expect(page.locator('.billing,.tn-tabs,.tn-fab,a[href^="/formateur/facturation"]')).toHaveCount(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('link',{name:'Retour à mon agenda'}).click();
+  await expect(page).toHaveURL(/\/formateur\/planning$/);
+  await expect(nav.getByRole('link',{name:'Agenda'})).toHaveAttribute('aria-current','page');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 test('espace vide, parcours en cinq étapes et relecture depuis les paramètres', async ({page}) => {
@@ -76,12 +87,14 @@ test('espace vide, parcours en cinq étapes et relecture depuis les paramètres'
   await expect(page.locator('.tn-banner,.tn-actions,.tn-count')).toHaveCount(0);
   await page.getByRole('button',{name:'Découvrir',exact:true}).click();
   const tour=page.getByRole('region',{name:'Parcours de découverte'});
-  for(const [index,name] of ['Agenda','Missions','Mes OF','Mon profil','Paramètres'].entries()){
+  for(const [index,name] of ['Agenda','Missions','Mes OF','Mon profil','Facturation'].entries()){
     await expect(tour.getByRole('heading',{name,exact:true})).toBeVisible();
+    if (name === 'Mon profil') await expect(tour).toContainText('Paramètres');
     await expect(tour).toContainText('Étape '+(index+1)+' sur 5');
     await tour.getByRole('button',{name:index===4?'Terminer':'Suivant'}).click();
   }
   await page.reload();await expect(page.locator('.tn-tour-offer')).toHaveCount(0);
+  await page.getByRole('link',{name:/^(Mon profil|Profil)$/}).click();
   await page.getByRole('link',{name:'Paramètres',exact:true}).click();
   await expect(page.getByText('Version V1.9.0')).toBeVisible();
   await page.getByRole('button',{name:'Découvrir Clementplane'}).click();

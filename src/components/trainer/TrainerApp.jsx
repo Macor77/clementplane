@@ -27,6 +27,7 @@ import { TrainerWorkspace } from '../../context/TrainerWorkspace';
 import { sessionIdentity } from '../../utils/trainerNavigation';
 import { ActionSummary, ProposalBanner, QuickAdd, TrainerMenu, TrainerTabs } from './TrainerNavigation';
 import TrainerDiscovery from './TrainerDiscovery';
+import TrainerInvoices from './TrainerInvoices';
 import TrainerDraftGuard from './TrainerDraftGuard';
 import '../../styles/trainerNavigation.css';
 
@@ -169,6 +170,9 @@ function TrainerShell() {
         <TrainerTabs setup={setup} />
         <GoogleCalendarInvitation />
         <Routes>
+          <Route path="/formateur/factures" element={
+            <TrainerInvoices checking={paused || pilot === undefined} hasAccess={Boolean(pilot || enrollment)} />
+          } />
           {billingEnabled && <Route path="/formateur/facturation/*" element={
             <PilotScreen scope={enrollment ? 'enrollment' : pilot} paused={paused} denied={<Navigate replace to="/formateur/planning" />}>
               <Suspense fallback={<span role="status">Chargement…</span>}>

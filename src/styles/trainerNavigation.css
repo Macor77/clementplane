@@ -12,7 +12,21 @@
 .tn-count { display:inline-grid; place-items:center; min-width:1.55em; height:1.55em; padding:0 .35em; border-radius:1em; background:#ffdfaa; color:#623506; font-weight:760; font-size:.78em; font-variant-numeric:tabular-nums; }
 .tn-menu .tn-count { margin-left:auto; }
 .tn-bottom,.tn-fab,.tn-mobile-brand { display:none; }
-.tn-tabs,.tn-banner,.tn-actions,.tn-tour,.tn-tour-offer { max-width:1100px; margin:0 auto 14px; }
+.tn-tabs,.tn-banner,.tn-actions,.tn-tour,.tn-tour-offer,.tn-invoices { max-width:1100px; margin:0 auto 14px; }
+.tn-invoices-notice {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+  padding:clamp(28px,6vw,68px) clamp(16px,4vw,36px);
+  background:white;
+  border:1px solid var(--tn-border);
+  border-radius:14px;
+}
+.tn-invoices-notice h2 { margin:20px 0 0; font-size:clamp(1.2rem,2.1vw,1.55rem); line-height:1.28; text-wrap:balance; }
+.tn-invoices-notice p { margin:12px 0 24px; max-width:56ch; line-height:1.6; color:#425974; text-wrap:pretty; }
+.tn-invoices-notice a { display:inline-flex; align-items:center; min-height:44px; padding:9px 18px; border-radius:9px; color:white; background:var(--tn-blue); font-weight:650; text-decoration:none; }
+.tn-invoices-notice a:hover { background:#123f78; }
 .tn-tabs { display:flex; flex-wrap:wrap; gap:2px; padding:3px; border-bottom:1px solid var(--tn-border); }
 .tn-tabs a,.tn-actions a { display:inline-flex; align-items:center; gap:6px; min-height:42px; padding:6px 12px; color:#38506a; text-decoration:none; font-weight:650; font-size:.91rem; }
 .tn-tabs a[aria-current] { color:#174f92; box-shadow:inset 0 -3px #2466a9; background:#ecf3fa; }

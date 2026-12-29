@@ -74,7 +74,7 @@ function endpointProblem({siren,routing_address:address}){
   return '';
 }
 
-export function PartyForm({row,settings,entity,command,reload,done,defaults,initialName,contact,correction}) {
+export function PartyForm({row,settings,entity,command,reload,done,defaults,initialName,contact,correction,onDirty}) {
   const [values,set]=useState(()=>({
     ...(settings?{print_identity:row?.print_identity||{}}:{contacts:row?.contacts||[]}),
     id:row?.id||crypto.randomUUID(),revision:row?.revision||0,name:row?.legal_name||contact?.organization_name||initialName||'',address:row?.address||'',
@@ -91,6 +91,11 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
   const routingError=endpointProblem(values);
   const [tab,setTab]=useState(correction?.tab||(!durablePilot&&settings&&location.hash==='#transmission'?'delivery':'identity')),[uploading,setUploading]=useState(false),op=useOperation(settings&&'Vérifie tes paramètres puis clique sur « Enregistrer ».');
   const form=useRef(null);
+  const changes=useRef(0);
+  function edited(){
+    changes.current+=1;
+    onDirty?.(true);
+  }
   const addressEdited=useRef(false);
   const fillSingle=useCallback((siren,address)=>{
     if(addressEdited.current)return;
@@ -100,6 +105,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
   useEffect(()=>{if(correction)focusBillingField(form.current,correction);},[correction]);
   function changeField(key,input){
     const value=normalizeIdentifier(key,input);
+    if(values[key]!==value)edited();
     const differentBuyer=!settings&&['siren','category','country'].includes(key)&&values[key]!==value;
     if(differentBuyer)addressEdited.current=false;
     if(key==='routing_address')addressEdited.current=true;
@@ -109,7 +115,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
   const field=(key,label,props={})=><Field data-field={key} label={label} value={values[key]}
     onChange={v=>changeField(key,v)} {...props}/>;
   const check=(key,label)=><label className="bill-check"><input data-field={key} type="checkbox" checked={values[key]}
-    onChange={e=>set(previous=>({...previous,[key]:e.target.checked}))}/>{label}</label>;
+    onChange={e=>{edited();const checked=e.target.checked;set(previous=>({...previous,[key]:checked}));}}/>{label}</label>;
   const panels=[['identity','Identité'],['document',durablePilot?'Mentions':'Facture et logo'],['tax','TVA'],['payment','Règlement']];
   if(!durablePilot)panels.push(['delivery','Transmission']);
   function section(id,title,contents) {
@@ -152,10 +158,13 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       return;
     }
     op.run(async()=>{
+      const version=changes.current;
       const payload=!settings&&!customTerms?{...values,terms:''}:values;
       if(!durablePilot&&contact)await command('save_contact_customer',{p_entity:entity,p_contact:contact.contact_id,p_data:payload});
       else await command('record_action',{p_entity:entity,p_document:null,p_kind:settings?'settings':'customer',p_data:payload});
-      formSaved(node);if(settings)set(previous=>({...previous,revision:(Number(values.revision)+1)}));await reload();done({id:values.id,terms_days:values.days===''?null:Number(values.days)});
+      formSaved(node);if(settings)set(previous=>({...previous,revision:(Number(values.revision)+1)}));await reload();
+      if(version===changes.current)onDirty?.(false);
+      done({id:values.id,terms_days:values.days===''?null:Number(values.days)});
     },'Informations enregistrées.');}}>
     <h2>{settings?'Paramètres de facturation':row?'Modifier le client':'Nouveau client'}</h2>
     {correction&&<p className="bill-help">Après l’enregistrement, tu retrouveras ta facture en cours de saisie.</p>}
@@ -186,7 +195,7 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {!durablePilot&&settings&&!correction&&tab==='identity'&&<SeriesDetails key={entity} entity={entity}/>}
     </>)}
     {settings&&section('document',durablePilot?'Mentions de l’entreprise':'Identité imprimée sur les factures',<InvoiceIdentity value={values.print_identity}
-      onProcessing={setUploading} onChange={patch=>set(previous=>({...previous,print_identity:{...previous.print_identity,...patch}}))}/> )}
+      onProcessing={setUploading} onChange={patch=>{edited();set(previous=>({...previous,print_identity:{...previous.print_identity,...patch}}));}}/> )}
     {!settings&&<CustomerContacts contacts={values.contacts} onChange={contacts=>set(v=>({...v,contacts}))}/>}
     {settings&&section('tax','Situation au regard de la TVA',<>
       {field('regime','Régime de TVA proposé',{options:Object.entries(regimes)})}
@@ -217,10 +226,11 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
 }
 
 export default function Parties({data,entity,command,reload,settings=false,owner,write=true,contactId,customerId}) {
+  const [settingsDirty,setSettingsDirty]=useState(false);
   const [editing,setEditing]=useState(null),[linkedChoice,setLinkedChoice]=useState('');
   const context=editing??(contactId?'contact/'+contactId:customerId||'');
-  if(settings)return owner?<><PartyForm row={data.settings} settings entity={entity} command={command} reload={reload} done={()=>{}}/>
-    {durablePilot&&<SeriesSetup key={entity} entity={entity} company={data.settings} live={data.live===true}/>}</>:
+  if(settings)return owner?<><PartyForm row={data.settings} onDirty={setSettingsDirty} settings entity={entity} command={command} reload={reload} done={()=>{}}/>
+    {durablePilot&&<SeriesSetup key={entity+'/'+data.settings.revision} entity={entity} reload={reload} settingsDirty={settingsDirty} company={data.settings} live={data.live===true}/>}</>:
     <section className="bill-card"><h3>{data.settings.legal_name}</h3><p>{data.settings.address}</p></section>;
   const contact=!durablePilot&&context.startsWith('contact/')?data.directory.find(c=>c.contact_id===context.slice(8)):null;
   if(context.startsWith('contact/')&&!contact)return <p>Ce contact est indisponible pour cet émetteur.</p>;

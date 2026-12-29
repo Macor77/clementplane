@@ -8,8 +8,8 @@ const steps = [
   ['agenda','Agenda','Retrouve tes interventions et tes disponibilités. Touche une journée pour voir son détail ou y ajouter une mission.'],
   ['missions','Missions','Réponds aux propositions des organismes, complète tes bilans et suis ton chiffre d’affaires réalisé.'],
   ['of','Mes OF','Retrouve tes contacts et choisis avec qui partager tes documents ou tes disponibilités.'],
-  ['profil','Mon profil','Mets à jour ta fiche et retrouve tes documents professionnels avec leurs échéances.'],
-  ['settings','Paramètres','Gère ton compte, consulte les intégrations disponibles et retrouve les guides Clementplane.'],
+  ['profil','Mon profil','Mets à jour ta fiche et retrouve tes documents professionnels. Ouvre Paramètres pour gérer ton compte et consulter les guides.'],
+  ['billing','Facturation','Dès l’ouverture de ton accès, tu pourras créer tes factures à partir de tes missions et suivre tes règlements ici.'],
 ];
 export default function TrainerDiscovery() {
   const { user } = useAuth();

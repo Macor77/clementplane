@@ -5,6 +5,8 @@ from psycopg import errors
 from psycopg.types.json import Jsonb
 
 from cluster import Cluster
+from durable_calendar import check as verify_calendar
+from durable_self_series import check as verify_self_series
 
 
 _RPC = "select public.trainer_billing_series(%s,%s)"
@@ -44,6 +46,8 @@ def _stored(conn, issuer):
 def check(pg):
     if type(pg) is not Cluster or not pg.started:
         raise RuntimeError("Disposable pilot cluster required")
+    verify_self_series(pg)
+    verify_calendar(pg)
     with pg.connect() as conn:
         (owner, issuer), (other, second) = conn.execute("""select user_id,entity_id
             from trainer_billing.pilot_seats join trainer_billing.memberships using(user_id)

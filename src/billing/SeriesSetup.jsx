@@ -6,36 +6,8 @@ import {Field} from './forms';
 import {checkBillingAction,useBillingSignal} from './useBillingSignal';
 import {useOperation} from './useOperation';
 import {displayDate} from '../../services/billing/display.mjs';
+import {openingNumber,prepareSeries,validPlan} from '../../services/billing/series-format.mjs';
 import './series-setup.css';
-
-const prefixPattern=/^[A-Za-z0-9/-]{0,23}[A-Za-z/-]$/;
-const format=(prefix,value,width)=>prefix+String(value).padStart(width,'0');
-const validDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&value>='0001-01-01'&&
-  value<=today()&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value;
-
-// Preserve the complete numeric suffix, including leading zeroes. A prefix that
-// ends in digits is ambiguous. Never guess a separator or truncate a pasted ID.
-function opening({mode,prefix,min_digits:width,last_reference:last}){
-  if(mode==='first'){
-    if(typeof prefix!=='string'||(prefix!==''&&!prefixPattern.test(prefix))||!Number.isInteger(width)||width<1||width>15)return null;
-    return {prefix,min_digits:width,expected_next:format(prefix,1,width)};
-  }
-  const parts=mode==='resume'&&typeof last==='string'&&/^((?:[A-Za-z0-9/-]{0,23}[A-Za-z/-])?)([0-9]{1,15})$/.exec(last);
-  if(!parts||Number(parts[2])<1||Number(parts[2])>999999999999998)return null;
-  return {prefix:parts[1],min_digits:parts[2].length,expected_next:format(parts[1],Number(parts[2])+1,parts[2].length)};
-}
-
-function validPlan(plan){
-  const resume=plan.mode==='resume';
-  const next=opening(plan);
-  if(!next||plan.issuer_confirmed!==true||plan.reconciled!==resume||plan.previous_stopped!==resume||
-      plan.prefix!==next.prefix||plan.expected_next!==next.expected_next)return false;
-  if(!resume)return plan.last_reference===null&&plan.last_issue_date===null;
-  // A legacy opening may have outgrown its original minimum width.
-  const width=plan.min_digits;
-  return validDate(plan.last_issue_date)&&Number.isInteger(width)&&width>=1&&width<=next.min_digits&&
-    format(plan.prefix,Number(plan.last_reference.slice(plan.prefix.length)),width)===plan.last_reference;
-}
 
 const errors={
   BILLING_SETTINGS_INCOMPLETE:'Complète et enregistre tes paramètres de facturation avant de poursuivre.',
@@ -63,7 +35,7 @@ async function series(action,args,signal){
     throw Object.assign(Error('Confirme ton identité pour activer la facturation.'),{billingCode:error.message});
   if(error||status!==200||data?.p_entity!==args.p_entity)throw Error(Object.hasOwn(errors,error?.message)?errors[error.message]:'Activation non confirmée.');
   if(action==='status'&&data.state==='empty')return data;
-  if(!['pending','approved'].includes(data.state)||!validPlan(data))throw Error('Activation non confirmée.');
+  if(!['pending','approved'].includes(data.state)||!validPlan(data,today()))throw Error('Activation non confirmée.');
   if(action==='activate'&&(data.state!=='approved'||data.live!==true||
      Object.keys(args).some(key=>key!=='revision'&&key!=='settings_revision'&&data[key]!==args[key])))throw Error('Activation non confirmée.');
   return data;
@@ -78,6 +50,10 @@ function Confirmation({plan,company,onModify,onSaved,onCheck}){
   const resume=plan.mode==='resume';
   function activate(){
     if(!confirmed||!scope||uncertain||op.verification)return;
+    if(plan.period&&plan.opening_day!==today()){
+      onModify(true);
+      return;
+    }
     op.run(async()=>{
       const signal=screen();
       try{
@@ -95,10 +71,9 @@ function Confirmation({plan,company,onModify,onSaved,onCheck}){
   return <section className="bill-series-confirm">
     <h3 ref={heading} tabIndex={-1}>Vérifie ta numérotation</h3>
     <p>{issuerLabel(company)}</p>
-    <dl className="bill-series-opening">
-      {resume&&<div><dt>Dernière pièce émise le {displayDate(plan.last_issue_date)}</dt><dd>{plan.last_reference}</dd></div>}
-      <div><dt>Premier numéro à l’ouverture</dt><dd>{plan.expected_next}</dd></div>
-    </dl>
+    <NumberPreview plan={plan} review/>
+    <CalendarRule plan={plan}/>
+    {!resume&&!plan.period&&<FixedYearHint prefix={plan.prefix}/>}
     <p>Une fois activée, la numérotation est définitive. Cette étape n’émet aucune facture.</p>
     {uncertain?<><p role="alert" className="bill-error">{uncertain} Vérifie l’état de la série avant de poursuivre.</p>
       <button type="button" onClick={onCheck}>Vérifier l’état</button></>:<>
@@ -117,7 +92,7 @@ function Confirmation({plan,company,onModify,onSaved,onCheck}){
       </div>
       {op.feedback}
       <div className="bill-tools">
-        <button type="button" disabled={op.busy} onClick={onModify}>Modifier</button>
+        <button type="button" disabled={op.busy} onClick={()=>onModify(false)}>Modifier</button>
         <button type="button" className="bill-primary" disabled={op.busy||!confirmed||!scope||!!op.verification} onClick={activate}>
           {op.busy?'Activation…':'Activer la facturation'}
         </button>
@@ -127,26 +102,58 @@ function Confirmation({plan,company,onModify,onSaved,onCheck}){
   </section>;
 }
 
+function FixedYearHint({prefix}){
+  if(!/[0-9]{4}[-/](?:[0-9]{2}[-/])?$/.test(prefix))return null;
+  return <p className="bill-help bill-year-warning" role="status">Avec ce préfixe, l’année restera fixe. Pour l’actualiser automatiquement, choisis « Année et compteur » et retire l’année du préfixe.</p>;
+}
+
+function CalendarRule({plan}){
+  if(!plan.period)return null;
+  return <p className="bill-help">{plan.period==='month'?'L’année et le mois suivent':'L’année suit'} la date d’émission.
+    {' '}{plan.reset_year?'Chaque 1ᵉʳ janvier, le compteur repart à '+String(1).padStart(plan.min_digits,'0')+'.':
+      'Le compteur continue d’une année à l’autre.'}</p>;
+}
+
+function NumberPreview({plan,review=false}){
+  const day=plan.opening_day;
+  const year=day&&Number(day.slice(0,4))+1;
+  const january=day&&openingNumber(plan,year+'-01-01');
+  return <>
+    <dl className="bill-series-opening">
+      {review&&plan.last_reference&&<div><dt>Dernière pièce émise le {displayDate(plan.last_issue_date)}</dt><dd>{plan.last_reference}</dd></div>}
+      <div><dt>{day?'Si tu émets le '+displayDate(day):'Premier numéro sur Clementplane'}</dt><dd>{plan.expected_next}</dd></div>
+      {january&&<div><dt>Si tu attends janvier {year}</dt><dd>{january}</dd></div>}
+    </dl>
+    {january&&<p className="bill-help">Les deux exemples supposent qu’aucune autre pièce n’est émise entre-temps.</p>}
+  </>;
+}
+
+const formats=[['fixed','Compteur sans date'],['year','Année et compteur'],['month','Année, mois et compteur']];
+const separators=[['-','Tiret ( - )'],['/','Barre oblique ( / )']];
+const widths=Array.from({length:15},(_,index)=>[String(index+1),index===0?'1 · Sans zéro ajouté':String(1).padStart(index+1,'0')]);
+
 function Declaration({record,company,onSaved,onCheck}){
-  const [values,set]=useState(()=>({prefix:'FA-',min_digits:4,...record}));
-  const [review,setReview]=useState(null),[submitted,submit]=useState(false);
-  const form=useRef(null),group=useId(),hint=useId();
-  const resume=values.mode==='resume';
-  const last=resume?values.last_reference?.trim():null;
-  const date=resume?values.last_issue_date:null;
-  const next=opening({mode:values.mode,prefix:values.prefix?.trim(),min_digits:Number(values.min_digits),last_reference:last});
-  const field=(key,label,options={})=><Field label={label} value={values[key]} required {...options}
-    onChange={value=>set({...values,[key]:value})}/>;
-  function choose(mode){
+  const [values,set]=useState(()=>({
+    prefix:'FA-',min_digits:4,period:'fixed',separator:'-',...record,
+    restart_width:record.reset_year?record.min_digits:undefined,
+  }));
+  const [review,setReview]=useState(null),[submitted,submit]=useState(false),[newDay,setNewDay]=useState(false);
+  const form=useRef(null),group=useId(),hint=useId(),counter=useId();
+  const resume=values.mode==='resume',day=today();
+  const {plan,period,error,minDigits,continuation}=values.mode?prepareSeries(values,day):{};
+  function change(key,value){
     submit(false);
-    set({...values,mode});
+    const clear=['mode','last_reference','period'].includes(key);
+    set({...values,[key]:value,...(clear?{reset_year:undefined,restart_width:undefined}:{})});
   }
+  const field=(key,label,options={})=><Field label={label} value={values[key]} required {...options}
+    onChange={value=>change(key,value)}/>;
   function prepare(event){
     event.preventDefault();
     submit(true);
-    if(!next||(resume&&!validDate(date)))return;
-    setReview({p_entity:record.p_entity,revision:record.revision,settings_revision:record.settings_revision,
-      mode:values.mode,...next,last_reference:last,last_issue_date:date});
+    if(!plan)return;
+    setNewDay(false);
+    setReview({p_entity:record.p_entity,revision:record.revision,settings_revision:record.settings_revision,...plan});
   }
   return <>
     <form ref={form} autoComplete="off" hidden={!!review} onSubmit={prepare}>
@@ -154,30 +161,42 @@ function Declaration({record,company,onSaved,onCheck}){
       <fieldset className="bill-fields">
         <legend>Comment souhaites-tu commencer ?</legend>
         <div className="bill-series-options">
-          <label><input type="radio" name={group} required checked={values.mode==='first'} onChange={()=>choose('first')}/>Première facture de mon entreprise</label>
-          <label><input type="radio" name={group} required checked={resume} onChange={()=>choose('resume')}/>Reprendre ma numérotation</label>
+          <label><input type="radio" name={group} required checked={values.mode==='first'} onChange={()=>change('mode','first')}/>Première facture de mon entreprise</label>
+          <label><input type="radio" name={group} required checked={resume} onChange={()=>change('mode','resume')}/>Reprendre ma numérotation</label>
         </div>
-        {values.mode&&<>
-          <div className="bill-settings-grid">
-            {resume?<>{field('last_reference','Dernier numéro utilisé',{placeholder:'FA-0042',autoCapitalize:'none',spellCheck:false,'aria-describedby':hint})}
-              {field('last_issue_date','Date de la dernière émission',{type:'date',max:today()})}</>:
-              <>{field('prefix','Préfixe',{required:false,placeholder:'Facultatif',autoCapitalize:'none',spellCheck:false,'aria-describedby':hint})}
-                {field('min_digits','Nombre de chiffres',{type:'number',min:1,max:15,step:1})}</>}
-          </div>
-          <p id={hint} className="bill-help">{resume?'Recopie le dernier numéro de la série, zéros compris, même si la dernière pièce est un avoir.':
-            'La série commence à 1. Laisse le préfixe vide pour des numéros uniquement en chiffres.'}</p>
-          {resume&&<p className="bill-help">L’historique n’est pas importé. Ne recrée pas de facture déjà émise.</p>}
-          {!next&&submitted&&<p role="alert" className="bill-error">{resume?
-            'Vérifie le dernier numéro. La série doit se terminer par un compteur de 1 à 15 chiffres, comme dans FA-0042 ou 0042.':
-            'Indique un préfixe de 1 à 24 caractères avec des lettres, chiffres, tirets ou « / ». Il ne peut pas finir par un chiffre.'}</p>}
-          {submitted&&resume&&!validDate(date)&&<p role="alert" className="bill-error">Vérifie la date de la dernière émission.</p>}
-          <div role="status">{next&&<dl className="bill-series-opening"><div><dt>Premier numéro sur Clementplane</dt><dd>{next.expected_next}</dd></div></dl>}</div>
-          <p className="bill-help">Les factures et les avoirs se suivent dans la même série. Un brouillon ne réserve aucun numéro.</p>
-          <button type="submit" className="bill-primary">Vérifier ma numérotation</button>
-        </>}
       </fieldset>
+      {values.mode&&<>
+        <div className="bill-settings-grid">
+          {resume?<>{field('last_reference','Dernier numéro utilisé',{placeholder:'FA-0042',autoCapitalize:'none',spellCheck:false,'aria-describedby':hint})}
+            {field('last_issue_date','Date de la dernière émission',{type:'date',max:day,min:'0001-01-01'})}</>:
+            <>{field('period','Format de la série',{options:formats})}
+              {field('prefix','Préfixe',{required:false,placeholder:'Facultatif',autoCapitalize:'none',spellCheck:false,'aria-describedby':hint})}
+              {values.period!=='fixed'&&field('separator','Séparateur',{options:separators})}
+              {field('min_digits','Nombre de chiffres',{type:'number',min:1,max:15,step:1})}</>}
+        </div>
+        <p id={hint} className="bill-help">{resume?'Recopie le dernier numéro de la série, zéros compris, même si la dernière pièce est un avoir.':
+          values.period==='fixed'?'Le préfixe reste fixe. Laisse-le vide pour des numéros uniquement en chiffres.':
+            'Indique uniquement le texte avant l’année. Le nombre de chiffres est un minimum pour le compteur.'}</p>
+        {!resume&&values.period==='fixed'&&<FixedYearHint prefix={values.prefix.trim()}/>}
+        {resume&&<p className="bill-help">L’historique n’est pas importé. Ne recrée pas de facture déjà émise.</p>}
+        {period&&<fieldset className="bill-fields bill-series-rule">
+          <legend>Que fait le compteur au 1ᵉʳ janvier ?</legend>
+          <p className="bill-help">{period==='month'?'L’année et le mois suivent la date d’émission. Le compteur continue d’un mois à l’autre.':
+            'L’année suit la date d’émission.'}</p>
+          <div className="bill-series-options">
+            <label><input type="radio" name={counter} required checked={values.reset_year===true} onChange={()=>change('reset_year',true)}/>Repartir à 1</label>
+            <label><input type="radio" name={counter} required checked={values.reset_year===false} onChange={()=>change('reset_year',false)}/>{continuation?'Continuer à '+continuation:'Garder un compteur continu'}</label>
+          </div>
+          {resume&&values.reset_year===true&&field('restart_width','Premier numéro de l’année',{options:widths,value:String(minDigits)})}
+        </fieldset>}
+        {error&&(submitted||resume&&values.last_reference&&values.last_issue_date)&&<p role="alert" className="bill-error">{error}</p>}
+        {newDay&&<p role="alert" className="bill-help bill-year-warning">La date a changé. Vérifie le nouvel aperçu avant de confirmer.</p>}
+        <div role="status">{plan&&<NumberPreview plan={plan}/>}</div>
+        <p className="bill-help">Les factures et les avoirs se suivent dans la même série. Un brouillon ne réserve aucun numéro.</p>
+        <button type="submit" className="bill-primary">Vérifier ma numérotation</button>
+      </>}
     </form>
-    {review&&<Confirmation plan={review} company={company} onModify={()=>{setReview(null);form.current.closest('details').scrollIntoView();}}
+    {review&&<Confirmation plan={review} company={company} onModify={changed=>{setNewDay(changed);setReview(null);form.current.closest('details').scrollIntoView();}}
       onSaved={saved=>{formSaved(form.current);onSaved(saved);}} onCheck={onCheck}/>}
   </>;
 }
@@ -248,7 +267,9 @@ export default function SeriesSetup({entity,company,live,reload,settingsDirty=fa
         <h3>Numérotation validée</h3>
         <p>{issuerLabel(company)}</p>
         <dl>{record.last_reference&&<div><dt>Dernière pièce avant la reprise</dt><dd>{record.last_reference} du {displayDate(record.last_issue_date)}</dd></div>}
-          <div><dt>Premier numéro sur Clementplane</dt><dd>{record.expected_next}</dd></div></dl>
+          <div><dt>{record.period?'Estimation à l’activation du '+displayDate(record.opening_day):'Premier numéro sur Clementplane'}</dt>
+            <dd>{record.expected_next}</dd></div></dl>
+        <CalendarRule plan={record}/>
         {live?<p>La facturation est active. Chaque pièce reçoit son numéro définitif lorsque tu confirmes son émission.</p>:
           !refreshError&&<p>{record.live===true?'Actualisation de la facturation…':'L’émission est désactivée pour cette entreprise. Tes brouillons restent disponibles.'}</p>}
       </section>:canActivate(record)&&!live?

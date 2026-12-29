@@ -42,3 +42,8 @@
 .bill-series-scope {padding:.8rem 1rem;margin:1rem 0;background:#f3f7fa;border-radius:.6rem}
 .bill-series-scope p {margin:0 0 .6rem;color:#364f60;font-size:.95rem}
 .bill-opening .bill-check {font-weight:550}
+.bill-opening .bill-series-rule {margin-top:1rem}
+.bill-opening .bill-series-rule .bill-series-options {grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
+.bill-opening .bill-field select {max-width:100%;min-width:0}
+.bill-opening .bill-series-opening + .bill-help {margin-top:-.45rem}
+.bill-opening .bill-year-warning {padding:.7rem;border-radius:.5rem;background:#fff3dc;color:#744116}

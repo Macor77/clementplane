@@ -46,7 +46,7 @@ Le SIREN et la forme des champs sont contrôlés à la saisie. Proposer la repri
 1. L’opérateur réserve un accès à partir du compte confirmé et de sa fiche formateur. La personne invitée renseigne elle-même son SIREN, son nom professionnel et son adresse dans **Factures**. Elle peut corriger sa demande. La clé de contrôle du SIREN ne prouve aucune habilitation.
 2. La validation porte sur la dernière version de la déclaration. Une habilitation préalable permet l’accès immédiat en cas de concordance. Un SIREN déjà enregistré nécessite une vérification privée du rattachement. Aucun second émetteur.
 3. Le titulaire gère les clients, les paramètres et les brouillons associés à ses missions. Les paramètres sensibles et la soumission d’une numérotation demandent un second facteur. Le délai client vide reprend le délai général, zéro indique un règlement immédiat.
-4. Enregistrer les paramètres, puis ouvrir **Préparer la numérotation**. Choisir la première facture de l’entreprise ou recopier la dernière référence de la série et sa date, avoir compris. Le compteur terminal conserve sa largeur et les zéros initiaux. Vérifier le numéro calculé et les cas pris en charge avant de confirmer. L’activation est définitive et autonome. Elle ne réserve aucun numéro. La première émission confirmée consomme le premier numéro. L’historique extérieur reste hors de Clementplane. Ne jamais réémettre une ancienne pièce ni poursuivre la série ailleurs.
+4. Enregistrer les paramètres, puis ouvrir **Préparer la numérotation**. Choisir la première facture de l’entreprise ou recopier la dernière référence de la série et sa date, avoir compris. Pour une référence datée, préciser si le compteur reprend à 1 en janvier ou continue. Vérifier le numéro calculé et les cas pris en charge avant de confirmer. L’activation est définitive et autonome. Elle ne réserve aucun numéro. La première émission confirmée consomme le premier numéro. L’historique extérieur reste hors de Clementplane. Ne jamais réémettre une ancienne pièce ni poursuivre la série ailleurs.
 5. Pour le double profil habilité, **Mes factures** sur l’accueil OF présente les derniers brouillons et les cinq pièces émises les plus récentes. Les cumuls encaissés et les soldes proviennent des mêmes écritures que dans l’espace formateur. L’ouverture d’un brouillon renvoie au document d’origine. Ce droit est personnel.
 
 6. Si l’émission est activée pour son entreprise, le titulaire enregistre le brouillon, clique sur **Vérifier avant émission** puis relit la fenêtre de confirmation. **Revenir sans émettre** laisse le brouillon intact. La confirmation vaut pour la version relue pendant cinq minutes. Un changement du client, de l’émetteur, de la mission, du jour, du numéro ou du brouillon impose une nouvelle vérification.
@@ -56,9 +56,28 @@ Le SIREN et la forme des champs sont contrôlés à la saisie. Proposer la repri
 
 **Périmètre du pilote.** Prestations de services réalisées, en euros, entre professionnels français, sans validation par un tiers, avec les deux adresses de facturation électronique et les mentions requises. Une pièce soumise au circuit obligatoire non pris en charge est bloquée. Les cas hors périmètre, notamment acomptes, avoirs partiels, remboursements et dépôts automatiques, restent à traiter séparément. La [simulation](GUIDE_FORMATEUR.md) ne fournit ni données ni numérotation au pilote.
 
+## Formats et passage au 1ᵉʳ janvier
+
+Pour une première série, choisir un compteur simple, une année ou une année suivie du mois. Le préfixe est facultatif. Pour une reprise, recopier la dernière pièce, y compris les zéros initiaux. Le formulaire reconnaît une année sur quatre chiffres et un éventuel mois sur deux chiffres, séparés du compteur par un tiret ou une barre oblique. La période doit correspondre à la date d’émission. Le titulaire confirme la règle annuelle, sans déduction automatique à partir du dernier numéro.
+
+| Dernière pièce de décembre | Règle choisie | Première pièce de janvier | Suivante en janvier |
+| --- | --- | --- | --- |
+| FA2026-261 | Reprise annuelle sans zéros | FA2027-1 | FA2027-2 |
+| FA2026-261 | Compteur continu | FA2027-262 | FA2027-263 |
+| FA-2026-261 | Reprise annuelle sur trois chiffres | FA-2027-001 | FA-2027-002 |
+| 2026-12-0261 | Année et mois, reprise annuelle sur quatre chiffres | 2027-01-0001 | 2027-01-0002 |
+| FA-0261 | Préfixe fixe | FA-0262 | FA-0263 |
+| 0261 | Compteur seul | 0262 | 0263 |
+
+Le compteur garde la largeur de la dernière référence jusqu’à la fin de son année. La nouvelle largeur minimale s’applique à la reprise annuelle. Un changement de mois seul ne remet jamais le compteur à 1. Les modèles sans période restent continus. Les séries antérieures conservent leur préfixe littéral et toutes les pièces déjà émises restent inchangées.
+
+La date d’émission à Paris détermine le numéro des factures et des avoirs. Le numéro affiché à l’activation est une estimation datée. Une confirmation passée à minuit doit être relue. À chaque émission, le serveur relit la dernière pièce sous verrou et contrôle à nouveau le numéro à l’archivage. L’ordre interne reste continu même quand le compteur visible repart à 1. En cas d’incident, suspendre l’émission comme indiqué ci-dessous. Ne pas réinstaller les anciennes fonctions de numérotation sur une entreprise avec une série datée.
+
+Les [tests de calcul](../../../tests/billing/series-format.test.mjs) et les [contrôles serveur](../../../tests/billing/durable_calendar.py) couvrent les deux règles, une première émission différée et la protection des séries validées. La mise à jour des formats est comprise dans l’étape 014 du lot destiné au pilote 011.
+
 ## Conditions d’ouverture
 
-| Point | État au 28 décembre | Contrôle ou opération restante |
+| Point | État au 29 décembre | Contrôle ou opération restante |
 | --- | --- | --- |
 | Première installation | Déclaration en production | [Contrôles de la version initiale](https://github.com/Macor77/clementplane/pull/61/checks). Vérifier la mise à jour séparément. |
 | Identité et confidentialité | À vérifier pour chaque titulaire | [Essais d’admission et des deux espaces](../../../tests/billing/durable_site.py). Validation privée de l’entreprise et de la capacité à agir pour elle. Aucun nom de volontaire dans le dépôt. |

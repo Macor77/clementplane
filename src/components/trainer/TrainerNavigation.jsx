@@ -9,7 +9,7 @@ import { rememberTrainer, trainerStorage } from '../../utils/trainerNavigation';
 
 const base = '/formateur/';
 const documentSharingTab = 'dossier?vue=partager';
-const sectionsFor = (billingEnabled,setup) => [
+const sectionsFor = (pilot, setup) => [
   { id: 'agenda', title: 'Agenda', tabs: [['Planning','planning'], ['Mes disponibilités','disponibilites?mode=visualiser']] },
   { id: 'missions', title: 'Missions', tabs: [['Propositions reçues','propositions','proposals'], ['Toutes mes missions','missions'], ['Bilans à compléter','bilans','reports'], ['Statistiques','statistiques']] },
   { id: 'of', title: 'Mes OF', tabs: [
@@ -17,10 +17,16 @@ const sectionsFor = (billingEnabled,setup) => [
     ...(enabled ? [['Partager mes documents', documentSharingTab]] : []),
     ['Partager mes disponibilités', 'partage-disponibilites'],
   ] },
-  { id: 'profil', title: 'Mon profil', mobile: 'Profil', tabs: [['Ma fiche','profil'], ...(enabled ? [['Mes documents','dossier','documents']] : []), ...(billingEnabled ? [['Paramètres','parametres']] : [])] },
-  ...(billingEnabled ? [{id:'billing',title:'Facturation',mobile:'Factures',tabs:setup ? [['Mon entreprise','facturation']] :
-    [['Factures','facturation'],['Clients','facturation/clients'],['Paramètres de facturation','facturation/parametres']]}] : []),
-  ...(!billingEnabled ? [{id:'settings',title:'Paramètres',tabs:[['Mon compte','parametres']]}] : []),
+  { id: 'profil', title: 'Mon profil', mobile: 'Profil', tabs: [
+    ['Ma fiche','profil'],
+    ...(enabled ? [['Mes documents','dossier','documents']] : []),
+    ['Paramètres','parametres'],
+  ] },
+  { id: 'billing', title: 'Facturation', mobile: 'Factures',
+    tabs: setup ? [['Mon entreprise','facturation']] : pilot ? [
+      ['Factures','facturation'], ['Clients','facturation/clients'], ['Paramètres de facturation','facturation/parametres'],
+    ] : [['Factures','factures']],
+  },
 ];
 export {default as SectionIcon} from './SectionIcon';
 function activeTab(pathname, search) {
@@ -36,7 +42,7 @@ function activeTab(pathname, search) {
 function useCurrentSection(setup) {
   const { pathname, search } = useLocation();
   const pilot = usePilotScope();
-  const sections = sectionsFor(Boolean(pilot) || setup, setup);
+  const sections = sectionsFor(pilot, setup);
   const tab = activeTab(pathname, search);
   const section = sections.find(item => item.tabs.some(link => link[1] === tab)) || sections[0];
   const company = section.id === 'billing' ? issuerQuery(pilot,search) : '';

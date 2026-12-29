@@ -120,6 +120,7 @@ const navigationItems = [
 function isTrainerPersonalPath(pathname) {
   return (
     pathname === '/formateur/espace' ||
+    /^\/formateur\/factures\/?$/.test(pathname) ||
     (billingEnabled && (pathname === '/formateur/facturation' || pathname.startsWith('/formateur/facturation/'))) ||
     pathname === '/formateur/statistiques' ||
     pathname === '/formateur/dossier' ||

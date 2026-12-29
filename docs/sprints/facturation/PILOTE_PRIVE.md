@@ -2,6 +2,19 @@
 
 **Décision du 23 décembre 2026.** Les premiers utilisateurs veulent facturer réellement. Le service doit conserver les données dans la base définitive au moment d’élargir l’accès. La version limitée aux brouillons ne répond pas à cette demande. La [version #61](https://github.com/Macor77/clementplane/pull/61) a ouvert la déclaration à deux comptes invités sur le domaine de production. L’émission reste fermée. La [mise à jour #62](https://github.com/Macor77/clementplane/pull/62) ajoute le suivi des demandes et l’activation autonome de la numérotation. Le déploiement du formulaire, celui du serveur et l’activation des e-mails se vérifient séparément.
 
+## Navigation des formateurs avant l’ouverture générale
+
+Le menu comporte cinq entrées pour tous les formateurs, dans le même ordre sur ordinateur et mobile. Les paramètres du compte sont dans **Mon profil** (ou **Profil** sur mobile) puis **Paramètres**. La cinquième entrée s’appelle **Facturation** sur ordinateur et **Factures** sur mobile.
+
+| État du compte | Comportement attendu au clic |
+| --- | --- |
+| Accès en cours de vérification | Attendre le résultat avant d’afficher une page ou de rediriger. |
+| Sans invitation ni droit, ou module désactivé | Afficher uniquement l’annonce sur `/formateur/factures`, avec un retour à l’agenda. Aucun formulaire, chargement de client ou de pièce ni date d’ouverture annoncée. |
+| Invitation ou déclaration en cours | Ouvrir la déclaration ou son suivi dans le parcours privé. |
+| Accès accordé | Conserver les rubriques et les opérations permises par les droits existants. |
+
+La page d’information ne reprend aucun paramètre financier et ne confère aucun droit. Les URL privées sous `/formateur/facturation` conservent leurs contrôles, y compris au changement de compte et après suspension. L’espace OF reste inchangé. Vérifier ces parcours dans les essais de navigation et de session, sur ordinateur et mobile. Cette modification du menu ne demande aucune migration.
+
 ## Ouverture après confirmation du SIREN
 
 Le formateur saisit les neuf chiffres de son SIREN. Le serveur recherche le siège auprès de l’API publique Recherche d’entreprises. Le service externe reçoit uniquement le SIREN comme critère de recherche. Pour une demande existante, choisir **Retrouver les données du registre**, relire le résultat et confirmer pour remplacer les champs. Aucune réécriture silencieuse des demandes antérieures.

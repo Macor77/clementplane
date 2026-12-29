@@ -162,8 +162,22 @@ try {
   async function hiddenBilling(){
     await expect(page.locator('.trainer-app')).toBeVisible();
     await expect(page.locator('a[href^="/formateur/facturation"],.billing')).toHaveCount(0);
-    await expect(page.locator('.trainer-app')).not.toContainText(/Facturation|Facturer la prestation|Autres contacts de facturation/);
-    await expect(page.locator('.tn-bottom a[href="/formateur/parametres"]')).toHaveCount(1);
+    await expect(page.locator('.trainer-app')).not.toContainText(/Facturer la prestation|Autres contacts de facturation/);
+    await expect(page.locator('.tn-bottom a[href="/formateur/factures"]')).toHaveText('Factures');
+    await expect(page.locator('.tn-menu a[href="/formateur/factures"]')).toHaveText('Facturation');
+    await expect(page.locator('.tn-bottom a[href="/formateur/parametres"],.tn-menu a[href="/formateur/parametres"]')).toHaveCount(0);
+  }
+  async function checkAnnouncement(){
+    const link=page.locator('a[href="/formateur/factures"]:visible');
+    await link.click();
+    await expect(page).toHaveURL(base+'/formateur/factures');
+    await expect(link).toHaveAttribute('aria-current','page');
+    await expect(page.getByRole('heading',{name:'Factures',level:1,exact:true})).toBeVisible();
+    await expect(page.getByText(/Fonctionnalité en cours de développement/)).toBeVisible();
+    await expect(page.getByRole('button',{name:'Nouvelle facture'})).toHaveCount(0);
+    await hiddenBilling();
+    await page.getByRole('link',{name:'Retour à mon agenda',exact:true}).click();
+    await expect(page).toHaveURL(base+'/formateur/planning');
   }
   async function privatePage(path){
     const read=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/pilot_access'));
@@ -174,6 +188,7 @@ try {
   await operator('FIXTURE_PILOT_OFF');
   await privatePage('/formateur/facturation/parametres?piece=confidentiel');
   await expect(page).toHaveURL(base+'/formateur/planning');
+  await checkAnnouncement();
   await privatePage('/formateur/missions/personnelles/'+mission.id);
   await expect(page.getByRole('heading',{name:'Atelier mobile'})).toBeVisible();
   await hiddenBilling();
@@ -184,7 +199,11 @@ try {
   await privatePage('/formateur/mes-of');
   await expect(page.locator('.tn-menu a[href="/formateur/mes-of"]')).toHaveText('Mes OF');
   await expect(page.locator('.tn-menu a[href="/formateur/mes-of"]')).toBeVisible();
-  await expect(page.locator('.tn-menu a[href="/formateur/parametres"]')).toBeVisible();
+  await checkAnnouncement();
+  await page.locator('.tn-menu a[href="/formateur/profil"]').click();
+  await page.getByRole('navigation',{name:'Rubriques Mon profil'}).getByRole('link',{name:'Paramètres',exact:true}).click();
+  await expect(page).toHaveURL(base+'/formateur/parametres');
+  await hiddenBilling();
   await privatePage('/formateur/decouvrir#facturation-electronique');
   await expect(page.locator('#faq')).toBeVisible();
   await expect(page.locator('#facturation-electronique,.fe-guide')).toHaveCount(0);
@@ -198,7 +217,7 @@ try {
   }
   gateMode='normal';
   assert.deepEqual(billingPages,[]);
-  console.log('PASS pilote privé · aucun menu, raccourci de mission ou appel financier hors sélection, accès direct refusé, panne et mauvais profil.');
+  console.log('PASS pilote privé · annonce sur mobile et ordinateur, paramètres dans le profil, aucun module ni appel financier hors sélection, accès direct refusé, panne et mauvais profil.');
   await page.setViewportSize({width:390,height:844});
   await page.goto(base+'/formateur/facturation/parametres');
   const menu=page.getByRole('navigation',{name:'Navigation mobile formateur'});

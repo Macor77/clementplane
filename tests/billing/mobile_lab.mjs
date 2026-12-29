@@ -145,7 +145,7 @@ async function exercise(){
     const headers=req.headers();
     const financial=headers['accept-profile']==='billing_api'||headers['content-profile']==='billing_api'||
       url.pathname.startsWith('/rest/v1/rpc/trainer_billing')||url.pathname==='/functions/v1/billing-finalize';
-    // An empty seat list triggers one invitation status check before hiding the navigation.
+    // An empty seat list triggers one invitation status check before showing the announcement.
     const enrollment=durable&&url.pathname==='/rest/v1/rpc/trainer_billing_enrollment'&&
       req.method()==='POST'&&JSON.stringify(req.postDataJSON())==='{"p_action":"status","p_args":{}}';
     if(forbid&&((financial&&url.pathname!==endpoint&&!enrollment)||url.pathname.startsWith('/__billing/')))unexpected++;
@@ -240,18 +240,30 @@ async function exercise(){
     const skip=page.locator('.tn-tour-offer').getByRole('button',{name:'Passer',exact:true});
     if(await skip.isVisible())await skip.click();
   };
-  const settings=async pilot=>{
-    if(!mobile){
-      if(pilot)await menu.getByRole('link',{name:'Mon profil',exact:true}).click();
-    }else if(pilot){
-      await menu.getByRole('link',{name:'Profil',exact:true}).click();
-      await page.getByRole('navigation',{name:'Rubriques Mon profil'}).getByRole('link',{name:'Paramètres'}).click();
-    }else{
-      await menu.getByRole('link',{name:'Paramètres',exact:true}).click();
-    }
+  const billingLink=menu.getByRole('link',{name:mobile?'Factures':'Facturation',exact:true});
+  const openBilling=async()=>{
+    // Both destinations have the same menu label. Wait for the grant or invitation.
+    await ui(billingLink).toHaveAttribute('href','/formateur/facturation');
+    await billingLink.click();
   };
-  const signOut=async pilot=>{
-    await settings(pilot);
+  const checkAnnouncement=async()=>{
+    await ui(billingLink).toHaveAttribute('href','/formateur/factures');
+    await billingLink.click();
+    await ui(page).toHaveURL(base+'/formateur/factures');
+    await ui(page.getByRole('heading',{name:'Factures',level:1,exact:true})).toBeVisible();
+    await ui(page.getByText(/Fonctionnalité en cours de développement/)).toBeVisible();
+    await ui(page.getByRole('button',{name:'Nouvelle facture'})).toHaveCount(0);
+    await noLeak();
+    await page.getByRole('link',{name:'Retour à mon agenda',exact:true}).click();
+    await ui(page).toHaveURL(base+here);
+    await noLeak();
+  };
+  const settings=async()=>{
+    await menu.getByRole('link',{name:mobile?'Profil':'Mon profil',exact:true}).click();
+    await page.getByRole('navigation',{name:'Rubriques Mon profil'}).getByRole('link',{name:'Paramètres',exact:true}).click();
+  };
+  const signOut=async()=>{
+    await settings();
     const [result]=await Promise.all([
       page.waitForResponse(r=>new URL(r.url()).origin===base&&new URL(r.url()).pathname==='/auth/v1/logout'&&r.request().method()==='POST'),
       (mobile?page:page.locator('.app-sidebar')).getByRole('button',{name:'Se déconnecter',exact:true}).click(),
@@ -311,7 +323,7 @@ async function exercise(){
     const button=name=>page.getByRole('button',{name,exact:true});
     const field=name=>page.getByLabel(name,{exact:true});
     const open=async()=>{
-      await menu.getByRole('link',{name:'Factures',exact:true}).click();
+      await openBilling();
       await ui(page.getByText('Pilote privé · Brouillons',{exact:true})).toBeVisible();
       await ui(button('Nouvelle facture')).toBeVisible();
       await ui(page.getByRole('button',{name:/émettre|envoyer|simulation|annuaire fictif/i})).toHaveCount(0);
@@ -321,7 +333,7 @@ async function exercise(){
     await signIn(0);
     if(action==='readonly'){
       start('suivi · consultation après suspension de l’émission');
-      await menu.getByRole('link',{name:'Factures',exact:true}).click();
+      await openBilling();
       await button('Ouvrir FA-10001').click();
       await ui(button('Télécharger le XML')).toBeVisible();
       await ui(button('Enregistrer le règlement')).toHaveCount(0);
@@ -331,13 +343,13 @@ async function exercise(){
       const [file]=await Promise.all([page.waitForEvent('download'),button('Télécharger le PDF').click()]);
       check(file.suggestedFilename().includes('FA-10001')&&!await file.failure(),'lecture du PDF impossible');
       await file.delete();
-      await signOut(true);
+      await signOut();
       pass('accès aux originaux pendant la suspension des émissions');
     }else if(action==='issue'||action==='credit'){
       const credit=action==='credit';
       const number=credit?'FA-10002':'FA-10001';
       start('émission · sélection de la pièce');
-      await menu.getByRole('link',{name:'Factures',exact:true}).click();
+      await openBilling();
       if(credit){
         await button('Ouvrir FA-10001').click();
         await field('Motif de l’avoir').fill('Annulation de la prestation');
@@ -391,7 +403,7 @@ async function exercise(){
         await ui(button('Enregistrer le règlement')).toHaveCount(0);
         await ui(button('Vérifier l’avoir intégral')).toHaveCount(0);
       }
-      await signOut(true);
+      await signOut();
       pass('confirmation, originaux, historique · '+number);
     }else if(action==='company'){
       const verifyHistory=async()=>{
@@ -409,7 +421,7 @@ async function exercise(){
       await ui(page.getByRole('heading',{name:'Numérotation validée'})).toBeVisible();
       await ui(page.getByText('FA-10000',{exact:true})).toBeVisible();
       start('double profil · suivi personnel depuis l’organisme');
-      await settings(true);
+      await settings();
       await button('Changer d’espace').filter({visible:true}).click();
       await ui(page).toHaveURL(base+'/choisir-espace');
       await page.getByRole('button',{name:/^Espace organisme/}).click();
@@ -424,11 +436,11 @@ async function exercise(){
       start('double profil · retour au même brouillon');
       await original.click();
       await ui(field('Désignation')).toHaveValue('Formation de contrôle');
-      await signOut(true);
+      await signOut();
       pass('deux espaces, même brouillon, une seule numérotation et accès OF personnel');
     }else if(action==='enroll_fast'){
       start('pilote · confirmation immédiate sur compte déjà vérifié');
-      await menu.getByRole('link',{name:'Factures',exact:true}).click();
+      await openBilling();
       await ui(field('Adresse')).toHaveValue('Rue du test');
       const started=Date.now();
       await button('Retrouver les données du registre').click();
@@ -444,11 +456,11 @@ async function exercise(){
       await ui(page.getByRole('dialog')).toHaveCount(0);
       await page.reload();
       await ui(button('Nouvelle facture')).toBeVisible();
-      await signOut(true);
+      await signOut();
       pass('annuaire local et ouverture des brouillons après confirmation en '+elapsed+' ms');
     }else if(['enroll','enroll_correct','enroll_refused'].includes(action)){
       start('pilote · déclaration sans droit sur les factures · '+action);
-      await menu.getByRole('link',{name:'Factures',exact:true}).click();
+      await openBilling();
       await ui(page.getByRole('heading',{name:'Identifier mon entreprise'})).toBeVisible();
       await ui(button('Nouvelle facture')).toHaveCount(0);
       const dialog=page.getByRole('dialog',{name:'Demande enregistrée',exact:true});
@@ -501,7 +513,7 @@ async function exercise(){
         await receipt();
         await button('Retour à mon agenda').click();
         await ui(page).toHaveURL(base+here);
-        await menu.getByRole('link',{name:'Factures',exact:true}).click();
+        await openBilling();
         await ui(page.getByText('Demande en cours de vérification',{exact:true})).toBeVisible();
         await ui(page.getByText('Vérifie le nom de la rue.',{exact:true})).toHaveCount(0);
         await ui(field('Adresse')).toHaveValue('Rue du test');
@@ -514,15 +526,16 @@ async function exercise(){
       await ui(dialog).toHaveCount(0);
       await ui(button('Nouvelle facture')).toHaveCount(0);
       await ui(page.getByRole('link',{name:'Clients',exact:true})).toHaveCount(0);
-      await signOut(true);
+      await signOut();
       pass('suivi de la demande réservé à l’invité et factures fermées · '+action);
     }else if(action==='blocked'){
+      await checkAnnouncement();
       const previous=checks;
       await page.goto(base+'/formateur/facturation');
       await ui.poll(()=>checks).toBeGreaterThan(previous);
       await ui(page).toHaveURL(base+here);
       await noLeak();
-      await signOut(false);
+      await signOut();
       pass('pilote suspendu, lien refusé et agenda accessible');
     }else{
       start('pilote durable · liste de brouillons');
@@ -558,7 +571,7 @@ async function exercise(){
       }
       const previousURL=page.url();
       start('pilote durable · passage au deuxième titulaire');
-      await signOut(true);
+      await signOut();
       forbid=false;
       await signIn(1);
       await open();
@@ -569,7 +582,7 @@ async function exercise(){
       await ui.poll(()=>checks).toBeGreaterThan(before);
       await ui(page.locator('body')).not.toContainText('Atelier fictif du canal');
       await ui(field('Désignation')).toHaveCount(0);
-      await signOut(true);
+      await signOut();
       pass('mêmes outils pour le second titulaire, brouillon du premier inaccessible');
     }
     await cleanCaches();
@@ -582,7 +595,7 @@ async function exercise(){
     await signIn(1);
     if(admitted){
       start('accès personnel du second titulaire');
-      await menu.getByRole('link',{name:'Factures',exact:true}).click();
+      await openBilling();
       await ui(page.locator('.billing h1')).toHaveText('Factures');
       await ui(page.getByRole('button',{name:'Nouvelle facture',exact:true})).toBeVisible();
       await ui(page.locator('.billing .inv-empty')).toHaveText('Aucune facture pour cet émetteur.');
@@ -591,10 +604,11 @@ async function exercise(){
       pass('second titulaire, interface Factures disponible sans aucune pièce du premier');
     }else{
       await noLeak();
+      await checkAnnouncement();
       pass('suspension du second titulaire, agenda disponible sans accès financier');
     }
     start('bascule vers l’organisme');
-    await settings(admitted);
+    await settings();
     await page.getByRole('button',{name:'Changer d’espace',exact:true}).filter({visible:true}).click();
     await ui(page).toHaveURL(base+'/choisir-espace');
     await noLeak();
@@ -613,8 +627,8 @@ async function exercise(){
     await page.getByRole('button',{name:'Espace formateur',exact:true}).click();
     await ui(page).toHaveURL(base+here);
     await ui.poll(()=>checks).toBeGreaterThan(before);
-    await ui(menu.getByRole('link',{name:'Factures',exact:true})).toHaveCount(admitted?1:0);
-    await signOut(admitted);
+    await ui(billingLink).toHaveAttribute('href',admitted?'/formateur/facturation':'/formateur/factures');
+    await signOut();
     await cleanCaches();
     check(external===0&&jsErrors===0,'erreur de page ou demande externe');
     pass('retour au profil formateur et déconnexion après choix d’espace');
@@ -623,7 +637,7 @@ async function exercise(){
   start('connexion du pilote');
   await signIn(0);
   start('lecture de QA-0001');
-  await menu.getByRole('link',{name:mobile?'Factures':'Facturation',exact:true}).click();
+  await openBilling();
   await page.getByRole('button',{name:/Suivi · QA-0001/}).click();
   if(privateSite&&process.argv[3]==='intake'){
     await checkIntake(page,base);
@@ -641,7 +655,7 @@ async function exercise(){
   pass('connexion du pilote, consultation de QA-0001 et cache sans pièce financière');
 
   start('déconnexion du pilote');
-  await signOut(true);
+  await signOut();
   pass('déconnexion confirmée, session retirée');
   start('connexion du deuxième compte');
   await signIn(1);
@@ -679,8 +693,11 @@ async function exercise(){
   await noLeak();
   await cleanCaches();
   pass('lien direct de la facture refusé, aucun appel de lecture financière');
+  start('consultation de l’annonce par Sam');
+  await checkAnnouncement();
+  pass('annonce seule et retour à l’agenda sans accès financier');
   start('fermeture de la session de Sam');
-  await signOut(false);
+  await signOut();
   await cleanCaches();
   pass('les deux sessions sont fermées');
   if(privateSite){
@@ -712,7 +729,7 @@ async function exercise(){
   await ui(paper).toContainText('QA-0001');
   await checkSession(accounts[0].email);
   check(list>priorLists,'liste non rechargée après authentification');
-  await signOut(true);
+  await signOut();
   await cleanCaches();
   check(jsErrors===0&&external===0,'erreur de page ou demande vers une origine non autorisée');
   pass('lien demandé avant connexion conservé pour le titulaire, session refermée sans erreur');
@@ -813,7 +830,7 @@ async function exercise(){
     if(discarded)await dialog.accept();
     else await dialog.dismiss();
   });
-  await signOut(true);
+  await signOut();
   check(discarded,'aucune confirmation avant abandon de la saisie');
   check(jsErrors===0&&external===0,'erreur de page ou demande externe');
   pass('second facteur validé, export unique de QA-0001 relu puis supprimé et session fermée');

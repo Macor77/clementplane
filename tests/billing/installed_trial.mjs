@@ -31,8 +31,11 @@ async function observeNotices(context,unexpected){
 async function checkNotices(page){
   assert.equal(await page.evaluate(()=>window.__noticeGuardReady),true);
   await expect(page).not.toHaveTitle(financialNotice);
-  const notices=page.locator('[role="alert"],[role="status"],[aria-live],.tn-bottom');
+  // Only the static menu label is expected. No amount, count or reminder.
+  const notices=page.locator('[role="alert"],[role="status"],[aria-live],.tn-bottom > :not([href="/formateur/factures"])');
   await expect(notices.filter({hasText:financialNotice})).toHaveCount(0);
+  const announcement=page.locator('.tn-bottom a[href="/formateur/factures"]');
+  if(await announcement.count())await expect(announcement).toHaveText('Factures');
   const count=await page.evaluate(async()=>{
     const registration=await navigator.serviceWorker.ready;
     return (await registration.getNotifications()).length;
@@ -110,6 +113,12 @@ export async function testInstalled({browser,base,api}){
     await expect.poll(()=>checks).toBeGreaterThan(before);
     assert.equal(await page.evaluate(()=>navigator.serviceWorker.controller?.scriptURL),base+'/sw.js');
     await checkNotices(page);
+    await page.locator('.tn-bottom a[href="/formateur/factures"]').click();
+    await expect(page).toHaveURL(base+'/formateur/factures');
+    await expect(page.getByText(/Fonctionnalité en cours de développement/)).toBeVisible();
+    await expect(page.locator('.billing,a[href^="/formateur/facturation"]')).toHaveCount(0);
+    await page.getByRole('link',{name:'Retour à mon agenda',exact:true}).click();
+    await hidden();
 
     async function checkCaches(){
       const entries=await page.evaluate(async()=>{
@@ -143,6 +152,6 @@ export async function testInstalled({browser,base,api}){
     await checkCaches();
     assert.deepEqual(unexpected,[]);
     console.log('PASS notifications · hors pilote, aucune demande de permission, souscription push, notification ou pastille sur les parcours testés.');
-    console.log('PASS PWA · worker actif, compte hors pilote, aucun module financier préchargé, agenda hors ligne et liens de facturation refusés.');
+    console.log('PASS PWA · annonce hors pilote, aucun module financier préchargé, agenda hors ligne et liens privés refusés.');
   }finally{await context.close();}
 }

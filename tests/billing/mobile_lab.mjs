@@ -774,12 +774,37 @@ async function exercise(){
   ]);
   check(enrollment.ok(),'enrôlement refusé');
   const qr=page.getByRole('img',{name:'QR code d’inscription du compte d’essai'});
+  const copyKey=button('Copier ma clé de configuration');
+  const toggleQr=button('Utiliser un QR code sur un autre appareil');
+  const toggleKey=button('Je suis sur le même téléphone');
   const checkQr=async()=>{
+    if(mobile){
+      await ui(copyKey).toBeVisible();
+      await ui(qr).toHaveCount(0);
+      await toggleQr.click();
+    }
     await ui(qr).toBeVisible();
     await ui.poll(()=>qr.evaluate(img=>img.complete&&img.naturalWidth>0&&img.naturalHeight>0)).toBe(true);
   };
+  const guide=page.locator('.bill-setup-guide');
+  await ui(guide.locator('a')).toHaveCount(2);
+  await ui(guide.getByText('Télécharger sur Android')).toHaveAttribute('href',/^https:\/\/play\.google\.com\/store\/apps\/details\?id=com\.google\.android\.apps\.authenticator2&hl=fr$/);
+  await ui(guide.getByText('Télécharger sur iPhone')).toHaveAttribute('href','https://apps.apple.com/fr/app/google-authenticator/id388497605');
+  await button('J’ai déjà une application d’authentification').click();
   await checkQr();
-  pass('image du QR code d’inscription chargée et affichée');
+  await toggleKey.click();
+  await ui(qr).toHaveCount(0);
+  await ui(copyKey).toBeVisible();
+  await ui(guide.locator('code')).toBeHidden();
+  // Never write even a fixture seed to the machine's clipboard.
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+    writeText:async()=>{throw new Error('Désactivé pour la recette');},
+  }}));
+  await copyKey.click();
+  await ui(guide.getByRole('status')).toContainText('Copie automatique indisponible');
+  await ui(guide.locator('code')).toBeVisible();
+  await page.evaluate(()=>{delete navigator.clipboard;});
+  pass('choix initial adapté à l’écran, QR chargé, copie manuelle en cas de refus');
   start('suspension et reprise de la vérification');
   const codeField=page.getByLabel('Code à six chiffres');
   await codeField.fill('12');

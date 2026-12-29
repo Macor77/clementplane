@@ -200,6 +200,16 @@
 .bill-verification {background:#f3f8fc;max-width:34rem;overflow-wrap:anywhere;}
 .bill-verification img {display:block;max-width:100%;height:auto;background:white;}
 .bill-verification details {margin:1rem 0;}
-.bill-verification code {user-select:all;overflow-wrap:anywhere;}
+.bill-verification code {display:block;padding:.7rem;background:white;user-select:all;overflow-wrap:anywhere;}
+.bill-setup-guide h4 {font-size:1.04rem;line-height:1.4;border-top:1px solid #c9d8df;padding-top:.85rem;margin:.75rem 0 .45rem;scroll-margin-top:6rem;}
+.bill-setup-guide p,.bill-setup-guide ol {margin:.5rem 0 .85rem;}
+.bill-setup-guide ol {padding-left:1.4rem;}
+.bill-setup-guide li+li {margin-top:.45rem;}
+.bill-setup-guide .bill-setup-link {display:block;color:#115571;text-decoration:underline;border:none;background:transparent;text-align:left;padding:.6rem 0;}
+.bill-setup-guide [role="status"]:not(:empty) {margin-top:.55rem;font-weight:600;}
+.bill-setup-guide img {margin:.5rem auto;}
+.bill-stores {display:flex;flex-wrap:wrap;gap:.5rem;}
+.bill-stores a {flex:1 1 13rem;display:grid;place-items:center;min-height:44px;background:white;color:#115571;border:1px solid #9ab6c8;border-radius:8px;font-weight:600;text-align:center;padding:.5rem;text-decoration:none;}
+.bill-stores a:focus-visible {outline:3px solid #247897;outline-offset:2px;}
 .bill-verification .bill-field input {font-size:1.2rem;letter-spacing:.2em;max-width:13rem;}
 @media print {.bill-verification {display:none!important;}}

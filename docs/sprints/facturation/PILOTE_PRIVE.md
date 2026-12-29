@@ -15,6 +15,14 @@ Le menu comporte cinq entrées pour tous les formateurs, dans le même ordre sur
 
 La page d’information ne reprend aucun paramètre financier et ne confère aucun droit. Les URL privées sous `/formateur/facturation` conservent leurs contrôles, y compris au changement de compte et après suspension. L’espace OF reste inchangé. Vérifier ces parcours dans les essais de navigation et de session, sur ordinateur et mobile. Cette modification du menu ne demande aucune migration.
 
+## Première double authentification
+
+Après « Vérifier mon identité », un titulaire sans application associée peut installer Google Authenticator depuis les boutiques officielles ou conserver son application compatible avec les codes temporaires TOTP. Les liens ne chargent aucune ressource externe avant le clic.
+
+Sur téléphone, la copie de la clé nécessite une action explicite. Le titulaire colle la clé dans son application, choisit une clé basée sur l’heure et revient sans recharger la page. « Afficher ma clé » permet une saisie manuelle si la copie échoue. La copie laisse la clé dans le presse-papiers de l’appareil. Sur ordinateur, le QR code est proposé en premier. On peut changer de méthode sans créer un autre facteur. Ne jamais transmettre de capture ni de clé au support.
+
+Si le compte est déjà associé, seul le code est demandé. La vérification ne relance pas une opération sensible. Par exemple, pour enregistrer les paramètres, sélectionner de nouveau « Enregistrer ». Aucun changement de droits, de facteur côté serveur ni de données existantes au déploiement.
+
 ## Première configuration du règlement
 
 L’onglet **Règlement** propose un délai de 30 jours après émission et un paiement par virement à l’échéance indiquée sur la facture. Pour les clients professionnels, le modèle propose une indemnité de recouvrement de 40 € par facture en retard, des pénalités au taux annuel de trois fois le taux d’intérêt légal et aucun escompte. Le titulaire adapte ces propositions à ses conditions de vente et aux accords conclus avec ses clients. Les autres mentions légales restent libres.

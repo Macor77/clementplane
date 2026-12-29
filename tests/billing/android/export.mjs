@@ -42,15 +42,19 @@ export async function exportJourney({evaluate,wait,click,log,invoice,downloads})
     assert(await evaluate(()=>window.__cpExport.files===0),'Export prématuré');
     await click('Vérifier mon identité');
     await wait('Enrôlement indisponible',selector=>{
-      const qr=document.querySelector('.bill-verification img');
-      return !!qr?.complete&&qr.naturalWidth>0&&!!document.querySelector(selector);
+      return !!document.querySelector('.bill-verification details')&&!!document.querySelector(selector);
     },field);
+    await click('Utiliser un QR code sur un autre appareil');
+    await wait('QR indisponible',()=>{
+      const qr=document.querySelector('.bill-verification img');
+      return !!qr?.complete&&qr.naturalWidth>0;
+    });
     await put('12');
     await click('Plus tard');
     await click('Reprendre la vérification');
     await wait('Champ du code non vidé',selector=>document.querySelector(selector)?.value==='',field);
     log('Export bloqué sans second facteur, reprise sans conservation du code');
-    await click('Je suis sur le même téléphone','.bill-verification summary');
+    await click('Afficher ma clé','.bill-verification summary');
     const seed=decodeSeed(await evaluate(()=>document.querySelector('.bill-verification details[open] code')?.textContent));
     try{
       const valid=new Set([-2,-1,0,1,2].map(shift=>fixtureCode(seed,shift)));

@@ -23,6 +23,13 @@ function nav(path, value, mobile, setup = false) {
       React.createElement(TrainerMenu, { mobile, setup }), React.createElement(TrainerTabs, { setup }))));
 }
 
+function currentMenuLink(html) {
+  const menu = html.split('</nav>')[0];
+  const links = (menu.match(/<a [^>]+>/g) ?? []).filter(tag => tag.includes('aria-current="page"'));
+  expect(links).toHaveLength(1);
+  return links[0].match(/href="([^"]+)"/)?.[1];
+}
+
 test('la page d’information attend la réponse et ne propose aucune activation', () => {
   const notice = checking => renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: ['/formateur/factures'] },
     React.createElement(TrainerInvoices, { checking, hasAccess: false })));
@@ -41,13 +48,13 @@ for (const mobile of [true, false]) {
       const html = nav('mes-of', value, mobile);
       expect(html.replace('href="/formateur/factures"', 'href="/formateur/facturation"')).toBe(nav('mes-of', scope, mobile));
       expect(html).not.toContain('href="/formateur/parametres"');
-      expect(nav('parametres', value, mobile)).toContain('href="/formateur/profil" aria-current="page"');
+      expect(currentMenuLink(nav('parametres', value, mobile))).toBe('/formateur/profil');
       expect(nav('profil', value, mobile)).toContain('href="/formateur/parametres"');
       expect(html).toContain('Partager mes documents');
       expect(html).toContain('Partager mes disponibilités');
       expect(html).not.toContain('/formateur/facturation');
       const notice = nav('factures/?emetteur=beta&piece=privee', value, mobile);
-      expect(notice).toContain('href="/formateur/factures" aria-current="page"');
+      expect(currentMenuLink(notice)).toBe('/formateur/factures');
       expect(notice).toContain(mobile ? '>Factures<' : '>Facturation<');
       expect(notice).not.toMatch(/emetteur|privee|Rubriques Facturation|Clients|\/formateur\/facturation/);
     }
@@ -55,7 +62,7 @@ for (const mobile of [true, false]) {
 
   test(format + ' · invitation, seule la déclaration est accessible', () => {
     const html = nav('facturation', null, mobile, true);
-    expect(html).toContain('href="/formateur/facturation" aria-current="page"');
+    expect(currentMenuLink(html)).toBe('/formateur/facturation');
     expect(html).not.toMatch(/\/formateur\/factures|Clients|Paramètres de facturation/);
     expect(nav('profil', null, mobile, true)).toContain('href="/formateur/parametres"');
   });

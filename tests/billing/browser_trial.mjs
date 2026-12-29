@@ -189,6 +189,9 @@ try {
   await privatePage('/formateur/facturation/parametres?piece=confidentiel');
   await expect(page).toHaveURL(base+'/formateur/planning');
   await checkAnnouncement();
+  await privatePage('/formateur/factures/?emetteur=tiers&piece=confidentiel#ancienne');
+  await expect(page).toHaveURL(base+'/formateur/factures');
+  await expect(page.getByText('Fonctionnalité en cours de développement')).toBeVisible();
   await privatePage('/formateur/missions/personnelles/'+mission.id);
   await expect(page.getByRole('heading',{name:'Atelier mobile'})).toBeVisible();
   await hiddenBilling();
@@ -219,6 +222,12 @@ try {
   assert.deepEqual(billingPages,[]);
   console.log('PASS pilote privé · annonce sur mobile et ordinateur, paramètres dans le profil, aucun module ni appel financier hors sélection, accès direct refusé, panne et mauvais profil.');
   await page.setViewportSize({width:390,height:844});
+  // A bookmark from before admission now goes to the authorized workspace.
+  await page.goto(base+'/formateur/factures?piece=confidentiel#ancienne');
+  await expect(page).toHaveURL(base+'/formateur/facturation');
+  await expect(page.locator('.billing')).toBeVisible();
+  await expect(page.getByRole('navigation',{name:'Rubriques Facturation'}).getByRole('link',{name:'Clients'})).toBeVisible();
+  await expect(page.locator('.tn-invoices-notice')).toHaveCount(0);
   await page.goto(base+'/formateur/facturation/parametres');
   const menu=page.getByRole('navigation',{name:'Navigation mobile formateur'});
   await expect(menu.getByRole('link',{name:'Factures',exact:true})).toBeVisible();

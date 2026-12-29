@@ -15,6 +15,14 @@ Le menu comporte cinq entrées pour tous les formateurs, dans le même ordre sur
 
 La page d’information ne reprend aucun paramètre financier et ne confère aucun droit. Les URL privées sous `/formateur/facturation` conservent leurs contrôles, y compris au changement de compte et après suspension. L’espace OF reste inchangé. Vérifier ces parcours dans les essais de navigation et de session, sur ordinateur et mobile. Cette modification du menu ne demande aucune migration.
 
+## Première configuration du règlement
+
+L’onglet **Règlement** propose un délai de 30 jours après émission et un paiement par virement à l’échéance indiquée sur la facture. Pour les clients professionnels, le modèle propose une indemnité de recouvrement de 40 € par facture en retard, des pénalités au taux annuel de trois fois le taux d’intérêt légal et aucun escompte. Le titulaire adapte ces propositions à ses conditions de vente et aux accords conclus avec ses clients. Les autres mentions légales restent libres.
+
+Le formulaire préremplit uniquement les champs vides à la première configuration. **Enregistrer** conserve les valeurs de tous les onglets après les contrôles habituels. Une fois les paramètres enregistrés, **Compléter les champs vides** permet de reprendre les propositions manquantes à la demande. Les modifications restent locales jusqu’à l’enregistrement.
+
+Aucune modification de la base ni des pièces existantes. Un champ vide de la fiche client hérite des paramètres de l’entreprise. Un délai de zéro jour reste un règlement immédiat. La formulation proposée renvoie à la date d’échéance pour tenir compte des exceptions par client ou par facture.
+
 ## Ouverture après confirmation du SIREN
 
 Le formateur saisit les neuf chiffres de son SIREN. Le serveur recherche le siège auprès de l’API publique Recherche d’entreprises. Le service externe reçoit uniquement le SIREN comme critère de recherche. Pour une demande existante, choisir **Retrouver les données du registre**, relire le résultat et confirmer pour remplacer les champs. Aucune réécriture silencieuse des demandes antérieures.

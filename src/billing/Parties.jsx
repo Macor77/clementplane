@@ -11,6 +11,7 @@ import {isExample} from '../../services/billing/directory-view.mjs';
 import {recipientHint} from '../../services/billing/recipient-hint.mjs';
 import CustomerContacts from './CustomerContacts';
 import RecipientDirectory from './RecipientDirectory';
+import {initialPaymentFields,missingPaymentFields} from './paymentDefaults';
 import { Field } from './forms';
 import { useOperation } from './useOperation';
 import { formSaved,regimes,readSeries } from './client';
@@ -80,11 +81,11 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     id:row?.id||crypto.randomUUID(),revision:row?.revision||0,name:row?.legal_name||contact?.organization_name||initialName||'',address:row?.address||'',
     email:row?.billing_email??contact?.email??'',siren:normalizeIdentifier('siren',row?.siren||''),
     vat_number:normalizeIdentifier('vat_number',row?.vat_number||''),country:row?.country||'FR',
-    routing_address:normalizeIdentifier('routing_address',row?.routing_address||''),recovery_notice:row?.recovery_notice||'',penalty_notice:row?.penalty_notice||'',discount_notice:row?.discount_notice||'',
+    routing_address:normalizeIdentifier('routing_address',row?.routing_address||''),
     reform_group:row?.reform_group||'unknown',tax_basis:row?.tax_basis||'unknown',french_services:!!row?.french_services,
     training_certificate:!!row?.training_certificate,foreign_french_vat:!!row?.foreign_french_vat,fiscal_verified:!!row?.fiscal_verified,email_consent:!!row?.email_consent,
-    category:row?.category||'business',terms:(settings?row?.default_terms:row?.payment_terms)||'',
-    days:row?.terms_days??'',regime:row?.tax_regime||'standard',notices:row?.notices||'',
+    category:row?.category||'business',regime:row?.tax_regime||'standard',notices:row?.notices||'',
+    ...initialPaymentFields(row,settings),
   }));
   const location=useLocation();
   const delayHint=useId(),termsHint=useId(),routingHint=useId();
@@ -125,15 +126,20 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
   const customDelay=!settings&&values.days!=='';
   const customTerms=!settings&&!!values.terms.trim();
   const delaySummary=delayLabel(customDelay||settings?values.days:defaults?.terms_days);
+  const canComplete=settings&&Object.keys(missingPaymentFields(values)).length>0;
+  function completePaymentFields(){
+    edited();
+    set(previous=>({...previous,...missingPaymentFields(previous)}));
+  }
   const terms=<>
     <div>
       {field('days','Délai de règlement (jours)',{type:'number',min:0,max:120,required:settings,'aria-describedby':delayHint,
         placeholder:settings?undefined:'Par défaut · '+defaults?.terms_days+' j'})}
-      <small id={delayHint}>{settings?'Ce délai s’applique si la fiche client ne précise aucun délai.':
+      <small id={delayHint}>{settings?'Le délai court à partir de l’émission. Indique 0 pour un règlement immédiat. Le délai de la fiche client reste prioritaire.':
         <>Laisse vide pour suivre tes paramètres ({defaults?.terms_days} j). {durablePilot?'Indique 0 pour un règlement immédiat.':'Un délai de 0 jour fixe l’échéance au jour de l’émission.'}</>}</small>
     </div>
     <div>
-      {field('terms',settings?'Conditions de règlement par défaut':'Conditions propres au client',{multiline:true,required:settings,
+      {field('terms',settings?'Conditions de règlement par défaut':'Conditions propres au client',{multiline:true,rows:settings?4:3,required:settings,
         'aria-describedby':termsHint,placeholder:defaults?.default_terms})}
       <small id={termsHint}>{durablePilot?'Ce texte est repris dans tes brouillons.':'Ce texte figure sur le PDF.'} Modifier le délai ne le réécrit pas.{!settings&&!customTerms?' Le texte de tes paramètres sera repris.':''}</small>
     </div>
@@ -142,8 +148,8 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
         Reprendre mon délai et mon texte par défaut
       </button>
     </div>}
-    {(settings||values.category!=='individual')&&field('recovery_notice','Indemnité de recouvrement',{multiline:true,placeholder:defaults?.recovery_notice})}
-    {field('penalty_notice','Pénalités de retard',{multiline:true,placeholder:defaults?.penalty_notice})}
+    {(settings||values.category!=='individual')&&field('recovery_notice','Indemnité de recouvrement',{multiline:true,rows:settings?4:3,placeholder:defaults?.recovery_notice})}
+    {field('penalty_notice','Pénalités de retard',{multiline:true,rows:settings?5:3,placeholder:defaults?.penalty_notice})}
     {field('discount_notice','Conditions d’escompte',{multiline:true,placeholder:defaults?.discount_notice})}
   </>;
   const timing=field('tax_basis','Quand déclares-tu la TVA sur tes services taxables ?', {options:[
@@ -170,6 +176,9 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
     {correction&&<p className="bill-help">Après l’enregistrement, tu retrouveras ta facture en cours de saisie.</p>}
     {settings&&<div className="bill-sections" role="group" aria-label="Rubriques des paramètres">{panels.map(([id,label])=>
       <button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</div>}
+    {settings&&values.revision===0&&<p className="bill-help">
+      L’onglet <strong>Règlement</strong> est prérempli pour tes clients professionnels. Vérifie que le délai et les mentions correspondent à tes conditions de vente avant d’enregistrer.
+    </p>}
     {section('identity',settings?'Entreprise émettrice':'Coordonnées de facturation',<>
       {field('name','Dénomination ou nom professionnel',{required:true})}
       {field('siren','SIREN',{pattern:'[0-9]{9}',readOnly:settings,inputMode:'numeric'})}
@@ -204,7 +213,14 @@ export function PartyForm({row,settings,entity,command,reload,done,defaults,init
       {values.regime==='training_exempt'&&check('training_certificate','Je dispose de l’attestation d’exonération pour la formation professionnelle')}
       {values.regime!=='training_exempt'&&<details><summary>Formations professionnelles exonérées</summary>{check('training_certificate','Je dispose de l’attestation d’exonération pour la formation professionnelle')}</details>}
     </>)}
-    {settings?section('payment','Conditions de règlement par défaut',<>{terms}{field('notices','Autres mentions légales',{multiline:true})}</>):
+    {settings?section('payment','Conditions de règlement par défaut',<>
+      {terms}
+      {canComplete&&<div className="bill-help">
+        <button type="button" disabled={op.busy} onClick={completePaymentFields}>Compléter les champs vides</button>
+        <p>Seuls les champs de règlement vides seront complétés. Tu pourras modifier chaque proposition.</p>
+      </div>}
+      {field('notices','Autres mentions légales',{multiline:true})}
+    </>):
       <details className="bill-card"><summary>Règlement et mentions propres à ce client
         <small aria-live="polite">{delaySummary} · {customDelay?'Délai du client':'Mes paramètres'}</small></summary>
       <p>Chaque champ vide reprend la valeur de tes paramètres.</p><div className="bill-settings-grid">{terms}</div></details>}

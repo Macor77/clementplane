@@ -456,6 +456,15 @@ async function exercise(){
       await ui(page.getByRole('dialog')).toHaveCount(0);
       await page.reload();
       await ui(button('Nouvelle facture')).toBeVisible();
+      start('pilote · conditions proposées avant le premier enregistrement');
+      await page.getByRole('link',{name:'Configurer ma facturation',exact:true}).click();
+      await button('Règlement').click();
+      await ui(field('Délai de règlement (jours)')).toHaveValue('30');
+      await ui(field('Conditions de règlement par défaut')).toHaveValue(/virement.*échéance/);
+      await ui(field('Indemnité de recouvrement')).toHaveValue(/40 €/);
+      await ui(field('Pénalités de retard')).toHaveValue(/trois fois le taux/);
+      await ui(field('Conditions d’escompte')).toHaveValue(/Aucun escompte/);
+      await ui(field('Autres mentions légales')).toHaveValue('');
       await signOut();
       pass('annuaire local et ouverture des brouillons après confirmation en '+elapsed+' ms');
     }else if(['enroll','enroll_correct','enroll_refused'].includes(action)){

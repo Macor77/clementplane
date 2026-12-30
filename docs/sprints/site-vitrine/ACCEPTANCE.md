@@ -17,9 +17,14 @@ Statut : **en revue, non publiée en production**. Base `775349c8e1c4b8868075ec8
 | Navigateurs : site public | 9 scénarios réussis, incluant les 17 pages et la lecture sans JavaScript, mobile 320/390/768/1440 px, images, formulaire simulé. |
 | Captures | Six fichiers locaux ; données démonstration ; aucune lecture métier réelle. |
 | Aperçu isolé | 17 pages vérifiées, `noindex`, aucun appel aux API privées, aucun service worker, contact désactivé. |
+| Accessibilité automatisée | 5 pages × 2 formats, aucune violation détectée après correction du contraste décoratif. [Détail](accessibility.json). Les vérifications manuelles requises par axe restent distinctes d’une certification. |
 | Revue d’impact | [Revue technique](LEGAL_REVIEW.md) et documentation synchronisées. |
 
-L’essai initial Vitest sans variables de configuration échouait à initialiser deux fichiers ; il a été repris avec les paramètres fictifs utilisés par la CI. La recette a également détecté puis corrigé la résolution des URL publiques sans barre finale vers leur HTML propre.
+L’essai initial Vitest sans variables de configuration échouait à initialiser deux fichiers ; il a été repris avec les paramètres fictifs utilisés par la CI. La recette a également détecté puis corrigé la résolution des URL publiques sans barre finale vers leur HTML propre. Le premier passage CI a signalé un contrat qui exigeait exactement l’ancienne configuration monopage : il vérifie désormais la priorité des fichiers statiques, toutes les réécritures publiques et l’absence d’interception des chemins membres.
+
+## Revue hébergée
+
+[PR de revue #65](https://github.com/Macor77/clementplane/pull/65). Premier déploiement prêt : `dpl_6BE7oLUPHck9Uba174xW5XS2fryu`, commit applicatif `c2c605dfec3ef948bd6084f5f2c7948b330a1036`. La page formateur a été relue via le connecteur Vercel : HTTP 200, canonical propre, HTML complet et `noindex`. Les liens temporaires d’accès ne sont pas conservés dans le dépôt.
 
 ## Limites et clôture
 

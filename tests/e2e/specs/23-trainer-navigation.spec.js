@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { fixture } from '../support/activity-fixture';
 
+const { version } = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
 const url = 'https://example.supabase.co/**';
 const id = '00000000-0000-4000-8000-000000000022';
 const date = n => new Date(Date.now() + n * 86400000).toISOString().slice(0,10);
@@ -96,7 +98,7 @@ test('espace vide, parcours en cinq étapes et relecture depuis les paramètres'
   await page.reload();await expect(page.locator('.tn-tour-offer')).toHaveCount(0);
   await page.getByRole('link',{name:/^(Mon profil|Profil)$/}).click();
   await page.getByRole('link',{name:'Paramètres',exact:true}).click();
-  await expect(page.getByText('Version V1.9.0')).toBeVisible();
+  await expect(page.getByText(`Version V${version}`, { exact: true })).toBeVisible();
   await page.getByRole('button',{name:'Découvrir Clementplane'}).click();
   await expect(tour).toContainText('Étape 1 sur 5');
 });

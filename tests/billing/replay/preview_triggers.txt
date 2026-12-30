@@ -26,3 +26,5 @@ CREATE TRIGGER trainers_set_claimed_at BEFORE UPDATE OF user_id ON cp_rehearsal.
 CREATE TRIGGER validate_personal_mission BEFORE INSERT OR UPDATE ON cp_rehearsal.trainer_personal_missions FOR EACH ROW EXECUTE FUNCTION cp_rehearsal.validate_personal_mission();
 CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION cp_rehearsal.handle_new_user();
 CREATE TRIGGER trg_record_signup_legal_acceptances AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION cp_rehearsal.record_signup_legal_acceptances();
+CREATE TRIGGER immutable_email_delivery_events BEFORE DELETE OR UPDATE ON email_delivery_private.events FOR EACH ROW EXECUTE FUNCTION email_delivery_private.reject_event_change();
+CREATE TRIGGER immutable_email_delivery_controls BEFORE DELETE OR UPDATE ON email_delivery_private.control_history FOR EACH ROW EXECUTE FUNCTION email_delivery_private.reject_event_change();

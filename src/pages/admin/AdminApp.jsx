@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabaseClient';
 import { createAdminImprovementItem, deleteAdminImprovementItem, getAdminAccounts, getAdminDashboardStats, getAdminImprovementItems, getAdminOrganizations, getAdminSupportRequests, getFeatureNewsHistory, isPlatformAdmin, previewFeatureNews, sendFeatureAnnouncement, updateAdminImprovementItem, updateAdminSupportRequest } from '../../services/adminService';
 import { buildImprovementPayload, filterImprovementItems } from '../../utils/adminImprovements';
 import './AdminApp.css';
+import EmailDelivery from './EmailDelivery';
 
 const statusLabels = { new: 'Nouveau', in_progress: 'En cours', resolved: 'Résolu', closed: 'Clos' };
 const priorityLabels = { low: 'Basse', normal: 'Normale', high: 'Haute', urgent: 'Urgente' };
@@ -214,6 +215,9 @@ export default function AdminApp() {
     case '/admin/securite':
       content = <AdminSecurity />;
       break;
+    case '/admin/emails':
+      content = <EmailDelivery />;
+      break;
     case '/admin/communications':
       content = <Communications />;
       break;
@@ -224,5 +228,5 @@ export default function AdminApp() {
       return <Navigate to="/admin" replace />;
   }
 
-  return <div className="admin-shell"><aside className="admin-sidebar"><img src="/brand/clementplane-logo-light.svg" alt="Clementplane" /><span className="admin-sidebar-label">ADMINISTRATION</span><nav><NavLink end to="/admin">⌂ <span>Dashboard</span></NavLink><NavLink to="/admin/crm">✉ <span>Mini-CRM</span></NavLink><NavLink to="/admin/ameliorations">✓ <span>Améliorations</span></NavLink><NavLink to="/admin/utilisateurs">♙ <span>Utilisateurs</span></NavLink><NavLink to="/admin/organismes">▣ <span>Organismes</span></NavLink><NavLink to="/admin/communications">✦ <span>Nouveautés</span></NavLink><NavLink to="/admin/securite">⚿ <span>Sécurité du compte</span></NavLink></nav><div className="admin-sidebar-footer"><a href="/">← Revenir à Clementplane</a><button onClick={signOut}>Se déconnecter</button></div></aside><main className="admin-main">{content}</main></div>;
+  return <div className="admin-shell"><aside className="admin-sidebar"><img src="/brand/clementplane-logo-light.svg" alt="Clementplane" /><span className="admin-sidebar-label">ADMINISTRATION</span><nav><NavLink end to="/admin">⌂ <span>Dashboard</span></NavLink><NavLink to="/admin/crm">✉ <span>Mini-CRM</span></NavLink><NavLink to="/admin/ameliorations">✓ <span>Améliorations</span></NavLink><NavLink to="/admin/utilisateurs">♙ <span>Utilisateurs</span></NavLink><NavLink to="/admin/organismes">▣ <span>Organismes</span></NavLink><NavLink to="/admin/communications">✦ <span>Nouveautés</span></NavLink><NavLink to="/admin/emails">✉ <span>Suivi des e-mails</span></NavLink><NavLink to="/admin/securite">⚿ <span>Sécurité du compte</span></NavLink></nav><div className="admin-sidebar-footer"><a href="/">← Revenir à Clementplane</a><button onClick={signOut}>Se déconnecter</button></div></aside><main className="admin-main">{content}</main></div>;
 }

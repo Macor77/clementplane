@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: [main, feature/facturation-cadrage-20261210, feature/facturation-socle-isole-20261210, feature/facturation-formateur-recette, feature/facturation-electronique-recette, feature/facturation-validation-recette, feature/facturation-retours-formateur, feature/facturation-parcours-annuaire, feature/facturation-composition]
     paths:
+      - 'supabase/migrations/**'
       - 'supabase/operations/billing/**'
       - 'supabase/operations/pilot/**'
       - 'tests/billing/**'

@@ -1,3 +1,4 @@
+import { sendWithDeliveryGuard } from '../_shared/email-delivery-guard.js';
 import { createClient } from 'npm:@supabase/supabase-js@2.75.0';
 import { prepareResponseEmail } from '../_shared/mission-response-email.ts';
 import { processResponseJob } from '../_shared/mission-response-worker.js';
@@ -41,7 +42,7 @@ Deno.serve(async(req)=>{
     },
     // Never overwrite a delivered/bounced/opened state already set by webhook.
     updateLog:async(values:any)=>{await checked(db.from('email_logs').update(values).eq('id',job.id).in('status',['pending']));},
-    send:(payload:any)=>fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':brevoKey,'content-type':'application/json',accept:'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)}),
+    send:(payload:any)=>sendWithDeliveryGuard({db,logId:job.id,stream:'essential',payload,apiKey:brevoKey,enabled:Deno.env.get('EMAIL_DELIVERY_GUARDS_ENABLED')==='true'}),
    });
    processed++;
   }

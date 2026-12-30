@@ -12,7 +12,7 @@ from psycopg import sql
 from cluster import Cluster, ROOT
 import test_replay as replay
 
-SCHEMAS = ("activity_private", "calendar_private", "dossier",
+SCHEMAS = ("activity_private", "calendar_private", "dossier", "email_delivery_private",
            "microsoft_calendar_private", "notification_private", "public")
 LOOKUPS = {
     "competency_catalog": (2, ("name", "normalized_name", "is_active")),
@@ -21,6 +21,55 @@ LOOKUPS = {
 }
 # A namespace-filtered dump does not include triggers attached to auth.users.
 TRIGGERS = ("on_auth_user_created", "trg_record_signup_legal_acceptances")
+
+
+# Reviewed initial policy, not source records: schema-only restores must retain
+# the essential stream while every optional sending stream starts paused.
+EMAIL_DELIVERY_CONTROLS = (
+    ("billing", True, 100, 1000),
+    ("billing_reminders", True, 100, 1000),
+    ("essential", False, 1000, 10000),
+    ("news", True, 100, 1000),
+)
+EMAIL_DELIVERY_SEED = """insert into email_delivery_private.controls(stream,paused,hourly_limit,daily_limit)
+values ('billing',true,100,1000),('billing_reminders',true,100,1000),('essential',false,1000,10000),('news',true,100,1000);"""
+EMAIL_SERVICE_FUNCTIONS = (
+    "reserve_email_delivery(uuid,text,text,text)", "finish_email_delivery(uuid,text,text)",
+    "record_email_provider_event(uuid,text,timestamptz,text)", "purge_email_delivery_history()",
+    "merge_email_delivery_metadata(uuid,jsonb)",
+)
+
+
+def review_email_delivery(conn, *, empty=False):
+    """Validate the approved seed and privacy boundaries before/after copying DDL."""
+    rows = conn.execute("""select stream,paused,hourly_limit,daily_limit
+        from email_delivery_private.controls order by stream""").fetchall()
+    if tuple(rows) != (() if empty else EMAIL_DELIVERY_CONTROLS):
+        raise RuntimeError("Review initial email delivery policy")
+    if conn.execute("""
+        select exists(select from email_delivery_private.controls where updated_by is not null)
+          or exists(select from email_delivery_private.attempts)
+          or exists(select from email_delivery_private.events)
+          or exists(select from email_delivery_private.suppressions)
+          or exists(select from email_delivery_private.control_history)
+          or (select count(*) from pg_class where relnamespace='email_delivery_private'::regnamespace
+              and relkind='r' and relrowsecurity)<>5
+          or exists(select from pg_roles r where r.rolname in ('anon','authenticated')
+              and (has_schema_privilege(r.oid,'email_delivery_private','USAGE')
+                or has_schema_privilege(r.oid,'email_delivery_private','CREATE')))
+          or exists(select from pg_class c cross join pg_roles r
+              where c.relnamespace='email_delivery_private'::regnamespace and c.relkind='r'
+                and r.rolname in ('anon','authenticated')
+                and (has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                  or has_any_column_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,REFERENCES')))
+    """).fetchone()[0]:
+        raise RuntimeError("Email delivery permissions or empty records differ")
+    for function in EMAIL_SERVICE_FUNCTIONS:
+        if conn.execute("""select exists(select from pg_roles where rolname in ('anon','authenticated')
+                and has_function_privilege(oid,%s,'EXECUTE'))
+              or not has_function_privilege('service_role',%s,'EXECUTE')""",
+                        ('public.'+function, 'public.'+function)).fetchone()[0]:
+            raise RuntimeError("Email delivery service permissions differ")
 
 
 @contextmanager
@@ -159,6 +208,7 @@ def build():
         """).fetchall()
         if tuple(r[0] for r in schemas) != SCHEMAS:
             raise RuntimeError("Review new application namespaces")
+        review_email_delivery(conn)
         # No implicit transfer of organizations, profiles, placeholder identities
         # or any other records inserted by the prehistory.
         return dump_ddl(source), triggers(conn), catalog(conn)
@@ -183,6 +233,8 @@ def _apply(conn, baseline):
         result = conn.execute(ddl, prepare=False)
         while result.nextset():
             pass
+        review_email_delivery(conn, empty=True)
+        conn.execute(EMAIL_DELIVERY_SEED)
         for hook in hooks:
             conn.execute(hook)
         for table, (_, columns) in LOOKUPS.items():
@@ -198,6 +250,7 @@ def _apply(conn, baseline):
                 alter default privileges for role postgres in schema public
                     grant execute on functions to authenticated;
             """)
+        review_email_delivery(conn)
         if defaults(conn) != profile or catalog(conn) != labels or triggers(conn) != hooks:
             raise RuntimeError("Catalog or trigger drift")
         if conn.execute("""

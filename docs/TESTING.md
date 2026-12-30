@@ -203,3 +203,7 @@ Quality 43857208016 : 406 unitaires, 63 parcours navigateur et suites SQL/RLS r�
 ## Dossier professionnel · candidate du 18 novembre 2026
 
 V1.8.0 prépare des scénarios PostgreSQL, validation de fichiers et parcours mobiles. [Portée et exécution](sprints/v1.8.0/ACCEPTANCE.md).
+
+## Sprint e-mails #53
+
+Les tests de garde, journal et RPC sont intégrés aux suites Vitest ; les tests de relance au banc facturation isolé. Aucune cible Brevo réelle n’est utilisée. La recette navigateur couvre le suivi administrateur sur desktop/mobile avec API fictive. Le succès local ne prouve ni DNS/authentification d’un domaine ni remise réelle ; voir `sprints/email-deliverability/CLOSURE.md`.

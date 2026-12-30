@@ -6,6 +6,7 @@ import { Field } from './forms';
 import { displayDate } from '../../services/billing/display.mjs';
 import { useOperation } from './useOperation';
 import { formSaved,methods,money,today } from './client';
+import { reminderReview } from '../../services/billing/reminder-review.mjs';
 
 const actions = {
   payment: 'Enregistrer un paiement',
@@ -33,7 +34,8 @@ function Movement({entity,b,history,client,command,reload,action,done,numbers}) 
     agent:'',judgment_date:'',claimed:'',evidence:'',note:'',subject:'Règlement de la facture '+b.number,
     to:client?.billing_email||'',body:'Bonjour,\n\nSauf erreur de ma part, le solde de la facture '+b.number+' est de '+money(b.remaining)+'. Pouvez-vous me confirmer la date prévue de règlement ?\n\nBien cordialement,',
   }));
-  const lastReminder=history.findLast(h=>h.kind==='reminder');
+  const {latest:lastReminder,recent}=reminderReview(history);
+  const [acknowledgedReminder,setAcknowledgedReminder]=useState(null);
   const bands=Object.entries(b.vat_breakdown||{});
   const [split,setSplit]=useState({});
   const paid=history.filter(h=>h.kind==='payment'&&!history.some(r=>r.kind==='reverse'&&r.data.payment_id===h.id));
@@ -52,7 +54,7 @@ function Movement({entity,b,history,client,command,reload,action,done,numbers}) 
     ],
     case_action:[['note','Note interne',{multiline:true,required:true,placeholder:'Ex. Le service comptable vérifie le bon de commande.'}]],
     close_case:[['note','Pourquoi termines-tu le suivi ?',{multiline:true,required:true}]],
-    reminder:[['to','Destinataire',{type:'email',required:true}],['subject','Objet',{required:true,maxLength:250}],['body','Message de relance',{multiline:true,required:true}]],
+    reminder:[['to','Destinataire',{type:'email',required:true,maxLength:254}],['subject','Objet',{required:true,maxLength:250}],['body','Message de relance',{multiline:true,required:true}]],
   }[action];
   const confirmLabel = {
     reverse: 'Confirmer l’annulation',
@@ -67,6 +69,7 @@ function Movement({entity,b,history,client,command,reload,action,done,numbers}) 
     if(action==='reminder'){
       details.previous_reminder=lastReminder?.id??null;
       details.expected_remaining=b.remaining;
+      details.acknowledged_recent_reminder=acknowledgedReminder;
     }
     if(action==='payment'&&bands.length>1&&Object.values(split).some(v=>v!=='')) {
       details.rate_allocations=Object.fromEntries(bands.map(([key])=>[key,split[key]||'0']));
@@ -80,6 +83,12 @@ function Movement({entity,b,history,client,command,reload,action,done,numbers}) 
           dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris',
         })}</time> à l’adresse <bdi>{lastReminder.data.to}</bdi>.</p>
         :<p>Aucune relance enregistrée pour cette facture.</p>}
+      {recent&&<div className="bill-reminder-warning" role="status">
+        <p><strong>Une relance récente nécessite une vérification.</strong> Vérifie le dernier destinataire et le solde avant d’en préparer une nouvelle.</p>
+        <label><input type="checkbox" required checked={acknowledgedReminder===lastReminder.id}
+          onChange={event=>setAcknowledgedReminder(event.target.checked?lastReminder.id:null)}/>{' '}
+          J’ai vérifié la dernière relance et je souhaite poursuivre cette simulation.</label>
+      </div>}
       <p>Vérifie le destinataire et le message. Cette simulation reste dans l’historique. Aucun e-mail ne sera envoyé.</p>
     </>}
     {action==='open_case'&&<p>Le signalement suspend les relances de cette facture. Le solde reste de {money(b.remaining)}.</p>}
@@ -99,7 +108,7 @@ function Movement({entity,b,history,client,command,reload,action,done,numbers}) 
       {action==='reverse'&&<p>Le règlement et le motif resteront dans l’historique. Cette annulation ne rembourse pas le client et ne corrige aucune déclaration sur la plateforme.</p>}
     </div>}
     {op.feedback}<div className="bill-tools"><button className="bill-primary"
-      disabled={op.busy||((action==='payment'||action==='reverse')&&!projected)}>{confirmLabel}</button>
+      disabled={op.busy||((action==='payment'||action==='reverse')&&!projected)||(action==='reminder'&&recent&&acknowledgedReminder!==lastReminder.id)}>{confirmLabel}</button>
     <button type="button" disabled={op.busy} onClick={()=>done()}>Annuler</button></div></form>;
 }
 

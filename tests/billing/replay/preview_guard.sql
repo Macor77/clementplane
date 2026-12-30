@@ -18,7 +18,7 @@ begin
   end if;
   if exists(select from pg_namespace where nspname in
         ('cp_rehearsal','cp_recovery','billing','billing_api','activity_private','calendar_private',
-         'dossier','microsoft_calendar_private','notification_private'))
+         'dossier','email_delivery_private','microsoft_calendar_private','notification_private'))
      or exists(select from pg_roles where rolname in
         ('dossier_runtime','clementplane_dossier_service','billing_writer','billing_report_worker','billing_pdf_worker','billing_evidence_worker'))
      or exists(select from pg_class where relnamespace='public'::regnamespace)
@@ -65,10 +65,28 @@ $cp_package$;
                           order by pg_get_triggerdef(t.oid) collate "C")
            from pg_trigger t join pg_class c on t.tgrelid=c.oid
           where not t.tgisinternal and (t.tgrelid='auth.users'::regclass
-                or c.relnamespace='cp_rehearsal'::regnamespace))
+                or c.relnamespace in ('cp_rehearsal'::regnamespace,'email_delivery_private'::regnamespace)))
         is distinct from array[/* REVIEWED TRIGGER DEFINITIONS */]::text[]
-     or exists(select from pg_class where relnamespace in ('billing'::regnamespace,'cp_rehearsal'::regnamespace)
+     or exists(select from pg_class where relnamespace in ('billing'::regnamespace,'cp_rehearsal'::regnamespace,'email_delivery_private'::regnamespace)
          and relkind in ('r','p') and not relrowsecurity)
+     or (select count(*) from pg_class where relnamespace='email_delivery_private'::regnamespace
+         and relkind='r' and relrowsecurity)<>5
+     or exists(select from pg_roles r where r.rolname in ('anon','authenticated')
+         and (has_schema_privilege(r.oid,'email_delivery_private','USAGE')
+           or has_schema_privilege(r.oid,'email_delivery_private','CREATE')))
+     or exists(select from pg_class c cross join pg_roles r
+         where c.relnamespace='email_delivery_private'::regnamespace and c.relkind='r'
+           and r.rolname in ('anon','authenticated')
+           and (has_table_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+             or has_any_column_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,REFERENCES')))
+     or exists(select from pg_roles r cross join (values
+         ('cp_rehearsal.reserve_email_delivery(uuid,text,text,text)'),
+         ('cp_rehearsal.finish_email_delivery(uuid,text,text)'),
+         ('cp_rehearsal.record_email_provider_event(uuid,text,timestamptz,text)'),
+         ('cp_rehearsal.purge_email_delivery_history()'),
+         ('cp_rehearsal.merge_email_delivery_metadata(uuid,jsonb)')) f(signature)
+         where (r.rolname in ('anon','authenticated') and has_function_privilege(r.oid,f.signature,'EXECUTE'))
+            or (r.rolname='service_role' and not has_function_privilege(r.oid,f.signature,'EXECUTE')))
      or exists(select from pg_class where relnamespace='public'::regnamespace)
      or has_schema_privilege('anon','cp_rehearsal','usage') or has_schema_privilege('anon','billing_api','usage')
      or has_schema_privilege('anon','billing','usage') or has_schema_privilege('service_role','billing','usage')
@@ -85,12 +103,18 @@ $cp_package$;
                or has_function_privilege(oid,'billing_api.store_evidence(uuid,uuid,uuid,text,text,text)','execute')))
      or pg_has_role(current_user,'billing_writer','set')
      -- BEGIN EXPECTED EMPTY RECORDS
+     or (select jsonb_agg(jsonb_build_array(stream,paused,hourly_limit,daily_limit) order by stream)
+           from email_delivery_private.controls) is distinct from
+          '[["billing",true,100,1000],["billing_reminders",true,100,1000],["essential",false,1000,10000],["news",true,100,1000]]'::jsonb
+     or exists(select from email_delivery_private.controls where updated_by is not null)
      or exists(select from auth.users) or exists(select from auth.sessions) or exists(select from auth.identities)
      or exists(select from cp_rehearsal.organizations) or exists(select from cp_rehearsal.profiles)
      or exists(select from cp_rehearsal.missions) or exists(select from cp_rehearsal.email_logs)
      or exists(select from cp_rehearsal.mission_response_outbox)
      or exists(select from billing.entities) or exists(select from billing.documents)
      or exists(select from billing.pilot_control) or exists(select from billing.pilot_seats)
+     or exists(select from email_delivery_private.attempts) or exists(select from email_delivery_private.events)
+     or exists(select from email_delivery_private.suppressions) or exists(select from email_delivery_private.control_history)
      -- END EXPECTED EMPTY RECORDS
      or exists(select from billing.dispatches)
      or (select count(*) from cp_rehearsal.competency_catalog)<>2

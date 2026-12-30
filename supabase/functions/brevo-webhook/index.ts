@@ -1,3 +1,4 @@
+import { parseBrevoEvent, isSupportedBrevoEvent } from '../_shared/brevo-event.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const json = (body: Record<string, unknown>, status = 200) =>
@@ -5,24 +6,6 @@ const json = (body: Record<string, unknown>, status = 200) =>
     status,
     headers: { 'Content-Type': 'application/json' },
   });
-
-const eventDate = (payload: Record<string, unknown>) => {
-  const ms = Number(payload.ts_epoch || 0);
-  if (Number.isFinite(ms) && ms > 0) return new Date(ms).toISOString();
-
-  const seconds = Number(payload.ts_event || payload.ts || 0);
-  if (Number.isFinite(seconds) && seconds > 0) {
-    return new Date(seconds * 1000).toISOString();
-  }
-
-  return new Date().toISOString();
-};
-
-const extractLogId = (payload: Record<string, unknown>) => {
-  const custom = String(payload['X-Mailin-custom'] || '');
-  const match = custom.match(/formaplane_log_id:([0-9a-f-]{36})/i);
-  return match?.[1] || null;
-};
 
 const getBearerToken = (req: Request) => {
   const authorization = req.headers.get('Authorization') || '';
@@ -55,42 +38,42 @@ Deno.serve(async (req) => {
     return json({ ok: false, message: 'Invalid JSON' }, 400);
   }
 
-  const rawEvent = String(payload.event || '').trim().toLowerCase();
-  const eventAliases: Record<string, string> = {
-    unique_opened: 'opened',
-    uniqueopened: 'opened',
-    first_opening: 'opened',
-    first_open: 'opened',
-    opened: 'opened',
-    click: 'click',
-    clicked: 'click',
-  };
-  const event = eventAliases[rawEvent] || rawEvent;
-  const providerMessageId = String(payload['message-id'] || '').trim();
-  const logIdFromHeader = extractLogId(payload);
-  const occurredAt = eventDate(payload);
+  const parsed = parseBrevoEvent(payload);
+  if (!parsed && payload && !Array.isArray(payload) && typeof payload.event === 'string' && payload.event.trim() && !isSupportedBrevoEvent(payload.event)) return json({ ok: true, ignored: true });
+  if (!parsed) return json({ ok: false, message: 'Invalid or unsupported event' }, 400);
+  const { event, occurredAt, providerMessageId, logId: logIdFromHeader } = parsed;
 
   let log: any = null;
   if (logIdFromHeader) {
-    const { data } = await admin
+    const { data, error } = await admin
       .from('email_logs')
       .select('*')
       .eq('id', logIdFromHeader)
       .maybeSingle();
+    if (error) return json({ ok: false, message: 'Event storage unavailable' }, 503);
     log = data;
   }
 
   if (!log && providerMessageId) {
-    const { data } = await admin
+    const { data, error } = await admin
       .from('email_logs')
       .select('*')
       .eq('provider_message_id', providerMessageId)
       .maybeSingle();
+    if (error) return json({ ok: false, message: 'Event storage unavailable' }, 503);
     log = data;
   }
 
   if (!log) return json({ ok: true, ignored: true });
 
+  if (Deno.env.get('EMAIL_DELIVERY_GUARDS_ENABLED') === 'true') {
+    const { data: recorded, error } = await admin.rpc('record_email_provider_event', {
+      p_log_id: log.id, p_event: event, p_occurred_at: occurredAt,
+      p_provider_message_id: providerMessageId,
+    });
+    if (error) return json({ ok: false, message: 'Event storage unavailable' }, 503);
+    if (recorded?.duplicate) return json({ ok: true, duplicate: true });
+  } else {
   const statusByEvent: Record<string, string> = {
     delivered: 'delivered',
     soft_bounce: 'soft_bounce',
@@ -134,10 +117,12 @@ Deno.serve(async (req) => {
     update.failed_at = occurredAt;
   }
 
-  await admin
+  const { error: updateError } = await admin
     .from('email_logs')
     .update(update)
     .eq('id', log.id);
+  if (updateError) return json({ ok: false, message: 'Event storage unavailable' }, 503);
+  }
 
   if (
     log.related_entity_type === 'mission_formateur' &&

@@ -1,3 +1,4 @@
+import { sendWithDeliveryGuard } from './email-delivery-guard.js';
 import { timingSafeEqual } from 'node:crypto';
 
 const sender = { name: 'Clementplane', email: 'contact@clementplane.fr' };
@@ -97,14 +98,26 @@ function authorized(secret, supplied) {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
-async function submit(payload, brevoKey, fetchImpl) {
+async function submit(payload, brevoKey, fetchImpl, delivery) {
   if (!payload) return 'failed';
   try {
-    const response = await fetchImpl('https://api.brevo.com/v3/smtp/email', {
+    let response;
+    if (delivery.enabled) {
+      const { error } = await delivery.db.from('email_logs').upsert({
+        id: delivery.logId, email_type: 'billing_access_notice', provider: 'brevo',
+        recipient_email: payload.to[0].email, status: 'pending',
+      }, { onConflict: 'id', ignoreDuplicates: true });
+      if (error) return 'failed';
+      response = await sendWithDeliveryGuard({
+        ...delivery, stream: 'essential', payload, apiKey: brevoKey, fetchImpl,
+      });
+    } else {
+      response = await fetchImpl('https://api.brevo.com/v3/smtp/email', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
       headers: { 'api-key': brevoKey, 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify(payload),
     });
+    }
     if (response.status === 429) return 'retry';
     if (response.status >= 400 && response.status < 500) return 'failed';
     if (!response.ok) return 'uncertain';
@@ -117,7 +130,7 @@ async function submit(payload, brevoKey, fetchImpl) {
 }
 
 // A cron tick only wakes the worker. All decisions and recipients come from SQL.
-export function createAccessNotifier({ db, secret, brevoKey, fetchImpl = fetch }) {
+export function createAccessNotifier({ db, secret, brevoKey, fetchImpl = fetch, deliveryGuardsEnabled = false }) {
   async function notice(p_action, p_args) {
     const { data, error } = await db.rpc('trainer_billing_notice', { p_action, p_args })
       .abortSignal(AbortSignal.timeout(5000));
@@ -138,7 +151,7 @@ export function createAccessNotifier({ db, secret, brevoKey, fetchImpl = fetch }
         if (job === null) break;
         const { id, token } = job;
         if (!id || !token) throw Error();
-        const result = await submit(prepare(job), brevoKey, fetchImpl);
+        const result = await submit(prepare(job), brevoKey, fetchImpl, { db, logId: id, enabled: deliveryGuardsEnabled });
         if (await notice('finish', { id, token, result }) !== true) throw Error();
         processed++;
         if (result === 'retry') break;

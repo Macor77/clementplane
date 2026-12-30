@@ -1,3 +1,4 @@
+import { sendWithDeliveryGuard } from '../_shared/email-delivery-guard.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { buildClaimInvitation, neutralizeActionLinks, withTextAlternative } from '../_shared/transactional-email.js';
 
@@ -7,7 +8,7 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const BREVO_ENDPOINT = 'https://api.brevo.com/v3/smtp/email';
+const deliveryGuardsEnabled = () => Deno.env.get('EMAIL_DELIVERY_GUARDS_ENABLED') === 'true';
 const SENDER_EMAIL = 'contact@clementplane.fr';
 const SENDER_NAME = 'Clementplane';
 const APP_URL = 'https://app.clementplane.fr';
@@ -1358,14 +1359,18 @@ Deno.serve(async (req) => {
       );
 
       try {
-        const response = await fetch(BREVO_ENDPOINT, {
-          method: 'POST',
-          headers: {
-            accept: 'application/json',
-            'api-key': brevoApiKey,
-            'content-type': 'application/json',
-          },
-          body: JSON.stringify(withTextAlternative(copyPayload)),
+        let copyLogId: string | null = null;
+        if (deliveryGuardsEnabled()) {
+          const { data: copyLog, error: copyLogError } = await admin.from('email_logs').insert({
+            email_type: 'sender_copy', recipient_email: senderCopyEmail,
+            requested_by_user_id: authData.user.id, status: 'pending',
+          }).select('id').single();
+          if (copyLogError || !copyLog?.id) throw new Error('EMAIL_LOG_FAILED');
+          copyLogId = copyLog.id;
+        }
+        const response = await sendWithDeliveryGuard({ db: admin, logId: copyLogId,
+          stream: 'essential', payload: withTextAlternative(copyPayload), apiKey: brevoApiKey,
+          enabled: deliveryGuardsEnabled(),
         });
 
         const raw = await response.text();
@@ -1388,7 +1393,7 @@ Deno.serve(async (req) => {
         };
       } catch (error) {
         return {
-          status: 'failed' as const,
+          status: 'uncertain' as const,
           providerMessageId: null,
           error: error instanceof Error ? error.message.slice(0, 1000) : 'COPY_SEND_FAILED',
         };
@@ -1418,10 +1423,9 @@ Deno.serve(async (req) => {
         'X-Mailin-custom': `formaplane_log_id:${log.id}`,
       };
 
-      const response = await fetch(BREVO_ENDPOINT, {
-        method: 'POST',
-        headers: { accept: 'application/json', 'api-key': brevoApiKey, 'content-type': 'application/json' },
-        body: JSON.stringify(withTextAlternative(payload)),
+      const response = await sendWithDeliveryGuard({ db: admin, logId: log.id,
+        stream: 'essential', payload: withTextAlternative(payload), apiKey: brevoApiKey,
+        enabled: deliveryGuardsEnabled(),
       });
 
       const raw = await response.text();
@@ -1430,12 +1434,12 @@ Deno.serve(async (req) => {
 
       if (!response.ok) {
         const message = typeof provider.message === 'string' ? provider.message.slice(0, 1000) : `Brevo ${response.status}`;
-        await admin.from('email_logs').update({ status:'failed', error_message:message, failed_at:new Date().toISOString() }).eq('id', log.id);
+        await admin.from('email_logs').update({ status:'failed', error_message:message, failed_at:new Date().toISOString() }).eq('id', log.id).eq('status', 'pending');
         throw new Error('BREVO_REJECTED');
       }
 
       const providerMessageId = typeof provider.messageId === 'string' ? provider.messageId : null;
-      await admin.from('email_logs').update({ status:'sent', provider_message_id:providerMessageId, sent_at:new Date().toISOString(), error_message:null }).eq('id', log.id);
+      await admin.from('email_logs').update({ status:'sent', provider_message_id:providerMessageId, sent_at:new Date().toISOString(), error_message:null }).eq('id', log.id).eq('status', 'pending');
 
       const copyResult = await sendSecureSenderCopy(
         payload,
@@ -1450,7 +1454,8 @@ Deno.serve(async (req) => {
           copy_provider_message_id: copyResult.providerMessageId,
           copy_error: copyResult.error,
         };
-        await admin.from('email_logs').update({ metadata: nextMetadata }).eq('id', log.id);
+        if (deliveryGuardsEnabled()) await admin.rpc('merge_email_delivery_metadata', { p_log_id: log.id, p_values: nextMetadata });
+        else await admin.from('email_logs').update({ metadata: nextMetadata }).eq('id', log.id);
       }
 
       return {
@@ -3244,14 +3249,9 @@ Deno.serve(async (req) => {
       'X-Mailin-custom': `formaplane_log_id:${logId}`,
     };
 
-    const brevoResponse = await fetch(BREVO_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        accept: 'application/json',
-        'api-key': brevoApiKey,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify(withTextAlternative(emailPayload)),
+    const brevoResponse = await sendWithDeliveryGuard({ db: admin, logId,
+      stream: 'essential', payload: withTextAlternative(emailPayload), apiKey: brevoApiKey,
+      enabled: deliveryGuardsEnabled(),
     });
 
     const rawProviderResponse = await brevoResponse.text();
@@ -3276,7 +3276,7 @@ Deno.serve(async (req) => {
         status: 'failed',
         error_message: safeErrorMessage,
         failed_at: new Date().toISOString(),
-      }).eq('id', logId);
+      }).eq('id', logId).eq('status', 'pending');
 
       console.error('Erreur Brevo :', brevoResponse.status, safeErrorMessage);
       return jsonResponse({ success: false, logId, message: "Brevo n'a pas accepté l'e-mail." }, 502);
@@ -3292,7 +3292,7 @@ Deno.serve(async (req) => {
       provider_message_id: providerMessageId,
       sent_at: new Date().toISOString(),
       error_message: null,
-    }).eq('id', logId);
+    }).eq('id', logId).eq('status', 'pending');
 
     if (updateLogError) {
       console.error("E-mail envoyé mais journal non finalisé :", updateLogError);
@@ -3318,10 +3318,9 @@ Deno.serve(async (req) => {
         copy_error: copyResult.error,
       };
 
-      const { error: copyMetadataError } = await admin
-        .from('email_logs')
-        .update({ metadata: nextMetadata })
-        .eq('id', logId);
+      const { error: copyMetadataError } = deliveryGuardsEnabled()
+        ? await admin.rpc('merge_email_delivery_metadata', { p_log_id: logId, p_values: nextMetadata })
+        : await admin.from('email_logs').update({ metadata: nextMetadata }).eq('id', logId);
 
       if (copyMetadataError) {
         console.error('Copie envoyée mais métadonnées non finalisées :', copyMetadataError);

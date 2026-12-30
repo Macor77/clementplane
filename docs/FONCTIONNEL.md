@@ -565,3 +565,7 @@ Les boutons « ? » ouvrent les explications du bilan dans une fenêtre refermab
 ## Dossier professionnel · candidate du 18 novembre 2026
 
 Le seul déposant est le formateur propriétaire. Les OF et invités ont un accès sélectif en consultation et téléchargement, selon le [guide V1.8.0](sprints/v1.8.0/GUIDE.md).
+
+## Sprint e-mails — développement du 30 décembre 2026
+
+Nouvelle page administrateur « Suivi des e-mails » : flux essentiels, factures, relances et nouveautés, plafonds, pauses ciblées et incidents. Une pause des relances laisse les autres flux indépendants. Les réglages ne prouvent pas que les gardes serveur sont activées. La simulation de facturation montre la dernière relance et exige une relecture si elle date de moins de 24 heures ; elle n’envoie pas de message réel. Voir `sprints/email-deliverability/PLAN.md`.

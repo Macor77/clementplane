@@ -1,8 +1,12 @@
+## 30 décembre 2026 — V1.10.0, mise en service des e-mails
+
+Contrôles par flux, suivi administrateur et relecture des relances développés et validés. Migration ciblée et sept fonctions serveur déployées ; activation des protections, recette réelle et publication de l’interface suivies dans le [journal de déploiement](docs/sprints/email-deliverability/DEPLOYMENT.md). Nouveautés, factures et relances restent en pause ; aucun nouveau transport de facture ou de relance. Le sprint reste non clôturé, notamment en attente du DNS Nouveautés. Le programme Formateurs partenaires demeure indépendant. [Périmètre](docs/sprints/email-deliverability/PLAN.md) · [État de validation](docs/sprints/email-deliverability/CLOSURE.md).
+
 ## 30 décembre 2026 · Nouvelle vitrine publiée
 
 18 pages publiques : présentation mobile pour les formateurs, parcours OF distinct, Tarifs, programme volontaire Formateurs partenaires, 9 guides avec PDF et 8 liens vidéo. Accès offert pendant le lancement ; facturation offerte en pilote. Le sitemap et les métadonnées SEO/GEO sont publiés. PR #65 fusionnée après autorisation de Vincent ; contrôles de production consignés dans le [bilan de livraison](docs/sprints/site-vitrine/CLOSURE.md).
 
-La livraison éditoriale porte le tag `site-vitrine-2026-12-30`. L’application et ses fichiers de verrouillage restent en V1.9.0 : cette refonte ne change ni les fonctions métier ni les accès pilotes. Aucun e-mail de nouveautés envoyé.
+La livraison éditoriale porte le tag `site-vitrine-2026-12-30`. Lors de cette livraison éditoriale, l’application et ses fichiers de verrouillage étaient en V1.9.0 : cette refonte ne change ni les fonctions métier ni les accès pilotes. Aucun e-mail de nouveautés envoyé.
 
 ## 3 décembre 2026 · V1.9.0 en production
 

@@ -44,4 +44,4 @@ Si la garde fonctionne mal : suspendre d’abord les flux non essentiels. Un ret
 
 La validation DNS et des contrats prestataires reste une opération réelle distincte du test logiciel.
 
-Intégration après publication du site : main `cac45dbe2e2480414c781a5de9afb06412d9c735` rapproché de la branche e-mails ; les changements de site sont préservés. Tests généraux, build et parcours administrateur relancés après résolution des conflits documentaires.
+Intégration des publications du site #65 et #67 jusqu’à main `3c6c3cee596997bb2976554a1db05a1fc2c24102` : code, documentation et contrôles conservés. [PR #66](https://github.com/Macor77/clementplane/pull/66) pour le diff et les vérifications CI. Aucun tag de production e-mails créé.

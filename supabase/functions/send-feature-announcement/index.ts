@@ -1,3 +1,4 @@
+import { sendWithDeliveryGuard } from '../_shared/email-delivery-guard.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const cors = {
@@ -40,6 +41,7 @@ Deno.serve(async (req) => {
 
     const body = await req.json();
     const action = String(body.action || 'send');
+    if (!['preview', 'test', 'send'].includes(action)) throw new Error('INVALID_ACTION');
     const subject = String(body.subject || '').trim();
     const message = String(body.message || '').trim();
     const audiences = Array.isArray(body.audiences) ? body.audiences : [];
@@ -117,6 +119,8 @@ Deno.serve(async (req) => {
 
     let sent = 0;
     let failed = 0;
+    let uncertain = 0;
+    let warnings = 0;
 
     for (const recipient of recipients) {
       const unsubscribeUrl =
@@ -159,31 +163,37 @@ Deno.serve(async (req) => {
         </div>
       `;
 
-      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          'api-key': apiKey,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          sender: { name: 'Clementplane', email: SENDER_EMAIL },
-          to: [{ email: recipient.email }],
-          subject,
-          htmlContent: html,
-        }),
-      });
-
-      if (response.ok) {
-        sent += 1;
-        await serviceClient.from('email_logs').insert({
-          recipient_email: recipient.email,
-          recipient_user_id: recipient.user_id,
-          email_type: 'feature_announcement',
-          status: 'sent',
-          requested_by_user_id: user.id,
+      const { data: log, error: logError } = await serviceClient.from('email_logs').insert({
+        recipient_email: recipient.email, recipient_user_id: recipient.user_id,
+        email_type: 'feature_announcement', status: 'pending', requested_by_user_id: user.id,
+        related_entity_type: 'feature_announcement', related_entity_id: announcementId,
+      }).select('id').single();
+      if (logError || !log?.id) throw new Error('EMAIL_LOG_FAILED');
+      try {
+        const response = await sendWithDeliveryGuard({ db: serviceClient, logId: log.id, stream: 'news',
+          apiKey, enabled: Deno.env.get('EMAIL_DELIVERY_GUARDS_ENABLED') === 'true',
+          senderEmail: Deno.env.get('EMAIL_NEWS_SENDER'),
+          payload: { sender: { name: 'Clementplane', email: SENDER_EMAIL },
+            to: [{ email: recipient.email }], subject, htmlContent: html,
+            textContent: `${subject}\n\n${message}\n\nSe désabonner : ${unsubscribeUrl}`,
+            headers: { 'X-Mailin-custom': `formaplane_log_id:${log.id}` },
+          },
         });
-      } else {
-        failed += 1;
+        const provider = await response.json().catch(() => ({}));
+        if (response.ok) {
+          sent += 1;
+          const { error: saveError } = await serviceClient.from('email_logs').update({
+            status: 'sent', provider_message_id: provider.messageId || null, sent_at: new Date().toISOString(),
+          }).eq('id', log.id).eq('status', 'pending');
+          if (saveError) warnings += 1;
+        } else {
+          failed += 1;
+          await serviceClient.from('email_logs').update({ status: 'failed', failed_at: new Date().toISOString() }).eq('id', log.id).eq('status', 'pending');
+        }
+      } catch {
+        // Never repeat a request whose provider acceptance is unknown.
+        uncertain += 1;
+        if (Deno.env.get('EMAIL_DELIVERY_GUARDS_ENABLED') !== 'true') await serviceClient.from('email_logs').update({ metadata: { delivery_outcome: 'uncertain' } }).eq('id', log.id);
       }
     }
 
@@ -192,7 +202,7 @@ Deno.serve(async (req) => {
         .from('feature_announcements')
         .update({
           sent_count: sent,
-          failed_count: failed,
+          failed_count: failed + uncertain,
           sent_at: new Date().toISOString(),
         })
         .eq('id', announcementId);
@@ -203,6 +213,8 @@ Deno.serve(async (req) => {
         ok: true,
         sent,
         failed,
+        uncertain,
+        warnings,
         eligible: recipients.length,
       }),
       { headers: { ...cors, 'content-type': 'application/json' } },

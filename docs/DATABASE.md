@@ -436,3 +436,7 @@ Aucun changement de schéma, migration, fonction SQL, politique RLS ou droit. Le
 ## Navigation OF - candidate du 30 décembre 2026
 
 Aucun changement de schéma, migration, RLS, RPC ou fonction serveur pour la navigation OF. Le panneau Mon organisme utilise les informations déjà présentes dans le contexte authentifié. Le résumé personnel de facturation conserve son RPC et toutes ses conditions d’accès.
+
+## Sprint #53 — migration préparée, non appliquée
+
+`20261230160000_email_deliverability.sql` ajoute contrôles par flux, tentatives, événements, suppressions et historique des réglages dans `email_delivery_private` ; aucune table privée exposée directement aux utilisateurs. Les accès administrateur sont contrôlés par les RPC. Appliquer la migration seule après vérification de l’historique cible. Le lot `operations/billing/032_reminder_review.sql` concerne exclusivement le banc de facturation isolé et ne doit pas être ajouté au pilote de production.

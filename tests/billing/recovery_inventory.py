@@ -7,7 +7,7 @@ from psycopg import sql
 
 from cluster import Cluster
 
-SCHEMAS = ("activity_private", "calendar_private", "dossier",
+SCHEMAS = ("activity_private", "calendar_private", "dossier", "email_delivery_private",
            "microsoft_calendar_private", "notification_private", "public", "billing", "billing_api")
 
 

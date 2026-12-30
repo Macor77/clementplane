@@ -570,3 +570,7 @@ Le seul déposant est le formateur propriétaire. Les OF et invités ont un acc�
 ## Navigation OF - candidate du 30 décembre 2026
 
 L’espace OF s’ouvre sur Agenda, onglet Planning. Missions est un second onglet de la même rubrique et conserve ses filtres et fiches. Formateurs garde ses outils et dossiers reçus. Configuration contient Mon profil, Mon organisme (consultation), Paramètres. Aide et ressources se trouve en bas du menu. Les anciens liens redirigent sans supprimer les données.
+
+## Sprint e-mails — développement du 30 décembre 2026
+
+Nouvelle page administrateur « Suivi des e-mails » : flux essentiels, factures, relances et nouveautés, plafonds, pauses ciblées et incidents. Une pause des relances laisse les autres flux indépendants. Les réglages ne prouvent pas que les gardes serveur sont activées. La simulation de facturation montre la dernière relance et exige une relecture si elle date de moins de 24 heures ; elle n’envoie pas de message réel. Voir `sprints/email-deliverability/PLAN.md`.

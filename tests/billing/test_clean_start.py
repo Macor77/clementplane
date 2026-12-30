@@ -22,6 +22,7 @@ class CleanStartTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, r"\[42P01\]"):
                 replay.execute(conn, second)
             boot.install_on_blank(target, conn)
+            boot.review_email_delivery(conn)
             self.assertEqual(conn.execute("select version from supabase_migrations.schema_migrations").fetchall(),
                              [("20260716180000",)])
             self.assertEqual(conn.execute("""
@@ -58,6 +59,7 @@ class CleanStartTest(unittest.TestCase):
                 ("set local clementplane.replay='off'", "Blank local"),
                 ("create table public.existing(id int)", "Blank local"),
                 ("create schema billing", "Blank local"),
+                ("create schema email_delivery_private", "Blank local"),
                 ("alter default privileges in schema public grant select on tables to anon", "Blank local"),
                 ("insert into auth.users(id) values(gen_random_uuid())", "Blank local"),
                 ("""create schema supabase_migrations;
@@ -79,11 +81,19 @@ class CleanStartTest(unittest.TestCase):
                 "select defaclacl from pg_default_acl order by defaclobjtype").fetchall())
             # Also fail closed if a protected function or table would be reopened.
             for grant in ["grant insert on public.feature_announcements to authenticated",
-                          "grant execute on function public.calendar_claim() to authenticated"]:
+                          "grant execute on function public.calendar_claim() to authenticated",
+                          "grant usage on schema email_delivery_private to authenticated",
+                          "grant select on email_delivery_private.events to anon",
+                          "grant execute on function public.reserve_email_delivery(uuid,text,text,text) to authenticated"]:
                 with self.assertRaisesRegex(RuntimeError, "permissions"):
                     boot._apply(conn, (ddl + "\n" + grant + ";", hooks, labels))
                 boot.guard(conn)
+            # Known namespace is included, but unreviewed config is never copied.
+            with self.assertRaisesRegex(RuntimeError, "initial email delivery policy"):
+                boot._apply(conn, (ddl + "\ninsert into email_delivery_private.controls(stream,paused,hourly_limit,daily_limit) values('news',false,100,1000);", hooks, labels))
+            boot.guard(conn)
             boot._apply(conn, baseline)
+            boot.review_email_delivery(conn)
             self.assertEqual(boot.catalog(conn), labels)
             self.assertEqual(boot.triggers(conn), hooks)
             self.assertIsNone(conn.execute("select to_regnamespace('billing')").fetchone()[0])

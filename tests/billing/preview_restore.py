@@ -10,6 +10,7 @@ import re
 
 from preview_install import migration, once, reviewed_hooks, REVALIDATION
 from recovery_inventory import inventory, _inventory_query, SCHEMAS
+from clean_start import EMAIL_DELIVERY_SEED
 from phone_backend import start
 from restore_files import populate
 
@@ -62,7 +63,7 @@ def _records(pg):
         checks = _inventory_query(conn).as_string(conn).replace('"public".', '"cp_rehearsal".')
     expected = inventory(pg)
     size = sum(count for count, _ in expected.values())
-    if len(expected) != 90 or not 50 <= size <= 100:
+    if len(expected) != 95 or not 50 <= size <= 100:
         raise RuntimeError("Review schema or sample size")
     # Keep logical names stable even though the target uses its private schema.
     result = json.dumps({s + "." + t: [n, digest] for (s, t), (n, digest) in expected.items()},
@@ -94,6 +95,11 @@ def _defer_hooks(body):
                           r'support_request_categories)" [^\n]+;$', "", body, flags=re.M)
     if count != 12:
         raise RuntimeError("Review reference rows")
+    # Restore the original controls and their timestamps from the
+    # snapshot, never insert a second set of defaults over recovered records.
+    if body.count(EMAIL_DELIVERY_SEED) != 1:
+        raise RuntimeError("Review email delivery reference rows")
+    body = body.replace(EMAIL_DELIVERY_SEED, "")
     return body, "\n".join(touched)
 
 

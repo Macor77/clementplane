@@ -45,7 +45,7 @@ describe('transactional email readability and secure copies', () => {
 
   it('applies the text alternative to all three Brevo sending paths', () => {
     const source = readFileSync(new URL('../../supabase/functions/send-transactional-email/index.ts', import.meta.url), 'utf8');
-    const bodies = [...source.matchAll(/body: JSON\.stringify\(([^\n]+)\),/g)].map((match) => match[1]);
+    const bodies = [...source.matchAll(/payload: (withTextAlternative\([^)]+\))/g)].map((match) => match[1]);
     assert.deepEqual(bodies, ['withTextAlternative(copyPayload)', 'withTextAlternative(payload)', 'withTextAlternative(emailPayload)']);
   });
 });

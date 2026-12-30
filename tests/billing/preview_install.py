@@ -9,7 +9,7 @@ import re
 
 from psycopg import sql
 
-from clean_start import build, LOOKUPS
+from clean_start import build, LOOKUPS, EMAIL_DELIVERY_SEED
 from cluster import DDL, ROOT
 from test_replay import FIXTURES
 
@@ -47,7 +47,7 @@ def once(text, fragment, replacement):
 
 def billing():
     paths = sorted(DDL.glob("*.sql"))
-    if len(paths) != 42 or paths[-1].name != "051_evidence_scanner.sql":
+    if len(paths) != 43 or paths[-1].name != "051_evidence_scanner.sql":
         raise ValueError("Review billing migration set")
     parts = ["set local clementplane.billing_fixture='on';"]
     for path in paths:
@@ -79,7 +79,7 @@ end $$;""")
 def reviewed_hooks(with_revalidation):
     # Keep both the billing branch and its integration with the mission fix reproducible.
     hooks = (FIXTURES / "preview_triggers.txt").read_text(encoding="utf-8").splitlines()
-    if len(set(hooks)) != 28 or len(hooks) != 28 or sum(" ON auth.users " in h for h in hooks) != 2:
+    if len(set(hooks)) != 30 or len(hooks) != 30 or sum(" ON auth.users " in h for h in hooks) != 2:
         raise ValueError("Review base trigger manifest")
     if with_revalidation:
         hooks.append(REVALIDATION_TRIGGER)
@@ -101,6 +101,7 @@ def migration():
         for row in labels[table]:
             values = ",".join(sql.Literal(value).as_string(None) for value in row)
             parts.append(f'insert into cp_rehearsal."{table}" ({names}) values ({values});')
+    parts.append(EMAIL_DELIVERY_SEED)
     parts.append(billing())
     parts.append((FIXTURES / "preview_policies.sql").read_text(encoding="utf-8"))
     package = "\n".join(parts)

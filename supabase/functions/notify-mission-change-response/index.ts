@@ -1,3 +1,4 @@
+import { sendWithDeliveryGuard } from '../_shared/email-delivery-guard.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -7,7 +8,7 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const BREVO_ENDPOINT = 'https://api.brevo.com/v3/smtp/email';
+
 const SENDER_EMAIL = 'contact@clementplane.fr';
 const SENDER_NAME = 'Clementplane';
 const APP_URL = 'https://app.clementplane.fr';
@@ -655,18 +656,10 @@ Deno.serve(async (req) => {
         `formaplane_log_id:${log.id}`,
     };
 
-    const brevoResponse = await fetch(
-      BREVO_ENDPOINT,
-      {
-        method: 'POST',
-        headers: {
-          accept: 'application/json',
-          'api-key': brevoApiKey,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify(emailPayload),
-      },
-    );
+    const brevoResponse = await sendWithDeliveryGuard({
+      db: admin, logId: log.id, stream: 'essential', payload: emailPayload,
+      apiKey: brevoApiKey, enabled: Deno.env.get('EMAIL_DELIVERY_GUARDS_ENABLED') === 'true',
+    });
 
     const rawProviderResponse =
       await brevoResponse.text();
@@ -698,7 +691,7 @@ Deno.serve(async (req) => {
                 'Erreur Brevo',
             ),
         })
-        .eq('id', log.id);
+        .eq('id', log.id).in('status', ['pending']);
 
       return jsonResponse(
         {
@@ -723,7 +716,7 @@ Deno.serve(async (req) => {
           providerMessageId || null,
         error_message: null,
       })
-      .eq('id', log.id);
+      .eq('id', log.id).in('status', ['pending']);
 
     return jsonResponse({
       success: true,

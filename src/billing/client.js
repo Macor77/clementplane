@@ -56,6 +56,7 @@ const errors = {
   BILLING_BALANCE_CHANGED: 'Le solde a changé depuis l’ouverture du formulaire. Recharge la facture et vérifie les règlements.',
   BILLING_PAYMENT_REVERSED: 'Cet encaissement a déjà été annulé. Recharge la facture pour vérifier son historique.',
   BILLING_INVALID_PAYMENT: 'Vérifie le montant restant, le mode de paiement et la date réelle d’encaissement.',
+  BILLING_REMINDER_RECENT: 'Une relance a déjà été préparée récemment. Recharge la facture et confirme la relecture de la dernière relance avant de poursuivre.',
   BILLING_REMINDER_CHANGED: 'Le solde ou la dernière relance a changé. Recharge la facture et vérifie son historique.',
   BILLING_INVALID_REMINDER: 'Vérifie le destinataire, le message et l’objet sur une seule ligne de 250 caractères maximum.',
   BILLING_REMINDER_SUSPENDED: 'La relance est suspendue ou la créance est soldée.',

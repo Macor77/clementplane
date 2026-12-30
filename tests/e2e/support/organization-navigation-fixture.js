@@ -15,4 +15,3 @@ export async function prepare(page, { dual = false, fail = false } = {}) {
   }
   return api;
 }
-

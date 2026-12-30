@@ -213,3 +213,7 @@
 .bill-stores a:focus-visible {outline:3px solid #247897;outline-offset:2px;}
 .bill-verification .bill-field input {font-size:1.2rem;letter-spacing:.2em;max-width:13rem;}
 @media print {.bill-verification {display:none!important;}}
+
+.bill-reminder-warning{padding:12px 16px;margin:12px 0;background:#fff7e6;border:1px solid #e6bc65;border-radius:10px;color:#684716}
+.bill-reminder-warning label{display:flex;align-items:flex-start;gap:8px;line-height:1.5}
+.bill-reminder-warning input{flex-shrink:0;width:20px;height:20px;margin-top:2px}

@@ -25,4 +25,4 @@ Retour arrière : restaurer le précédent déploiement frontend. Aucune migrati
 
 ## Coordination des livraisons
 
-La PR e-mails #66 prépare déjà V1.10.0. La navigation OF réserve V1.11.0, sans intégrer la branche e-mails ni modifier son périmètre. Avant fusion, recontrôler main et conserver les deux ajouts au workflow Quality ainsi que les entrées de documentation. Le numéro 1.10.0 utilisé dans la première candidate 011f73d est remplacé ; aucune production ni release stable correspondante n’a été publiée par ce sprint.
+La PR e-mails #66 a livré V1.10.0 dans main pendant la recette de navigation. La navigation OF réserve V1.11.0 et intègre ce main `7c903c9` dans sa branche candidate : les deux scénarios de navigateur et les deux ensembles documentaires sont conservés. Le code e-mails livré est repris sans modification ; aucune activation ni opération serveur e-mails n'est effectuée par ce sprint. Avant publication, recontrôler main et la candidate intégrée. Le numéro 1.10.0 utilisé dans la première candidate `011f73d` est remplacé ; aucune production ni release stable correspondante n’a été publiée par ce sprint.

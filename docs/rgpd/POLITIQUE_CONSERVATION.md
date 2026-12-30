@@ -17,6 +17,17 @@ Version : 29/08/2026. Principe : aucune donnée n’est conservée sans finalit�
 
 Les purges longues (6/12 mois, 3 ans) doivent être automatisées après stabilisation du mécanisme de planification en production. Une revue manuelle trimestrielle est requise tant que l’automatisation n’est pas en place.
 
+## Fiabilité des e-mails — précisions du 30 décembre 2026
+
+La durée existante de douze mois s’applique aux journaux d’e-mails, à leurs tentatives et événements techniques, ainsi qu’à l’historique des réglages de délivrabilité. La fonction de maintenance `purge_email_delivery_history()` supprime les journaux âgés de plus de douze mois et leur historique associé en cascade, puis les changements de réglages de plus de douze mois. Elle ne purge ni les données métier ni la liste des blocages. Sa présence ne signifie pas qu’une planification ou une exécution a eu lieu.
+
+La liste de blocage a une finalité distincte : éviter de réutiliser une adresse invalide ou de solliciter un destinataire opposé aux messages concernés. Elle contient uniquement l’adresse normalisée, le périmètre, le motif et la date. La conservation reste limitée au besoin justifié ; elle est réexaminée lors d’une demande de droits, d’une correction d’adresse, de la fermeture du compte et de la revue périodique. Aucune réutilisation pour constituer une liste de prospection.
+
+- Rebond définitif ou adresse invalide : levée ciblée après vérification de la correction par l’opérateur. Corriger l’adresse de contact n’autorise pas à réutiliser automatiquement l’ancienne adresse ; son blocage est réexaminé séparément.
+- Opposition, désabonnement ou signalement d’abus : aucune expiration ou réactivation automatique. Une levée exige une demande explicite du titulaire, vérifiée et tracée, et le rapprochement des préférences Clementplane et du blocage prestataire. La purge des journaux ou la fermeture du compte n’effacent pas par défaut la seule donnée encore nécessaire pour respecter l’opposition.
+
+Opérateur : **Vincent, administrateur Clementplane**. Prochaine revue manuelle : **31 mars 2027**, puis trimestrielle tant que la purge n’est pas automatisée. Cette revue ne prolonge pas le maximum de douze mois : contrôler l’âge des journaux et avancer l’intervention si une échéance survient avant la revue. Les résultats d’exécution sont consignés avec date, périmètre et comptes agrégés, sans recopier les adresses. Modalités dans [OPERATIONS.md](../sprints/email-deliverability/OPERATIONS.md).
+
 ## Missions personnelles — v0.21.1
 Les missions personnelles suivent le besoin professionnel et la vie du compte. Une annulation conserve le dossier privé et son horodatage ; elle ne constitue pas un effacement. La suppression du compte supprime ces missions via `owner_user_id` (cascade Auth), même lorsque la fiche formateur reste référencée par des OF. Les demandes individuelles sont traitées par la procédure d’exercice des droits. Aucun nouveau traitement Brevo, traceur ou sous-traitant.
 

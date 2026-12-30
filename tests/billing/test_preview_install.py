@@ -104,6 +104,7 @@ class PreviewTest(unittest.TestCase):
                 ("create table public.preexisting(id int)", "Empty rehearsal required"),
                 ("insert into auth.users(id) values (gen_random_uuid())", "Empty rehearsal required"),
                 ("create role billing_writer nologin", "Empty rehearsal required"),
+                ("create schema email_delivery_private", "Empty rehearsal required"),
                 ("create schema storage; create table storage.objects(id int); "
                  "create table storage.buckets(id int); insert into storage.buckets values (1)", "Storage not empty"),
                 ("create schema supabase_migrations; create table supabase_migrations.schema_migrations(version text); "

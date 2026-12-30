@@ -14,4 +14,4 @@ Cette livraison éditoriale garde la version métier V1.9.0 et ne modifie ni les
 
 L’archive contient les sources suivies du commit exact, un manifeste SHA-256 et `SOURCE_COMMIT.txt`. Elle exclut les configurations secrètes, caches, dépendances installées et archives imbriquées. Le workflow retélécharge les pièces jointes et vérifie leur intégrité avant de rendre la release publique.
 
-[Bilan détaillé](../sprints/site-vitrine/CLOSURE.md) · [Site public](https://www.clementplane.fr/)
+[Bilan détaillé](https://github.com/Macor77/clementplane/blob/main/docs/sprints/site-vitrine/CLOSURE.md) · [Site public](https://www.clementplane.fr/)

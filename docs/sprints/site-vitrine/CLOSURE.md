@@ -9,7 +9,7 @@ Vincent a validé la présentation commerciale puis la priorité visuelle mobile
 - Application publiée : `cac45dbe2e2480414c781a5de9afb06412d9c735`, fusion de la [PR #65](https://github.com/Macor77/clementplane/pull/65). Arbre identique à la candidate revue `2096fcdb4f84863dcd09d99badb320c623ec8a72`.
 - Production : `dpl_4wbvMeYT6GggsuHFt1xoZDLpdb2V`, READY, domaines officiels attachés ; [site](https://www.clementplane.fr/).
 - Qualité : [Quality #344](https://github.com/Macor77/clementplane/actions/runs/52774753593) sur la candidate et [Quality #345](https://github.com/Macor77/clementplane/actions/runs/52777716564) sur la fusion, réussies.
-- Version métier : V1.9.0, issue de `package.json`, inchangée avec ses fichiers de verrouillage. Livraison éditoriale distincte : `site-vitrine-2026-12-30`. Aucun tag existant déplacé.
+- Version métier : V1.9.0, issue de `package.json`, inchangée avec ses fichiers de verrouillage ; présence vérifiée dans le bundle de production `appEntry-BcbpELw6.js`. Livraison éditoriale distincte : `site-vitrine-2026-12-30`. Aucun tag existant déplacé.
 - Le complément de livraison ajoute uniquement documents, preuves et workflow d’archive. Le tag identifie son commit exact ; `SOURCE_COMMIT.txt` dans l’archive permet de le retrouver.
 - [Release prévue et sources](https://github.com/Macor77/clementplane/releases/tag/site-vitrine-2026-12-30) : ZIP, manifeste par fichier et SHA-256, avec téléchargement de contrôle avant publication de la release.
 
@@ -39,3 +39,8 @@ Vincent a validé la présentation commerciale puis la priorité visuelle mobile
 Outlook reste décrit selon les connexions accessibles au compte ; le drapeau pilote observé en production n’a pas été modifié. La facturation est offerte en pilote et seule une offre payante future de facturation est envisagée, sans prix ni échéance. Aucun paiement, compte, groupe WhatsApp ou accès pilote n’est créé par la publication. Les vues applicatives authentifiées et les services existants sont conservés.
 
 Les mesures automatiques ne prouvent ni usage sur appareil physique, ni score terrain Core Web Vitals, ni gain de classement ou citation IA. Les opérations de suivi sont dans `OPERATIONS.md`.
+
+
+### Vérification d’archivage — incident de pagination corrigé
+
+La première exécution de publication a échoué avant création du tag et de la release : 35 contrôles étaient présents, alors que la réponse GitHub par défaut n’en listait que 30. Le contrôle Quality réussi était hors de la première page. La lecture utilise désormais `--paginate`, demande 100 résultats par page et vérifie aussi l’origine GitHub Actions. Aucun contrôle de qualité n’est désactivé ; le code applicatif reste identique. Les liens du texte de release sont absolus pour fonctionner hors du dossier source.

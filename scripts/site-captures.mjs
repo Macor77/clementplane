@@ -63,6 +63,14 @@ try {
     await expect(page.locator('.trainer-calendar-grid')).toHaveClass(new RegExp(`trainer-calendar-grid--${view}`));
     await page.screenshot({ path: `${directory}/${name}.jpg`, type: 'jpeg', quality: 94, animations: 'disabled' });
   }
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto('http://127.0.0.1:4173/formateur/propositions');
+  await expect(page.getByRole('heading', { name: 'Propositions reçues', exact: true })).toBeVisible();
+  if (await page.getByRole('button', { name: 'Passer', exact: true }).count()) await page.getByRole('button', { name: 'Passer', exact: true }).click();
+  await expect(page.locator('.trainer-proposal-card').first()).toBeVisible();
+  const proposalsSummary = page.locator('.tn-actions button[aria-expanded="true"]');
+  if (await proposalsSummary.count()) await proposalsSummary.click();
+  await page.screenshot({ path: `${directory}/proposals-mobile.jpg`, type: 'jpeg', quality: 94, animations: 'disabled' });
   await page.close();
   await context.close();
   const secondContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'fr-FR', serviceWorkers: 'block' });
@@ -76,12 +84,13 @@ try {
   await documents.clock.setFixedTime(new Date('2026-12-14T10:00:00Z'));
   await fixture(documents);
   const agreementDigest = createHash('sha256').update(readFileSync('docs/sprints/v1.8.0/ANNEXE_DOSSIER_PROFESSIONNEL.md')).digest('hex');
+  const demoDocuments = [
+    { id: 'demo-cv', version_id: 'v-cv', kind: 'cv', title: 'CV · Camille Démo', expiry_mode: 'none' },
+    { id: 'demo-rc', version_id: 'v-rc', kind: 'rc', title: 'Attestation RC professionnelle · Démo', expiry_mode: 'dated', expiry: '2027-06-30' },
+  ];
   await documents.route('https://dossier.example.invalid/v1/overview', route => route.fulfill({ json: {
     agreement: { sha256: agreementDigest, accepted_at: '2026-12-01T10:00:00Z' },
-    documents: [
-      { id: 'demo-cv', version_id: 'v-cv', kind: 'cv', title: 'CV · Camille Démo', expiry_mode: 'none' },
-      { id: 'demo-rc', version_id: 'v-rc', kind: 'rc', title: 'Attestation RC professionnelle · Démo', expiry_mode: 'dated', expiry: '2027-06-30' },
-    ],
+    documents: demoDocuments,
     shares: [], partners: [{ id: 'of-demo', name: 'Campus Horizon Démo' }], reminders: [],
   } }));
   await documents.goto('http://127.0.0.1:4173/formateur/dossier');
@@ -89,6 +98,15 @@ try {
   if (await documents.getByRole('button', { name: 'Passer', exact: true }).count()) await documents.getByRole('button', { name: 'Passer', exact: true }).click();
   await expect(documents.getByText('Le dépôt sera disponible après la publication des conditions du dossier.')).toHaveCount(0);
   await documents.screenshot({ path: `${directory}/documents-desktop.jpg`, type: 'jpeg', quality: 85 });
+  demoDocuments.push({ id: 'demo-nda', version_id: 'v-nda', kind: 'nda', title: 'Déclaration d’activité · Démo', expiry_mode: 'none' });
+  await documents.setViewportSize({ width: 390, height: 900 });
+  await documents.reload();
+  await expect(documents.getByRole('heading', { name: 'Déclaration d’activité · Démo' })).toBeVisible();
+  const documentsSummary = documents.locator('.tn-actions button[aria-expanded="true"]');
+  if (await documentsSummary.count()) await documentsSummary.click();
+  await expect(documents.getByRole('heading', { name: 'CV · Camille Démo' })).toBeVisible();
+  await documents.getByRole('heading', { name: 'Mes documents', exact: true }).evaluate(heading => window.scrollBy(0, heading.getBoundingClientRect().top - 24));
+  await documents.screenshot({ path: `${directory}/documents-mobile.jpg`, type: 'jpeg', quality: 94, animations: 'disabled' });
   await documents.close();
   const statistics = await secondContext.newPage();
   await statistics.clock.setFixedTime(new Date('2026-12-14T10:00:00Z'));
@@ -129,7 +147,7 @@ try {
   await social.locator('img').evaluate(img => img.decode());
   await social.screenshot({ path: `${directory}/partage-social.jpg`, type: 'jpeg', quality: 88 });
   await secondContext.close();
-  console.log('Six images generated from local fictitious data.');
+  console.log('Eight images generated from local fictitious data.');
 } finally {
   await browser.close();
   for (const server of servers) await new Promise(resolve => server.httpServer.close(resolve));

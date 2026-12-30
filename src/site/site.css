@@ -48,3 +48,27 @@ body:has(.site-public){margin:0;background:#fff}
 @media(max-width:900px){.site-video-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.site-video-grid{grid-template-columns:1fr}.site-tutorial-jumps{flex-direction:column}.site-tutorial-jumps .site-button{width:100%}.site-video-card{padding:23px}}
 @media print{.site-header,.site-footer,.site-preview,.site-signup,.site-skip,.site-breadcrumb,.site-account-dialog,.site-guide-article>.site-callout,.site-guide-article>.site-text-link,.site-guide-article>p{display:none!important}.site-public{font-size:11pt}.site-container{width:100%;margin:0}.site-guide-article{padding:0;max-width:none}.site-guide-article h1{font-size:25pt}.site-guide-article .site-lead{font-size:12pt}.site-guide-steps{margin:24px 0}.site-guide-steps>li{break-inside:avoid;padding:18px 0;gap:16px}.site-guide-steps h2{font-size:16pt}.site-guide-steps p{font-size:11pt}.site-guide-article a{color:inherit;text-decoration:none}.site-public{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+/* The trainer journey shows genuine mobile screens at a readable scale. */
+.site-mobile-visual{width:100%;max-width:300px;margin-inline:auto}
+.site-mobile-visual .site-phone{width:100%;max-width:290px;padding:7px;border-radius:28px}
+.site-mobile-visual .site-phone .site-screen{border-radius:20px}
+.site-mobile-visual .site-screen img{display:block}
+.site-phone-label{text-align:center;font-size:12px;font-weight:750;color:#354963;margin-bottom:12px}
+.site-mobile-showcase{min-width:0;text-align:center}
+.site-mobile-showcase>.site-eyebrow{font-size:11px;letter-spacing:.08em}
+.site-device-pair{display:flex;align-items:flex-start;justify-content:center;gap:22px;max-width:520px;margin:20px auto 0;padding:0 6px 12px}
+.site-device-pair .site-mobile-visual{flex:1;max-width:232px;margin:0;min-width:0}
+.site-device-pair .site-mobile-visual:nth-child(2){max-width:214px;margin-top:42px}
+.site-device-pair .site-phone{max-width:100%;padding:5px;border-radius:25px;box-shadow:0 20px 36px #19345224}
+.site-device-pair .site-phone .site-screen{border-radius:18px}
+.site-public .site-device-caption{font-size:11px;line-height:1.6;color:#455876;margin:12px 0 8px}
+.site-mobile-showcase>.site-text-link{font-size:13px}
+.site-hero:has(.site-mobile-showcase){padding-top:48px;padding-bottom:48px}
+.site-install-panel{display:grid;grid-template-columns:220px 1fr;gap:70px;max-width:1000px;align-items:center}
+.site-install-brand{display:flex;flex-direction:column;align-items:center;gap:22px;font-size:13px;font-weight:750;color:#455876}
+.site-install-brand img{display:block;width:104px;height:104px;border-radius:24px;box-shadow:0 15px 32px #19345218}
+.site-install-panel h2{margin-bottom:22px}.site-install-panel .site-button{margin-top:26px}.site-install-panel .site-small{margin-top:18px}
+@media(min-width:781px) and (max-width:1100px){.site-device-pair .site-mobile-visual{max-width:270px}.site-device-pair .site-mobile-visual:nth-child(2){display:none}}
+@media(max-width:780px){.site-mobile-showcase{width:100%;max-width:550px;margin:auto}.site-install-panel{grid-template-columns:150px 1fr;gap:30px}.site-split>.site-mobile-visual{order:2}}
+@media(max-width:600px){.site-device-pair .site-mobile-visual{max-width:270px}.site-device-pair .site-mobile-visual:nth-child(2){display:none}.site-mobile-visual .site-phone{max-width:280px}.site-install-panel{grid-template-columns:1fr;gap:26px}.site-install-brand{flex-direction:row;justify-content:flex-start}.site-install-brand img{width:72px;height:72px;border-radius:17px}.site-install-panel .site-button{width:100%}.site-mobile-showcase>.site-eyebrow{font-size:10px}}

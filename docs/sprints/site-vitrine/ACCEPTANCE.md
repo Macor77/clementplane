@@ -15,7 +15,7 @@ Statut : **en revue, non publiée en production**. Base `775349c8e1c4b8868075ec8
 | Suite Vitest | 73 fichiers, 482 tests réussis, avec configuration Supabase fictive. |
 | Navigateurs : application existante | 24 scénarios réussis : shell PWA, liens/onglets et rôles, navigation formateur, conservation du brouillon lors d’une mise à jour. |
 | Navigateurs : site public | 13 scénarios réussis, incluant les 18 pages et la lecture sans JavaScript, mobile 320/390/768/1440 px, images, formulaire simulé, accès vidéo, redirection Tarifs, neuf PDF et candidature partenaires simulée. |
-| Captures | Six fichiers locaux ; données démonstration ; aucune lecture métier réelle. |
+| Captures | Huit fichiers locaux ; données démonstration ; aucune lecture métier réelle. |
 | Aperçu isolé | 18 pages vérifiées, `noindex`, aucun appel aux API privées, aucun service worker, formulaires contact et partenaires désactivés. |
 | Accessibilité automatisée | 7 pages × 2 formats, aucune violation détectée après correction du contraste décoratif. [Détail](accessibility.json). Les vérifications manuelles requises par axe restent distinctes d’une certification. |
 | Revue d’impact | [Revue technique](LEGAL_REVIEW.md) et documentation synchronisées. |
@@ -55,3 +55,5 @@ CLEMENTPLANE_SITE_PREVIEW_DIR=/tmp/clementplane-public-preview node scripts/site
 Relecture des remarques de Vincent et preuves actualisées : [REVIEW-2026-12-30.md](REVIEW-2026-12-30.md).
 
 Complément commercial et visuel mobile intégrés après le brief joint : programme volontaire, accès offert au lancement et facturation offerte en pilote. Formulaire raccordé au Support/contact existant ; aucune mutation Supabase ou notification réelle de recette. Les contrôles hébergés et CI de la révision finale sont consignés dans la PR de revue.
+
+Relecture mobile : accueil et page formateur illustrés par les propositions, documents et statistiques en format téléphone. Le rendu responsive et le chargement des captures visibles sont contrôlés aux quatre largeurs de recette. Aucun appareil physique n’est revendiqué.

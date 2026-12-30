@@ -59,6 +59,7 @@ for (const width of [320, 390, 768, 1440]) test(`public pages fit ${width}px and
     await expect(page.locator('h1'), route).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route).toBe(true);
     for (const image of await page.locator('.site-screen img').all()) {
+      if (!await image.isVisible()) continue;
       await image.scrollIntoViewIfNeeded();
       await expect.poll(() => image.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
     }

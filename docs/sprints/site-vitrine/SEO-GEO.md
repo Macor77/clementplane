@@ -47,3 +47,5 @@ Référence technique consultée pendant l’audit : [Google Search Central — 
 Relecture des remarques de Vincent et preuves actualisées : [REVIEW-2026-12-30.md](REVIEW-2026-12-30.md).
 
 Le formulaire et la FAQ partenaires sont lisibles dans le même HTML que le contenu visible. Aucun compteur de places, témoignage, exclusivité fonctionnelle ou gain de temps chiffré inventé. Les formulaires ne déclenchent pas de balise de conversion tierce.
+
+Relecture mobile : le descriptif de la page formateur explicite l’usage sur téléphone. Les captures mobiles disposent de textes alternatifs descriptifs, de dimensions réservées et d’un agrandissement accessible. Le premier écran est chargé en priorité ; les illustrations secondaires restent différées. Les URL, canonical et 18 entrées du sitemap sont conservés.

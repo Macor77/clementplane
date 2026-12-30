@@ -33,3 +33,7 @@ Relecture des remarques de Vincent et preuves actualisées : [REVIEW-2026-12-30.
 Brief fourni par Vincent : accès actuellement offert pendant le lancement, facturation offerte pendant son pilote ; ni prix fixé ni passage automatique au payant. Première cible : formateur indépendant multi-OF, notamment formations courtes en entreprise. Programme volontaire envisagé sur deux mois, une dizaine de profils recherchés (aucun compteur d’inscrits), démarrage à fixer. Contact direct avec Vincent et échange individuel d’environ 15 minutes par mois.
 
 La candidature dédiée reprend le service public existant, sans création de compte, inscription WhatsApp, attribution de droits ou activation de paiement. Le formulaire est désactivé sur l’aperçu. Le visuel téléphone montre les statistiques actuelles avec des données fictives, dans un cadre agrandi ; aucune interface inventée.
+
+### Priorité visuelle mobile — retour du 30 décembre
+
+L’accueil et le parcours formateur montrent d’abord des captures mobiles de la véritable interface. Deux téléphones sont présentés lorsque la largeur le permet ; un téléphone agrandi reste visible sur les formats étroits. Propositions, dossier et statistiques illustrent les usages. L’installation Android/iPhone est explicitée, sans promesse de mode métier hors ligne. Les vues des organismes et les guides adaptés à leur contexte restent disponibles.

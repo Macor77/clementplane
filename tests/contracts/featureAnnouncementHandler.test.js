@@ -10,10 +10,10 @@ const source = transformSync(
 ).code;
 
 // Run the actual Edge handler. All persistence and delivery remain in memory.
-function setup({ admin = true } = {}) {
+function setup({ admin = true, guardsEnabled = false } = {}) {
   let handler;
   const recipient = { user_id: 'demo-user', email: 'demo@example.invalid', unsubscribe_token: 'a+b/c?= &token' };
-  const fetch = vi.fn(async () => new Response('{}', { status: 201 }));
+  const fetch = vi.fn(async () => new Response(JSON.stringify({ messageId: '<fixture-message>' }), { status: 201 }));
   const records = [];
   const userClient = {
     rpc: async (name) => ({ data: name === 'is_platform_admin' ? admin : {
@@ -21,7 +21,9 @@ function setup({ admin = true } = {}) {
     } }),
     auth: { getUser: async () => ({ data: { user: { id: recipient.user_id, email: recipient.email } } }) },
   };
-  const serviceClient = { from: (table) => {
+  const serviceClient = {
+    rpc: vi.fn(async (name) => ({ data: name === 'reserve_email_delivery' ? { allowed: true } : true })),
+    from: (table) => {
     const query = {
       insert: (row) => { records.push({ table, operation: 'insert', row }); return query; },
       upsert: (row) => { records.push({ table, operation: 'upsert', row }); return query; },
@@ -38,18 +40,22 @@ function setup({ admin = true } = {}) {
       return { createClient: (url, key) => key === 'service' ? serviceClient : userClient };
     },
     Deno: {
-      env: { get: (name) => name === 'SUPABASE_SERVICE_ROLE_KEY' ? 'service' : 'test-config' },
+      env: { get: (name) => ({
+        SUPABASE_SERVICE_ROLE_KEY: 'service',
+        EMAIL_DELIVERY_GUARDS_ENABLED: String(guardsEnabled),
+        EMAIL_NEWS_SENDER: 'nouveautes@actualites.clementplane.fr',
+      })[name] ?? 'test-config' },
       serve: (callback) => { handler = callback; },
     },
     fetch, Response, URL,
   });
-  return { fetch, records, recipient, call: (body) => handler(new Request('https://example.invalid/function', {
+  return { fetch, records, recipient, serviceClient, call: (body) => handler(new Request('https://example.invalid/function', {
     method: 'POST', headers: { Authorization: 'Bearer fictitious', 'Content-Type': 'application/json' },
     body: JSON.stringify({ subject: 'Nouveautés', message: 'Message fictif', audiences: ['trainers'], ...body }),
   })) };
 }
 
-describe('feature announcement canonical links', () => {
+describe('feature announcement delivery', () => {
   for (const action of ['send', 'test']) {
     it.each([
       'https://clementplane-old-deployment.vercel.app',
@@ -70,6 +76,20 @@ describe('feature announcement canonical links', () => {
       expect(links[1].pathname).toBe('/desabonnement-nouveautes');
       expect(links[1].searchParams.get('token')).toBe(recipient.unsubscribe_token);
       expect(email.to).toEqual([{ email: recipient.email }]);
+    });
+    it.each([false, true])(`${action}: routes replies to the existing mailbox (guards enabled: %s)`, async (guardsEnabled) => {
+      const { call, fetch, recipient, serviceClient } = setup({ guardsEnabled });
+      const response = await call({ action, replyTo: { email: 'untrusted@example.invalid' } });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ ok: true, sent: 1, failed: 0 });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const email = JSON.parse(fetch.mock.calls[0][1].body);
+      expect(email.sender).toEqual({ name: 'Clementplane', email: guardsEnabled ? 'nouveautes@actualites.clementplane.fr' : 'contact@clementplane.fr' });
+      expect(email.replyTo).toEqual({ name: 'Clementplane', email: 'contact@clementplane.fr' });
+      expect(email.to).toEqual([{ email: recipient.email }]);
+      expect(email.cc).toBeUndefined();
+      expect(email.bcc).toBeUndefined();
+      expect(serviceClient.rpc.mock.calls.map(([name]) => name)).toEqual(guardsEnabled ? ['reserve_email_delivery', 'finish_email_delivery'] : []);
     });
   }
   it('keeps preview read-only', async () => {

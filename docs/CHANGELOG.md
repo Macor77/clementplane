@@ -1,17 +1,18 @@
-## V1.10.0 candidate — 30 décembre 2026 — fiabilité des e-mails
+## V1.10.0 publiée — 30 décembre 2026 — fiabilité des e-mails
 
 - Contrôles distincts pour messages essentiels, factures, relances et nouveautés ; pauses ciblées et plafonds d’envoi.
 - Écran administrateur des incidents et événements de livraison, prévention des doubles envois et traitement explicite des résultats incertains. Un événement de livraison ou d’ouverture ne prouve pas une lecture humaine.
 - Relecture des relances récentes dans le banc de facturation, sans nouveau transport ni envoi réel de facture ou de relance.
-- Version candidate `1.10.0` préparée ; publication, activation et vérification de la version servie restent à confirmer. Le programme Formateurs partenaires demeure indépendant.
+- PR #66 fusionnée ; migration ciblée, sept fonctions serveur et interface publiées. Gardes activées après les trois CI réussies ; un seul test autorisé vers `contact@clementplane.fr` a suivi `reserved` → `accepted` → `delivered`.
+- Information de confidentialité précisée, historique technique limité à douze mois et blocages minimaux conservés séparément ; CGU et mécanisme d’inscription inchangés.
 
-La CI du dernier commit distant est réussie. Aucun e-mail de test ou de nouveautés envoyé à ce stade ; le test limité à `contact@clementplane.fr` est autorisé, pas encore exécuté. Le sprint reste non clôturé : [état et preuves](sprints/email-deliverability/CLOSURE.md).
+**Exploitation non clôturée** : Nouveautés, factures et relances restent en pause ; DNS Nouveautés et circuits SMTP Auth/documentaire restent à suivre. Android Chrome a réussi après une relance ciblée consécutive à un timeout, conservé dans le bilan. Aucune campagne ni autre test envoyé. Tag, release et ZIP restent à créer et vérifier. Le programme Formateurs partenaires demeure indépendant. [État et preuves](sprints/email-deliverability/CLOSURE.md).
 
 ## 30 décembre 2026 · Nouvelle vitrine publiée
 
 18 pages publiques : présentation mobile pour les formateurs, parcours OF distinct, Tarifs, programme volontaire Formateurs partenaires, 9 guides avec PDF et 8 liens vidéo. Accès offert pendant le lancement ; facturation offerte en pilote. Le sitemap et les métadonnées SEO/GEO sont publiés. PR #65 fusionnée après autorisation de Vincent ; contrôles de production consignés dans le [bilan de livraison](sprints/site-vitrine/CLOSURE.md).
 
-La livraison éditoriale porte le tag `site-vitrine-2026-12-30`. L’application et ses fichiers de verrouillage restent en V1.9.0 : cette refonte ne change ni les fonctions métier ni les accès pilotes. Aucun e-mail de nouveautés envoyé.
+La livraison éditoriale porte le tag `site-vitrine-2026-12-30`. Lors de cette livraison éditoriale, l’application et ses fichiers de verrouillage étaient en V1.9.0 : cette refonte ne change ni les fonctions métier ni les accès pilotes. Aucun e-mail de nouveautés envoyé.
 
 ## 3 décembre 2026 · V1.9.0 en production
 

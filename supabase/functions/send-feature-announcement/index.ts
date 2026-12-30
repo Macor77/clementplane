@@ -174,6 +174,7 @@ Deno.serve(async (req) => {
           apiKey, enabled: Deno.env.get('EMAIL_DELIVERY_GUARDS_ENABLED') === 'true',
           senderEmail: Deno.env.get('EMAIL_NEWS_SENDER'),
           payload: { sender: { name: 'Clementplane', email: SENDER_EMAIL },
+            replyTo: { name: 'Clementplane', email: SENDER_EMAIL },
             to: [{ email: recipient.email }], subject, htmlContent: html,
             textContent: `${subject}\n\n${message}\n\nSe désabonner : ${unsubscribeUrl}`,
             headers: { 'X-Mailin-custom': `formaplane_log_id:${log.id}` },

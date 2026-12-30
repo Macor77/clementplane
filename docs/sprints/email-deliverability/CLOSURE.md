@@ -1,63 +1,78 @@
 # État de livraison V1.10.0 — 30 décembre 2026
 
-**Version candidate préparée ; développement validé localement et en CI. Sprint non clôturé : mise en service et version servie à confirmer.**
+**Livraison technique réalisée ; exploitation non clôturée.** Les gardes serveur et l’interface sont publiées, avec un test unique autorisé ayant abouti à `delivered`. Le DNS Nouveautés, les circuits distincts et les actions d’exploitation restent ouverts. Tag, release et ZIP ne sont pas encore créés ni vérifiés.
 
-Branche `feature/email-deliverability-53`, [PR #66](https://github.com/Macor77/clementplane/pull/66). Base initiale `775349c8e1c4b8868075ec8e22df81a0050a5c16`, puis intégration du site et de sa clôture jusqu’à main `3c6c3cee596997bb2976554a1db05a1fc2c24102`. Les quatre ajouts suivants de main `f8fbf0ce5bb08aca86ca120132f8d6413a554beb` sont intégrés localement sans perte : workflow d’archivage et trois documents vitrine. Le package et les deux entrées applicatives du lock portent désormais la candidate `1.10.0` ; la version affichée en dérive automatiquement. La dernière version applicative publiée attestée reste V1.9.0. Aucun tag stable, release ou résultat d’activation de V1.10.0 n’est revendiqué ici.
-
-La migration ciblée et les sept fonctions serveur ont depuis été déployées et vérifiées. Les versions, droits et étapes d’activation effectives font foi dans [DEPLOYMENT.md](DEPLOYMENT.md) ; l’installation du code ne vaut pas activation des gardes ni recette réelle.
+La [PR #66](https://github.com/Macor77/clementplane/pull/66) est fusionnée sur main **`7c903c9f1b2176eaa4ae2d4b56896f56610cd5d1`**. Son arbre `6284b35e` est identique à celui du head testé **`8d382d445a11ef4977a28b8ba393845bbf6612fa`**. Vercel **`dpl_FpNSm8nviQnmuWWRRvG54rmmk9Wj`** est READY, avec `app.clementplane.fr`, `www.clementplane.fr` et `clementplane.fr` attachés. Le package porte `1.10.0` et l’affichage de version en dérive. Le contrôle HTTP 200 sur `app.clementplane.fr` confirme le bundle `appEntry-DI22PzRX.js` contenant `1.10.0` et la notice actualisée, également relue dans le navigateur. Aucune session utilisateur connectée en production n’est revendiquée. Les versions serveur, droits et preuves détaillées sont conservés dans [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Matrice de validation
 
-| Exigence / contrôle | État, preuve et environnement | Action restante |
+| Exigence / contrôle | État, preuve et environnement | Suite / limite |
 |---|---|---|
-| Périmètre | Quatre flux, pauses, plafonds, incidents, journal, relecture relances ; PLAN.md | Valider identité expéditeur formateur au raccordement du futur transport facturation |
-| Tests généraux | 521 tests Vitest réussis, 76 fichiers ; Quality réussi sur le dernier head distant `db23af5b` | Contrôler le nouveau commit incluant la version et l’intégration de main |
-| Facturation JS | 227 tests Node réussis, dont 4 tests relecture | Aucun complément local requis |
-| SQL délivrabilité | PGlite : permissions, CAS, quotas, répétitions, suppression, incertitude, événements désordonnés, purge et cloisonnement ; migration ciblée appliquée, preuves dans DEPLOYMENT.md | Vérifier configuration d’activation et recette effective |
-| Installation et restauration e-mails | 10 tests ciblés sur PostgreSQL réel : seed, privilèges/RLS, inventaire et conservation exacte des réglages restaurés | Installation complète et Android validés par les runs ci-dessous |
-| SQL relances | 5 scénarios PostgreSQL réels ciblés, dont deux onglets concurrents, ack périmé, droits, replay, solde/litige | Fondation complète validée : 216 tests PostgreSQL avec XML/pgcrypto ; schéma ciblé local explicité dans reminder_guard_trial.py |
-| UI | 134 parcours Playwright réussis en CI Quality, dont les 4 nouveaux e-mails à 390/1440 px ; droits refusés, conflit de réglages et captures inspectées | Android virtuel Chrome API 36 et WebView API 35 réussis ; aucun appareil physique revendiqué |
-| Qualité | Build réussi, lint sans erreur ; 2 avertissements hooks préexistants, taille bundle préexistante ; diff sans erreur d’espacement | Vérifier le futur commit de publication |
-| Dépendances | npm audit au seuil high réussi ; 1 avis moderate préexistant minimatch/glob outil de build, aucune dépendance ajoutée | Traiter dans maintenance dépendances, sans prétendre audit vierge |
-| Revue | Revue croisée UI/backend : écritures tardives, incertitudes, verrous, purge, doublons et erreurs webhook corrigés | Vérification de l’intégration réelle lors de la bascule |
-| Supabase | Migration ciblée et sept fonctions déployées, sources et droits contrôlés ; sauvegardes PHYSICAL constatées ; preuves dans DEPLOYMENT.md | Poursuivre les contrôles d’activation et de recette consignés dans ce journal |
-| Transport | Tests réseau simulés ; domaine `clementplane.fr` validé dans Brevo et expéditeur `contact@clementplane.fr` vérifié ; aucun e-mail réel envoyé à ce stade | Exécuter uniquement le test autorisé vers `contact@clementplane.fr` ; configuration DNS Nouveautés encore en attente |
-| Vercel / activation | Aperçu de branche READY ; variables `EMAIL_DELIVERY_GUARDS_ENABLED` et `EMAIL_NEWS_SENDER` absentes de l’inventaire UI consulté avant bascule | Vérifier commit/domaine/configuration lors de la mise en service ; ne pas assimiler réglages en base et gardes actives |
-| Documentation | README, roadmaps, changelogs, fonctionnel, architecture, base, décisions, tests et registre complétés | Documents de publication après validation réelle |
-| RGPD | Notice précisée le 30 décembre, sans changement de CGU ou d’identifiant privacy ; historique douze mois, blocages minimaux séparés ; Vincent opérateur, revue au 31 mars 2027 ; purge service-only non planifiée automatiquement | Vérifier la notice publiée, l’âge des journaux et consigner les interventions effectives ; avancer la revue si une échéance intervient avant |
-| Découvrir Clementplane | Tutoriels publics inchangés : sprint essentiellement technique/admin, facturation réelle non étendue ; notice de non-garantie dans écran admin | Revoir l’aide formateur lors de l’ouverture réelle des relances |
-| Évolutions envisagées | Roadmap marque #53 engagé, #54 ensuite ; programme partenaires indépendant | Marquer livré seulement après activation |
-| Communication | Aucun e-mail nouveautés envoyé ; test limité à `contact@clementplane.fr` autorisé, pas encore exécuté | Décider communication utile au moment de publier ; aucune campagne implicite |
-| GitHub | [PR #66 créée](https://github.com/Macor77/clementplane/pull/66), sans conflit avec main ; résultats CI consultables dans la PR | Fusion séparée, sans accepter automatiquement réserves |
-| Version, tag, archive et release | Candidate V1.10.0 dans package/lock ; aucun tag ni release créé | Vérifier version servie, puis tag `v1.10.0` et archive du commit publié après livraison, sans modifier ancien tag |
-| Retour pilotage | RETOUR_PILOTAGE.md et OPERATIONS.md | Confirmer bascule opérationnelle |
+| Périmètre | Quatre flux, pauses, plafonds, incidents, journal, relecture relances ; PLAN.md | Identité expéditeur formateur au raccordement du futur transport facturation |
+| Tests généraux | 521 tests Vitest, 76 fichiers ; Quality réussi sur `8d382d44` | Refaire les contrôles si le code évolue |
+| Facturation JS | 227 tests Node réussis, dont 4 tests relecture | Aucun nouveau transport réel livré |
+| SQL délivrabilité | PGlite : permissions, CAS, quotas, répétitions, suppression, incertitude, événements désordonnés, purge et cloisonnement | Conditions de purge suivies par l’opérateur |
+| Installation / restauration | 10 tests ciblés PostgreSQL : seed, privilèges/RLS, inventaire et conservation exacte des réglages restaurés | Journaux vides dans la restauration complète, limite détaillée ci-dessous |
+| SQL relances | 5 scénarios PostgreSQL ciblés : concurrence, ack périmé, droits, replay, solde/litige ; fondation complète de 216 tests avec XML/pgcrypto | Le banc isolé ne vaut pas ouverture des relances réelles |
+| UI | 134 parcours Playwright réussis, dont 4 e-mails à 390/1440 px ; droits refusés, conflit de réglages et captures inspectées | Aucun appareil physique revendiqué |
+| Android | Chrome API 36 et WebView API 35 réussis ; Chrome après une relance ciblée | Timeout initial conservé dans les preuves, sans cause établie |
+| Qualité | Build, lint, SQL/RLS et audit au seuil high réussis ; diff sans erreur d’espacement | 2 avertissements hooks et taille bundle préexistants ; avis moderate minimatch/glob, aucune dépendance ajoutée |
+| Revue | Revue croisée des écritures tardives, incertitudes, verrous, purge, doublons et erreurs webhook ; revue finale de la confidentialité | La recette réelle couvre le circuit de contact essentiel testé |
+| Supabase | Migration ciblée appliquée sous `20261230161454`, sept fonctions ACTIVE, sources et droits contrôlés | Aucun db push global ; ne pas rejouer le fichier sous son horodatage local |
+| Activation | `EMAIL_DELIVERY_GUARDS_ENABLED=true` enregistré à 16:40:51 UTC après les CI | Le réglage SQL seul ne constitue jamais une preuve d’activation |
+| Transport | Domaine `clementplane.fr` et expéditeur `contact@clementplane.fr` validés ; un test unique essential réservé, accepté puis livré | Ni boîte principale ni lecture humaine attestées ; DNS Nouveautés en attente |
+| Vercel / version | Production READY sur l’arbre exact testé ; trois domaines officiels attachés ; V1.10.0 publiée | Conserver l’identité de l’arbre lors de l’archivage |
+| Documentation | README, roadmaps, changelogs, notes de version et dossier de mise en service actualisés | Clôture documentaire de l’archive après exécution du workflow |
+| RGPD | Notice datée publiée et relue ; CGU et identifiant privacy inchangés ; historique douze mois, blocages minimaux séparés | Revue Vincent le 31 mars 2027 ; aucune purge ou levée réputée exécutée |
+| Découvrir Clementplane | Tutoriels publics conservés : sprint technique/admin, facturation réelle non étendue ; notice de non-garantie dans l’écran admin | Revoir l’aide formateur lors de l’ouverture réelle des relances |
+| Évolutions envisagées | #53 livré techniquement ; exploitation ouverte ; #54 prochaine priorité ; partenaires indépendants | Aucun sprint suivant lancé automatiquement |
+| Communication | Un test autorisé vers `contact@clementplane.fr`, aucun autre test ni campagne | Aucun e-mail de nouveautés décidé ou envoyé pour cette livraison technique |
+| GitHub | PR #66 fusionnée, arbre main identique au head ayant passé les trois CI | Conserver les preuves du commit publié |
+| Tag, archive et release | Notes V1.10.0 préparées ; tag/release/ZIP encore à produire | Workflow après commit documentaire main portant `release-v1.10.0`, puis contrôle des pièces produites |
+| Retour pilotage | RETOUR_PILOTAGE.md, OPERATIONS.md et DEPLOYMENT.md actualisés | DNS et exploitation restent ouverts |
 
-## Limites matérielles
+## Activation et test réel unique
 
-Le SMTP Auth et le service documentaire restent des circuits essentiels séparés, non couverts par les nouveaux compteurs. Le transport des factures/relances n’est pas créé par ce sprint ; le pilote continue de ne pas envoyer de relance réelle. Le nom « formateur via Clementplane » et le replyTo vérifié devront venir des données serveur lors du raccordement de ce transport.
+La première tentative d’activation a été refusée par le contrôle automatique d’approbation tant que les CI du dernier head n’étaient pas achevées. Aucun flag sauvegardé, aucun test envoyé et aucun contournement pendant ce refus. Après les trois succès, le flag commun a été enregistré à **16:40:51 UTC (17:40:51 à Paris)**.
 
-L’activation des gardes est distincte des réglages administrateur. La garde traite un seul destinataire par appel ; les copies doivent disposer de leur propre envoi/journal. Les anciennes reprises 429 deviennent un blocage avec réexamen manuel lorsque la garde est active, afin de ne pas rejouer le même identifiant réservé. Les suppressions anti-abus restent minimales et séparées des journaux purgés à douze mois : levée technique après correction vérifiée, opposition seulement sur demande explicite du titulaire. Le cadre et la revue sont documentés dans PRIVACY.md et OPERATIONS.md ; leur exécution effective reste à consigner.
+Un seul test, explicitement autorisé vers `contact@clementplane.fr`, a utilisé le circuit contact essentiel. Journal **`7aefbf96-98df-4582-be55-3b67528fb927`** : `reserved` à **16:41:20.250 UTC**, `accepted` à **16:41:21.033 UTC**, `delivered` à **16:41:22 UTC** ; erreur NULL, flux `essential`. Le retour du fournisseur atteste une remise technique. Aucun autre test, envoi de facture, relance ou campagne n’a été déclenché pour cette recette.
 
-Aucune réserve n’est considérée comme acceptée par Vincent. Les vérifications Brevo ci-dessous ne prouvent ni réception en boîte principale, ni lecture humaine, ni validation des contrats.
+`essential` reste ouvert ; `news`, `billing` et `billing_reminders` restent en pause, sans changement de plafonds. Le statut de pause et le flag ont des fonctions distinctes ; la recette ne s’appuie pas sur les seuls réglages de l’écran administrateur.
 
-Intégration des publications du site #65 et #67 : code, historique documentaire et contrôles Quality conservés, puis revue croisée. Tests généraux, build et 17 parcours navigateur réussis après intégration. Le premier passage CI a identifié le nouveau namespace privé dans le banc de facturation. Les manifestes d’installation/restauration ont été adaptés explicitement, avec contrôle des privilèges/RLS et initialisation des quatre flux. L’installation neuve ne reprend ni événements ni réglages courants ; la restauration préserve les enregistrements du snapshot. Les workflows de facturation surveillent désormais toutes les migrations, relues par leurs bancs.
+Le contrôle après activation constate exactement une tentative et un événement de chacun des types `reserved`, `accepted`, `delivered`, avec les trois flux optionnels toujours en pause. La demande support synthétique a été clôturée à **16:43:08 UTC**, par mise à jour d’une seule ligne ciblée par identifiant, marqueur, adresse, source et statut initial ; aucune suppression ni nouvel e-mail.
 
-## Contrôles préalables à la mise en service
+## Preuves CI du code publié
 
-Le 30 décembre 2026, consultation en lecture seule du tableau de bord Supabase : liste de **sept sauvegardes quotidiennes**, type **PHYSICAL**, dernière sauvegarde affichée le **29 décembre 2026 à 22:39:05 UTC**, soit **23:39:05 à Paris**. Cette observation atteste la présence et les métadonnées affichées, pas un essai de restauration. Aucune restauration exécutée. Les objets Storage ne sont pas inclus dans ces sauvegardes de base de données.
+Head **`8d382d445a11ef4977a28b8ba393845bbf6612fa`**, identique en contenu au merge main `7c903c9f` :
 
-L’inventaire des noms de variables consulté dans l’interface ne contenait ni `EMAIL_DELIVERY_GUARDS_ENABLED` ni `EMAIL_NEWS_SENDER` ; aucune valeur secrète n’a été recopiée. La présence des contrôles SQL ou de l’écran administrateur ne prouve donc pas l’activation des gardes sur les fonctions.
+- [Quality #357 — 52792152277](https://github.com/Macor77/clementplane/actions/runs/52792152277) : succès, tests généraux et navigateur, SQL/RLS, build et audit au seuil high.
+- [Facturation isolée #159 — 52792152227](https://github.com/Macor77/clementplane/actions/runs/52792152227) : succès PostgreSQL et mobile, installation et restauration incluses.
+- [Android #50 — 52792152419](https://github.com/Macor77/clementplane/actions/runs/52792152419) : succès WebView API 35 ; Chrome API 36 réussi à la seconde tentative.
 
-Dans Brevo, le domaine `clementplane.fr` est validé et l’expéditeur `contact@clementplane.fr` vérifié. La configuration de l’expéditeur Nouveautés reste en attente de DNS ; la connexion IONOS a été déclinée. Aucun envoi de test, de facture, de relance ou de nouveautés n’a été effectué pendant ces contrôles. Vincent a autorisé un test limité à `contact@clementplane.fr` ; son résultat reste à consigner après exécution.
+La première tentative Chrome a expiré sur « Agenda inaccessible » après le changement de compte, alors que le contrôle refusant l’ancienne facture venait de passer. Une seule relance ciblée, sans changement du code ni affaiblissement d’assertion, a réussi le parcours complet : retour Agenda, lien protégé, coupure/rétablissement, second facteur, export unique, déconnexion et démarrage à froid. Le timeout initial reste un incident de test non expliqué ; la réussite suivante ne démontre pas à elle seule son absence future.
 
-## Preuves CI de la dernière révision distante
+Au head précédent `517288d8`, Quality avait identifié une assertion de version figée à V1.9.0. Elle a été remplacée par une comparaison exacte avec la version du package ; le scénario ciblé a réussi avant publication. Aucun contrôle PWA n’a été retiré. Les fonctions serveur initialement livrées reprennent `db23af5b`, dont les trois workflows avaient également réussi.
 
-Révision exacte testée : `db23af5b513f6912ee5431f5ae881ccbb37bf53e`. Les trois workflows et les six checks associés sont terminés avec succès. Ces preuves précèdent la préparation locale de V1.10.0 et l’intégration des ajouts de main ; le futur commit publié doit être contrôlé à son tour.
+La dernière revue a ajouté un Reply-To explicite vers contact@clementplane.fr au seul flux Nouveautés, toujours fermé, pour préserver les réponses lors de son futur changement de From. Quatre nouveaux scénarios du handler contrôlent les corps réellement transmis en mode simulé actif/inactif ; les 33 tests ciblés sont réussis. `send-feature-announcement` v31 est déployée, sans envoi de nouveautés. Le commit d’archivage inclut ce complément et doit réussir Quality avant publication de sa release ; détails dans DEPLOYMENT.md.
 
-- [Quality 52784345296](https://github.com/Macor77/clementplane/actions/runs/52784345296) : succès, notamment tests généraux et navigateur, SQL/RLS, build et audit au seuil high.
-- [Facturation isolée 52784345261](https://github.com/Macor77/clementplane/actions/runs/52784345261) : succès des jobs PostgreSQL et mobile, installation et restauration incluses.
-- [Android 52784345274](https://github.com/Macor77/clementplane/actions/runs/52784345274) : succès Chrome API 36 et WebView API 35.
+Les preuves initiales de volumétrie restent accessibles : [Quality 52782450955](https://github.com/Macor77/clementplane/actions/runs/52782450955), 521 tests Vitest et 134 parcours Playwright ; [Facturation 52782451061](https://github.com/Macor77/clementplane/actions/runs/52782451061), 227 tests Node et 216 tests PostgreSQL.
 
-Les exécutions précédentes conservent les preuves détaillées de volumétrie : [Quality 52782450955](https://github.com/Macor77/clementplane/actions/runs/52782450955), 521 tests Vitest et 134 parcours Playwright ; [Facturation isolée 52782451061](https://github.com/Macor77/clementplane/actions/runs/52782451061), 227 tests Node et 216 tests PostgreSQL ; [Android 52782450941](https://github.com/Macor77/clementplane/actions/runs/52782450941).
+## Conservation et sauvegarde
 
-La restauration complète utilise des journaux e-mail vides. Les réglages modifiés et leurs timestamps sont vérifiés séparément ; aucune reprise complète de tentatives, événements et suppressions déjà peuplés n’est revendiquée. La mise en service réelle reste décrite dans OPERATIONS.md.
+Le tableau de bord Supabase a affiché sept sauvegardes quotidiennes PHYSICAL, dernière au **29 décembre 2026 à 22:39:05 UTC (23:39:05 à Paris)**. Aucune restauration exécutée. Cette preuve porte sur la présence et les métadonnées ; les objets Storage ne sont pas inclus.
+
+Le relevé préalable de **443 journaux** trouve le plus ancien au **19 août 2026 à 08:45:05 UTC**, soit une première échéance à douze mois le **19 août 2027** ; aucun journal de plus de douze mois. La revue de Vincent au **31 mars 2027** est donc compatible avec ce relevé. La purge service-only n’est pas planifiée automatiquement et aucune exécution n’est revendiquée. Les suppressions minimales restent distinctes : rectification technique vérifiée, opposition uniquement sur demande explicite du titulaire.
+
+La restauration complète de recette utilise des journaux e-mail vides. Les réglages modifiés et leurs timestamps sont vérifiés séparément ; aucune reprise complète de tentatives, événements et suppressions déjà peuplés n’est revendiquée.
+
+## Réserves d’exploitation et archivage
+
+- `actualites.clementplane.fr` reste en attente d’authentification DNS après la connexion IONOS déclinée. Aucun expéditeur Nouveautés ni campagne activé.
+- Le SMTP Auth et le service documentaire/VPS restent des circuits essentiels séparés, non couverts par les nouveaux compteurs. Leur inventaire et leurs contrôles d’exploitation demeurent distincts.
+- Aucun transport de facture ou de relance n’est ajouté au pilote. L’identité « formateur via Clementplane » et le replyTo vérifié restent à traiter lors de son raccordement.
+- Une garde traite un seul destinataire ; les copies exigent leur propre journal. Les anciennes reprises 429 deviennent un blocage avec réexamen manuel lorsque la garde est active. Un résultat incertain exige un rapprochement avant toute nouvelle action.
+- Les vérifications Brevo et le test `delivered` n’attestent ni boîte principale, ni lecture humaine, ni recertification des contrats ou paramètres de suivi fournisseur. Aucune réserve n’est considérée comme acceptée par le seul fait de cette publication.
+
+L’intégration des publications du site jusqu’à main `f8fbf0ce` a conservé le code, l’historique documentaire et les contrôles Quality. Les manifestes du banc facturation ont été adaptés au namespace privé : installation neuve sans reprise des événements/réglages, restauration avec conservation du snapshot. L’historique des migrations n’a pas été rejoué en production.
+
+Le tag `v1.10.0`, la release et le ZIP doivent encore être produits par le workflow après le prochain commit documentaire de main portant le marqueur `release-v1.10.0`. Leur présence et leur intégrité ne sont pas encore attestées. La livraison technique ne ferme pas ces opérations ni les réserves DNS/exploitation.

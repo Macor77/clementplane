@@ -1,6 +1,10 @@
-# Préparation de mise en service
+# Exploitation et mise en service — V1.10.0
 
-L’état effectif de la migration, des fonctions et de l’activation est consigné dans [DEPLOYMENT.md](DEPLOYMENT.md). Les constats ci-dessous décrivent l’audit réalisé avant la bascule ; ils ne remplacent pas ce journal de mise en service.
+La livraison technique est réalisée, l’exploitation reste non clôturée. La migration et les sept fonctions sont déployées ; `EMAIL_DELIVERY_GUARDS_ENABLED=true` a été enregistré le 30 décembre 2026 à 16:40:51 UTC (17:40:51 à Paris), après les trois CI du head `8d382d445a11ef4977a28b8ba393845bbf6612fa` réussies. Le premier essai avait été refusé par le contrôle automatique d’approbation avant leur fin ; aucun flag enregistré, envoi ni contournement pendant ce refus.
+
+Un seul test autorisé vers `contact@clementplane.fr`, journal `7aefbf96-98df-4582-be55-3b67528fb927`, flux essential : réservé à 16:41:20.250 UTC, accepté à 16:41:21.033 UTC, `delivered` à 16:41:22 UTC, erreur NULL. Aucun autre test ni campagne déclenché. Les trois flux `news`, `billing` et `billing_reminders` restent en pause, plafonds inchangés. Le statut technique ne prouve ni lecture humaine ni arrivée en boîte principale.
+
+PR #66 fusionnée sur main `7c903c9f1b2176eaa4ae2d4b56896f56610cd5d1`, arbre identique au head testé. Vercel `dpl_FpNSm8nviQnmuWWRRvG54rmmk9Wj` est READY, les trois domaines officiels sont attachés et la notice publiée a été relue. Les preuves effectives font foi dans [DEPLOYMENT.md](DEPLOYMENT.md). L’audit initial ci-dessous reste conservé comme historique avant bascule, pas comme description de l’état actuel.
 
 ## Audit initial du 30 décembre 2026, avant bascule
 
@@ -31,17 +35,18 @@ Journaux des 30 derniers jours : 64 messages marqués delivered et un blocked, t
 | Authentification Supabase par SMTP | Circuit prestataire distinct | Vérifier SPF/DKIM/DMARC et suppressions Brevo |
 | Partages documentaires et alertes VPS | Service distinct, essentiel | Inventaire opérateur restant, non couvert par ces compteurs |
 
-## Ordre de bascule à valider
+## Bascule réalisée et suites
 
-1. Relire le diff, vérifier historique des migrations et sauvegarde ; le lot `20261230160000_email_deliverability.sql` a été appliqué sous la version distante indiquée dans [DEPLOYMENT.md](DEPLOYMENT.md). Ne pas le réappliquer sous son horodatage local. Jamais de db push global.
-2. Confirmer explicitement que `EMAIL_DELIVERY_GUARDS_ENABLED` est absent/faux, puis déployer les sept fonctions concernées et leurs modules partagés, webhook compris. Le flag est commun au projet : le code ne propose pas d’activation indépendante par fonction. Vérifier version, fichiers et authentification ; ne déclencher aucun envoi pour un contrôle de disponibilité.
-3. Configurer les expéditeurs `EMAIL_NEWS_SENDER` (et l’expéditeur facturation lors du raccordement de son transport réel) seulement après vérification des noms effectivement attendus dans le code. Domaines prévus actualites.clementplane.fr et factures.clementplane.fr. Reprendre les valeurs DNS exactes données par Brevo, sans inventer sélecteur DKIM, SPF ou clé.
-4. Confirmer SPF/DKIM/DMARC, alignement, webhooks avec secret en en-tête, quotas/IP et suppression chez Brevo. Les sous-domaines ne rendent pas indépendants la réputation du domaine principal, le compte ou une IP partagée.
-5. Valider d’abord dans un environnement isolé avec garde active : acceptation, remise, erreur définitive, répétition du webhook, notification essentielle pendant pause relances et erreur réseau. Les contrôles de transport réel utilisent uniquement des boîtes explicitement autorisées. Une recette exécutée avec le flag faux ne valide pas les nouvelles protections.
-6. Après validation de tous les déploiements, activer le flag commun lors d’une bascule coordonnée ; `news`, `billing` et `billing_reminders` restent en pause initialement. Une modification de secret est prise en compte sans redéploiement. Vérifier chaque service et effectuer la recette de production autorisée avant d’annoncer un flux protégé ; les réglages admin n’attestent pas à eux seuls cette activation.
-7. Ouvrir les flux nécessaires et ajuster leurs plafonds aux volumes observés. Contrôler journal, alertes et erreurs de clients anciens. La relance réelle exige son propre transport autorisé, hors pilote actuel.
+1. La migration source `20261230160000_email_deliverability.sql` a été appliquée seule sous la version distante `20261230161454`, après comparaison à la base cible et contrôle de la sauvegarde. Ne pas la réappliquer sous son horodatage local. Aucun db push global.
+2. Les sept fonctions et leurs modules partagés ont été déployés et comparés aux sources, avec leurs paramètres d’authentification conservés. Le flag commun a ensuite été activé après les CI et la recette unique ci-dessus a vérifié réservation, acceptation fournisseur et retour `delivered` sur le circuit contact essentiel. Les autres circuits raccordés utilisent la même garde ; aucun nouvel envoi réel n’a été déclenché pour les tester séparément.
+3. Le domaine principal et l’expéditeur `contact@clementplane.fr` sont validés dans Brevo. `actualites.clementplane.fr` reste préparé mais son authentification DNS n’est pas attestée après la connexion IONOS déclinée. `EMAIL_NEWS_SENDER` n’a pas été configuré ; conserver `news` en pause. Reprendre uniquement les valeurs DNS exactes données par Brevo lors de la reprise autorisée, sans inventer sélecteur DKIM, SPF ou clé.
+4. Ne pas déduire une indépendance de réputation du seul usage de sous-domaines : domaine principal, compte ou IP peuvent rester partagés. Les contrôles SMTP Auth, partages documentaires et alertes VPS restent distincts des compteurs et de la recette de ce sprint.
+5. Factures et relances restent en pause ; leur transport réel et l’identité serveur de l’expéditeur sont hors du pilote actuel. Ne pas ouvrir ces flux sur la seule existence des cartes de contrôle.
+6. Pour toute évolution ultérieure, revalider en environnement isolé acceptation, remise, erreur définitive, répétition du webhook, notification essentielle pendant pause relances et erreur réseau. Tout nouveau test de transport réel nécessite une boîte et un périmètre autorisés ; le test unique de cette livraison ne doit pas être rejoué par automatisme.
 
 ## Incident et retour arrière
+
+Pour les Nouveautés, le Reply-To reste fixé côté serveur à contact@clementplane.fr, indépendamment du futur From actualites.clementplane.fr. Avant ouverture : authentifier le sous-domaine, vérifier l’expéditeur exact, renseigner EMAIL_NEWS_SENDER, puis faire une recette autorisée de ce flux avec contrôle de remise et du Reply-To. La recette essentielle du 30 décembre ne valide pas cette ouverture.
 
 Pause ciblée des relances/nouveautés depuis l’administration ; ne pas couper les messages essentiels pour un problème de facturation. Une tentative réservée, acceptée ou incertaine n’est jamais rejouée automatiquement. Rapprocher avec les événements Brevo avant une nouvelle action ; un résultat HTTP 429 est également consommé par la garde, il ne justifie pas un nouvel envoi aveugle.
 
@@ -51,7 +56,7 @@ Le retour aux sources pré-sprint retire les nouvelles protections des fonctions
 
 ## Rétention et revue des blocages
 
-Responsable opérationnel : **Vincent, administrateur Clementplane**. La politique existante fixe les journaux techniques d’e-mails à douze mois maximum et prévoit une revue manuelle trimestrielle tant que les purges longues ne sont pas automatisées. Prochaine revue : **31 mars 2027**. Cette date n’autorise pas à dépasser douze mois : relever l’âge des journaux avant la bascule et avancer l’intervention si une échéance survient avant la revue.
+Responsable opérationnel : **Vincent, administrateur Clementplane**. La politique existante fixe les journaux techniques d’e-mails à douze mois maximum et prévoit une revue manuelle trimestrielle tant que les purges longues ne sont pas automatisées. Prochaine revue : **31 mars 2027**. Le contrôle préalable porte sur 443 journaux : plus ancien le 19 août 2026 à 08:45:05 UTC, première échéance à douze mois le 19 août 2027, aucun élément au-delà de douze mois. La revue est donc adaptée à ce relevé ; avancer l’intervention si de nouveaux constats font apparaître une échéance antérieure. Le relevé n’est pas une exécution de purge.
 
 La fonction service-only `purge_email_delivery_history()` supprime les `email_logs` âgés de plus de douze mois ; les tentatives et événements associés suivent leurs clés étrangères en cascade. Elle purge aussi `control_history` au-delà de douze mois. Elle ne touche ni l’historique métier ni les suppressions anti-abus. La migration ne l’exécute pas et ne crée aucun cron. Avant une exécution, relever les comptes arrivés à échéance et rapprocher les anciennes tentatives incertaines avec le fournisseur ; après exécution, consigner date, opérateur, comptes supprimés et contrôle des cascades. Ne pas recopier adresses, corps, jetons ou réponses brutes dans le compte rendu. En cas d’échec, conserver le constat et reprogrammer l’intervention sans la considérer comme accomplie.
 
@@ -71,4 +76,6 @@ Le cycle de douze mois s’applique à l’historique technique, pas à une expi
 
 La validation DNS et des contrats prestataires reste une opération réelle distincte du test logiciel.
 
-Intégration des publications du site #65 et #67 jusqu’à main `3c6c3cee596997bb2976554a1db05a1fc2c24102` : code, documentation et contrôles conservés. [PR #66](https://github.com/Macor77/clementplane/pull/66) pour le diff et les vérifications CI. Aucun tag de production e-mails créé.
+Les ajouts du site jusqu’à main `f8fbf0ce` ont été intégrés sans perte ; la PR #66 est fusionnée. Quality 52792152277 et Facturation 52792152227 sont réussis. Android 52792152419 est réussi après un timeout initial Chrome au retour Agenda, puis une seule relance ciblée complète sans changement de code ; conserver cet incident dans le bilan.
+
+Le prochain commit documentaire de main portant `release-v1.10.0` doit déclencher le workflow de tag/release/ZIP. Aucune archive produite ou vérifiée n’est encore attestée. Ces opérations et le DNS Nouveautés restent à suivre dans [CLOSURE.md](CLOSURE.md).

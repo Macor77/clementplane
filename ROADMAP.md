@@ -1,8 +1,10 @@
-## 30 décembre 2026 — V1.10.0, mise en service des e-mails
+## 30 décembre 2026 — V1.10.0 livrée, fiabilité des e-mails
 
-Contrôles par flux, suivi administrateur et relecture des relances développés et validés. Migration ciblée et sept fonctions serveur déployées ; activation des protections, recette réelle et publication de l’interface suivies dans le [journal de déploiement](docs/sprints/email-deliverability/DEPLOYMENT.md). Nouveautés, factures et relances restent en pause ; aucun nouveau transport de facture ou de relance. Le sprint reste non clôturé, notamment en attente du DNS Nouveautés. Le programme Formateurs partenaires demeure indépendant. [Périmètre](docs/sprints/email-deliverability/PLAN.md) · [État de validation](docs/sprints/email-deliverability/CLOSURE.md).
+La [PR #66](https://github.com/Macor77/clementplane/pull/66) est fusionnée et V1.10.0 déployée sur les domaines officiels. Les contrôles par flux et le suivi administrateur sont publiés ; les gardes serveur sont actives. Un seul test autorisé vers `contact@clementplane.fr` a été réservé, accepté par Brevo puis marqué `delivered`. Ce résultat technique ne prouve ni arrivée en boîte principale ni lecture humaine.
 
-Après ce sprint : réception fournisseurs et continuité #54, selon le périmètre validé.
+**Livraison technique réalisée ; exploitation non clôturée.** Nouveautés, factures et relances restent en pause, sans nouveau transport de facture ou de relance. Le DNS Nouveautés attend toujours la connexion IONOS, déclinée ; le SMTP Auth et le service documentaire restent des circuits distincts. Tag, release et ZIP sont encore à créer et vérifier. Le programme Formateurs partenaires demeure indépendant. [État et réserves](docs/sprints/email-deliverability/CLOSURE.md) · [Preuves de déploiement](docs/sprints/email-deliverability/DEPLOYMENT.md).
+
+Prochaine priorité produit : réception fournisseurs et continuité #54, selon le périmètre validé ; aucun nouveau sprint n’est lancé automatiquement. Les actions d’exploitation e-mails restent suivies séparément.
 
 ## 30 décembre 2026 · Nouvelle vitrine publiée
 

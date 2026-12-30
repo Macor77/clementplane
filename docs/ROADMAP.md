@@ -1,3 +1,7 @@
+## 30 décembre 2026 · Site vitrine et SEO/GEO en revue
+
+Refonte autorisée par Vincent : accueil, deux publics, 9 guides, gratuité, nouveautés, histoire et contact. Candidate sans changement Supabase, facturation ou agendas. Aperçu isolé et non indexable ; publication et clôture non effectuées à ce stade. [Suivi](sprints/site-vitrine/ACCEPTANCE.md).
+
 ## 23 décembre 2026 · Facturation formateur en préparation
 
 Les premiers formateurs doivent pouvoir utiliser la facturation pour leur activité réelle et retrouver leurs données lors de l’ouverture générale. Le [pilote privé](sprints/facturation/PILOTE_PRIVE.md) prépare la déclaration d’entreprise par le titulaire, la reprise des séries et la consultation personnelle depuis son OF. La branche candidate inclut la confirmation des factures et avoirs intégraux, le téléchargement des originaux, la saisie des règlements et le suivi des dépôts manuels. La mise en service hébergée et la remise effective à une plateforme restent à vérifier. Aucune invitation envoyée.

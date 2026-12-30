@@ -1075,3 +1075,7 @@ Sprint 17 — Dashboard Admin, mini-CRM & statistiques d'utilisation.
 ## V1.2.1 — Correctif disponibilités (livré le 15 octobre 2026)
 
 Les statuts ne sont confirmés qu'après réponse du serveur. Les erreurs de réseau et de session sont distinguées, avec reprise manuelle et rechargement au retour du réseau. Aucune synchronisation hors connexion. Dossier : `docs/sprints/v1.2.1/PLAN.md`.
+
+## Non publié — 30 décembre 2026 · Refonte du site public
+
+Candidate SEO/GEO et présentation actuelle de Clementplane : 17 pages, guides et navigation mobile. Voir `docs/sprints/site-vitrine/ACCEPTANCE.md`. Production non modifiée à ce stade.

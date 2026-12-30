@@ -1,3 +1,11 @@
+## Site public : diagnostic de la candidate du 30 décembre 2026
+
+- Une URL publique doit renvoyer son propre titre et H1 dans le HTML avant JavaScript. Vérifier la réécriture vers `/<route>/index.html`, et le fichier dans `dist`, si elle renvoie l’accueil.
+- Les ressources et fichiers pré-rendus proviennent du même build. Ne pas copier une ancienne page HTML sur les nouveaux bundles.
+- Un ancien service worker peut renvoyer le HTML d’accueil sur une autre URL : l’entrée publique vérifie le canonical avant d’hydrater et recrée la bonne page si nécessaire.
+- Le formulaire est volontairement désactivé sur l’aperçu de cette branche. Sur la production, conserver le texte en cas d’erreur et vérifier la fonction existante `submit-public-contact` sans effectuer d’envoi de test réel non demandé.
+- Le basculement vers les espaces utilise `https://app.clementplane.fr`. Il ne crée pas de compte local à l’aperçu.
+
 ## Retrouver une action dans la V1.9.0
 
 Après fermeture du bandeau, ouvrir **Missions → Propositions reçues**. Les bilans à compléter se trouvent dans **Missions**, les échéances dans **Mon profil → Mes documents**. Sur un téléphone avec une ancienne version, terminer la saisie en cours puis rouvrir l’application depuis son icône. **Paramètres** indique la version chargée. [Bilan V1.9.0](sprints/v1.9.0/CLOSURE.md)

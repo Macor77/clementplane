@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 const componentPath = new URL('../../src/components/tutorials/TutorialLibrary.jsx', import.meta.url);
 const discoverPath = new URL('../../src/pages/DiscoverClementplane.jsx', import.meta.url);
-const landingPath = new URL('../../src/pages/PublicLanding.jsx', import.meta.url);
+const landingPath = new URL('../../src/site/PublicSite.jsx', import.meta.url);
 
 describe('illustrated tutorial library UI', () => {
   it('provides an accessible carousel with navigation and PDF download', () => {
@@ -39,11 +39,12 @@ describe('illustrated tutorial library UI', () => {
     expect(source).not.toContain('Les captures d’écran pourront être ajoutées ensuite');
   });
 
-  it('shows the concise public tutorial selection on the landing page', () => {
+  it('offers current public guides and published video tutorials', () => {
     const source = fs.readFileSync(landingPath, 'utf8');
 
-    expect(source).toContain('getPublicTutorials()');
-    expect(source).toContain('<TutorialLibrary');
-    expect(source).toContain('Voir Clementplane en action');
+    expect(source).toContain('<GuideCards items={selected}');
+    expect(source).toContain('<VideoTutorials />');
+    expect(source).toContain('href="#videos"');
+    expect(source).not.toContain('getPublicTutorials()');
   });
 });

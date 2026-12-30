@@ -33,6 +33,8 @@ import OrganizationSignup from './pages/OrganizationSignup';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import PublicLanding from './pages/PublicLanding';
+import PublicSite from './site/PublicSite';
+import { getSitePage } from './site/content';
 import AdminApp from './pages/admin/AdminApp';
 import FeatureNewsUnsubscribe from './pages/FeatureNewsUnsubscribe';
 import OrganizationInvitationLanding from './pages/OrganizationInvitationLanding';
@@ -639,6 +641,11 @@ export default function App() {
       });
     }
   }, [user, location.pathname]);
+
+  // Exact matches only: /formateur/* and /formateurs/recherche remain member routes.
+  if (location.pathname !== '/' && getSitePage(location.pathname)) {
+    return <PublicSite path={location.pathname} />;
+  }
 
   if (location.pathname === '/desabonnement-nouveautes') {
     return <FeatureNewsUnsubscribe />;

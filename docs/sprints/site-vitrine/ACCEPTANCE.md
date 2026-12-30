@@ -1,6 +1,6 @@
-# Candidate du site Clementplane — 30 décembre 2026
+# Recette du site Clementplane — 30 décembre 2026
 
-Statut : **en revue, non publiée en production**. Base `775349c8e1c4b8868075ec8e22df81a0050a5c16`, branche `feature/site-vitrine-seo-geo`. Version app conservée : V1.9.0.
+Statut courant : **publiée après validation de Vincent** ; voir [CLOSURE.md](CLOSURE.md). Les paragraphes de préparation ci-dessous conservent les preuves antérieures. Base `775349c8e1c4b8868075ec8e22df81a0050a5c16`, branche `feature/site-vitrine-seo-geo`. Version app conservée : V1.9.0.
 
 ## Livrable
 
@@ -34,7 +34,7 @@ L’essai initial Vitest sans variables de configuration échouait à initialise
 - Aucun changement Supabase : pas de migration, de clé ni de droits à déployer.
 - Les pages « Découvrir Clementplane » de l’application continuent d’utiliser les quatre tutoriels historiques partagés ; les nouveaux guides sont publics. Aucun changement de fonctionnalité dans l’espace membre ne nécessite de modifier cette aide.
 - Aucun e-mail de nouveautés envoyé. Une communication peut être décidée après publication ; elle n’est pas nécessaire à la revue.
-- La production, le tag stable, la version de livraison et l’archive finale restent à traiter après validation de l’aperçu. Le sprint n’est pas déclaré clôturé.
+- État historique avant accord : production, tag et archive en attente. L’accord a depuis été donné et la publication vérifiée ; leur état courant est dans `CLOSURE.md`.
 
 ## Reproduire
 

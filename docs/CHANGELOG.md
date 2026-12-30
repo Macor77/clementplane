@@ -1,6 +1,8 @@
-## Non publié — 30 décembre 2026 · Site vitrine et SEO/GEO
+## 30 décembre 2026 · Nouvelle vitrine publiée
 
-17 pages avec présentation actuelle par public, 9 guides, gratuité et accès pilote, nouveautés et contact. HTML généré au build, canoniques, titres/descriptions distincts, données structurées, sitemap et image sociale. Navigation mobile, captures fictives actuelles et entrée publique légère. Accueil authentifié et backend existants conservés ; aucune migration ou ouverture d’un module pilote. [Recette](sprints/site-vitrine/ACCEPTANCE.md).
+18 pages publiques : présentation mobile pour les formateurs, parcours OF distinct, Tarifs, programme volontaire Formateurs partenaires, 9 guides avec PDF et 8 liens vidéo. Accès offert pendant le lancement ; facturation offerte en pilote. Le sitemap et les métadonnées SEO/GEO sont publiés. PR #65 fusionnée après autorisation de Vincent ; contrôles de production consignés dans le [bilan de livraison](sprints/site-vitrine/CLOSURE.md).
+
+La livraison éditoriale porte le tag `site-vitrine-2026-12-30`. L’application et ses fichiers de verrouillage restent en V1.9.0 : cette refonte ne change ni les fonctions métier ni les accès pilotes. Aucun e-mail de nouveautés envoyé.
 
 ## 3 décembre 2026 · V1.9.0 en production
 

@@ -350,3 +350,10 @@ La confirmation d’une pièce, la déclaration d’un dépôt et l’enregistre
 ## Site vitrine — décision du 30 décembre 2026
 
 Vincent a validé la proposition de refonte et l’intégration SEO/GEO, puis autorisé la préparation autonome. Une candidate consultable précède la publication. Le positionnement couvre les deux publics, les preuves restent réelles et les modules pilotes explicitement restreints. Version app V1.9.0 préservée pendant cette revue ; pas de tag stable ni de clôture avant publication autorisée et vérifiée.
+
+
+## Site vitrine — autorisation de publication du 30 décembre 2026
+
+Après la relecture commerciale puis mobile, Vincent a demandé : « OK. Vas-y, tu peux produire et mettre en ligne. » La PR #65 est fusionnée sur `cac45dbe2e2480414c781a5de9afb06412d9c735`. Cette autorisation lève la restriction de publication de la candidate ci-dessus. Elle ne modifie pas les droits Outlook/facturation, ne crée aucun groupe WhatsApp et n’autorise aucun e-mail de nouveautés.
+
+Version de livraison éditoriale : tag daté `site-vitrine-2026-12-30`, distinct de la version métier V1.9.0 conservée et de ses tags historiques. Le complément documentaire d’archivage ne justifie pas une nouvelle version applicative. Le programme partenaires reste volontaire et indépendant des livraisons techniques. [Preuves et clôture](sprints/site-vitrine/CLOSURE.md).

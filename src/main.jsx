@@ -1,23 +1,11 @@
-import React from "react";
-import ReactDOM from "react-dom/client";
-import { createBrowserRouter, RouterProvider } from "react-router-dom";
-import App from "./App.jsx";
-import ErrorBoundary from "./ErrorBoundary.jsx";
-import { AuthProvider } from "./context/AuthContext.jsx";
-import { installGlobalErrorMonitoring } from "./services/monitoringService.js";
-import PwaManager from "./components/pwa/PwaManager.jsx";
+import { getSitePage } from './site/content.js';
+import './site/site.css';
 
-installGlobalErrorMonitoring();
-
-const router = createBrowserRouter([{
-  path: '*',
-  element: <AuthProvider><PwaManager /><App /></AuthProvider>,
-}]);
-
-ReactDOM.createRoot(document.getElementById("root")).render(
-  <React.StrictMode>
-    <ErrorBoundary>
-      <RouterProvider router={router} />
-    </ErrorBoundary>
-  </React.StrictMode>
-);
+const publicPage = getSitePage(window.location.pathname);
+const marketingHost = ['www.clementplane.fr', 'clementplane.fr'].includes(window.location.hostname);
+if (import.meta.env.VITE_PUBLIC_SITE_PREVIEW === 'true' || (publicPage && (publicPage.path !== '/' || marketingHost))) {
+  import('./site/browser.jsx');
+} else {
+  // Keep the existing authenticated home, member routes and PWA lifecycle.
+  import('./appEntry.jsx');
+}

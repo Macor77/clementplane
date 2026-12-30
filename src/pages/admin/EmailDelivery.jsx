@@ -12,7 +12,7 @@ const eventLabels = {
   spam: 'Signalé comme indésirable', complaint: 'Signalé comme indésirable',
   unsubscribed: 'Désabonnement', opened: 'Ouverture technique', unique_opened: 'Ouverture technique',
   proxy_open: 'Ouverture technique', click: 'Clic technique', suppressed: 'Envoi empêché',
-  recipient_suppressed: 'Adresse protégée', paused: 'Pause appliquée', hourly_limit: 'Plafond horaire atteint', daily_limit: 'Plafond journalier atteint', duplicate_or_uncertain: 'Doublon ou résultat incertain',
+  recipient_suppressed: 'Adresse protégée', paused: 'Pause appliquée', stream_paused: 'Pause appliquée', hourly_limit: 'Plafond horaire atteint', daily_limit: 'Plafond journalier atteint', duplicate_or_uncertain: 'Doublon ou résultat incertain',
 };
 const alertLabels = {
   failed: 'Échecs d’envoi', hard_bounce: 'Adresses en erreur définitive', invalid: 'Adresses invalides', recipient_suppressed: 'Envois vers une adresse protégée', uncertain: 'Envois au résultat incertain',

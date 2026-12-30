@@ -347,6 +347,8 @@ Le titulaire déclare son entreprise. Une invitation seule ou la connaissance d�
 
 La confirmation d’une pièce, la déclaration d’un dépôt et l’enregistrement d’un règlement sont trois opérations distinctes. Le titulaire sélectionne sa plateforme et y dépose lui-même les fichiers. La déclaration reste identifiée comme telle. Le service de rendu reprend exclusivement les données contrôlées par le serveur. La désactivation de l’émission conserve la consultation des originaux pour les titulaires toujours habilités.
 
-## 30 décembre 2026 — sprint délivrabilité #53
 
-Vincent autorise le développement autonome du périmètre : protection des notifications essentielles, séparation des envois, suivi incidents, relances manuelles et administration. Le programme Formateurs partenaires reste indépendant du calendrier technique. Livraison sur branche/PR, activation des expéditeurs et envois réels distincte. Les factures et relances ont des pauses séparées ; aucune garantie de lecture humaine.
+
+## Site vitrine — décision du 30 décembre 2026
+
+Vincent a validé la proposition de refonte et l’intégration SEO/GEO, puis autorisé la préparation autonome. Une candidate consultable précède la publication. Le positionnement couvre les deux publics, les preuves restent réelles et les modules pilotes explicitement restreints. Version app V1.9.0 préservée pendant cette revue ; pas de tag stable ni de clôture avant publication autorisée et vérifiée.

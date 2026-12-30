@@ -9,7 +9,7 @@ Branche `feature/email-deliverability-53`, base `775349c8e1c4b8868075ec8e22df81a
 | Exigence / contrôle | État, preuve et environnement | Action restante |
 |---|---|---|
 | Périmètre | Quatre flux, pauses, plafonds, incidents, journal, relecture relances ; PLAN.md | Valider identité expéditeur formateur au raccordement du futur transport facturation |
-| Tests généraux | 520 tests Vitest réussis, 76 fichiers ; dont service admin et adaptateur de transport | CI sur commit de la PR |
+| Tests généraux | 521 tests Vitest réussis, 76 fichiers ; dont service admin et adaptateur de transport | CI sur commit de la PR |
 | Facturation JS | 227 tests Node réussis, dont 4 tests relecture | Aucun complément local requis |
 | SQL délivrabilité | PGlite : permissions, CAS, quotas, répétitions, suppression, incertitude, événements désordonnés, purge et cloisonnement | Vérifier migration et configuration cible avant application |
 | SQL relances | 5 scénarios PostgreSQL réels ciblés, dont deux onglets concurrents, ack périmé, droits, replay, solde/litige | Fondation complète en CI (PostgreSQL avec XML/pgcrypto) ; schéma local réduit explicité dans reminder_guard_trial.py |
@@ -36,3 +36,5 @@ Le SMTP Auth et le service documentaire restent des circuits essentiels séparé
 L’activation des gardes est distincte des réglages administrateur. La garde traite un seul destinataire par appel ; les copies doivent disposer de leur propre envoi/journal. Les anciennes reprises 429 deviennent un blocage avec réexamen manuel lorsque la garde est active, afin de ne pas rejouer le même identifiant réservé. La conservation des suppressions anti-abus reste à encadrer avant activation, sans réautorisation automatique d’un destinataire opposé.
 
 Aucune réserve n’est considérée comme acceptée par Vincent. Les contrôles locaux n’attestent pas la configuration Brevo, la boîte principale, les contrats ou la lecture humaine.
+
+Intégration après publication du site : main `cac45dbe2e2480414c781a5de9afb06412d9c735` rapproché de la branche e-mails ; les changements de site sont préservés. Tests généraux, build et parcours administrateur relancés après résolution des conflits documentaires.

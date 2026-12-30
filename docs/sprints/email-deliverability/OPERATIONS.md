@@ -43,3 +43,5 @@ Si la garde fonctionne mal : suspendre d’abord les flux non essentiels. Un ret
 - https://support.google.com/mail/answer/81126 : authentification des domaines, alignement et réputation. Objectif plaintes <0,1 %, éviter 0,3 % ; le taux interne basé sur webhooks n’est pas le taux Gmail Postmaster.
 
 La validation DNS et des contrats prestataires reste une opération réelle distincte du test logiciel.
+
+Intégration après publication du site : main `cac45dbe2e2480414c781a5de9afb06412d9c735` rapproché de la branche e-mails ; les changements de site sont préservés. Tests généraux, build et parcours administrateur relancés après résolution des conflits documentaires.

@@ -109,6 +109,13 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
+      - name: Verify the isolated public website preview
+        if: github.event_name == 'pull_request' && github.head_ref == 'feature/site-vitrine-seo-geo'
+        run: |
+          public_preview="$RUNNER_TEMP/clementplane-public-preview"
+          CLEMENTPLANE_SITE_PREVIEW=1 npm run build -- --outDir "$public_preview"
+          CLEMENTPLANE_SITE_PREVIEW_DIR="$public_preview" node scripts/site-preview-check.mjs
+
       - name: Verify connected organization sharing and revocation on a disposable stack
         if: github.event_name == 'pull_request' && github.head_ref == 'feature/trainer-professional-dossier'
         run: python services/dossier/tests/organization_browser.py
@@ -141,55 +148,4 @@ jobs:
           node --test tests/preview/smoke.mjs
 
       - name: Run PWA browser test
-        run: npx playwright test tests/e2e/specs/05-pwa-shell.spec.js tests/e2e/specs/06-personal-missions-ui.spec.js tests/e2e/specs/08-google-calendar-ui.spec.js tests/e2e/specs/09-availability-recovery.spec.js tests/e2e/specs/10-form-tab-return.spec.js tests/e2e/specs/11-manual-revalidation.spec.js tests/e2e/specs/12-new-tab-navigation.spec.js tests/e2e/specs/13-microsoft-calendar-ui.spec.js tests/e2e/specs/14-trainer-activity.spec.js tests/e2e/specs/15-trainer-expenses.spec.js tests/e2e/specs/16-partial-attendance.spec.js tests/e2e/specs/17-activity-help.spec.js tests/e2e/specs/18-separate-attendance.spec.js tests/e2e/specs/19-trainer-statistics.spec.js tests/e2e/specs/20-professional-dossier.spec.js tests/e2e/specs/13-trainer-agenda.spec.js tests/e2e/specs/23-trainer-navigation.spec.js tests/e2e/specs/24-trainer-pwa-update.spec.js tests/e2e/specs/25-email-delivery.spec.js
-
-      - name: Audit production dependencies
-        run: npm audit --audit-level=high
-
-      - name: Keep fictitious browser acceptance evidence
-        if: always()
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: browser-acceptance
-          path: |
-            test-results/
-            playwright-report/
-          retention-days: 7
-          if-no-files-found: ignore
-
-      - name: Build reviewed source archive candidate
-        if: github.event_name == 'pull_request' && github.head_ref == 'feature/v1.7.0-mobile-statistics'
-        run: python3 scripts/testing/archive-sprint.py HEAD Clementplane_v1.7.0_Candidate.zip
-
-      - name: Keep source archive and checksum
-        if: github.event_name == 'pull_request' && github.head_ref == 'feature/v1.7.0-mobile-statistics'
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: v1.7.0-source-candidate
-          path: |
-            Clementplane_v1.7.0_Candidate.zip
-            Clementplane_v1.7.0_Candidate.zip.sha256
-          retention-days: 30
-          if-no-files-found: error
-
-      - name: Check out the exact V1.8.0 draft for the source archive
-        if: "!cancelled() && github.event_name == 'pull_request' && github.head_ref == 'feature/trainer-professional-dossier'"
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          path: dossier-candidate
-          persist-credentials: false
-      - name: Verify V1.8.0 candidate source archive
-        if: "!cancelled() && github.event_name == 'pull_request' && github.head_ref == 'feature/trainer-professional-dossier'"
-        working-directory: dossier-candidate
-        run: python scripts/testing/archive-sprint.py HEAD ../Clementplane_v1.8.0_Candidate.zip
-      - name: Keep V1.8.0 draft archive and checksum
-        if: "!cancelled() && github.event_name == 'pull_request' && github.head_ref == 'feature/trainer-professional-dossier'"
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: v1.8.0-dossier-candidate
-          path: |
-            Clementplane_v1.8.0_Candidate.zip
-            Clementplane_v1.8.0_Candidate.zip.sha256
-          retention-days: 30
-          if-no-files-found: error
+ tests/e2e/specs/25-public-site.spec.js

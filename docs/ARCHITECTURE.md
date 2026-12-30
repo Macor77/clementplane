@@ -1,3 +1,11 @@
+## 30 décembre 2026 · Pages publiques générées au build
+
+`src/site/content.js` porte les 17 routes, descriptions, guides et données structurées. `PublicSite.jsx` sert au rendu React navigateur et au rendu HTML de `scripts/site-build.mjs`. Le plugin génère les pages et le sitemap avant le précache PWA. Les réécritures Vercel et la prévisualisation Vite servent chaque document propre, sans retour silencieux vers l’accueil.
+
+`main.jsx` charge l’entrée publique pour ces URL et pour l’accueil sur le domaine vitrine ; `appEntry.jsx` conserve l’amorçage authentifié et la PWA de l’application. Les anciennes navigations SPA utilisent les mêmes pages par correspondance exacte. Le service de contact n’est chargé qu’à l’envoi.
+
+La branche `feature/site-vitrine-seo-geo` sur Vercel Preview (ou `CLEMENTPLANE_SITE_PREVIEW=1` localement) remplace l’entrée par la seule vitrine, exclut les variables VITE du projet, le portail invité et l’enregistrement PWA, désactive l’envoi du formulaire et marque les pages `noindex`. Aucun changement serveur métier.
+
 ## Navigation du formateur · V1.9.0
 
 Le contexte de l’espace formateur mutualise les lectures des propositions, des bilans et des échéances du dossier. Les préférences du planning et du repli sont propres au compte. La PWA diffère la mise à jour tant qu’un onglet signale une saisie protégée. Les routes OF et administrateur utilisent leurs propres composants. [Bilan V1.9.0](sprints/v1.9.0/CLOSURE.md)

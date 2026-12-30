@@ -1,3 +1,7 @@
+## 30 décembre 2026 — fiabilité des e-mails en préparation
+
+Contrôles par flux, suivi administrateur et relecture des relances développés sur une branche dédiée, sans activation de production. [Périmètre](docs/sprints/email-deliverability/PLAN.md) · [Mise en service](docs/sprints/email-deliverability/OPERATIONS.md) · [État de validation](docs/sprints/email-deliverability/CLOSURE.md). Le programme Formateurs partenaires reste indépendant.
+
 ## 3 décembre 2026 · V1.9.0 en production
 
 L’Agenda accueille désormais les formateurs. Cinq rubriques donnent accès aux propositions, aux bilans, aux contacts OF, au dossier et aux réglages. Le bandeau de réponse et les compteurs signalent les actions en attente. [Guide illustré](docs/sprints/v1.9.0/RECETTE.md) · [Vérifications de production](docs/sprints/v1.9.0/CLOSURE.md)

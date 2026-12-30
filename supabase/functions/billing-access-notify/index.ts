@@ -9,6 +9,7 @@ const db = url && key ? createClient(url, key, {
 
 Deno.serve(createAccessNotifier({
   db,
+  deliveryGuardsEnabled: Deno.env.get('EMAIL_DELIVERY_GUARDS_ENABLED') === 'true',
   secret: Deno.env.get('CALENDAR_WORKER_SECRET'),
   brevoKey: Deno.env.get('BREVO_API_KEY'),
 }));

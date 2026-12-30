@@ -1,3 +1,7 @@
+## 30 décembre 2026 — Sprint e-mails #53 en développement
+
+Prochaine évolution technique engagée : protection des envois essentiels, séparation des factures/relances/nouveautés, incidents et contrôles administrateur. Les relances restent manuelles. Le programme Formateurs partenaires est indépendant et ne bloque aucun sprint. Branche dédiée, activation de production distincte ; voir sprints/email-deliverability/PLAN.md. Après ce sprint : réception fournisseurs et continuité #54, selon le périmètre validé.
+
 ## 23 décembre 2026 · Facturation formateur en préparation
 
 Les premiers formateurs doivent pouvoir utiliser la facturation pour leur activité réelle et retrouver leurs données lors de l’ouverture générale. Le [pilote privé](sprints/facturation/PILOTE_PRIVE.md) prépare la déclaration d’entreprise par le titulaire, la reprise des séries et la consultation personnelle depuis son OF. La branche candidate inclut la confirmation des factures et avoirs intégraux, le téléchargement des originaux, la saisie des règlements et le suivi des dépôts manuels. La mise en service hébergée et la remise effective à une plateforme restent à vérifier. Aucune invitation envoyée.

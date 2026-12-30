@@ -1,0 +1,28 @@
+.email-delivery { max-width: 1500px; }
+.email-delivery-explanation { color: #53647b; line-height: 1.6; max-width: 90ch; }
+.email-delivery-streams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 20px 0; }
+.email-delivery-streams .admin-section { margin: 0; }
+.email-delivery-stream-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.email-delivery h2 { font-size: 19px; color: #102a56; }
+.email-delivery-stream-title h2 { margin: 0; flex: 1 1 170px; }
+.email-delivery-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 22px 0; }
+.email-delivery-metrics dt { color: #667085; font-size: 13px; }
+.email-delivery-metrics dd { margin: 4px 0 0; color: #102a56; font-size: 23px; font-weight: 750; }
+.email-delivery fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.email-delivery legend { font-weight: 700; margin-bottom: 10px; }
+.email-delivery-limits { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.email-delivery-limits label { display: grid; gap: 6px; color: #475467; font-size: 14px; }
+.email-delivery-limits input { width: 100%; min-width: 0; box-sizing: border-box; padding: 12px; border: 1px solid #bac9df; border-radius: 8px; font: inherit; background: #fff; }
+.email-delivery-pause { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 12px 0; }
+.email-delivery-pause input { min-width: 20px; min-height: 20px; }
+.email-delivery button { min-height: 44px; }
+.email-delivery button:disabled { opacity: .55; cursor: default; }
+.email-delivery :is(button,input):focus-visible { outline: 3px solid #3157b7; outline-offset: 3px; }
+.email-delivery-events tbody tr { cursor: default; }
+.email-delivery .admin-table-wrap { overflow-x: auto; }
+.email-delivery-alerts li { line-height: 1.5; margin: 6px 0; }
+.email-delivery-dialog { max-width: min(520px, calc(100vw - 52px)); border: 1px solid #ccd7e8; border-radius: 16px; padding: 24px; color: #172033; line-height: 1.6; }
+.email-delivery-dialog::backdrop { background: #10182899; }
+.email-delivery-dialog .admin-actions { flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 1100px) { .email-delivery-streams { grid-template-columns: 1fr; } }
+@media (max-width: 650px) { .email-delivery .admin-section { padding: 16px; } .email-delivery .admin-table { font-size: 12px; } .email-delivery .admin-table :is(th,td) { padding: 10px 8px; } }

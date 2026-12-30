@@ -427,3 +427,7 @@ Migration source `20261116065258_partial_trainer_attendance.sql` : colonne JSONB
 ## Dossier professionnel · candidate du 18 novembre 2026
 
 Le schéma dossier contient pièces, versions chiffrées, partages et sélection figée, défis, sessions, événements, compteurs et file de notifications. Le rôle applicatif privé contrôle les droits métier. Aucune permission REST aux rôles Web. [Exploitation](sprints/v1.8.0/OPERATIONS.md).
+
+## Sprint #53 — migration préparée, non appliquée
+
+`20261230160000_email_deliverability.sql` ajoute contrôles par flux, tentatives, événements, suppressions et historique des réglages dans `email_delivery_private` ; aucune table privée exposée directement aux utilisateurs. Les accès administrateur sont contrôlés par les RPC. Appliquer la migration seule après vérification de l’historique cible. Le lot `operations/billing/032_reminder_review.sql` concerne exclusivement le banc de facturation isolé et ne doit pas être ajouté au pilote de production.

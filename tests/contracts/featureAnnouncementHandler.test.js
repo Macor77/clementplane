@@ -1,3 +1,4 @@
+import { sendWithDeliveryGuard } from '../../supabase/functions/_shared/email-delivery-guard.js';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { transformSync } from 'esbuild';
@@ -32,6 +33,7 @@ function setup({ admin = true } = {}) {
   } };
   runInNewContext(source, {
     require: (name) => {
+      if (name === '../_shared/email-delivery-guard.js') return { sendWithDeliveryGuard: args => sendWithDeliveryGuard({ ...args, fetchImpl: fetch }) };
       if (name !== 'https://esm.sh/@supabase/supabase-js@2') throw new Error(name);
       return { createClient: (url, key) => key === 'service' ? serviceClient : userClient };
     },

@@ -1,3 +1,10 @@
+## Non publié — 30 décembre 2026 — fiabilité des e-mails
+
+- Préparation de contrôles distincts pour messages essentiels, factures, relances et nouveautés.
+- Suivi administrateur des incidents, plafonds et pauses ; journal des événements et prévention des doubles envois.
+- Relecture des relances récentes dans le banc de facturation, sans envoi réel.
+- Développement indépendant du programme Formateurs partenaires. Activation à vérifier séparément.
+
 ## 22 décembre 2026 · Mettre à jour ses disponibilités avant le partage
 
 Sous le titre « Partager mes disponibilités », le lien « Agenda → Mes disponibilités » ouvre directement le calendrier en mode « Saisir / Modifier ».

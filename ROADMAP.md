@@ -1,3 +1,7 @@
+## 30 décembre 2026 — Sprint e-mails #53 en développement
+
+Prochaine évolution technique engagée : protection des envois essentiels, séparation des factures/relances/nouveautés, incidents et contrôles administrateur. Les relances restent manuelles. Le programme Formateurs partenaires est indépendant et ne bloque aucun sprint. Branche dédiée, activation de production distincte ; voir docs/sprints/email-deliverability/PLAN.md. Après ce sprint : réception fournisseurs et continuité #54, selon le périmètre validé.
+
 ## 3 décembre 2026 · V1.9.0 en production
 
 L’Agenda accueille désormais les formateurs. Cinq rubriques donnent accès aux propositions, aux bilans, aux contacts OF, au dossier et aux réglages. Le bandeau de réponse et les compteurs signalent les actions en attente. [Guide illustré](docs/sprints/v1.9.0/RECETTE.md) · [Vérifications de production](docs/sprints/v1.9.0/CLOSURE.md)

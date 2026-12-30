@@ -1,3 +1,10 @@
+## Non publié — 30 décembre 2026 — fiabilité des e-mails
+
+- Préparation de contrôles distincts pour messages essentiels, factures, relances et nouveautés.
+- Suivi administrateur des incidents, plafonds et pauses ; journal des événements et prévention des doubles envois.
+- Relecture des relances récentes dans le banc de facturation, sans envoi réel.
+- Développement indépendant du programme Formateurs partenaires. Activation à vérifier séparément.
+
 ## 3 décembre 2026 · V1.9.0 en production
 
 L’Agenda accueille désormais les formateurs. Cinq rubriques donnent accès aux propositions, aux bilans, aux contacts OF, au dossier et aux réglages. Le bandeau de réponse et les compteurs signalent les actions en attente. [Guide illustré](sprints/v1.9.0/RECETTE.md) · [Vérifications de production](sprints/v1.9.0/CLOSURE.md)

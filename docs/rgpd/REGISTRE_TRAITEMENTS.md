@@ -72,3 +72,7 @@ La fiche préparatoire détaille finalités, données, rôles, destinataires, co
 ### Précisions sur les lignes de facture · 22 décembre 2026
 
 En recette fictive, le champ facultatif de 500 caractères décrit la prestation ou les frais au client. Il peut figurer dans le brouillon, l’original, l’avoir, le PDF, le XML, les exports et les sauvegardes. Écarter les informations personnelles superflues et les observations internes. Avant activation, vérifier l’information des utilisateurs, les destinataires des copies, les durées applicables et le traitement des demandes de rectification sur les originaux figés. Aucun nouvel envoi réel, traceur ou destinataire externe de factures n’est activé par ce changement.
+
+## 30 décembre 2026 — contrôle des envois (développement, non activé)
+
+Tentatives par flux, empreinte de déduplication, événements techniques de remise/rejet et liste minimale d’adresses à ne plus solliciter. Finalités : fiabilité et prévention des abus ; mêmes prestataires que les e-mails opérationnels. Synthèse réservée au platform_admin sans adresses ; aucun nouveau pixel ou traceur. Les adresses dans les tentatives/suppressions et empreintes restent des données personnelles. Voir `../sprints/email-deliverability/PRIVACY.md` pour information, conservation et contrôles avant activation.

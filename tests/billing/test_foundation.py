@@ -429,12 +429,100 @@ class BillingTest(unittest.TestCase):
             with self.assertRaisesRegex(psycopg.Error,"REMINDER_CHANGED"),conn.transaction():
                 self.action(conn,doc,"reminder",request,second)
             request["expected_remaining"]="30.00"
+            request["acknowledged_recent_reminder"]=str(first)
             self.assertEqual(self.action(conn,doc,"reminder",request,second),second)
             self.action(conn,doc,"payment",{"amount":"30.00","method":"transfer","date":str(date.today())})
             with self.assertRaisesRegex(psycopg.Error,"REMINDER_SUSPENDED"),conn.transaction():
                 self.action(conn,doc,"reminder",dict(request,previous_reminder=str(second)))
             self.assertEqual(value(conn,"select count(*) from billing_api.history where entity_id=%s and kind='reminder'",(self.entity,)),2)
             self.assertEqual(value(conn,"select count(*) from billing.dispatches where entity_id=%s",(self.entity,)),0)
+
+    def test_recent_reminder_requires_exact_review_and_never_dispatches(self):
+        doc, first, second = uuid4(), uuid4(), uuid4()
+        entry = {"previous_reminder": None, "expected_remaining": "34.10", "subject": "Suivi", "body": "Exemple", "to": "client@example.invalid"}
+        with self.as_user() as conn:
+            self.save(conn, doc)
+            self.issue(conn, doc)
+            for address in ["a@example.invalid,b@example.invalid", "a@example.invalid;b@example.invalid", "<a@example.invalid>"]:
+                with self.assertRaisesRegex(psycopg.Error, "INVALID_REMINDER"), conn.transaction():
+                    self.action(conn, doc, "reminder", {**entry, "to": address})
+            self.action(conn, doc, "reminder", entry, first)
+            review = {**entry, "previous_reminder": str(first)}
+            for acknowledgement in [None, str(uuid4()), True]:
+                with self.assertRaisesRegex(psycopg.Error, "REMINDER_RECENT"), conn.transaction():
+                    self.action(conn, doc, "reminder", {**review, "acknowledged_recent_reminder": acknowledgement}, second)
+            review["acknowledged_recent_reminder"] = str(first)
+            self.action(conn, doc, "reminder", review, second)
+            # Acknowledging the old entry does not acknowledge the new one.
+            with self.assertRaisesRegex(psycopg.Error, "REMINDER_RECENT"), conn.transaction():
+                self.action(conn, doc, "reminder", {**review, "previous_reminder": str(second)})
+            self.action(conn, doc, "open_case", {"type": "dispute"})
+            # Lost acknowledgement of the exact old command remains replayable.
+            self.assertEqual(self.action(conn, doc, "reminder", review, second), second)
+            with self.assertRaisesRegex(psycopg.Error, "REMINDER_SUSPENDED"), conn.transaction():
+                self.action(conn, doc, "reminder", {**review, "previous_reminder": str(second), "acknowledged_recent_reminder": str(second)})
+            self.assertEqual(value(conn, "select count(*) from billing_api.history where entity_id=%s and document_id=%s and kind='reminder'", (self.entity,doc)), 2)
+            self.assertEqual(value(conn, "select data->>'reviewed_reminder' from billing_api.history where entity_id=%s and id=%s", (self.entity,second)), str(first))
+            self.assertEqual(value(conn, "select count(*) from billing.dispatches where entity_id=%s", (self.entity,)), 0)
+
+    def test_reminder_review_is_serialized_between_two_tabs(self):
+        doc = uuid4()
+        entry = {"previous_reminder": None, "expected_remaining": "34.10", "subject": "Suivi", "body": "Exemple", "to": "client@example.invalid"}
+        with self.as_user() as conn:
+            self.save(conn, doc)
+            self.issue(conn, doc)
+        gate = Barrier(2)
+        def submit(command):
+            with self.as_user() as conn:
+                gate.wait(timeout=10)
+                try:
+                    with conn.transaction():
+                        return self.action(conn, doc, "reminder", entry, command)
+                except psycopg.Error as error:
+                    self.assertIn("REMINDER_CHANGED", str(error))
+                    return None
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(submit, [uuid4(), uuid4()]))
+        self.assertEqual(outcomes.count(None), 1)
+        success = next(result for result in outcomes if result)
+        with self.as_user() as conn:
+            self.assertEqual(self.action(conn, doc, "reminder", entry, success), success)
+            self.assertEqual(value(conn, "select count(*) from billing_api.history where entity_id=%s and document_id=%s and kind='reminder'", (self.entity,doc)), 1)
+
+    def test_reminder_review_keeps_membership_and_actor_isolation(self):
+        doc, command = uuid4(), uuid4()
+        entry = {"previous_reminder": None, "expected_remaining": "34.10", "subject": "Suivi", "body": "Exemple", "to": "client@example.invalid"}
+        with self.as_user() as conn:
+            self.save(conn, doc)
+            self.issue(conn, doc)
+            self.action(conn, doc, "reminder", entry, command)
+        for actor in [self.reader, self.other, self.admin]:
+            with self.assertRaisesRegex(psycopg.Error, "ACCESS_DENIED"), self.as_user(actor) as conn:
+                self.action(conn, doc, "reminder", entry, command)
+        # An authorized co-editor still cannot replay another actor's command.
+        with self.assertRaisesRegex(psycopg.Error, "COMMAND_CONFLICT"), self.as_user(self.editor) as conn:
+            self.action(conn, doc, "reminder", entry, command)
+        with self.pg.connect() as conn:
+            conn.execute("update billing.pilot_seats set enabled=false where user_id=%s", (self.owner,))
+        with self.assertRaisesRegex(psycopg.Error, "ACCESS_DENIED"), self.as_user() as conn:
+            self.action(conn, doc, "reminder", entry, command)
+
+    def test_old_reminder_does_not_require_recent_acknowledgement(self):
+        doc, previous = uuid4(), uuid4()
+        entry = {"previous_reminder": str(previous), "expected_remaining": "34.10", "subject": "Suivi", "body": "Exemple", "to": "client@example.invalid"}
+        with self.as_user() as conn:
+            self.save(conn, doc)
+            self.issue(conn, doc)
+        # Seed an old immutable journal entry in the disposable fixture, never
+        # alter an existing production/history row to make the test pass.
+        with self.pg.connect() as conn:
+            conn.execute("""insert into billing.actions(entity_id,id,document_id,kind,actor,at,data,digest)
+                values(%s,%s,%s,'reminder',%s,clock_timestamp()-interval '25 hours',
+                '{"status":"simulated","to":"client@example.invalid"}',decode('00','hex'))""",
+                (self.entity,previous,doc,self.owner))
+        with self.as_user() as conn:
+            self.action(conn, doc, "reminder", entry)
+            self.assertEqual(value(conn, "select count(*) from billing_api.history where entity_id=%s and document_id=%s and kind='reminder'", (self.entity,doc)), 2)
 
     def test_manual_payments_claim_history_and_no_delivery(self):
         doc, payment = uuid4(), uuid4()

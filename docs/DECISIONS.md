@@ -346,3 +346,7 @@ Les premiers utilisateurs factureront avec leurs coordonnées réelles. Prépare
 Le titulaire déclare son entreprise. Une invitation seule ou la connaissance d’un SIREN ne crée aucun droit de facturer. Pour un double profil, la vue personnelle dans son OF reprend le même émetteur, les mêmes pièces et la même série. Cette décision ne vaut pas autorisation de déploiement. [Conditions de mise en service](sprints/facturation/PILOTE_PRIVE.md).
 
 La confirmation d’une pièce, la déclaration d’un dépôt et l’enregistrement d’un règlement sont trois opérations distinctes. Le titulaire sélectionne sa plateforme et y dépose lui-même les fichiers. La déclaration reste identifiée comme telle. Le service de rendu reprend exclusivement les données contrôlées par le serveur. La désactivation de l’émission conserve la consultation des originaux pour les titulaires toujours habilités.
+
+## 30 décembre 2026 — sprint délivrabilité #53
+
+Vincent autorise le développement autonome du périmètre : protection des notifications essentielles, séparation des envois, suivi incidents, relances manuelles et administration. Le programme Formateurs partenaires reste indépendant du calendrier technique. Livraison sur branche/PR, activation des expéditeurs et envois réels distincte. Les factures et relances ont des pauses séparées ; aucune garantie de lecture humaine.

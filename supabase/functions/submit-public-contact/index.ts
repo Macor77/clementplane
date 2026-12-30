@@ -1,3 +1,4 @@
+import { sendWithDeliveryGuard } from '../_shared/email-delivery-guard.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
@@ -281,14 +282,9 @@ Deno.serve(async (req) => {
     }
 
     try {
-      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          accept: 'application/json',
-          'api-key': BREVO_API_KEY,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify(emailPayload),
+      const response = await sendWithDeliveryGuard({
+        db: admin, logId: log?.id, stream: 'essential', payload: emailPayload,
+        apiKey: BREVO_API_KEY, enabled: Deno.env.get('EMAIL_DELIVERY_GUARDS_ENABLED') === 'true',
       });
 
       const raw = await response.text();
@@ -313,7 +309,7 @@ Deno.serve(async (req) => {
               error_message: errorMessage,
               failed_at: new Date().toISOString(),
             })
-            .eq('id', log.id);
+            .eq('id', log.id).in('status', ['pending']);
         }
       } else {
         notificationSent = true;
@@ -330,13 +326,13 @@ Deno.serve(async (req) => {
               sent_at: new Date().toISOString(),
               error_message: null,
             })
-            .eq('id', log.id);
+            .eq('id', log.id).in('status', ['pending']);
         }
       }
     } catch (error) {
       console.error('Brevo public contact error', error);
 
-      if (log?.id) {
+      if (log?.id && Deno.env.get('EMAIL_DELIVERY_GUARDS_ENABLED') !== 'true') {
         await admin
           .from('email_logs')
           .update({
@@ -344,7 +340,7 @@ Deno.serve(async (req) => {
             error_message: String(error).slice(0, 1000),
             failed_at: new Date().toISOString(),
           })
-          .eq('id', log.id);
+          .eq('id', log.id).in('status', ['pending']);
       }
     }
   } else {

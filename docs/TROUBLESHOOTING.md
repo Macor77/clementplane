@@ -1,4 +1,4 @@
-## Site public : diagnostic de la candidate du 30 décembre 2026
+## Site public : diagnostic de la livraison du 30 décembre 2026
 
 - Une URL publique doit renvoyer son propre titre et H1 dans le HTML avant JavaScript. Vérifier la réécriture vers `/<route>/index.html`, et le fichier dans `dist`, si elle renvoie l’accueil.
 - Les ressources et fichiers pré-rendus proviennent du même build. Ne pas copier une ancienne page HTML sur les nouveaux bundles.

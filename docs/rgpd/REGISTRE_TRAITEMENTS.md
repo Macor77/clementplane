@@ -80,3 +80,8 @@ Présentation et génération de pages publiques, captures fictives et formulair
 ## Candidatures Formateurs partenaires — candidate vitrine du 30 décembre 2026
 
 Préparé dans la branche de refonte, non activé en production à cette date. Demande volontaire permettant à Vincent Macor / Alter Prévention d’étudier les profils et de recontacter les candidats. Données : prénom, nom, e-mail, téléphone facultatif, types de formations, nombre d’OF clients sans identité de ces clients, outils utilisés, attentes facultatives. Stockage dans le message du circuit Support/contact existant, sans nouvelle table ni fichier partagé. Information au point de collecte, même circuit de conservation et d’exercice des droits que le support. Pas d’inscription à un groupe, de profil créé, de newsletter ou de pilote activé automatiquement. WhatsApp n’est pas destinataire du formulaire. Voir `docs/sprints/site-vitrine/LEGAL_REVIEW.md`.
+
+
+### Mise en service de la vitrine — 30 décembre 2026
+
+Le formulaire de candidature décrit ci-dessus est désormais publié après accord de Vincent, avec information au point de collecte et confirmation sur reçu serveur. La collecte reste dans le circuit Support/contact existant. Aucun export de candidats, destinataire WhatsApp, compte ou droit pilote automatique. Aucun test de soumission réelle n’a été envoyé pendant la publication. La mention historique « non activé » décrit uniquement la phase de préparation. [Revue et preuve](../sprints/site-vitrine/LEGAL_REVIEW.md).

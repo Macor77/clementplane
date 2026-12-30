@@ -1,3 +1,9 @@
+## 30 décembre 2026 · Nouvelle vitrine publiée
+
+18 pages publiques : présentation mobile pour les formateurs, parcours OF distinct, Tarifs, programme volontaire Formateurs partenaires, 9 guides avec PDF et 8 liens vidéo. Accès offert pendant le lancement ; facturation offerte en pilote. Le sitemap et les métadonnées SEO/GEO sont publiés. PR #65 fusionnée après autorisation de Vincent ; contrôles de production consignés dans le [bilan de livraison](docs/sprints/site-vitrine/CLOSURE.md).
+
+La livraison éditoriale porte le tag `site-vitrine-2026-12-30`. L’application et ses fichiers de verrouillage restent en V1.9.0 : cette refonte ne change ni les fonctions métier ni les accès pilotes. Aucun e-mail de nouveautés envoyé.
+
 ## 22 décembre 2026 · Mettre à jour ses disponibilités avant le partage
 
 Sous le titre « Partager mes disponibilités », le lien « Agenda → Mes disponibilités » ouvre directement le calendrier en mode « Saisir / Modifier ».
@@ -1076,6 +1082,6 @@ Sprint 17 — Dashboard Admin, mini-CRM & statistiques d'utilisation.
 
 Les statuts ne sont confirmés qu'après réponse du serveur. Les erreurs de réseau et de session sont distinguées, avec reprise manuelle et rechargement au retour du réseau. Aucune synchronisation hors connexion. Dossier : `docs/sprints/v1.2.1/PLAN.md`.
 
-## Non publié — 30 décembre 2026 · Refonte du site public
+## Historique de préparation — 30 décembre 2026 · Refonte du site public
 
 Candidate SEO/GEO et présentation actuelle de Clementplane : 17 pages, guides et navigation mobile. Voir `docs/sprints/site-vitrine/ACCEPTANCE.md`. Production non modifiée à ce stade.

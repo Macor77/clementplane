@@ -1,6 +1,6 @@
 ## 30 décembre 2026 · Pages publiques générées au build
 
-`src/site/content.js` porte les 17 routes, descriptions, guides et données structurées. `PublicSite.jsx` sert au rendu React navigateur et au rendu HTML de `scripts/site-build.mjs`. Le plugin génère les pages et le sitemap avant le précache PWA. Les réécritures Vercel et la prévisualisation Vite servent chaque document propre, sans retour silencieux vers l’accueil.
+`src/site/content.js` porte les 18 routes, descriptions, guides et données structurées. `PublicSite.jsx` sert au rendu React navigateur et au rendu HTML de `scripts/site-build.mjs`. Le plugin génère les pages et le sitemap avant le précache PWA. Les réécritures Vercel et la prévisualisation Vite servent chaque document propre, sans retour silencieux vers l’accueil.
 
 `main.jsx` charge l’entrée publique pour ces URL et pour l’accueil sur le domaine vitrine ; `appEntry.jsx` conserve l’amorçage authentifié et la PWA de l’application. Les anciennes navigations SPA utilisent les mêmes pages par correspondance exacte. Le service de contact n’est chargé qu’à l’envoi.
 

@@ -1,6 +1,8 @@
-## 30 décembre 2026 · Refonte du site public en revue
+## 30 décembre 2026 · Nouvelle vitrine publiée
 
-Candidate sur `feature/site-vitrine-seo-geo` : 18 pages publiques, visuels mobiles pour les formateurs, offre de lancement, programme partenaires, tutoriels et rendu HTML pour le SEO/GEO. La version de l’application reste V1.9.0. Publication et clôture en attente de la revue de l’aperçu. [Dossier de livraison](docs/sprints/site-vitrine/ACCEPTANCE.md) · [Plan SEO/GEO](docs/sprints/site-vitrine/SEO-GEO.md).
+18 pages publiques : présentation mobile pour les formateurs, parcours OF distinct, Tarifs, programme volontaire Formateurs partenaires, 9 guides avec PDF et 8 liens vidéo. Accès offert pendant le lancement ; facturation offerte en pilote. Le sitemap et les métadonnées SEO/GEO sont publiés. PR #65 fusionnée après autorisation de Vincent ; contrôles de production consignés dans le [bilan de livraison](docs/sprints/site-vitrine/CLOSURE.md).
+
+La livraison éditoriale porte le tag `site-vitrine-2026-12-30`. L’application et ses fichiers de verrouillage restent en V1.9.0 : cette refonte ne change ni les fonctions métier ni les accès pilotes. Aucun e-mail de nouveautés envoyé.
 
 ## 3 décembre 2026 · V1.9.0 en production
 

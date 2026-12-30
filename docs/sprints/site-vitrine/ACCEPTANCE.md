@@ -4,7 +4,7 @@ Statut : **en revue, non publiée en production**. Base `775349c8e1c4b8868075ec8
 
 ## Livrable
 
-17 pages, dont 9 guides ; navigation par profil et sur mobile, gratuité et pilotes, nouveautés, présentation de l’éditeur, formulaire existant, captures actuelles avec données fictives. Textes directement lisibles dans le HTML, titres/descriptions uniques, canonical, données structurées, sitemap, image sociale.
+17 pages, dont 9 guides ; navigation par profil et sur mobile, tarifs et pilote facturation, nouveautés, présentation de l’éditeur, formulaire existant, captures actuelles avec données fictives. Textes directement lisibles dans le HTML, titres/descriptions uniques, canonical, données structurées, sitemap, image sociale.
 
 ## Contrôles effectués
 
@@ -14,10 +14,10 @@ Statut : **en revue, non publiée en production**. Base `775349c8e1c4b8868075ec8
 | ESLint | 0 erreur, 2 avertissements préexistants dans `usePlanningAvailability` et `TrainerSearch`. |
 | Suite Vitest | 73 fichiers, 482 tests réussis, avec configuration Supabase fictive. |
 | Navigateurs : application existante | 24 scénarios réussis : shell PWA, liens/onglets et rôles, navigation formateur, conservation du brouillon lors d’une mise à jour. |
-| Navigateurs : site public | 9 scénarios réussis, incluant les 17 pages et la lecture sans JavaScript, mobile 320/390/768/1440 px, images, formulaire simulé. |
+| Navigateurs : site public | 11 scénarios réussis, incluant les 17 pages et la lecture sans JavaScript, mobile 320/390/768/1440 px, images, formulaire simulé, accès vidéo, redirection Tarifs et neuf PDF. |
 | Captures | Six fichiers locaux ; données démonstration ; aucune lecture métier réelle. |
 | Aperçu isolé | 17 pages vérifiées, `noindex`, aucun appel aux API privées, aucun service worker, contact désactivé. |
-| Accessibilité automatisée | 5 pages × 2 formats, aucune violation détectée après correction du contraste décoratif. [Détail](accessibility.json). Les vérifications manuelles requises par axe restent distinctes d’une certification. |
+| Accessibilité automatisée | 6 pages × 2 formats, aucune violation détectée après correction du contraste décoratif. [Détail](accessibility.json). Les vérifications manuelles requises par axe restent distinctes d’une certification. |
 | Revue d’impact | [Revue technique](LEGAL_REVIEW.md) et documentation synchronisées. |
 
 L’essai initial Vitest sans variables de configuration échouait à initialiser deux fichiers ; il a été repris avec les paramètres fictifs utilisés par la CI. La recette a également détecté puis corrigé la résolution des URL publiques sans barre finale vers leur HTML propre. Le premier passage CI a signalé un contrat qui exigeait exactement l’ancienne configuration monopage : il vérifie désormais la priorité des fichiers statiques, toutes les réécritures publiques et l’absence d’interception des chemins membres.
@@ -30,7 +30,7 @@ L’essai initial Vitest sans variables de configuration échouait à initialise
 
 - Les parcours de test n’envoient aucun contact réel, ne créent aucun compte et n’activent aucun pilote.
 - Aucun téléphone physique, score terrain Core Web Vitals, classement Google ou citation IA mesuré n’est revendiqué.
-- Les vidéos récentes attendent des URL publiées vérifiées ; les quatre tutoriels illustrés/PDF existants restent disponibles, complétés par cinq nouveaux guides textuels.
+- Huit liens de tutoriels YouTube publics vérifiés et intégrés. Neuf guides relus et neuf PDF régénérés ; les anciennes captures/PDF restent dans l’aide membre historique, mais ne sont plus proposés sur la vitrine comme actuels.
 - Aucun changement Supabase : pas de migration, de clé ni de droits à déployer.
 - Les pages « Découvrir Clementplane » de l’application continuent d’utiliser les quatre tutoriels historiques partagés ; les nouveaux guides sont publics. Aucun changement de fonctionnalité dans l’espace membre ne nécessite de modifier cette aide.
 - Aucun e-mail de nouveautés envoyé. Une communication peut être décidée après publication ; elle n’est pas nécessaire à la revue.
@@ -50,4 +50,6 @@ CLEMENTPLANE_SITE_PREVIEW=1 npm run build -- --outDir /tmp/clementplane-public-p
 CLEMENTPLANE_SITE_PREVIEW_DIR=/tmp/clementplane-public-preview node scripts/site-preview-check.mjs
 ```
 
-`scripts/site-captures.mjs` requiert un build normal fictif dans `dist`, un build `CLEMENTPLANE_LOCAL_RECIPE=1` dans `CLEMENTPLANE_CAPTURE_RECIPE_DIR`, et Chromium Playwright (ou `PLAYWRIGHT_CHROMIUM_EXECUTABLE`). Il démarre ses serveurs locaux et bloque les services externes.
+`scripts/site-captures.mjs` et `scripts/site-guide-pdfs.mjs` requièrent un build normal fictif dans `dist` et Chromium Playwright (ou `PLAYWRIGHT_CHROMIUM_EXECUTABLE`). Ils démarrent leurs serveurs locaux et bloquent les services externes.
+
+Relecture des remarques de Vincent et preuves actualisées : [REVIEW-2026-12-30.md](REVIEW-2026-12-30.md).

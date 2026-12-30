@@ -87,7 +87,7 @@ test('mobile menu, profile selection and FAQ work with keyboard and focus restor
   await expect(page.locator('.site-faq details').first()).toHaveAttribute('open', '');
 });
 
-test('filters and illustrated tutorial navigation are preserved', async ({ page }) => {
+test('profile filters and reviewed guide navigation work', async ({ page }) => {
   await page.goto('/tutoriels');
   const before = await page.locator('.site-guide-card').count();
   await page.getByRole('group', { name: 'Filtrer les tutoriels par profil' }).getByRole('button', { name: 'Formateurs', exact: true }).click();
@@ -128,4 +128,43 @@ test('contact preserves input on failure, prevents duplicate submission and conf
   await expect(page.getByRole('status')).toContainText('a bien été transmis');
   await expect(page.getByLabel('Votre message')).toHaveValue('');
   expect(count).toBe(2);
+});
+
+test('video shortcut reaches the published tutorials without loading a third-party player', async ({ page }) => {
+  const thirdParty = [];
+  page.on('request', request => { if (/youtube|ytimg|googlevideo/.test(request.url())) thirdParty.push(request.url()); });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/tutoriels');
+  const jump = page.getByRole('link', { name: /Voir les tutoriels vidéo/ });
+  await expect(jump).toBeInViewport();
+  await jump.click();
+  await expect(page).toHaveURL(/#videos$/);
+  await expect(page.getByRole('heading', { name: 'Les gestes expliqués en vidéo.' })).toBeInViewport();
+  await expect(page.locator('#videos a[href^="https://www.youtube.com/shorts/"]')).toHaveCount(8);
+  await expect(page.locator('#videos')).toContainText('Pour les comptes admis au pilote facturation.');
+  await expect(page.locator('iframe')).toHaveCount(0);
+  expect(thirdParty).toEqual([]);
+});
+
+test('pricing replaces the free promise and current guide PDFs are downloadable', async ({ page, request }) => {
+  const redirect = await request.get('/gratuite-et-acces', { maxRedirects: 0 });
+  expect(redirect.status()).toBe(308);
+  expect(redirect.headers().location).toBe('/tarifs');
+  await page.goto('/tarifs');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Une offre qui évolue avec vos besoins.');
+  await expect(page.locator('main')).toContainText('seule la fonctionnalité de facturation est envisagée comme payante');
+  await expect(page.locator('main')).not.toContainText(/gratuit|Outlook/i);
+  for (const { guide } of pages.filter(page => page.key === 'guide')) {
+    const response = await request.get(guide.pdf);
+    expect(response.status(), guide.id).toBe(200);
+    expect(response.headers()['content-type']).toContain('application/pdf');
+    expect((await response.body()).subarray(0, 5).toString()).toBe('%PDF-');
+  }
+  await page.goto('/organismes-de-formation');
+  await expect(page.locator('.site-public')).toHaveClass(/site-audience-organization/);
+  await expect(page.locator('.site-hero .site-audience-labels')).toHaveText('Organismes de formation');
+  await page.goto('/formateurs-independants');
+  await expect(page.locator('.site-public')).toHaveClass(/site-audience-trainer/);
+  await expect(page.locator('.site-hero .site-audience-labels')).toHaveText('Formateurs indépendants');
+  await expect(page.locator('#agenda')).toContainText('Google Agenda et Outlook');
 });

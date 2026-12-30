@@ -1,83 +1,131 @@
 {
   "date": "2026-12-30",
-  "engine": "axe-core",
-  "scope": "WCAG2A/AA and WCAG2.1AA automated checks; not a compliance certification",
-  "results": [
+  "mode": "local browser simulated",
+  "pages": [
     {
+      "width": 390,
       "path": "/",
-      "width": 390,
       "violations": [],
       "incomplete": [
-        "color-contrast"
+        {
+          "id": "color-contrast",
+          "impact": "serious"
+        }
       ]
     },
     {
+      "width": 390,
       "path": "/formateurs-independants",
-      "width": 390,
       "violations": [],
       "incomplete": [
-        "color-contrast"
+        {
+          "id": "color-contrast",
+          "impact": "serious"
+        }
       ]
     },
     {
+      "width": 390,
+      "path": "/organismes-de-formation",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious"
+        }
+      ]
+    },
+    {
+      "width": 390,
       "path": "/tutoriels",
-      "width": 390,
       "violations": [],
       "incomplete": [
-        "aria-prohibited-attr",
-        "color-contrast"
+        {
+          "id": "color-contrast",
+          "impact": "serious"
+        }
       ]
     },
     {
-      "path": "/tutoriels/dossier-professionnel",
       "width": 390,
+      "path": "/tarifs",
       "violations": [],
       "incomplete": [
-        "color-contrast"
+        {
+          "id": "color-contrast",
+          "impact": "serious"
+        }
       ]
     },
     {
+      "width": 390,
       "path": "/contact",
-      "width": 390,
       "violations": [],
       "incomplete": [
-        "color-contrast"
+        {
+          "id": "color-contrast",
+          "impact": "serious"
+        }
       ]
     },
     {
+      "width": 1440,
       "path": "/",
-      "width": 1440,
       "violations": [],
       "incomplete": [
-        "color-contrast"
+        {
+          "id": "color-contrast",
+          "impact": "serious"
+        }
       ]
     },
     {
+      "width": 1440,
       "path": "/formateurs-independants",
-      "width": 1440,
       "violations": [],
       "incomplete": [
-        "color-contrast"
+        {
+          "id": "color-contrast",
+          "impact": "serious"
+        }
       ]
     },
     {
+      "width": 1440,
+      "path": "/organismes-de-formation",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious"
+        }
+      ]
+    },
+    {
+      "width": 1440,
       "path": "/tutoriels",
-      "width": 1440,
       "violations": [],
       "incomplete": [
-        "aria-prohibited-attr",
-        "color-contrast"
+        {
+          "id": "color-contrast",
+          "impact": "serious"
+        }
       ]
     },
     {
-      "path": "/tutoriels/dossier-professionnel",
       "width": 1440,
+      "path": "/tarifs",
       "violations": [],
-      "incomplete": []
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious"
+        }
+      ]
     },
     {
-      "path": "/contact",
       "width": 1440,
+      "path": "/contact",
       "violations": [],
       "incomplete": []
     }

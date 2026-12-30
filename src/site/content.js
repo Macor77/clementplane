@@ -6,7 +6,7 @@ export const CONTENT_DATE = '2026-12-30';
 
 export const commonFaq = [
   ['À qui s’adresse Clementplane ?', 'Clementplane s’adresse aux formateurs indépendants et aux organismes de formation qui travaillent avec eux. Le formateur organise ses missions, ses disponibilités, ses documents et son suivi d’activité. L’organisme gère son réseau privé et ses propositions de missions.'],
-  ['Clementplane est-il gratuit ?', 'L’offre actuelle est gratuite pour les formateurs et les organismes de formation : planning, disponibilités, missions, dossier professionnel et suivi d’activité selon votre profil. La facturation reste un module en accès pilote, distinct de cette offre ouverte.'],
+  ['Quels sont les tarifs de Clementplane ?', 'Les conditions de l’offre sont en cours de définition. À ce stade, seule la facturation est envisagée comme une option payante ; ce module est actuellement en pilote. Aucun montant ni abonnement n’est encore annoncé. Consultez la page Tarifs pour suivre les conditions d’accès.'],
   ['Puis-je l’utiliser si mes partenaires ne sont pas inscrits ?', 'Oui. Un formateur peut ajouter ses propres missions et partager ses disponibilités avec ses contacts. Il peut aussi partager une sélection de justificatifs avec une adresse e-mail invitée. Un OF peut proposer une mission à un formateur qui n’a pas encore de compte.'],
   ['Qui peut voir mes informations ?', 'Chaque OF garde son réseau et ses informations internes privés. Les missions personnelles et les dépenses du formateur restent privées. Pour ses documents, le formateur choisit les pièces et les destinataires. Un OF ne voit que les justificatifs et les informations qui lui sont accessibles.'],
   ['Puis-je avoir un espace formateur et un espace OF ?', 'Oui. Vous pouvez créer ou rattacher les deux profils avec la même adresse e-mail. Un seul compte permet alors de passer d’un espace à l’autre.'],
@@ -45,13 +45,13 @@ export const quickGuides = [
     ],
   },
   {
-    id: 'google-agenda', title: 'Retrouver ses missions dans Google Agenda', audiences: ['trainer'], duration: '3 min', category: 'Agenda',
-    introduction: 'Connectez votre compte Google et consultez vos missions dans un calendrier Clementplane dédié.',
+    id: 'google-agenda', title: 'Synchroniser ses missions avec Google Agenda ou Outlook', audiences: ['trainer'], duration: '3 min', category: 'Agenda',
+    introduction: 'Retrouvez vos missions dans un calendrier Clementplane dédié sur Google Agenda ou Outlook / Microsoft 365, selon les connexions accessibles à votre compte.',
     steps: [
-      { title: 'Ouvrir les paramètres', description: 'Depuis « Mon profil », ouvrez « Paramètres », puis la rubrique Google Agenda.' },
-      { title: 'Connecter son compte Google', description: 'Choisissez « Connecter Google », sélectionnez votre compte et relisez les autorisations. Sur mobile, terminez le parcours dans le même navigateur.' },
-      { title: 'Retrouver le calendrier', description: 'Après la dernière synchronisation réussie, ouvrez Google Agenda et affichez le calendrier « Prénom Nom — Clementplane ».' },
-      { title: 'Continuer à gérer ses missions dans Clementplane', description: 'Les modifications partent de Clementplane vers Google Agenda. Vos rendez-vous personnels Google ne sont pas importés. Les notes privées et la rémunération sont exclues par défaut.' },
+      { title: 'Ouvrir les paramètres', description: 'Depuis « Mon profil » (ou « Profil » sur mobile), ouvrez « Paramètres ». Retrouvez les rubriques Google Agenda et, lorsque votre compte y a accès, Outlook / Microsoft 365.' },
+      { title: 'Choisir Google ou Microsoft', description: 'Utilisez « Connecter Google » ou « Connecter Microsoft » dans la rubrique concernée. Sélectionnez votre compte et relisez les autorisations. Pour Microsoft 365 professionnel, les règles de votre organisation peuvent exiger un accord administrateur. Sur mobile, terminez le parcours dans le même navigateur.' },
+      { title: 'Retrouver le calendrier', description: 'Après la dernière synchronisation réussie, ouvrez Google Agenda ou Outlook et affichez le calendrier « Prénom Nom — Clementplane ».' },
+      { title: 'Continuer à gérer ses missions dans Clementplane', description: 'Les modifications partent de Clementplane vers l’agenda connecté. Vos rendez-vous personnels Google ou Microsoft ne sont pas importés. La connexion Outlook reste soumise à l’activation de votre compte. Les notes privées et la rémunération sont exclues par défaut.' },
     ],
   },
   {
@@ -66,14 +66,40 @@ export const quickGuides = [
   },
 ];
 
-export const guides = [...quickGuides, ...getPublicTutorials()];
+// Public guides are reviewed independently of the older illustrated member library.
+// Historic screenshots and PDFs are not presented as current production screens.
+const reviewedMissionGuides = getPublicTutorials().map(guide => ({
+  ...guide,
+  steps: guide.steps.map(step => ({ ...step, image: undefined,
+    description: step.description
+      .replace('Cliquez sur « Voir » pour consulter les informations professionnelles.', 'Cliquez sur le nom du formateur pour ouvrir sa fiche et consulter ses informations professionnelles.')
+      .replace('Une proposition envoyée dans Clementplane apparaît dans son espace Missions.', 'Une proposition envoyée dans Clementplane apparaît dans « Missions » → « Propositions reçues ». Un bandeau d’accueil signale les propositions en attente.')
+      .replace('Le formateur consulte la mission nécessitant sa réponse.', 'Le formateur ouvre « Missions » → « Propositions reçues », ou utilise le bandeau des propositions en attente depuis son Agenda.')
+  })),
+}));
+export const guides = [...quickGuides, ...reviewedMissionGuides].map(guide => ({
+  ...guide, pdf: `/tutorials/current/${guide.id}.pdf`,
+}));
+
+export const tutorialPlaylistUrl = 'https://www.youtube.com/playlist?list=PLBtUokogRnQU';
+// Titles and public links observed on the ClementPlane playlist on 2026-12-30.
+export const tutorialVideos = [
+  { id: '8wokejTse0M', title: 'Ajouter et partager ses disponibilités', audiences: ['trainer'], topic: 'Disponibilités', guideId: 'partager-disponibilites' },
+  { id: 'YLeHMo6DGqE', title: 'Déposer et partager ses documents professionnels', audiences: ['trainer'], topic: 'Documents', guideId: 'dossier-professionnel' },
+  { id: 'snSc_ZAz0mI', title: 'Ajouter ses disponibilités', audiences: ['trainer'], topic: 'Disponibilités', guideId: 'partager-disponibilites' },
+  { id: 'dV2ploCTMgM', title: 'Partager ses disponibilités avec les organismes', audiences: ['trainer'], topic: 'Disponibilités', guideId: 'partager-disponibilites' },
+  { id: 'nVY3FIJ9lnQ', title: 'Installer Clementplane sur mobile', audiences: ['trainer', 'organization'], topic: 'Android et iPhone', guideId: 'installer-sur-mobile' },
+  { id: 'w8Yds6FqGP0', title: 'Installer Clementplane sur iPhone', audiences: ['trainer', 'organization'], topic: 'iPhone', guideId: 'installer-sur-mobile' },
+  { id: 'K-mZr3WZwxQ', title: 'Installer Clementplane sur Android', audiences: ['trainer', 'organization'], topic: 'Android', guideId: 'installer-sur-mobile' },
+  { id: 'rwJXonCok6g', title: 'Activer et paramétrer sa facturation', audiences: ['trainer'], topic: 'Facturation', pilot: true },
+];
 
 export const pages = [
   { path: '/', key: 'home', title: 'Clementplane — logiciel pour formateurs et organismes de formation', description: 'Organisez vos missions, partagez vos disponibilités et vos justificatifs. Clementplane accompagne les formateurs indépendants et leurs organismes partenaires.' },
-  { path: '/formateurs-independants', key: 'trainers', title: 'Planning et suivi d’activité du formateur indépendant | Clementplane', description: 'Centralisez vos missions, partagez vos disponibilités et vos documents, suivez votre CA réalisé et vos frais. Découvrez votre espace formateur gratuit.' },
+  { path: '/formateurs-independants', key: 'trainers', title: 'Planning et suivi d’activité du formateur indépendant | Clementplane', description: 'Centralisez vos missions, partagez vos disponibilités et vos documents, suivez votre CA réalisé et vos frais. Découvrez votre espace formateur.' },
   { path: '/organismes-de-formation', key: 'organizations', title: 'Gérez votre réseau de formateurs et vos missions | Clementplane', description: 'Trouvez les profils adaptés dans votre réseau privé, consultez leurs disponibilités et suivez vos propositions, affectations et documents partagés.' },
   { path: '/tutoriels', key: 'tutorials', title: 'Tutoriels Clementplane pour les formateurs et les OF', description: 'Apprenez à partager vos disponibilités, gérer vos missions, préparer vos documents et installer Clementplane sur mobile avec nos guides pas à pas.' },
-  { path: '/gratuite-et-acces', key: 'access', title: 'Clementplane gratuit : fonctionnalités et conditions d’accès', description: 'Découvrez les fonctionnalités gratuites de Clementplane pour les formateurs et les organismes de formation, ainsi que les conditions des modules pilotes.' },
+  { path: '/tarifs', key: 'access', title: 'Tarifs Clementplane — offre et facturation en pilote', description: 'Découvrez les conditions d’accès à Clementplane. La facturation est actuellement en pilote ; son tarif et ses modalités seront précisés avant son ouverture.' },
   { path: '/nouveautes', key: 'news', title: 'Les nouveautés de Clementplane : agenda, documents, activité', description: 'Retrouvez les évolutions de Clementplane, les fonctionnalités disponibles et les modules en accès pilote pour les formateurs et les organismes de formation.' },
   { path: '/a-propos', key: 'about', title: 'À propos de Clementplane — un outil issu du terrain', description: 'Découvrez Clementplane, conçu par Vincent Macor à partir du quotidien d’un organisme de formation et de ses collaborations avec les formateurs indépendants.' },
   { path: '/contact', key: 'contact', title: 'Contacter Clementplane — une question sur votre espace ?', description: 'Une question sur Clementplane, votre compte ou ses fonctionnalités ? Contactez l’équipe depuis le formulaire ou par e-mail à contact@clementplane.fr.' },

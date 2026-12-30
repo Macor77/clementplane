@@ -1,5 +1,5 @@
 // Real current UI, entirely fictitious data. No production service is contacted.
-// Requires the normal fake-environment build on :4173 and isolated recipe on :4219.
+// Requires the normal app build with fictitious API configuration. The UI is not substituted.
 import { chromium, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
@@ -10,8 +10,7 @@ import { preview } from 'vite';
 const directory = 'public/landing/current';
 await mkdir(directory, { recursive: true });
 const servers = [];
-for (const [port, outDir] of [[4173, 'dist'], [4219, process.env.CLEMENTPLANE_CAPTURE_RECIPE_DIR]]) {
-  if (!outDir) throw new Error('Set CLEMENTPLANE_CAPTURE_RECIPE_DIR to the isolated recipe build.');
+for (const [port, outDir] of [[4173, 'dist']]) {
   servers.push(await preview({ configFile: false, build: { outDir }, preview: { host: '127.0.0.1', port, strictPort: true } }));
 }
 const browser = await chromium.launch({ ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}), args: ['--no-sandbox'] });
@@ -25,31 +24,51 @@ try {
   });
   const page = await context.newPage();
   await page.clock.setFixedTime(new Date('2026-12-14T10:00:00Z'));
+  await fixture(page);
   await page.addInitScript(() => {
-    localStorage.setItem('trainer_navigation_tour_v1:20000000-0000-4000-8000-000000000001', 'done');
-    localStorage.setItem('clementplane_pwa_install_dismissed_at', String(Date.now()));
+    localStorage.setItem('trainer_navigation_tour_v1:20000000-0000-0000-0000-000000000001', 'done');
   });
-  for (const [route, name, heading, width] of [
-    ['/formateur/planning', 'agenda-desktop', 'Mon planning', 1440],
-    ['/formateur/planning', 'agenda-mobile', 'Mon planning', 390],
-  ]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.goto('http://127.0.0.1:4219' + route);
-    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+  const appointments = [
+    [1, 'Formation SST', 'affecte'], [3, 'Prévention incendie', 'affecte'],
+    [7, 'Formation SST', 'affecte'], [10, 'Évacuation', 'affecte'],
+    [15, 'MAC SST', 'affecte'], [17, 'Prévention incendie', 'accepte'],
+    [21, 'Formation SST', 'proposition_envoyee'], [22, 'Formation SST', 'proposition_envoyee'],
+  ].map(([day, title, status], i) => ({
+    mission_formateur_id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+    mission_id: `30000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+    mission_title: title, formation: title, status,
+    organization_id: '40000000-0000-4000-8000-000000000001',
+    organization_name: 'Campus Horizon Démo', client: 'Entreprise Démo',
+    expires_at: '2027-01-30T12:00:00Z', location: 'Centre de formation Démo', city: 'Paris',
+    dates: [{ date: `2026-12-${String(day).padStart(2, '0')}`, heure_debut: '09:00', heure_fin: '17:00' }],
+  }));
+  await page.route('https://example.supabase.co/rest/v1/rpc/get_my_mission_proposals*', route => route.fulfill({ json: appointments }));
+  await page.route('https://example.supabase.co/rest/v1/trainer_personal_missions*', route => route.fulfill({ json: [] }));
+  await page.route('https://example.supabase.co/rest/v1/rpc/get_my_trainer_availability*', route => route.fulfill({ json: [2, 4, 8, 9, 11, 14, 16, 18, 23].map(day => ({ day: `2026-12-${String(day).padStart(2, '0')}`, status: 'dispo' })) }));
+  for (const [name, width] of [['agenda-desktop', 1440], ['agenda-mobile', 390]]) {
+    await page.setViewportSize({ width, height: width === 390 ? 900 : 1060 });
+    await page.goto('http://127.0.0.1:4173/formateur/planning');
+    await expect(page.getByRole('heading', { name: 'Mon planning', exact: true })).toBeVisible();
     if (await page.getByRole('button', { name: 'Passer', exact: true }).count()) await page.getByRole('button', { name: 'Passer', exact: true }).click();
-    if (route === '/formateur/planning') {
-      await expect(page.locator('.trainer-planning-summary__item').filter({ hasText: 'confirmées' }).locator('strong')).toHaveText('4');
-      const summary = page.locator('.tn-actions button[aria-expanded="true"]');
-      if (await summary.count()) await summary.click();
-      if (width === 390) await page.getByRole('region', { name: 'Propositions en attente' }).getByRole('button').click();
-      await page.getByRole('button', { name: width === 390 ? 'Liste' : 'Semaine', exact: true }).click();
-      await expect(page.locator('.trainer-planning-mini').first()).toBeVisible();
-    }
-    await page.addStyleTag({ content: '.recipe-panel { display: none !important }' });
-    await page.screenshot({ path: `${directory}/${name}.jpg`, type: 'jpeg', quality: 85 });
+    await expect(page.locator('.trainer-planning-summary__item').filter({ hasText: 'confirmées' }).locator('strong')).toHaveText('5');
+    const summary = page.locator('.tn-actions button[aria-expanded="true"]');
+    if (await summary.count()) await summary.click();
+    const banner = page.getByRole('region', { name: 'Propositions en attente' });
+    if (await banner.count()) await banner.getByRole('button').click();
+    await page.getByRole('button', { name: width === 390 ? 'Liste' : 'Mois', exact: true }).click();
+    await expect(page.locator('.trainer-planning-mini').first()).toBeVisible();
+    await page.screenshot({ path: `${directory}/${name}.jpg`, type: 'jpeg', quality: 94 });
   }
   await page.close();
-  const documents = await context.newPage();
+  await context.close();
+  const secondContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'fr-FR', serviceWorkers: 'block' });
+  await secondContext.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.hostname === '127.0.0.1') return route.continue();
+    if (url.hostname === 'fonts.googleapis.com') return route.fulfill({ contentType: 'text/css', body: '' });
+    return route.abort();
+  });
+  const documents = await secondContext.newPage();
   await documents.clock.setFixedTime(new Date('2026-12-14T10:00:00Z'));
   await fixture(documents);
   const agreementDigest = createHash('sha256').update(readFileSync('docs/sprints/v1.8.0/ANNEXE_DOSSIER_PROFESSIONNEL.md')).digest('hex');
@@ -67,7 +86,7 @@ try {
   await expect(documents.getByText('Le dépôt sera disponible après la publication des conditions du dossier.')).toHaveCount(0);
   await documents.screenshot({ path: `${directory}/documents-desktop.jpg`, type: 'jpeg', quality: 85 });
   await documents.close();
-  const statistics = await context.newPage();
+  const statistics = await secondContext.newPage();
   await statistics.clock.setFixedTime(new Date('2026-12-14T10:00:00Z'));
   await fixture(statistics);
   const missions = Array.from({ length: 8 }, (_, i) => ({ id: `mission-${i}`, title: `Atelier Démo ${i + 1}`, formation: i % 2 ? 'Prévention incendie' : 'Formation SST', client_name: 'Campus Horizon Démo', status: 'confirmed', fee: 640, fee_unit: 'mission', dates: [{ date: `2026-12-${String(i + 1).padStart(2, '0')}` }] }));
@@ -85,7 +104,7 @@ try {
   await statistics.screenshot({ path: `${directory}/statistics-desktop.jpg`, type: 'jpeg', quality: 85 });
   await statistics.close();
 
-  const organization = await context.newPage();
+  const organization = await secondContext.newPage();
   await fixture(organization, 'organization', true);
   const trainers = ['Camille', 'Alex', 'Morgan', 'Sacha'].map((prenom, i) => ({ id: `trainer-demo-${i}`, prenom, nom: 'Démo', email: `${prenom.toLowerCase()}@example.invalid`, ville: ['Paris', 'Chelles', 'Créteil', 'Nanterre'][i], code_postal: ['75011', '77500', '94000', '92000'][i], competences: i % 2 ? ['EPI', 'Évacuation'] : ['SST', 'MAC SST'], materiel: [], statut: 'actif' }));
   await organization.route('https://example.supabase.co/rest/v1/organization_trainers*', route => route.fulfill({ json: trainers.map((trainer, i) => ({ id: `relation-demo-${i}`, trainer_id: trainer.id, statut: 'Standard', ville: trainer.ville, code_postal: trainer.code_postal, trainer })) }));
@@ -94,13 +113,13 @@ try {
   await organization.screenshot({ path: `${directory}/organization-desktop.jpg`, type: 'jpeg', quality: 85 });
   await organization.close();
 
-  const social = await context.newPage();
+  const social = await secondContext.newPage();
   await social.setViewportSize({ width: 1200, height: 630 });
   await social.goto('http://127.0.0.1:4173/');
   await social.setContent(`<html lang="fr"><body style="margin:0;background:#10213e;color:white;font-family:Arial,sans-serif"><div style="padding:64px 72px"><img src="http://127.0.0.1:4173/brand/clementplane-logo-light.svg" style="width:280px;height:auto"><p style="color:#a7c3ff;letter-spacing:2px;font-size:19px;margin:55px 0 22px">FORMATEURS INDÉPENDANTS & ORGANISMES</p><h1 style="font-size:64px;line-height:1.1;max-width:1000px;margin:0">Votre activité, organisée.<br>Vos collaborations,<br><span style="color:#b4d2ff">simplifiées.</span></h1><p style="font-size:24px;color:#dce7ff;margin:34px 0 0">Planning · Missions · Documents · Suivi d’activité</p></div></body></html>`);
   await social.locator('img').evaluate(img => img.decode());
   await social.screenshot({ path: `${directory}/partage-social.jpg`, type: 'jpeg', quality: 88 });
-  await context.close();
+  await secondContext.close();
   console.log('Six images generated from local fictitious data.');
 } finally {
   await browser.close();

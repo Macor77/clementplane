@@ -11,7 +11,7 @@ Les expressions ci-dessous sont des hypothèses éditoriales liées aux fonction
 | Accueil | Clementplane, logiciel de gestion formateurs | Choisir son profil |
 | Formateurs indépendants | planning formateur indépendant, suivi activité formateur | Créer son espace formateur |
 | Organismes de formation | gestion réseau formateurs, disponibilités formateurs, affectation missions | Créer son espace organisme |
-| Gratuité et accès | logiciel formateur gratuit, prix Clementplane | Comprendre l’offre actuelle et les pilotes |
+| Tarifs et accès | tarifs Clementplane, prix logiciel formateur | Comprendre l’offre actuelle et les pilotes |
 | Tutoriels et 9 guides | partager disponibilités, dossier professionnel formateur, Google Agenda, installer Clementplane | Réaliser une action précise |
 | Nouveautés | fonctionnalités Clementplane, évolutions du logiciel | Identifier les fonctions disponibles |
 | À propos / Contact | éditeur Clementplane, support Clementplane | Identifier l’éditeur et obtenir de l’aide |
@@ -35,10 +35,12 @@ La technique facilite l’exploration et la compréhension. Elle ne garantit ni 
 3. Conserver un état initial : pages indexées, impressions, clics et requêtes de marque/hors marque. Comparer à 28 et 90 jours avec le même périmètre. Aucun chiffre de trafic ni de conversion n’a été supposé dans ce sprint.
 4. Suivre les créations de compte et demandes pertinentes uniquement avec les dispositifs existants ; décider séparément de toute nouvelle mesure nécessitant un paramétrage ou une information supplémentaire.
 5. Relever périodiquement quelques questions identiques dans les moteurs IA, avec date et réponse observée. Une réponse ponctuelle ne mesure pas une visibilité globale.
-6. Ajouter les vidéos récentes après vérification de leurs URL publiées et de leur contenu. Aucun téléversement YouTube ni intégration tierce automatique dans ce sprint.
+6. Maintenir les huit liens vidéo publiés et la playlist. Aucun téléversement YouTube, lecteur externe ou traceur tiers automatique dans ce sprint.
 
 ## Maintien éditorial
 
-À chaque livraison produit : relire Gratuité, Nouveautés, les guides concernés et les captures ; retirer le statut pilote uniquement après ouverture effective. Mettre à jour la date de contenu lors d’une vraie modification. L’offre gratuite reste décrite comme l’offre actuelle, sans engagement perpétuel.
+À chaque livraison produit : relire Tarifs, Nouveautés, les guides concernés et les captures ; retirer le statut pilote uniquement après ouverture effective. Mettre à jour la date de contenu lors d’une vraie modification. Aucune promesse de gratuité ni prix futur n’est affiché. La facturation est la seule option payante envisagée, selon la décision de Vincent du 30 décembre.
 
 Référence technique consultée pendant l’audit : [Google Search Central — JavaScript SEO](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics).
+
+Relecture des remarques de Vincent et preuves actualisées : [REVIEW-2026-12-30.md](REVIEW-2026-12-30.md).

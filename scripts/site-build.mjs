@@ -8,6 +8,7 @@ export function sitePreviewRoutingPlugin() {
     configurePreviewServer(server) {
       server.middlewares.use((request, _response, next) => {
         const url = new URL(request.url, 'http://localhost');
+        if (/^\/gratuite-et-acces\/?$/.test(url.pathname)) { _response.writeHead(308, { Location: '/tarifs' + url.search }); _response.end(); return; }
         const page = getSitePage(url.pathname);
         if (page && page.path !== '/' && ['GET', 'HEAD'].includes(request.method)) request.url = `${page.path}/index.html${url.search}`;
         next();

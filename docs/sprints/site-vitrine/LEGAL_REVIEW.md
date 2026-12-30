@@ -4,7 +4,7 @@
 
 | Document ou procédure | Impact vérifié | Conclusion pour cette candidate |
 | --- | --- | --- |
-| CGU (`src/pages/LegalPage.jsx`) | Même service et inscriptions existantes. Offre actuelle gratuite ; facturation et Outlook signalés en pilote. | Aucune modification nécessaire liée à cette refonte. |
+| CGU (`src/pages/LegalPage.jsx`) | Même service et inscriptions existantes. Promesse de gratuité retirée de la vitrine. Facturation : option payante à l’étude, pilote actuel. Outlook : accès selon activation, sans lien avec les tarifs. | Aucune modification nécessaire liée à cette refonte. |
 | Confidentialité | Formulaire existant : prénom, nom, e-mail, profil, message ; service `submitPublicContact` conservé. Pas de compte créé depuis le site lui-même. | Finalité, destinataires et collecte inchangés. Lien visible vers la politique, rappel de ne pas transmettre de secret. |
 | Mentions légales | Éditeur Alter Prévention et Vincent Macor ; aucune utilisation des avis/clients d’Alter Prévention comme références Clementplane. | Identité conservée. |
 | Traceurs | Aucun outil publicitaire ou analytique ajouté. Police Google déjà présente dans `index.html`, inchangée. Pas de lecteur vidéo tiers intégré. | Aucune nouvelle catégorie de traceur introduite. |
@@ -16,3 +16,5 @@
 Les fichiers `REGISTRE_TRAITEMENTS.md`, `SOUS_TRAITANTS.md`, `POLITIQUE_CONSERVATION.md`, `PROCEDURE_DROITS.md` et `PROCEDURE_VIOLATION_DONNEES.md` ont été relus pour le périmètre de changement. Aucun texte ne promet une conformité globale ou une certification.
 
 L’aperçu utilise des valeurs de configuration fictives, un formulaire désactivé et des liens explicites vers l’application officielle pour la connexion et l’inscription. Les captures sont produites localement sur la véritable interface à partir de données `Démo` / `example.invalid`. Les scripts de test n’envoient aucun e-mail réel.
+
+Relecture des remarques de Vincent et preuves actualisées : [REVIEW-2026-12-30.md](REVIEW-2026-12-30.md).

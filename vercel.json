@@ -11,8 +11,17 @@
   },
   "routes": [
     {
+      "src": "/gratuite-et-acces/?",
+      "status": 308,
+      "headers": {
+        "Location": "/tarifs"
+      }
+    },
+    {
       "src": "/(connexion|inscription|inscription-organisme|mot-de-passe-oublie|reinitialiser-mot-de-passe|admin(?:/.*)?|formateur(?:/.*)?|formateurs(?:/.*)?|missions(?:/.*)?|planning|listing|carte|parametres|decouvrir|proposition/.*|revalidation/.*|invitation-of/.*|desabonnement-nouveautes)/?",
-      "headers": { "X-Robots-Tag": "noindex, nofollow" },
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow"
+      },
       "continue": true
     },
     {
@@ -46,7 +55,7 @@
       "continue": true
     },
     {
-      "src": "/(formateurs-independants|organismes-de-formation|tutoriels(?:/[a-z0-9-]+)?|gratuite-et-acces|nouveautes|a-propos|contact)/?",
+      "src": "/(formateurs-independants|organismes-de-formation|tutoriels(?:/[a-z0-9-]+)?|tarifs|nouveautes|a-propos|contact)/?",
       "dest": "/$1/index.html"
     },
     {

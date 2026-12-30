@@ -4,7 +4,7 @@ Vincent a validé la proposition du 30 décembre puis demandé de produire en au
 
 ## Résultat attendu
 
-Accueil plus court, pages formateur/OF, tutoriels, gratuité et accès, nouveautés, présentation et contact. Messages fondés sur les fonctions déjà ouvertes ; Outlook et facturation clairement limités au pilote. Réseau privé, missions personnelles et frais privés préservés dans les explications. Identité existante conservée.
+Accueil plus court, pages formateur/OF, tutoriels, tarifs et accès, nouveautés, présentation et contact. Messages fondés sur les fonctions déjà ouvertes ; Outlook mentionné avec Google, selon l’activation du compte ; seule la facturation est envisagée comme payante et reste en pilote. Réseau privé, missions personnelles et frais privés préservés dans les explications. Identité existante conservée.
 
 ## Conception
 
@@ -25,3 +25,5 @@ Lecture HTML sans JavaScript, unicité des métadonnées et cohérence des donn�
 ## Livraison
 
 Branche feature/site-vitrine-seo-geo depuis main 775349c8e1c4b8868075ec8e22df81a0050a5c16, production Vercel READY constatée sur ce même commit le 30 décembre. Version métier 1.9.0 conservée pendant la revue ; révision éditoriale du site datée. Aucun tag stable ni déclaration de clôture avant publication vérifiée. Documentation, matrice et bilan dans ce dossier. Retour arrière : rétablir les fichiers publics et le build de la version précédente, sans opération de base de données.
+
+Relecture des remarques de Vincent et preuves actualisées : [REVIEW-2026-12-30.md](REVIEW-2026-12-30.md).

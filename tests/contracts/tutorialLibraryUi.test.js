@@ -39,11 +39,12 @@ describe('illustrated tutorial library UI', () => {
     expect(source).not.toContain('Les captures d’écran pourront être ajoutées ensuite');
   });
 
-  it('keeps the existing illustrated tutorials in the public site', () => {
+  it('offers current public guides and published video tutorials', () => {
     const source = fs.readFileSync(landingPath, 'utf8');
 
-    expect(source).toContain('getPublicTutorials()');
-    expect(source).toContain('<TutorialLibrary');
-    expect(source).toContain('Voir Clementplane en action');
+    expect(source).toContain('<GuideCards items={selected}');
+    expect(source).toContain('<VideoTutorials />');
+    expect(source).toContain('href="#videos"');
+    expect(source).not.toContain('getPublicTutorials()');
   });
 });

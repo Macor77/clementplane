@@ -5,12 +5,19 @@ export const APP_ORIGIN = 'https://app.clementplane.fr';
 export const CONTENT_DATE = '2026-12-30';
 
 export const commonFaq = [
-  ['À qui s’adresse Clementplane ?', 'Clementplane s’adresse aux formateurs indépendants et aux organismes de formation qui travaillent avec eux. Le formateur organise ses missions, ses disponibilités, ses documents et son suivi d’activité. L’organisme gère son réseau privé et ses propositions de missions.'],
-  ['Quels sont les tarifs de Clementplane ?', 'Les conditions de l’offre sont en cours de définition. À ce stade, seule la facturation est envisagée comme une option payante ; ce module est actuellement en pilote. Aucun montant ni abonnement n’est encore annoncé. Consultez la page Tarifs pour suivre les conditions d’accès.'],
+  ['À qui s’adresse Clementplane ?', 'Clementplane accompagne d’abord les formateurs indépendants qui interviennent pour plusieurs organismes, notamment sur des formations courtes en entreprise. Ils organisent leurs missions, disponibilités, documents et suivi d’activité. Les organismes disposent aussi d’un espace pour leur réseau privé et leurs propositions de missions.'],
+  ['Quels sont les tarifs de Clementplane ?', 'L’accès est actuellement offert pendant la phase de lancement. La facturation est également offerte pendant sa phase pilote, selon les conditions d’accès de ce pilote. Les futures offres restent à définir ; aucun prix ni passage automatique au payant n’est annoncé.'],
   ['Puis-je l’utiliser si mes partenaires ne sont pas inscrits ?', 'Oui. Un formateur peut ajouter ses propres missions et partager ses disponibilités avec ses contacts. Il peut aussi partager une sélection de justificatifs avec une adresse e-mail invitée. Un OF peut proposer une mission à un formateur qui n’a pas encore de compte.'],
   ['Qui peut voir mes informations ?', 'Chaque OF garde son réseau et ses informations internes privés. Les missions personnelles et les dépenses du formateur restent privées. Pour ses documents, le formateur choisit les pièces et les destinataires. Un OF ne voit que les justificatifs et les informations qui lui sont accessibles.'],
   ['Puis-je avoir un espace formateur et un espace OF ?', 'Oui. Vous pouvez créer ou rattacher les deux profils avec la même adresse e-mail. Un seul compte permet alors de passer d’un espace à l’autre.'],
   ['Puis-je utiliser Clementplane sur mon téléphone ?', 'Oui. Clementplane s’utilise dans le navigateur et s’ajoute à l’écran d’accueil sur Android et iPhone depuis app.clementplane.fr. Une connexion Internet reste nécessaire pour consulter et modifier vos données.'],
+];
+
+export const partnerFaq = [
+  ['Clementplane est-il entièrement en pilote ?', 'Non. Clementplane est un outil professionnel déjà utilisable. Les fonctionnalités encore en validation sont identifiées, notamment la facturation, dont l’accès reste limité aux comptes admis au pilote.'],
+  ['Faut-il être partenaire pour utiliser Clementplane ?', 'Non. Le programme Formateurs partenaires est facultatif. Vous pouvez créer votre compte et utiliser Clementplane sans candidater, rejoindre un groupe ou participer aux échanges.'],
+  ['Que demande le programme Formateurs partenaires ?', 'Une utilisation de Clementplane pour vos missions habituelles et des retours réguliers pendant deux mois, avec un échange individuel d’environ 15 minutes par mois. Le démarrage reste à fixer. Vincent étudiera les candidatures pour réunir des profils variés.'],
+  ['Clementplane restera-t-il gratuit ?', 'L’accès est actuellement offert pendant le lancement, sans promesse de gratuité permanente. La facturation est offerte en pilote. Les futures offres seront définies après observation des usages ; le bilan du programme ne déclenchera aucun paiement automatique.'],
 ];
 
 export const quickGuides = [
@@ -95,11 +102,12 @@ export const tutorialVideos = [
 ];
 
 export const pages = [
-  { path: '/', key: 'home', title: 'Clementplane — logiciel pour formateurs et organismes de formation', description: 'Organisez vos missions, partagez vos disponibilités et vos justificatifs. Clementplane accompagne les formateurs indépendants et leurs organismes partenaires.' },
+  { path: '/', key: 'home', title: 'Logiciel pour formateurs indépendants | Clementplane', description: 'Organisez vos missions, partagez vos disponibilités et centralisez vos documents. Un logiciel créé par un professionnel de la formation, pour les formateurs et leurs OF.' },
   { path: '/formateurs-independants', key: 'trainers', title: 'Planning et suivi d’activité du formateur indépendant | Clementplane', description: 'Centralisez vos missions, partagez vos disponibilités et vos documents, suivez votre CA réalisé et vos frais. Découvrez votre espace formateur.' },
   { path: '/organismes-de-formation', key: 'organizations', title: 'Gérez votre réseau de formateurs et vos missions | Clementplane', description: 'Trouvez les profils adaptés dans votre réseau privé, consultez leurs disponibilités et suivez vos propositions, affectations et documents partagés.' },
   { path: '/tutoriels', key: 'tutorials', title: 'Tutoriels Clementplane pour les formateurs et les OF', description: 'Apprenez à partager vos disponibilités, gérer vos missions, préparer vos documents et installer Clementplane sur mobile avec nos guides pas à pas.' },
-  { path: '/tarifs', key: 'access', title: 'Tarifs Clementplane — offre et facturation en pilote', description: 'Découvrez les conditions d’accès à Clementplane. La facturation est actuellement en pilote ; son tarif et ses modalités seront précisés avant son ouverture.' },
+  { path: '/tarifs', key: 'access', title: 'Tarifs Clementplane — accès offert pendant le lancement', description: 'L’accès à Clementplane est actuellement offert pendant le lancement. La facturation est offerte en phase pilote. Les futures offres restent à définir.' },
+  { path: '/formateurs-partenaires', key: 'partners', title: 'Formateurs partenaires — contribuez à Clementplane', description: 'Partagez vos usages et contribuez aux prochaines évolutions de Clementplane avec Vincent. Programme volontaire pour les formateurs indépendants : présentez votre candidature.' },
   { path: '/nouveautes', key: 'news', title: 'Les nouveautés de Clementplane : agenda, documents, activité', description: 'Retrouvez les évolutions de Clementplane, les fonctionnalités disponibles et les modules en accès pilote pour les formateurs et les organismes de formation.' },
   { path: '/a-propos', key: 'about', title: 'À propos de Clementplane — un outil issu du terrain', description: 'Découvrez Clementplane, conçu par Vincent Macor à partir du quotidien d’un organisme de formation et de ses collaborations avec les formateurs indépendants.' },
   { path: '/contact', key: 'contact', title: 'Contacter Clementplane — une question sur votre espace ?', description: 'Une question sur Clementplane, votre compte ou ses fonctionnalités ? Contactez l’équipe depuis le formulaire ou par e-mail à contact@clementplane.fr.' },

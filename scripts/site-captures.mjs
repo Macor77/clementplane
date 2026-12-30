@@ -45,7 +45,7 @@ try {
   await page.route('https://example.supabase.co/rest/v1/rpc/get_my_mission_proposals*', route => route.fulfill({ json: appointments }));
   await page.route('https://example.supabase.co/rest/v1/trainer_personal_missions*', route => route.fulfill({ json: [] }));
   await page.route('https://example.supabase.co/rest/v1/rpc/get_my_trainer_availability*', route => route.fulfill({ json: [2, 4, 8, 9, 11, 14, 16, 18, 23].map(day => ({ day: `2026-12-${String(day).padStart(2, '0')}`, status: 'dispo' })) }));
-  for (const [name, width] of [['agenda-desktop', 1440], ['agenda-mobile', 390]]) {
+  for (const [name, width] of [['agenda-desktop', 1440]]) {
     await page.setViewportSize({ width, height: width === 390 ? 900 : 1060 });
     await page.goto('http://127.0.0.1:4173/formateur/planning');
     await expect(page.getByRole('heading', { name: 'Mon planning', exact: true })).toBeVisible();
@@ -55,9 +55,13 @@ try {
     if (await summary.count()) await summary.click();
     const banner = page.getByRole('region', { name: 'Propositions en attente' });
     if (await banner.count()) await banner.getByRole('button').click();
-    await page.getByRole('button', { name: width === 390 ? 'Liste' : 'Mois', exact: true }).click();
-    await expect(page.locator('.trainer-planning-mini').first()).toBeVisible();
-    await page.screenshot({ path: `${directory}/${name}.jpg`, type: 'jpeg', quality: 94 });
+    const view = width === 390 ? 'list' : 'month';
+    const switcher = page.getByRole('button', { name: width === 390 ? 'Liste' : 'Mois', exact: true });
+    await switcher.click();
+    await expect(switcher).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator(`.trainer-calendar-grid--${view} .trainer-planning-mini`).first()).toBeVisible();
+    await expect(page.locator('.trainer-calendar-grid')).toHaveClass(new RegExp(`trainer-calendar-grid--${view}`));
+    await page.screenshot({ path: `${directory}/${name}.jpg`, type: 'jpeg', quality: 94, animations: 'disabled' });
   }
   await page.close();
   await context.close();
@@ -102,6 +106,11 @@ try {
   await expect(statistics.getByRole('button', { name: 'Voir le détail : Chiffre d’affaires réalisé', exact: true })).toContainText('3 840,00');
   if (await statistics.getByRole('button', { name: 'Passer', exact: true }).count()) await statistics.getByRole('button', { name: 'Passer', exact: true }).click();
   await statistics.screenshot({ path: `${directory}/statistics-desktop.jpg`, type: 'jpeg', quality: 85 });
+  await statistics.setViewportSize({ width: 390, height: 900 });
+  await expect(statistics.getByRole('button', { name: 'Voir le détail : Chiffre d’affaires réalisé', exact: true })).toBeVisible();
+  const statisticsSummary = statistics.locator('.tn-actions button[aria-expanded="true"]');
+  if (await statisticsSummary.count()) await statisticsSummary.click();
+  await statistics.screenshot({ path: `${directory}/statistics-mobile.jpg`, type: 'jpeg', quality: 94, animations: 'disabled' });
   await statistics.close();
 
   const organization = await secondContext.newPage();
@@ -116,7 +125,7 @@ try {
   const social = await secondContext.newPage();
   await social.setViewportSize({ width: 1200, height: 630 });
   await social.goto('http://127.0.0.1:4173/');
-  await social.setContent(`<html lang="fr"><body style="margin:0;background:#10213e;color:white;font-family:Arial,sans-serif"><div style="padding:64px 72px"><img src="http://127.0.0.1:4173/brand/clementplane-logo-light.svg" style="width:280px;height:auto"><p style="color:#a7c3ff;letter-spacing:2px;font-size:19px;margin:55px 0 22px">FORMATEURS INDÉPENDANTS & ORGANISMES</p><h1 style="font-size:64px;line-height:1.1;max-width:1000px;margin:0">Votre activité, organisée.<br>Vos collaborations,<br><span style="color:#b4d2ff">simplifiées.</span></h1><p style="font-size:24px;color:#dce7ff;margin:34px 0 0">Planning · Missions · Documents · Suivi d’activité</p></div></body></html>`);
+  await social.setContent(`<html lang="fr"><body style="margin:0;background:#10213e;color:white;font-family:Arial,sans-serif"><div style="padding:64px 72px"><img src="http://127.0.0.1:4173/brand/clementplane-logo-light.svg" style="width:280px;height:auto"><p style="color:#a7c3ff;letter-spacing:2px;font-size:19px;margin:55px 0 22px">FORMATEURS INDÉPENDANTS & ORGANISMES</p><h1 style="font-size:64px;line-height:1.1;max-width:1000px;margin:0">Votre activité de formateur,<br><span style="color:#b4d2ff">organisée au même endroit.</span></h1><p style="font-size:24px;color:#dce7ff;margin:34px 0 0">Planning · Missions · Documents · Suivi d’activité</p></div></body></html>`);
   await social.locator('img').evaluate(img => img.decode());
   await social.screenshot({ path: `${directory}/partage-social.jpg`, type: 'jpeg', quality: 88 });
   await secondContext.close();

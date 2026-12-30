@@ -1,6 +1,6 @@
 ## 30 décembre 2026 · Refonte du site public en revue
 
-Candidate sur `feature/site-vitrine-seo-geo` : 17 pages publiques, contenus actualisés, tutoriels et rendu HTML pour le SEO/GEO. La version de l’application reste V1.9.0. Publication et clôture en attente de la revue de l’aperçu. [Dossier de livraison](docs/sprints/site-vitrine/ACCEPTANCE.md) · [Plan SEO/GEO](docs/sprints/site-vitrine/SEO-GEO.md).
+Candidate sur `feature/site-vitrine-seo-geo` : 18 pages publiques, offre de lancement, programme Formateurs partenaires, tutoriels et rendu HTML pour le SEO/GEO. La version de l’application reste V1.9.0. Publication et clôture en attente de la revue de l’aperçu. [Dossier de livraison](docs/sprints/site-vitrine/ACCEPTANCE.md) · [Plan SEO/GEO](docs/sprints/site-vitrine/SEO-GEO.md).
 
 ## 3 décembre 2026 · V1.9.0 en production
 

@@ -76,3 +76,7 @@ En recette fictive, le champ facultatif de 500 caractères décrit la prestation
 ## Refonte vitrine — candidate du 30 décembre 2026
 
 Présentation et génération de pages publiques, captures fictives et formulaire Support/contact inchangé. Pas de nouveau suivi d’audience ni de nouvelle donnée métier. Voir la [revue d’impact technique](../sprints/site-vitrine/LEGAL_REVIEW.md).
+
+## Candidatures Formateurs partenaires — candidate vitrine du 30 décembre 2026
+
+Préparé dans la branche de refonte, non activé en production à cette date. Demande volontaire permettant à Vincent Macor / Alter Prévention d’étudier les profils et de recontacter les candidats. Données : prénom, nom, e-mail, téléphone facultatif, types de formations, nombre d’OF clients sans identité de ces clients, outils utilisés, attentes facultatives. Stockage dans le message du circuit Support/contact existant, sans nouvelle table ni fichier partagé. Information au point de collecte, même circuit de conservation et d’exercice des droits que le support. Pas d’inscription à un groupe, de profil créé, de newsletter ou de pilote activé automatiquement. WhatsApp n’est pas destinataire du formulaire. Voir `docs/sprints/site-vitrine/LEGAL_REVIEW.md`.

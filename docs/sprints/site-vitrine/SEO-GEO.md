@@ -8,9 +8,10 @@ Les expressions ci-dessous sont des hypothèses éditoriales liées aux fonction
 
 | Page | Besoin et expressions visées | Action proposée |
 | --- | --- | --- |
-| Accueil | Clementplane, logiciel de gestion formateurs | Choisir son profil |
+| Accueil | Clementplane, logiciel de gestion formateur indépendant multi-OF | Découvrir l’espace formateur ; accès OF conservé |
 | Formateurs indépendants | planning formateur indépendant, suivi activité formateur | Créer son espace formateur |
 | Organismes de formation | gestion réseau formateurs, disponibilités formateurs, affectation missions | Créer son espace organisme |
+| Formateurs partenaires | programme formateurs partenaires Clementplane | Comprendre le programme volontaire et candidater |
 | Tarifs et accès | tarifs Clementplane, prix logiciel formateur | Comprendre l’offre actuelle et les pilotes |
 | Tutoriels et 9 guides | partager disponibilités, dossier professionnel formateur, Google Agenda, installer Clementplane | Réaliser une action précise |
 | Nouveautés | fonctionnalités Clementplane, évolutions du logiciel | Identifier les fonctions disponibles |
@@ -18,7 +19,7 @@ Les expressions ci-dessous sont des hypothèses éditoriales liées aux fonction
 
 ## Ce que contient la candidate
 
-- 17 pages avec texte visible généré dans le HTML, un H1, un titre et une description propres.
+- 18 pages avec texte visible généré dans le HTML, un H1, un titre et une description propres.
 - Adresse canonique sur `https://www.clementplane.fr`, plan de site généré depuis les mêmes routes, liens internes descriptifs, anciens repères d’accueil conservés.
 - Données structurées Organization, WebSite, WebPage, fil d’Ariane et TechArticle pour les guides. Aucun avis, note, prix futur ou résultat client fictif.
 - Résumés directs, étapes concrètes, définition du CA réalisé, limites du partage et identification de l’éditeur : informations exploitables par les lecteurs et les moteurs génératifs.
@@ -39,8 +40,10 @@ La technique facilite l’exploration et la compréhension. Elle ne garantit ni 
 
 ## Maintien éditorial
 
-À chaque livraison produit : relire Tarifs, Nouveautés, les guides concernés et les captures ; retirer le statut pilote uniquement après ouverture effective. Mettre à jour la date de contenu lors d’une vraie modification. Aucune promesse de gratuité ni prix futur n’est affiché. La facturation est la seule option payante envisagée, selon la décision de Vincent du 30 décembre.
+À chaque livraison produit : relire Tarifs, Nouveautés, les guides concernés et les captures ; retirer le statut pilote uniquement après ouverture effective. Mettre à jour la date de contenu lors d’une vraie modification. La formule « Accès actuellement offert pendant la phase de lancement » décrit l’offre actuelle, sans promesse de gratuité permanente ni prix futur. La facturation est la seule option payante envisagée, selon la décision de Vincent du 30 décembre.
 
 Référence technique consultée pendant l’audit : [Google Search Central — JavaScript SEO](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics).
 
 Relecture des remarques de Vincent et preuves actualisées : [REVIEW-2026-12-30.md](REVIEW-2026-12-30.md).
+
+Le formulaire et la FAQ partenaires sont lisibles dans le même HTML que le contenu visible. Aucun compteur de places, témoignage, exclusivité fonctionnelle ou gain de temps chiffré inventé. Les formulaires ne déclenchent pas de balise de conversion tierce.

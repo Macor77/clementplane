@@ -69,6 +69,17 @@
       ]
     },
     {
+      "width": 390,
+      "path": "/formateurs-partenaires",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious"
+        }
+      ]
+    },
+    {
       "width": 1440,
       "path": "/",
       "violations": [],
@@ -128,6 +139,17 @@
       "path": "/contact",
       "violations": [],
       "incomplete": []
+    },
+    {
+      "width": 1440,
+      "path": "/formateurs-partenaires",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "impact": "serious"
+        }
+      ]
     }
   ]
 }

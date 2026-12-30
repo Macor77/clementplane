@@ -55,7 +55,7 @@
       "continue": true
     },
     {
-      "src": "/(formateurs-independants|organismes-de-formation|tutoriels(?:/[a-z0-9-]+)?|tarifs|nouveautes|a-propos|contact)/?",
+      "src": "/(formateurs-independants|formateurs-partenaires|organismes-de-formation|tutoriels(?:/[a-z0-9-]+)?|tarifs|nouveautes|a-propos|contact)/?",
       "dest": "/$1/index.html"
     },
     {

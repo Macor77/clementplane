@@ -4,7 +4,7 @@ Statut : **en revue, non publiée en production**. Base `775349c8e1c4b8868075ec8
 
 ## Livrable
 
-17 pages, dont 9 guides ; navigation par profil et sur mobile, tarifs et pilote facturation, nouveautés, présentation de l’éditeur, formulaire existant, captures actuelles avec données fictives. Textes directement lisibles dans le HTML, titres/descriptions uniques, canonical, données structurées, sitemap, image sociale.
+18 pages, dont 9 guides ; navigation par profil et sur mobile, tarifs et pilote facturation, nouveautés, présentation de l’éditeur, contact et candidature partenaires, captures actuelles avec données fictives. Textes directement lisibles dans le HTML, titres/descriptions uniques, canonical, données structurées, sitemap, image sociale.
 
 ## Contrôles effectués
 
@@ -14,10 +14,10 @@ Statut : **en revue, non publiée en production**. Base `775349c8e1c4b8868075ec8
 | ESLint | 0 erreur, 2 avertissements préexistants dans `usePlanningAvailability` et `TrainerSearch`. |
 | Suite Vitest | 73 fichiers, 482 tests réussis, avec configuration Supabase fictive. |
 | Navigateurs : application existante | 24 scénarios réussis : shell PWA, liens/onglets et rôles, navigation formateur, conservation du brouillon lors d’une mise à jour. |
-| Navigateurs : site public | 11 scénarios réussis, incluant les 17 pages et la lecture sans JavaScript, mobile 320/390/768/1440 px, images, formulaire simulé, accès vidéo, redirection Tarifs et neuf PDF. |
+| Navigateurs : site public | 13 scénarios réussis, incluant les 18 pages et la lecture sans JavaScript, mobile 320/390/768/1440 px, images, formulaire simulé, accès vidéo, redirection Tarifs, neuf PDF et candidature partenaires simulée. |
 | Captures | Six fichiers locaux ; données démonstration ; aucune lecture métier réelle. |
-| Aperçu isolé | 17 pages vérifiées, `noindex`, aucun appel aux API privées, aucun service worker, contact désactivé. |
-| Accessibilité automatisée | 6 pages × 2 formats, aucune violation détectée après correction du contraste décoratif. [Détail](accessibility.json). Les vérifications manuelles requises par axe restent distinctes d’une certification. |
+| Aperçu isolé | 18 pages vérifiées, `noindex`, aucun appel aux API privées, aucun service worker, formulaires contact et partenaires désactivés. |
+| Accessibilité automatisée | 7 pages × 2 formats, aucune violation détectée après correction du contraste décoratif. [Détail](accessibility.json). Les vérifications manuelles requises par axe restent distinctes d’une certification. |
 | Revue d’impact | [Revue technique](LEGAL_REVIEW.md) et documentation synchronisées. |
 
 L’essai initial Vitest sans variables de configuration échouait à initialiser deux fichiers ; il a été repris avec les paramètres fictifs utilisés par la CI. La recette a également détecté puis corrigé la résolution des URL publiques sans barre finale vers leur HTML propre. Le premier passage CI a signalé un contrat qui exigeait exactement l’ancienne configuration monopage : il vérifie désormais la priorité des fichiers statiques, toutes les réécritures publiques et l’absence d’interception des chemins membres.
@@ -53,3 +53,5 @@ CLEMENTPLANE_SITE_PREVIEW_DIR=/tmp/clementplane-public-preview node scripts/site
 `scripts/site-captures.mjs` et `scripts/site-guide-pdfs.mjs` requièrent un build normal fictif dans `dist` et Chromium Playwright (ou `PLAYWRIGHT_CHROMIUM_EXECUTABLE`). Ils démarrent leurs serveurs locaux et bloquent les services externes.
 
 Relecture des remarques de Vincent et preuves actualisées : [REVIEW-2026-12-30.md](REVIEW-2026-12-30.md).
+
+Complément commercial et visuel mobile intégrés après le brief joint : programme volontaire, accès offert au lancement et facturation offerte en pilote. Formulaire raccordé au Support/contact existant ; aucune mutation Supabase ou notification réelle de recette. Les contrôles hébergés et CI de la révision finale sont consignés dans la PR de revue.

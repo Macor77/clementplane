@@ -42,6 +42,9 @@ test('the site remains readable and navigable without JavaScript', async ({ brow
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Une action');
   await page.locator('.site-guide-card h3 a').first().click();
   await expect(page.locator('.site-guide-steps li')).toHaveCount(4);
+  await page.goto('http://127.0.0.1:4173/formateurs-partenaires');
+  await expect(page.getByRole('button', { name: 'Envoyer ma candidature' })).toBeDisabled();
+  await expect(page.locator('form noscript p')).toContainText('Vous pouvez candidater par e-mail');
   await context.close();
 });
 
@@ -50,10 +53,10 @@ for (const width of [320, 390, 768, 1440]) test(`public pages fit ${width}px and
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
-  for (const route of ['/', '/formateurs-independants', '/organismes-de-formation', '/tutoriels', '/contact']) {
+  for (const route of ['/', '/formateurs-independants', '/organismes-de-formation', '/tutoriels', '/contact', '/tarifs', '/formateurs-partenaires']) {
     await page.goto(route);
     await expect(page.locator('.site-public')).toBeVisible();
-    expect(await page.locator('h1').count()).toBe(1);
+    await expect(page.locator('h1'), route).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route).toBe(true);
     for (const image of await page.locator('.site-screen img').all()) {
       await image.scrollIntoViewIfNeeded();
@@ -146,14 +149,17 @@ test('video shortcut reaches the published tutorials without loading a third-par
   expect(thirdParty).toEqual([]);
 });
 
-test('pricing replaces the free promise and current guide PDFs are downloadable', async ({ page, request }) => {
+test('launch access and billing pilot are offered without permanent-free or automatic-payment promises', async ({ page, request }) => {
   const redirect = await request.get('/gratuite-et-acces', { maxRedirects: 0 });
   expect(redirect.status()).toBe(308);
   expect(redirect.headers().location).toBe('/tarifs');
   await page.goto('/tarifs');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Une offre qui évolue avec vos besoins.');
   await expect(page.locator('main')).toContainText('seule la fonctionnalité de facturation est envisagée comme payante');
-  await expect(page.locator('main')).not.toContainText(/gratuit|Outlook/i);
+  await expect(page.locator('main')).toContainText('Accès actuellement offert pendant la phase de lancement.');
+  await expect(page.locator('main')).toContainText('Facturation offerte pendant la phase pilote.');
+  await expect(page.locator('main')).toContainText('ne déclenchera aucun paiement automatique');
+  await expect(page.locator('main')).not.toContainText(/9[,.]90|14[,.]90|Outlook|gratuit à vie/i);
   for (const { guide } of pages.filter(page => page.key === 'guide')) {
     const response = await request.get(guide.pdf);
     expect(response.status(), guide.id).toBe(200);
@@ -167,4 +173,69 @@ test('pricing replaces the free promise and current guide PDFs are downloadable'
   await expect(page.locator('.site-public')).toHaveClass(/site-audience-trainer/);
   await expect(page.locator('.site-hero .site-audience-labels')).toHaveText('Formateurs indépendants');
   await expect(page.locator('#agenda')).toContainText('Google Agenda et Outlook');
+});
+
+
+test('partner application retains input on failure, submits only to support and waits for a persisted receipt', async ({ page }) => {
+  const requests = [];
+  let release;
+  await page.route('https://example.supabase.co/**', async route => {
+    const request = route.request();
+    requests.push(request.url());
+    expect(request.url()).toBe('https://example.supabase.co/functions/v1/submit-public-contact');
+    const payload = request.postDataJSON();
+    expect(payload.profile).toBe('trainer');
+    expect(payload.email).toBe('camille@example.invalid');
+    expect(payload.message).toContain('CANDIDATURE — FORMATEURS PARTENAIRES');
+    expect(payload.message).toContain('Types de formations : SST et incendie');
+    expect(payload.message).toContain('Nombre d’OF clients : 0');
+    expect(payload.message).toContain('Outils actuellement utilisés : Agenda et tableur');
+    expect(payload.message).not.toContain('Téléphone (facultatif)');
+    expect(payload.message.length).toBeLessThan(5000);
+    expect(payload.website).toBe('');
+    expect(payload.startedAt).toBeGreaterThan(0);
+    if (requests.length === 1) return route.fulfill({ status: 503, json: { success: false } });
+    if (requests.length === 2) return route.fulfill({ json: { success: true } });
+    await new Promise(resolve => { release = resolve; });
+    return route.fulfill({ json: { success: true, requestId: 'local-partner-application', notificationSent: false } });
+  });
+  await page.goto('/formateurs-partenaires');
+  await page.getByLabel('Prénom *', { exact: true }).fill('Camille');
+  await page.getByLabel('Nom *', { exact: true }).fill('Démo');
+  await page.getByLabel('E-mail *', { exact: true }).fill('Camille@example.invalid');
+  await page.getByLabel('Types de formations animées *', { exact: true }).fill('SST et incendie');
+  await page.getByLabel(/Nombre d’organismes de formation clients/).fill('0');
+  await page.getByLabel('Outils actuellement utilisés *', { exact: true }).fill('Agenda et tableur');
+  const submit = page.getByRole('button', { name: 'Envoyer ma candidature', exact: true });
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('Votre saisie est conservée');
+  await expect(page.getByLabel('Types de formations animées *', { exact: true })).toHaveValue('SST et incendie');
+  await submit.click();
+  await expect.poll(() => requests.length).toBe(2);
+  await expect(page.getByRole('alert')).toContainText('n’a pas pu être confirmée');
+  await submit.click();
+  await expect(page.getByRole('button', { name: 'Envoi en cours…' })).toBeDisabled();
+  await expect.poll(() => requests.length).toBe(3);
+  await expect(page.getByRole('status')).toHaveCount(0);
+  release();
+  await expect(page.getByRole('status')).toContainText('votre candidature a bien été enregistrée');
+  await expect(page.getByLabel('Types de formations animées *', { exact: true })).toHaveValue('');
+  expect(requests).toHaveLength(3);
+});
+
+test('the voluntary partner programme preserves direct signup and makes no scarcity or paid-launch promise', async ({ page }) => {
+  for (const path of ['/', '/formateurs-independants']) {
+    await page.goto(path);
+    await expect(page.locator('.site-partner-invite a')).toHaveAttribute('href', '/formateurs-partenaires');
+    await expect(page.locator('main a[href="https://app.clementplane.fr/inscription"]').first()).toBeVisible();
+  }
+  await page.locator('.site-partner-invite a').click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Votre quotidien');
+  await expect(page.locator('main')).toContainText('une dizaine de formateurs');
+  await expect(page.locator('main')).toContainText('Le démarrage reste à fixer');
+  await expect(page.locator('main')).toContainText('15 minutes par mois');
+  await expect(page.locator('main')).toContainText('numéro est visible des autres participants');
+  await expect(page.locator('main')).toContainText('ne vous inscrit pas à WhatsApp');
+  await expect(page.locator('a[href*="wa.me"], a[href*="chat.whatsapp.com"]')).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText(/places restantes|9[,.]90|14[,.]90|gratuit à vie/i);
 });

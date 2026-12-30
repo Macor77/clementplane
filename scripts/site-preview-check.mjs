@@ -28,10 +28,12 @@ try {
   }
   await page.goto('http://127.0.0.1:4220/contact');
   assert.equal(await page.getByRole('button', { name: 'Envoyer mon message' }).isDisabled(), true);
+  await page.goto('http://127.0.0.1:4220/formateurs-partenaires');
+  assert.equal(await page.getByRole('button', { name: 'Envoyer ma candidature' }).isDisabled(), true);
   assert.deepEqual(external, [], 'No private API or email service may be contacted.');
   assert.deepEqual(errors, [], 'No rendering or hydration errors.');
   assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), 0);
-  console.log(`${pages.length} preview pages passed: noindex, no API requests, no service worker, contact disabled.`);
+  console.log(`${pages.length} preview pages passed: noindex, no API requests, no service worker, contact and partner application disabled.`);
   await context.close();
 } finally {
   await browser.close();

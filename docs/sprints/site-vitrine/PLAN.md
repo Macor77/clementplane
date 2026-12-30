@@ -4,7 +4,7 @@ Vincent a validé la proposition du 30 décembre puis demandé de produire en au
 
 ## Résultat attendu
 
-Accueil plus court, pages formateur/OF, tutoriels, tarifs et accès, nouveautés, présentation et contact. Messages fondés sur les fonctions déjà ouvertes ; Outlook mentionné avec Google, selon l’activation du compte ; seule la facturation est envisagée comme payante et reste en pilote. Réseau privé, missions personnelles et frais privés préservés dans les explications. Identité existante conservée.
+Accueil plus court, pages formateur/OF, tutoriels, tarifs et accès, nouveautés, présentation, contact et programme Formateurs partenaires volontaire. Messages fondés sur les fonctions déjà ouvertes ; Outlook mentionné avec Google, selon l’activation du compte ; seule la facturation est envisagée comme payante et reste en pilote. Réseau privé, missions personnelles et frais privés préservés dans les explications. Identité existante conservée.
 
 ## Conception
 
@@ -16,7 +16,7 @@ Accueil plus court, pages formateur/OF, tutoriels, tarifs et accès, nouveautés
 - Contenu initial, titres, descriptions, canonical, Open Graph, données structurées factuelles et sitemap. Aucun engagement de classement.
 - Menu mobile, navigation clavier, FAQ natives, dialogue de choix de profil, formulaire existant avec confirmation serveur.
 - Guides dérivés des parcours existants et démonstrations fictives. Vidéos YouTube seulement si leur URL publiée est vérifiée ; aucune publication de vidéo dans ce mandat.
-- Aucune mesure publicitaire ou nouvelle collecte. Préparer un plan de mesure à raccorder ensuite au dispositif autorisé.
+- Aucune mesure publicitaire ajoutée. Candidature partenaires : coordonnées, types de formations, nombre d’OF clients et outils utilisés, dans le circuit Support/contact existant. Préparer un plan de mesure à raccorder ensuite au dispositif autorisé.
 
 ## Validation prévue
 
@@ -27,3 +27,9 @@ Lecture HTML sans JavaScript, unicité des métadonnées et cohérence des donn�
 Branche feature/site-vitrine-seo-geo depuis main 775349c8e1c4b8868075ec8e22df81a0050a5c16, production Vercel READY constatée sur ce même commit le 30 décembre. Version métier 1.9.0 conservée pendant la revue ; révision éditoriale du site datée. Aucun tag stable ni déclaration de clôture avant publication vérifiée. Documentation, matrice et bilan dans ce dossier. Retour arrière : rétablir les fichiers publics et le build de la version précédente, sans opération de base de données.
 
 Relecture des remarques de Vincent et preuves actualisées : [REVIEW-2026-12-30.md](REVIEW-2026-12-30.md).
+
+## Complément commercial du 30 décembre — seconde relecture
+
+Brief fourni par Vincent : accès actuellement offert pendant le lancement, facturation offerte pendant son pilote ; ni prix fixé ni passage automatique au payant. Première cible : formateur indépendant multi-OF, notamment formations courtes en entreprise. Programme volontaire envisagé sur deux mois, une dizaine de profils recherchés (aucun compteur d’inscrits), démarrage à fixer. Contact direct avec Vincent et échange individuel d’environ 15 minutes par mois.
+
+La candidature dédiée reprend le service public existant, sans création de compte, inscription WhatsApp, attribution de droits ou activation de paiement. Le formulaire est désactivé sur l’aperçu. Le visuel téléphone montre les statistiques actuelles avec des données fictives, dans un cadre agrandi ; aucune interface inventée.

@@ -741,3 +741,8 @@ ExpenseFields.jsx réutilise le formulaire et son indicateur de brouillon. train
 ## Dossier professionnel · candidate du 18 novembre 2026
 
 Un service indépendant vérifie Auth, les partages et le scan avant tout stockage PostgreSQL privé. Le worker gère rappels, envois et purges. [Architecture V1.8.0](sprints/v1.8.0/OPERATIONS.md).
+
+
+## Navigation OF - candidate du 30 décembre 2026
+
+Les liens OF et leur section active sont centralisés dans `src/utils/organizationNavigation.js`. `OrganizationSection` compose les pages existantes ; les URL Missions restent stables. Les routes Configuration/Aide sont explicites pour les comptes à deux espaces. Le contrôle initial de revendication est mémorisé en mémoire après réussite pour éviter le démontage des formulaires à chaque navigation. Aucune API modifiée.

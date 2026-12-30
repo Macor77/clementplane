@@ -10,14 +10,14 @@ import './organization-billing.css';
 
 const money=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR'});
 
-// Personal view, mounted only on the current organization's home page.
+// Personal view, mounted only on the current organization's Agenda planning page.
 // A second membership (or an identical SIREN) alone never grants access.
 export default function OrganizationBilling(){
   const {session,currentOrganization,trainerProfile,organizationRole}=useAuth();
   const {pathname}=useLocation();
   const account=session?.user?.id,trainer=trainerProfile?.id,org=currentOrganization?.id;
   const end=pilotDeadline(session);
-  if(!account||!trainer||!org||organizationRole!=='owner'||pathname!=='/'||Date.now()>=end)return null;
+  if(!account||!trainer||!org||organizationRole!=='owner'||pathname!=='/agenda'||Date.now()>=end)return null;
   return <Summary key={[account,trainer,org,sessionIdentity(session),end].join('/')} {...{account,trainer,org,end}}/>;
 }
 

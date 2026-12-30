@@ -1,3 +1,7 @@
+## 30 décembre 2026 - V1.10.0 candidate : navigation OF
+
+Agenda devient la page d'arrivée OF, avec Planning et Missions. Formateurs reste directement accessible. Configuration regroupe Mon profil, Mon organisme et Paramètres ; Aide et ressources réunit les guides et le contact. Accueil et Carte retirés du menu, anciens liens conservés. Version développée sur branche, publication à valider. [Suivi](docs/sprints/of-navigation/CLOSURE.md).
+
 ## 30 décembre 2026 · Nouvelle vitrine publiée
 
 18 pages publiques : présentation mobile pour les formateurs, parcours OF distinct, Tarifs, programme volontaire Formateurs partenaires, 9 guides avec PDF et 8 liens vidéo. Accès offert pendant le lancement ; facturation offerte en pilote. Le sitemap et les métadonnées SEO/GEO sont publiés. PR #65 fusionnée après autorisation de Vincent ; contrôles de production consignés dans le [bilan de livraison](docs/sprints/site-vitrine/CLOSURE.md).

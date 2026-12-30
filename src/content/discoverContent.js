@@ -4,6 +4,7 @@ const microsoftCalendarVisible = import.meta.env?.VITE_MICROSOFT_CALENDAR_ENABLE
 export const FORMPLANE_VERSION = 'V' + version;
 
 export const discoverFeatures = [
+  { title: 'Un Agenda pour piloter votre organisme', kicker: 'Espace organisme de formation', description: 'L’Agenda s’ouvre sur le planning. Son onglet Missions regroupe la liste et les actions. Retrouvez votre réseau dans Formateurs, votre compte dans Configuration et les guides ou le contact dans Aide et ressources.', audiences: ['organization'] },
   { title: 'Un Agenda pour ouvrir ta journée', kicker: 'Espace formateur', description: 'Passe du mois à la semaine ou à la liste. Retrouve tes propositions et tes bilans dans Missions, tes organismes dans Mes OF et tes pièces à renouveler dans Mon profil.', audiences: ['trainer'] },
   { title: 'Suivre les formations réalisées et à venir', kicker: 'Une mission, une session, un groupe', description: 'Le formateur confirme ses réalisations, renseigne les jours, heures et décomptes séparés des apprenants entièrement et partiellement formés et consulte ses statistiques sur mobile : CA réalisé, frais par catégorie, évolution et objectif personnel. Ses dépenses, kilomètres et difficultés restent privés ; l’OF commanditaire consulte uniquement le bilan partagé.', audiences: ['trainer', 'organization'] },
   {
@@ -143,6 +144,7 @@ export const trainerTutorials = [
 ];
 
 export const faqItems = [
+  { question: 'Où retrouver les menus de mon espace organisme ?', answer: 'L’Agenda est votre page d’arrivée : Planning affiche le calendrier et Missions donne accès à la liste. Formateurs reste directement accessible. Configuration regroupe Mon profil, Mon organisme et Paramètres. Aide et ressources, en bas du menu, contient Découvrir Clementplane et Nous contacter. L’ancien Accueil et la Carte ont été retirés. Vos favoris et les liens vers les missions restent utilisables.', audiences: ['organization'], category: 'Navigation' },
   ...(import.meta.env?.VITE_DOSSIER_ENABLED === 'true' ? [
     { question: 'Où retrouver les documents qu’un formateur partage avec mon organisme ?', answer: 'Ouvrez sa fiche depuis le courriel de partage ou depuis Formateurs, puis cliquez sur « Documents partagés ». L’onglet « Dossiers reçus » en haut de la page Formateurs regroupe les partages de tous les formateurs pour votre organisme. Les invitations adressées directement à une boîte e-mail s’ouvrent avec le lien et le code reçus sur cette boîte.', audiences: ['organization'], category: 'Dossier professionnel' },
     { question: 'Un organisme peut-il déposer ou remplacer mes justificatifs ?', answer: 'Seul le formateur dépose, modifie, remplace et supprime les pièces de son dossier. Les OF habilités consultent et téléchargent uniquement les versions courantes qu’il a choisi de leur partager.', audiences: ['trainer','organization'], category: 'Dossier professionnel' },

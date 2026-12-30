@@ -1,8 +1,7 @@
 import { billingEnabled, durablePilot } from './billing/config';
 import { dossierOrganizationFromLocation, isOrganizationPath } from './utils/navigation';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
-  NavLink,
   Route,
   Routes,
   useLocation,
@@ -19,11 +18,7 @@ import MissionDetail from './pages/MissionDetail';
 import MissionForm from './pages/MissionForm';
 import MigrateLocal from './pages/MigrateLocal';
 import EnvCheck from './pages/EnvCheck';
-import Dashboard from './pages/Dashboard';
 import Planning from './pages/Planning';
-import MapPage from './pages/MapPage';
-import Settings from './pages/Settings';
-import DiscoverClementplane from './pages/DiscoverClementplane';
 import ProposalResponse from './pages/ProposalResponse';
 import MissionChangeResponse from './pages/MissionChangeResponse';
 
@@ -46,6 +41,9 @@ import SpaceChooser from './pages/SpaceChooser';
 import TrainerApp from './components/trainer/TrainerApp';
 import UserCard from './components/layout/UserCard';
 import MobileNavigation from './components/layout/MobileNavigation';
+import OrganizationNavigationLink from './components/layout/OrganizationNavigationLink';
+import { organizationNavigationItems, organizationHelpItem } from './utils/organizationNavigation';
+import { OrganizationAgenda, OrganizationConfiguration, OrganizationHelp, OrganizationRedirect } from './components/layout/OrganizationSection';
 
 import {
   RequireAuth,
@@ -63,49 +61,6 @@ import { enabled as dossierEnabled } from './dossier/client';
 const OrganizationBilling = lazy(() => import('./billing/OrganizationBilling'));
 const ACTIVE_SPACE_KEY = 'timeforma_active_space';
 
-const navigationItems = [
-  {
-    to: '/',
-    label: 'Accueil',
-    icon: '⌂',
-    end: true,
-  },
-  {
-    to: '/listing',
-    label: 'Formateurs',
-    icon: '♙',
-  },
-  {
-    to: '/missions',
-    label: 'Missions',
-    icon: '▣',
-  },
-  {
-    to: '/planning',
-    label: 'Planning',
-    icon: '▦',
-  },
-  {
-    to: '/carte',
-    label: 'Carte',
-    icon: '⌖',
-  },
-  {
-    to: '/decouvrir',
-    label: 'Découvrir Clementplane',
-    icon: '?',
-  },
-  {
-    to: '/decouvrir#contact',
-    label: 'Nous contacter',
-    icon: '✉',
-  },
-  {
-    to: '/parametres',
-    label: 'Paramètres',
-    icon: '⚙',
-  },
-];
 
 /*
  * Routes appartenant réellement à
@@ -143,10 +98,12 @@ function isTrainerPersonalPath(pathname) {
 function OrganizationApp() {
   return (
     <RequireOrganization>
-      <div className="app-shell">
+      <div className="app-shell of-shell">
         <MobileNavigation
           spaceLabel="Espace organisme de formation"
-          navigationItems={navigationItems}
+          navigationItems={organizationNavigationItems}
+          renderLink={(item, close) => <OrganizationNavigationLink key={item.to} item={item} onClick={close} />}
+          secondaryNavigation={<OrganizationNavigationLink item={organizationHelpItem} />}
           footer={<UserCard />}
         />
 
@@ -167,32 +124,11 @@ function OrganizationApp() {
             className="app-nav"
             aria-label="Navigation principale"
           >
-            {navigationItems.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  `app-nav__link${
-                    isActive
-                      ? ' app-nav__link--active'
-                      : ''
-                  }`
-                }
-              >
-                <span
-                  className="app-nav__icon"
-                  aria-hidden="true"
-                >
-                  {item.icon}
-                </span>
-
-                <span>{item.label}</span>
-              </NavLink>
-            ))}
+            {organizationNavigationItems.map(item => <OrganizationNavigationLink key={item.to} item={item} />)}
           </nav>
 
           <div className="app-sidebar__footer">
+            <nav className="of-help-navigation" aria-label="Aide"><OrganizationNavigationLink item={organizationHelpItem} /></nav>
             <UserCard />
           </div>
         </aside>
@@ -203,12 +139,16 @@ function OrganizationApp() {
             {dossierEnabled && <Route path="/dossiers-recus" element={<OrganizationDossiers />} />}
             <Route
               path="/"
-              element={<Dashboard />}
+              element={<OrganizationRedirect to="/agenda" />}
             />
 
             <Route
+              path="/agenda"
+              element={<OrganizationAgenda planning><Planning /></OrganizationAgenda>}
+            />
+            <Route
               path="/planning"
-              element={<Planning />}
+              element={<OrganizationRedirect to="/agenda" />}
             />
 
             <Route
@@ -243,7 +183,7 @@ function OrganizationApp() {
 
             <Route
               path="/missions"
-              element={<Missions />}
+              element={<OrganizationAgenda><Missions embedded /></OrganizationAgenda>}
             />
 
             <Route
@@ -263,18 +203,23 @@ function OrganizationApp() {
 
             <Route
               path="/carte"
-              element={<MapPage />}
+              element={<OrganizationRedirect to="/listing" />}
             />
 
             <Route
               path="/decouvrir"
-              element={<DiscoverClementplane audience="organization" />}
+              element={<OrganizationRedirect to="/aide/decouvrir" />}
             />
 
             <Route
               path="/parametres"
-              element={<Settings />}
+              element={<OrganizationRedirect to="/configuration/parametres" />}
             />
+
+            <Route path="/configuration" element={<OrganizationRedirect to="/configuration/profil" />} />
+            <Route path="/configuration/:tab" element={<OrganizationConfiguration />} />
+            <Route path="/aide" element={<OrganizationRedirect to="/aide/decouvrir" />} />
+            <Route path="/aide/:tab" element={<OrganizationHelp />} />
 
             <Route
               path="/migrate-local"
@@ -305,6 +250,8 @@ function AccountRouter() {
 
   const [checkingClaim, setCheckingClaim] =
     useState(false);
+  const checkedClaimIdentity = useRef(null);
+  const claimIdentity = user?.id ? `${user.id}:${user.email || ''}` : null;
 
   const hasOrganization =
     memberships.length > 0;
@@ -460,6 +407,9 @@ function AccountRouter() {
         hasOrganization &&
         !hasTrainer
       ) {
+        // A successful account-level check must not remount the whole OF app
+        // on every tab change, which would discard unsaved profile/contact input.
+        if (checkedClaimIdentity.current === claimIdentity) return;
         setCheckingClaim(true);
 
         try {
@@ -485,6 +435,7 @@ function AccountRouter() {
             return;
           }
 
+          checkedClaimIdentity.current = claimIdentity;
           sessionStorage.setItem(
             ACTIVE_SPACE_KEY,
             'organization',
@@ -524,6 +475,7 @@ function AccountRouter() {
     };
   }, [
     user?.id,
+    claimIdentity,
     memberships,
     trainerProfile,
     loading,
@@ -624,11 +576,10 @@ export default function App() {
 
     const path = location.pathname;
     let eventName = null;
-    if (path === '/') eventName = 'organization_dashboard_viewed';
-    else if (path === '/listing' || path === '/formateurs/recherche') eventName = 'trainer_search_viewed';
+    if (path === '/listing' || path === '/formateurs/recherche') eventName = 'trainer_search_viewed';
     else if (path === '/missions') eventName = 'missions_viewed';
-    else if (path === '/planning' || path === '/formateur/planning') eventName = 'planning_viewed';
-    else if (path === '/decouvrir' || path === '/formateur/decouvrir') eventName = 'discover_viewed';
+    else if (path === '/agenda' || path === '/formateur/planning') eventName = 'planning_viewed';
+    else if (path === '/aide/decouvrir' || path === '/formateur/decouvrir') eventName = 'discover_viewed';
     else if (path === '/formateur/espace') eventName = 'trainer_dashboard_viewed';
     else if (path === '/formateur/propositions') eventName = 'proposals_viewed';
     else if (path === '/formateur/disponibilites') eventName = 'availability_viewed';

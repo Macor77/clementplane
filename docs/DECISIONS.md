@@ -357,3 +357,8 @@ Vincent a validé la proposition de refonte et l’intégration SEO/GEO, puis au
 Après la relecture commerciale puis mobile, Vincent a demandé : « OK. Vas-y, tu peux produire et mettre en ligne. » La PR #65 est fusionnée sur `cac45dbe2e2480414c781a5de9afb06412d9c735`. Cette autorisation lève la restriction de publication de la candidate ci-dessus. Elle ne modifie pas les droits Outlook/facturation, ne crée aucun groupe WhatsApp et n’autorise aucun e-mail de nouveautés.
 
 Version de livraison éditoriale : tag daté `site-vitrine-2026-12-30`, distinct de la version métier V1.9.0 conservée et de ses tags historiques. Le complément documentaire d’archivage ne justifie pas une nouvelle version applicative. Le programme partenaires reste volontaire et indépendant des livraisons techniques. [Preuves et clôture](sprints/site-vitrine/CLOSURE.md).
+
+
+## Navigation OF - candidate du 30 décembre 2026
+
+Vincent valide la proposition de navigation OF le 30 décembre 2026 (« Ça me va. GO ! »). Agenda remplace l’accueil, Planning/Missions deviennent ses onglets ; Formateurs reste en premier niveau ; Configuration regroupe compte et réglages ; Aide et ressources regroupe découverte/contact en bas. Carte retirée. Réalisation sur branche V1.10.0, candidate à valider avant publication. Aucun développement ERP ni envoi de communication inclus.

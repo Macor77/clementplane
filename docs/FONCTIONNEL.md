@@ -565,3 +565,8 @@ Les boutons « ? » ouvrent les explications du bilan dans une fenêtre refermab
 ## Dossier professionnel · candidate du 18 novembre 2026
 
 Le seul déposant est le formateur propriétaire. Les OF et invités ont un accès sélectif en consultation et téléchargement, selon le [guide V1.8.0](sprints/v1.8.0/GUIDE.md).
+
+
+## Navigation OF - candidate du 30 décembre 2026
+
+L’espace OF s’ouvre sur Agenda, onglet Planning. Missions est un second onglet de la même rubrique et conserve ses filtres et fiches. Formateurs garde ses outils et dossiers reçus. Configuration contient Mon profil, Mon organisme (consultation), Paramètres. Aide et ressources se trouve en bas du menu. Les anciens liens redirigent sans supprimer les données.

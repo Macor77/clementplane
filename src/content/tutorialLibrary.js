@@ -12,7 +12,7 @@ export const tutorialLibrary = [
     duration: '3 min',
     pdf: pdf('Clementplane_Tutoriel_Creer_Une_Mission'),
     steps: [
-      { title: 'Ouvrir le formulaire', description: 'Depuis « Missions », cliquez sur « Créer une mission ».', image: image('create-mission-1'), consequence: 'Le formulaire s’ouvre. Aucun formateur n’est contacté à ce stade.' },
+      { title: 'Ouvrir le formulaire', description: 'Dans « Agenda », ouvrez l’onglet « Missions », puis cliquez sur « Créer une mission ».', image: '/tutorials/images/of-navigation/missions-1440.png', consequence: 'Le formulaire s’ouvre. Aucun formateur n’est contacté à ce stade.' },
       { title: 'Décrire la mission', description: 'Indiquez le client, votre référence interne, la formation et les besoins matériels.', image: image('create-mission-2'), consequence: 'Ces informations permettront d’identifier la mission et de rechercher les profils adaptés.' },
       { title: 'Ajouter le lieu et les dates', description: 'Renseignez la ville, les dates et les horaires de l’intervention.', image: image('create-mission-3'), consequence: 'Clementplane pourra vérifier la proximité et la disponibilité des formateurs.' },
       { title: 'Créer la mission', description: 'Relisez les informations puis validez le formulaire.', image: image('create-mission-4'), consequence: 'La mission est enregistrée « À pourvoir ». Aucun envoi automatique n’est effectué.' },
@@ -113,7 +113,7 @@ export const tutorialLibrary = [
     duration: '2 min',
     pdf: pdf('Clementplane_Tutoriel_Consulter_Planning_OF'),
     steps: [
-      { title: 'Ouvrir « Planning »', description: 'Le calendrier affiche les missions de la période sélectionnée.', image: image('planning-of-1'), consequence: 'Les statuts permettent de distinguer les missions affectées de celles restant à traiter.' },
+      { title: 'Ouvrir « Agenda » puis « Planning »', description: 'Le calendrier s’ouvre par défaut à votre connexion et affiche les missions de la période sélectionnée.', image: '/tutorials/images/of-navigation/agenda-1440.png', consequence: 'Les statuts permettent de distinguer les missions affectées de celles restant à traiter.' },
       { title: 'Changer de période', description: 'Utilisez les flèches ou « Aujourd’hui » pour naviguer.', image: image('planning-of-1'), consequence: 'Le planning se recharge sur la période choisie.' },
       { title: 'Filtrer l’affichage', description: 'Ciblez un formateur ou un statut.', image: image('planning-of-1'), consequence: 'Les filtres ne modifient aucune mission.' },
       { title: 'Ouvrir une mission', description: 'Cliquez sur une intervention pour accéder à son détail.', image: image('planning-of-1'), consequence: 'Vous retrouvez les dates, le formateur et les actions disponibles.' },
@@ -129,7 +129,7 @@ export const tutorialLibrary = [
     duration: '3 min',
     pdf: pdf('Clementplane_Tutoriel_Suivre_Missions_OF'),
     steps: [
-      { title: 'Ouvrir « Missions »', description: 'La liste regroupe les interventions de votre organisme.', image: image('follow-missions-1'), consequence: 'Les filtres changent uniquement l’affichage.' },
+      { title: 'Ouvrir « Agenda » puis « Missions »', description: 'La liste regroupe les interventions de votre organisme.', image: '/tutorials/images/of-navigation/missions-1440.png', consequence: 'Les filtres changent uniquement l’affichage.' },
       { title: 'Ouvrir une mission à pourvoir', description: 'La fiche indique qu’aucun formateur n’est encore affecté.', image: image('create-mission-4'), consequence: 'Vous pouvez lancer la recherche depuis cette mission.' },
       { title: 'Repérer une proposition en attente', description: 'La fiche conserve la trace du formateur sollicité.', image: image('propose-mission-4'), consequence: 'La mission attend une réponse ou une mise à jour de votre part.' },
       { title: 'Vérifier l’affectation', description: 'Le détail confirme le formateur retenu.', image: image('cross-mission-6'), consequence: 'La mission est planifiée côté OF et visible côté formateur.' },
@@ -186,7 +186,26 @@ export const tutorialLibrary = [
 ];
 
 export function getTutorialsForAudience(audience) {
-  return tutorialLibrary.filter((tutorial) => tutorial.audiences.includes(audience));
+  const tutorials = tutorialLibrary.filter((tutorial) => tutorial.audiences.includes(audience));
+  if (audience !== 'organization') return tutorials;
+  return tutorials.map(tutorial => {
+    if (!['manage-account', 'find-help'].includes(tutorial.id)) return tutorial;
+    const account = tutorial.id === 'manage-account';
+    return {
+      ...tutorial,
+      pdf: '/tutorials/pdf/Clementplane_Navigation_OF.pdf',
+      steps: account ? [
+        { title: 'Ouvrir « Configuration »', description: 'L’onglet « Mon profil » contient votre identité et votre adresse de connexion.', image: '/tutorials/images/of-navigation/profil-1440.png', consequence: 'Vous retrouvez les informations de votre compte.' },
+        { title: 'Modifier mon profil', description: 'Modifiez prénom, nom ou téléphone, puis cliquez sur « Enregistrer ».', image: '/tutorials/images/of-navigation/profil-1440.png', consequence: 'Attendez la confirmation avant de quitter la page.' },
+        { title: 'Consulter mon organisme', description: 'L’onglet « Mon organisme » indique l’organisme sélectionné et votre rôle.', image: '/tutorials/images/of-navigation/organisme-1440.png', consequence: 'Cette vue ne modifie pas les droits de votre compte.' },
+        { title: 'Ouvrir les paramètres', description: 'L’onglet « Paramètres » regroupe vos préférences, la session et les informations légales.', image: '/tutorials/images/of-navigation/parametres-1440.png', consequence: 'Changer d’onglet conserve les champs de profil en cours de saisie.' },
+      ] : [
+        { title: 'Ouvrir « Aide et ressources »', description: 'L’entrée se trouve en bas du menu de l’espace organisme.', image: '/tutorials/images/of-navigation/aide-1440.png', consequence: 'L’onglet « Découvrir Clementplane » regroupe les guides et la FAQ.' },
+        { title: 'Consulter les guides et la FAQ', description: 'Choisissez un guide ou recherchez un mot-clé dans la FAQ.', image: '/tutorials/images/of-navigation/aide-1440.png', consequence: 'Les explications correspondent à votre espace organisme.' },
+        { title: 'Nous contacter', description: 'Ouvrez l’onglet « Nous contacter », choisissez une catégorie et rédigez votre demande.', image: '/tutorials/images/of-navigation/contact-1440.png', consequence: 'Le message est transmis uniquement lorsque vous cliquez sur « Envoyer ma demande ».' },
+      ],
+    };
+  });
 }
 
 export function getPublicTutorials() {

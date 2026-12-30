@@ -6,6 +6,8 @@ import { isMobileNavigationCloseKey } from '../../utils/mobileNavigation';
 export default function MobileNavigation({
   spaceLabel,
   navigationItems,
+  renderLink,
+  secondaryNavigation,
   footer,
 }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -104,7 +106,7 @@ export default function MobileNavigation({
               className="app-nav mobile-navigation__nav"
               aria-label={`Navigation ${spaceLabel}`}
             >
-              {navigationItems.map((item) => (
+              {navigationItems.map((item) => renderLink ? renderLink(item, () => setIsOpen(false)) : (
                 <NavLink
                   key={item.to}
                   to={item.to}
@@ -125,6 +127,7 @@ export default function MobileNavigation({
             </nav>
 
             <div className="mobile-navigation__footer">
+              {secondaryNavigation && <nav className="of-help-navigation" aria-label="Aide" onClick={() => setIsOpen(false)}>{secondaryNavigation}</nav>}
               {footer}
             </div>
           </aside>

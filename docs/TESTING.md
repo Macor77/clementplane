@@ -203,3 +203,8 @@ Quality 43857208016 : 406 unitaires, 63 parcours navigateur et suites SQL/RLS r�
 ## Dossier professionnel · candidate du 18 novembre 2026
 
 V1.8.0 prépare des scénarios PostgreSQL, validation de fichiers et parcours mobiles. [Portée et exécution](sprints/v1.8.0/ACCEPTANCE.md).
+
+
+## Navigation OF - candidate du 30 décembre 2026
+
+Le scénario `tests/e2e/specs/26-organization-navigation.spec.js` couvre 390/1440 px, redirections historiques, navigation des comptes à deux espaces, brouillons entre onglets, erreur réseau et absence d’envoi. Les tests de non-régression 05, 10, 12, 23 et 25 couvrent PWA simulée, retour d’onglet, nouveaux onglets, formateurs/admin et site public. Les captures fictives se régénèrent avec `scripts/testing/capture-of-navigation.mjs` sur le build local example.supabase.co. Aucun test destructif ni cible de production.

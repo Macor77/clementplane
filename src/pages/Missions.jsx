@@ -48,7 +48,8 @@ const PERIOD_FILTERS = [
   },
 ];
 
-export default function Missions() {
+export default function Missions({ embedded = false }) {
+  const Heading = embedded ? 'h2' : 'h1';
 
   const [missions, setMissions] =
     useState([]);
@@ -265,9 +266,9 @@ export default function Missions() {
             MISSIONS
           </div>
 
-          <h1 style={styles.title}>
+          <Heading style={styles.title}>
             Missions
-          </h1>
+          </Heading>
 
           <p style={styles.subtitle}>
             Suivez vos missions dans

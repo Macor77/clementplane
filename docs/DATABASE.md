@@ -431,3 +431,8 @@ Le schéma dossier contient pièces, versions chiffrées, partages et sélection
 ## Site vitrine — 30 décembre 2026
 
 Aucun changement de schéma, migration, fonction SQL, politique RLS ou droit. Le rendu HTML public n’accède pas à Supabase. Seul le formulaire de production réutilise le service public existant.
+
+
+## Navigation OF - candidate du 30 décembre 2026
+
+Aucun changement de schéma, migration, RLS, RPC ou fonction serveur pour la navigation OF. Le panneau Mon organisme utilise les informations déjà présentes dans le contexte authentifié. Le résumé personnel de facturation conserve son RPC et toutes ses conditions d’accès.

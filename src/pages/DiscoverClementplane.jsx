@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { usePilotScope } from '../billing/usePilotAccess';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import TutorialLibrary from '../components/tutorials/TutorialLibrary';
 import { useAuth } from '../context/AuthContext';
@@ -31,7 +31,8 @@ const contactCategories = [
   { key: 'other', label: 'Autre demande' },
 ];
 
-export default function DiscoverClementplane({ audience }) {
+export default function DiscoverClementplane({ audience, section = null }) {
+  const Heading = section ? 'h2' : 'h1';
   const location = useLocation();
 
   const {
@@ -60,7 +61,7 @@ export default function DiscoverClementplane({ audience }) {
   };
 
   useEffect(() => {
-    if (location.hash !== '#contact' && !(audience === 'trainer' && ['#tutoriels','#transparence','#faq'].includes(location.hash))) return;
+    if (!['#contact', '#tutoriels', '#transparence', '#faq'].includes(location.hash)) return;
 
     const frame = window.requestAnimationFrame(() => {
       document.getElementById(location.hash.slice(1))?.scrollIntoView({
@@ -124,16 +125,17 @@ export default function DiscoverClementplane({ audience }) {
 
   return (
     <div className="page-container discover-page">
+      <div className="discover-content" hidden={section === 'contact'}>
       <header className="discover-hero">
         <div className="discover-hero__content">
           <p className="page-eyebrow">DÉCOUVRIR CLEMENTPLANE</p>
-          <h1>Utiliser Clementplane simplement</h1>
+          <Heading>Utiliser Clementplane simplement</Heading>
           <p>
             Comprenez comment Clementplane simplifie la collaboration entre organismes et formateurs : planning à jour, recherche, propositions de missions et suivi centralisé.
           </p>
           <div className="discover-hero__actions">
             <a className="button button--primary" href="#tutoriels">Voir les guides</a>
-            <a className="button" href="#contact">Contacter Clementplane</a>
+            {section ? <Link className="button" to="/aide/contact">Contacter Clementplane</Link> : <a className="button" href="#contact">Contacter Clementplane</a>}
           </div>
         </div>
 
@@ -255,7 +257,8 @@ export default function DiscoverClementplane({ audience }) {
         </div>
       </section>
 
-      <section className="discover-section discover-contact" id="contact" aria-labelledby="contact-title">
+      </div>
+      <section hidden={section === 'decouvrir'} className="discover-section discover-contact" id="contact" aria-labelledby="contact-title">
         <div className="discover-contact__intro">
           <p className="page-eyebrow">CONTACT</p>
           <h2 id="contact-title">Besoin d’aide ou envie de nous faire un retour ?</h2>

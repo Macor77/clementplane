@@ -5,12 +5,17 @@
 | Document / point | Décision et état |
 |---|---|
 | Registre | Complété : flux, tentatives, événements et suppressions ; finalité fiabilité/diagnostic/protection contre envois indésirables. |
-| Confidentialité / information | Vérifier avant activation l’information des utilisateurs sur les événements de livraison et la liste minimale d’opposition ; aucune nouvelle mesure de lecture ni nouveau pixel activé par ce sprint. |
+| Confidentialité / information | Notice précisée le 30 décembre : données des tentatives/événements, limite de douze mois et liste de blocage distincte. Version de référence du 18 novembre conservée, sans nouvelle finalité ; vérifier le rendu publié. Aucune nouvelle mesure de lecture ni nouveau pixel activé par ce sprint. |
 | CGU / mentions légales | Aucun changement d’offre, prix, responsable ou fonctionnalité contractuelle proposé ; aucun engagement de remise en boîte principale. |
 | Cookies/traceurs | Aucun nouveau cookie ou traceur ajouté par cette implémentation. Les réglages de suivi Brevo existants restent à vérifier séparément. |
 | Sous-traitants / DPA | Brevo, Supabase et Vercel restent les prestataires concernés. Inventaire existant lu ; accords, transferts et conservation fournisseur non recertifiés. |
-| Conservation | Appliquer la politique existante des journaux ; événements et tentatives doivent être inclus dans effacement/purge contrôlés. Les suppressions anti-abus sont minimales et nécessitent une revue lors d’une demande de droits ou de réactivation. |
-| Droits | Vérification identité et recherche limitée au titulaire ; ne pas exposer les autres destinataires. Supprimer/rectifier via procédure opérateur, sans réactiver automatiquement une adresse en erreur ou ayant signalé un abus. |
+| Conservation | Douze mois pour journaux, tentatives, événements et historique des réglages. La purge service-only couvre les cascades ; aucun cron ajouté. Vincent, administrateur Clementplane, assure la revue trimestrielle, prochaine le 31 mars 2027, à avancer si un journal arrive à échéance avant cette date. |
+| Blocages minimaux | Adresse normalisée, périmètre, motif et date, conservés séparément tant que nécessaires à la finalité. Revue lors des droits, correction d’adresse, fermeture de compte et revue périodique. Aucune réutilisation ni réactivation automatique après purge des journaux. |
+| Droits | Vérification identité et recherche limitée au titulaire ; ne pas exposer les autres destinataires. Levée technique après correction vérifiée ; opposition uniquement sur demande explicite du titulaire, rapprochée des préférences Clementplane et du blocage Brevo. |
 | Incident | Pause ciblée et rapprochement avec Brevo ; préserver traces minimales sans recopier corps de messages, clés ou jetons dans l’interface admin. |
 
 Le journal d’événements ne conserve pas les corps, objets, raisons brutes du fournisseur, IP ou user agents. L’empreinte de déduplication n’est pas une anonymisation. La synthèse administrateur présente les identifiants techniques, flux, dates et comptes, sans afficher les adresses.
+
+La précision datée de la notice ne change ni `LEGAL_VERSIONS.privacy` (`2026-11-18`) ni les CGU. Le trigger d’inscription accepte cette version et les versions antérieures prévues ; aucune migration de l’acceptation, invalidation des reçus existants ou nouvelle acceptation des CGU n’est introduite. Le titre de la notice distingue sa version de référence des précisions du 30 décembre.
+
+Le cadre de conservation est désormais explicité dans la [politique interne](../../rgpd/POLITIQUE_CONSERVATION.md) et la [procédure opérateur](OPERATIONS.md). Le restant opérationnel est de vérifier l’âge des journaux et consigner les interventions effectives ; aucune purge ou levée de blocage n’est réputée exécutée par cette documentation. Les réglages de suivi et les conditions du fournisseur restent distincts de cette mise à jour.

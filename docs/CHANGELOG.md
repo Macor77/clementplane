@@ -1,9 +1,11 @@
-## Non publié — 30 décembre 2026 — fiabilité des e-mails
+## V1.10.0 candidate — 30 décembre 2026 — fiabilité des e-mails
 
-- Préparation de contrôles distincts pour messages essentiels, factures, relances et nouveautés.
-- Suivi administrateur des incidents, plafonds et pauses ; journal des événements et prévention des doubles envois.
-- Relecture des relances récentes dans le banc de facturation, sans envoi réel.
-- Développement indépendant du programme Formateurs partenaires. Activation à vérifier séparément.
+- Contrôles distincts pour messages essentiels, factures, relances et nouveautés ; pauses ciblées et plafonds d’envoi.
+- Écran administrateur des incidents et événements de livraison, prévention des doubles envois et traitement explicite des résultats incertains. Un événement de livraison ou d’ouverture ne prouve pas une lecture humaine.
+- Relecture des relances récentes dans le banc de facturation, sans nouveau transport ni envoi réel de facture ou de relance.
+- Version candidate `1.10.0` préparée ; publication, activation et vérification de la version servie restent à confirmer. Le programme Formateurs partenaires demeure indépendant.
+
+La CI du dernier commit distant est réussie. Aucun e-mail de test ou de nouveautés envoyé à ce stade ; le test limité à `contact@clementplane.fr` est autorisé, pas encore exécuté. Le sprint reste non clôturé : [état et preuves](sprints/email-deliverability/CLOSURE.md).
 
 ## 30 décembre 2026 · Nouvelle vitrine publiée
 

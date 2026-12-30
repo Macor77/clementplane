@@ -11,3 +11,8 @@ Le sitemap de 18 pages a été envoyé à Google. Les nouvelles pages Formateurs
 Suites de pilotage : maintenir les captures/guides après chaque changement concerné ; mesurer à 28 et 90 jours ; organiser séparément le programme partenaires ; poursuivre la fiabilisation des e-mails dans le sprint dédié déjà discuté. Ce dossier ne démarre pas ce prochain sprint.
 
 Aucun téléphone physique testé, aucune soumission réelle de candidature et aucun e-mail de nouveautés envoyé. L’état d’Outlook reste à considérer selon l’éligibilité réelle du compte ; aucune ouverture générale ajoutée ici.
+
+
+## Clôture vérifiée
+
+Sprint clôturé le 30 décembre 2026. [Quality #351](https://github.com/Macor77/clementplane/actions/runs/52781165203) réussie ; [publication de la release](https://github.com/Macor77/clementplane/actions/runs/52782129906) réussie avec téléchargement et intégrité du ZIP contrôlés. Tag `site-vitrine-2026-12-30` sur `917133a8631b45c6a6c75c0403286119f74f6314`. [Sources archivées](https://github.com/Macor77/clementplane/releases/tag/site-vitrine-2026-12-30). Le présent complément documentaire ne change ni l’application ni cette archive. Les mesures de visibilité à venir relèvent du suivi courant, pas d’un reliquat de publication.

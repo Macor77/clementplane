@@ -1,6 +1,6 @@
 # Retour au pilotage - navigation OF
 
-Le périmètre validé est développé en V1.10.0 candidate : Agenda avec Planning/Missions, Formateurs, Configuration avec profil/organisme/paramètres, Aide et ressources avec découverte/contact. Accueil et Carte sont retirés. Les anciens liens et les droits des comptes sont conservés.
+Le périmètre validé est développé en V1.11.0 candidate : Agenda avec Planning/Missions, Formateurs, Configuration avec profil/organisme/paramètres, Aide et ressources avec découverte/contact. Accueil et Carte sont retirés. Les anciens liens et les droits des comptes sont conservés.
 
 Les contrôles locaux couvrent 490 tests unitaires/contrats, 4 parcours nouveaux et 40 régressions navigateur. Données de démonstration uniquement ; aucun message réel, aucune migration, aucune action sur la facturation. La revue a aussi corrigé un démontage des formulaires à chaque navigation OF qui aurait effacé les saisies entre onglets.
 

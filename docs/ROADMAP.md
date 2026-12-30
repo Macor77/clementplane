@@ -1,4 +1,4 @@
-## 30 décembre 2026 - V1.10.0 candidate : navigation OF
+## 30 décembre 2026 - V1.11.0 candidate : navigation OF
 
 Agenda devient la page d'arrivée OF, avec Planning et Missions. Formateurs reste directement accessible. Configuration regroupe Mon profil, Mon organisme et Paramètres ; Aide et ressources réunit les guides et le contact. Accueil et Carte retirés du menu, anciens liens conservés. Version développée sur branche, publication à valider. [Suivi](sprints/of-navigation/CLOSURE.md).
 

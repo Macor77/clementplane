@@ -1,4 +1,4 @@
-# V1.10.0 - Navigation OF
+# V1.11.0 - Navigation OF
 
 État du 30 décembre 2026 : **non clôturé - candidate développée, publication à valider**.
 
@@ -6,7 +6,7 @@
 
 Agenda à l'arrivée, Planning/Missions en onglets ; menu Formateurs préservé ; Configuration à trois onglets ; Aide et ressources à deux onglets en bas ; Accueil et Carte retirés. Anciennes URL conservées ou redirigées. Résumé personnel pilote déplacé vers Agenda sans changement de droits.
 
-Branche : `feature/of-agenda-navigation`, base initiale `f8fbf0c`. Version candidate 1.10.0 ; package et verrouillage cohérents. Documentation, FAQ, guide PDF et captures fictives inclus. Dossier : DESIGN, ACCEPTANCE, IMPACTS, COMMUNICATION, RETOUR_PILOTAGE.
+Branche : `feature/of-agenda-navigation`, base initiale `f8fbf0c`. Version candidate 1.11.0 ; package et verrouillage cohérents. Documentation, FAQ, guide PDF et captures fictives inclus. Dossier : DESIGN, ACCEPTANCE, IMPACTS, COMMUNICATION, RETOUR_PILOTAGE.
 
 ## Matrice de livraison
 

@@ -27,7 +27,7 @@ for i, (title, name, intro, note) in enumerate(PAGES, 1):
     c.drawImage(image, 34, 76, width=892, height=535, preserveAspectRatio=True, anchor='c')
     c.setFont('Helvetica', 11); c.drawString(34, 51, note)
     c.setFillColor(HexColor('#64748b')); c.setFont('Helvetica', 9)
-    c.drawString(34, 23, 'Clementplane V1.10.0 - Espace OF - Illustrations avec des données fictives - 30 décembre 2026')
+    c.drawString(34, 23, 'Clementplane V1.11.0 - Espace OF - Illustrations avec des données fictives - 30 décembre 2026')
     c.drawRightString(926, 23, f'{i} / {len(PAGES)}')
     c.showPage()
 c.save()

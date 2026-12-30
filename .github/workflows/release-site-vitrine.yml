@@ -1,0 +1,85 @@
+name: Release site vitrine 2026-12-30
+on:
+  workflow_run:
+    workflows: ['Quality']
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    concurrency: release-site-vitrine-2026-12-30
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      contains(github.event.workflow_run.head_commit.message, 'release-site-vitrine-2026-12-30')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      checks: read
+    env:
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+      TAG: site-vitrine-2026-12-30
+      ARCHIVE: Clementplane_Site_2026-12-30_Sources.zip
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the tested commit and archive its tracked sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          test "$(node -p "require('./package.json').version")" = '1.9.0'
+          git merge-base --is-ancestor HEAD origin/main
+          git diff --name-only cac45dbe2e2480414c781a5de9afb06412d9c735 HEAD > "$RUNNER_TEMP/changed-paths"
+          python - <<'PYVERIFY'
+          import os, pathlib
+          paths = pathlib.Path(os.environ['RUNNER_TEMP'], 'changed-paths').read_text().splitlines()
+          allowed = {'README.md', 'ROADMAP.md', 'CHANGELOG.md', '.github/workflows/release-site-vitrine.yml'}
+          assert all(path.startswith('docs/') or path in allowed for path in paths), paths
+          PYVERIFY
+          gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_SHA/check-runs" --jq '.check_runs[] | select(.name == "quality" and .conclusion == "success") | .id' > "$RUNNER_TEMP/quality-check"
+          test -s "$RUNNER_TEMP/quality-check"
+          python scripts/testing/archive-sprint.py HEAD "$ARCHIVE" docs/sprints/site-vitrine/CLOSURE.md
+
+      - name: Publish and verify the release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          existing=$(git ls-remote --refs origin "refs/tags/$TAG" | cut -f1)
+          if [[ -n "$existing" && "$existing" != "$RELEASE_SHA" ]]; then
+            echo "Le tag désigne un autre commit."
+            exit 1
+          fi
+          if ! gh release view "$TAG" --json id > /dev/null 2>&1; then
+            gh release create "$TAG" --draft --target "$RELEASE_SHA" --title 'Clementplane — site vitrine du 30 décembre 2026' --notes-file docs/releases/site-vitrine-2026-12-30.md
+          fi
+          if [[ "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" == true ]]; then
+            test "$(gh release view "$TAG" --json targetCommitish --jq '.targetCommitish')" = "$RELEASE_SHA"
+            gh release view "$TAG" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/release-assets"
+            for asset in "$ARCHIVE" "$ARCHIVE.sha256"; do
+              if ! grep -Fxq "$asset" "$RUNNER_TEMP/release-assets"; then
+                gh release upload "$TAG" "$asset"
+              fi
+            done
+          fi
+          dest="$RUNNER_TEMP/release-download"
+          mkdir -p "$dest"
+          gh release download "$TAG" --dir "$dest" --pattern "$ARCHIVE*"
+          cmp "$ARCHIVE.sha256" "$dest/$ARCHIVE.sha256"
+          (cd "$dest" && sha256sum --check "$ARCHIVE.sha256" && python -m zipfile --test "$ARCHIVE")
+          test "$(unzip -p "$dest/$ARCHIVE" SOURCE_COMMIT.txt | head -n 1)" = "$RELEASE_SHA"
+          if [[ "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" == true ]]; then
+            gh release edit "$TAG" --draft=false
+          fi
+          test "$(git ls-remote --refs origin "refs/tags/$TAG" | cut -f1)" = "$RELEASE_SHA"

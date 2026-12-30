@@ -1,4 +1,4 @@
-# Revue d’impact de la candidate vitrine
+# Revue d’impact de la vitrine publiée
 
 30 décembre 2026. Revue technique des différences, sans nouvelle qualification juridique de l’ensemble du service.
 
@@ -26,3 +26,6 @@ La fonction déployée `submit-public-contact` a été relue : ACTIVE, version 2
 Le groupe WhatsApp est seulement prévu, sans lien ni numéro publié. Une invitation ultérieure sera volontaire ; le site informe de la visibilité des numéros dans le groupe. Aucune donnée du formulaire n’est transmise à WhatsApp. Le déploiement ne crée ni groupe, ni compte, ni habilitation facturation. La participation ne garantit pas le développement d’une suggestion, un tarif, une remise ou un accès perpétuel.
 
 Relecture mobile du 30 décembre : seules les illustrations, leur présentation responsive et les textes associés sont ajustés. Données de démonstration ; aucune nouvelle collecte, permission, fonctionnalité ou intégration. Les conclusions de la revue ci-dessus restent applicables.
+
+
+Publication du 30 décembre : les conditions et le circuit examinés sont ceux livrés. Aucune modification Supabase, CGU, durée, prestataire ou traceur supplémentaire lors de la mise en ligne. Le formulaire de production a été contrôlé sans soumission ; aucune notification réelle de recette. Les procédures juridiques historiques n’ont pas été certifiées à nouveau.

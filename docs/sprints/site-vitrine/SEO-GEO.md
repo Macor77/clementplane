@@ -1,6 +1,6 @@
 # Référencement du site public
 
-Candidate du 30 décembre 2026. Aucune position ni visibilité acquise n’est annoncée avant publication et mesure.
+Vitrine publiée le 30 décembre 2026. Aucun gain de visibilité n’est attribué à cette publication avant mesure.
 
 ## Répartition des intentions
 
@@ -17,7 +17,7 @@ Les expressions ci-dessous sont des hypothèses éditoriales liées aux fonction
 | Nouveautés | fonctionnalités Clementplane, évolutions du logiciel | Identifier les fonctions disponibles |
 | À propos / Contact | éditeur Clementplane, support Clementplane | Identifier l’éditeur et obtenir de l’aide |
 
-## Ce que contient la candidate
+## Contenu livré
 
 - 18 pages avec texte visible généré dans le HTML, un H1, un titre et une description propres.
 - Adresse canonique sur `https://www.clementplane.fr`, plan de site généré depuis les mêmes routes, liens internes descriptifs, anciens repères d’accueil conservés.
@@ -29,7 +29,7 @@ Les expressions ci-dessous sont des hypothèses éditoriales liées aux fonction
 
 La technique facilite l’exploration et la compréhension. Elle ne garantit ni classement, ni indexation, ni citation par une IA. Aucun fichier « magique », balisage trompeur ou texte réservé aux robots n’est ajouté.
 
-## Après publication autorisée
+## Suivi de publication et mesure
 
 1. Vérifier les réponses HTTP, les canoniques, le sitemap et le partage social sur le domaine officiel, puis la connexion à l’application.
 2. Soumettre `https://www.clementplane.fr/sitemap.xml` dans la propriété Search Console autorisée et inspecter l’accueil et les deux pages de public. Ne pas confondre envoi du sitemap et indexation acquise.
@@ -49,3 +49,12 @@ Relecture des remarques de Vincent et preuves actualisées : [REVIEW-2026-12-30.
 Le formulaire et la FAQ partenaires sont lisibles dans le même HTML que le contenu visible. Aucun compteur de places, témoignage, exclusivité fonctionnelle ou gain de temps chiffré inventé. Les formulaires ne déclenchent pas de balise de conversion tierce.
 
 Relecture mobile : le descriptif de la page formateur explicite l’usage sur téléphone. Les captures mobiles disposent de textes alternatifs descriptifs, de dimensions réservées et d’un agrandissement accessible. Le premier écran est chargé en priorité ; les illustrations secondaires restent différées. Les URL, canonical et 18 entrées du sitemap sont conservés.
+
+
+## Contrôle effectué le 30 décembre 2026
+
+Les 18 pages publiques, leurs titres, descriptions, H1, canoniques et directives `index,follow` sont accessibles par HTTP anonyme. Les images et neuf PDF servis ont été comparés aux sources. La redirection de l’ancienne page vers `/tarifs` est une 308 ; les parcours membres concernés portent l’en-tête `noindex, nofollow`. [Rapport technique](production-http.json).
+
+Le sitemap `https://www.clementplane.fr/sitemap.xml` a été soumis à nouveau dans la propriété Search Console `sc-domain:clementplane.fr`, via la session autorisée. Confirmation « Sitemap envoyé » et date du 30 décembre observées. L’accueil était déjà indexé (dernier passage Google connu avant la refonte) ; les deux nouvelles pages de public étaient détectées mais non indexées au contrôle. Ceci ne prouve pas l’indexation de la nouvelle version. Aucune demande d’indexation individuelle ni résultat de classement n’est annoncé.
+
+Un point de départ sur 28 jours a été relevé dans Search Console et conservé dans le bilan privé remis à Vincent, hors de ce dépôt public. L’absence de détail des requêtes sur cette période ne permet pas de calculer une répartition marque/hors marque. Comparaisons ultérieures utiles : 28 et 90 jours avec le même périmètre, sans automatisation nouvelle dans cette livraison.

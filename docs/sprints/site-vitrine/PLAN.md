@@ -1,6 +1,6 @@
 # Refonte du site public et SEO/GEO · 30 décembre 2026
 
-Vincent a validé la proposition du 30 décembre puis demandé de produire en autonomie. Mandat : concevoir, développer et vérifier une version consultable. La publication sur les domaines de production sera proposée sur le résultat concret. Aucun envoi de messages, aucune modification des droits ni du pilote facturation.
+Vincent a validé la proposition du 30 décembre puis demandé de produire en autonomie. Mandat initial : concevoir, développer et vérifier une version consultable. Après cette revue, Vincent a explicitement autorisé la publication le 30 décembre 2026. Aucun envoi de messages, aucune modification des droits ni du pilote facturation.
 
 ## Résultat attendu
 
@@ -37,3 +37,8 @@ La candidature dédiée reprend le service public existant, sans création de co
 ### Priorité visuelle mobile — retour du 30 décembre
 
 L’accueil et le parcours formateur montrent d’abord des captures mobiles de la véritable interface. Deux téléphones sont présentés lorsque la largeur le permet ; un téléphone agrandi reste visible sur les formats étroits. Propositions, dossier et statistiques illustrent les usages. L’installation Android/iPhone est explicitée, sans promesse de mode métier hors ligne. Les vues des organismes et les guides adaptés à leur contexte restent disponibles.
+
+
+## État publié
+
+La PR #65 est fusionnée ; la production sert `cac45dbe2e2480414c781a5de9afb06412d9c735` sur les domaines officiels. Les anciennes mentions de candidate et d’attente d’autorisation sont historiques. Application V1.9.0 conservée ; livraison éditoriale datée `site-vitrine-2026-12-30`. [Bilan et preuves de production](CLOSURE.md).

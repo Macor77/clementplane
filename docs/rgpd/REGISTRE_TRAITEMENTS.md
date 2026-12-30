@@ -73,8 +73,6 @@ La fiche préparatoire détaille finalités, données, rôles, destinataires, co
 
 En recette fictive, le champ facultatif de 500 caractères décrit la prestation ou les frais au client. Il peut figurer dans le brouillon, l’original, l’avoir, le PDF, le XML, les exports et les sauvegardes. Écarter les informations personnelles superflues et les observations internes. Avant activation, vérifier l’information des utilisateurs, les destinataires des copies, les durées applicables et le traitement des demandes de rectification sur les originaux figés. Aucun nouvel envoi réel, traceur ou destinataire externe de factures n’est activé par ce changement.
 
-
-
 ## Refonte vitrine — candidate du 30 décembre 2026
 
 Présentation et génération de pages publiques, captures fictives et formulaire Support/contact inchangé. Pas de nouveau suivi d’audience ni de nouvelle donnée métier. Voir la [revue d’impact technique](../sprints/site-vitrine/LEGAL_REVIEW.md).
@@ -82,3 +80,12 @@ Présentation et génération de pages publiques, captures fictives et formulair
 ## Candidatures Formateurs partenaires — candidate vitrine du 30 décembre 2026
 
 Préparé dans la branche de refonte, non activé en production à cette date. Demande volontaire permettant à Vincent Macor / Alter Prévention d’étudier les profils et de recontacter les candidats. Données : prénom, nom, e-mail, téléphone facultatif, types de formations, nombre d’OF clients sans identité de ces clients, outils utilisés, attentes facultatives. Stockage dans le message du circuit Support/contact existant, sans nouvelle table ni fichier partagé. Information au point de collecte, même circuit de conservation et d’exercice des droits que le support. Pas d’inscription à un groupe, de profil créé, de newsletter ou de pilote activé automatiquement. WhatsApp n’est pas destinataire du formulaire. Voir `docs/sprints/site-vitrine/LEGAL_REVIEW.md`.
+
+
+### Mise en service de la vitrine — 30 décembre 2026
+
+Le formulaire de candidature décrit ci-dessus est désormais publié après accord de Vincent, avec information au point de collecte et confirmation sur reçu serveur. La collecte reste dans le circuit Support/contact existant. Aucun export de candidats, destinataire WhatsApp, compte ou droit pilote automatique. Aucun test de soumission réelle n’a été envoyé pendant la publication. La mention historique « non activé » décrit uniquement la phase de préparation. [Revue et preuve](../sprints/site-vitrine/LEGAL_REVIEW.md).
+
+## 30 décembre 2026 — contrôle des envois (développement, non activé)
+
+Tentatives par flux, empreinte de déduplication, événements techniques de remise/rejet et liste minimale d’adresses à ne plus solliciter. Finalités : fiabilité et prévention des abus ; mêmes prestataires que les e-mails opérationnels. Synthèse réservée au platform_admin sans adresses ; aucun nouveau pixel ou traceur. Les adresses dans les tentatives/suppressions et empreintes restent des données personnelles. Voir `../sprints/email-deliverability/PRIVACY.md` pour information, conservation et contrôles avant activation.

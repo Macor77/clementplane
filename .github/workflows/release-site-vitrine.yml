@@ -47,7 +47,7 @@ jobs:
           allowed = {'README.md', 'ROADMAP.md', 'CHANGELOG.md', '.github/workflows/release-site-vitrine.yml'}
           assert all(path.startswith('docs/') or path in allowed for path in paths), paths
           PYVERIFY
-          gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_SHA/check-runs" --jq '.check_runs[] | select(.name == "quality" and .conclusion == "success") | .id' > "$RUNNER_TEMP/quality-check"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$RELEASE_SHA/check-runs?per_page=100" --jq '.check_runs[] | select(.name == "quality" and .app.slug == "github-actions" and .conclusion == "success") | .id' > "$RUNNER_TEMP/quality-check"
           test -s "$RUNNER_TEMP/quality-check"
           python scripts/testing/archive-sprint.py HEAD "$ARCHIVE" docs/sprints/site-vitrine/CLOSURE.md
 

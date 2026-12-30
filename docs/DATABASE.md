@@ -427,3 +427,7 @@ Migration source `20261116065258_partial_trainer_attendance.sql` : colonne JSONB
 ## Dossier professionnel · candidate du 18 novembre 2026
 
 Le schéma dossier contient pièces, versions chiffrées, partages et sélection figée, défis, sessions, événements, compteurs et file de notifications. Le rôle applicatif privé contrôle les droits métier. Aucune permission REST aux rôles Web. [Exploitation](sprints/v1.8.0/OPERATIONS.md).
+
+## Site vitrine — 30 décembre 2026
+
+Aucun changement de schéma, migration, fonction SQL, politique RLS ou droit. Le rendu HTML public n’accède pas à Supabase. Seul le formulaire de production réutilise le service public existant.

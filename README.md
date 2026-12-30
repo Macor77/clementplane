@@ -1,3 +1,7 @@
+## 30 décembre 2026 · Refonte du site public en revue
+
+Candidate sur `feature/site-vitrine-seo-geo` : 17 pages publiques, contenus actualisés, tutoriels et rendu HTML pour le SEO/GEO. La version de l’application reste V1.9.0. Publication et clôture en attente de la revue de l’aperçu. [Dossier de livraison](docs/sprints/site-vitrine/ACCEPTANCE.md) · [Plan SEO/GEO](docs/sprints/site-vitrine/SEO-GEO.md).
+
 ## 3 décembre 2026 · V1.9.0 en production
 
 L’Agenda accueille désormais les formateurs. Cinq rubriques donnent accès aux propositions, aux bilans, aux contacts OF, au dossier et aux réglages. Le bandeau de réponse et les compteurs signalent les actions en attente. [Guide illustré](docs/sprints/v1.9.0/RECETTE.md) · [Vérifications de production](docs/sprints/v1.9.0/CLOSURE.md)

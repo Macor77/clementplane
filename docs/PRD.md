@@ -1,3 +1,7 @@
+## 30 décembre 2026 · Positionnement public actualisé — candidate
+
+Clementplane accompagne le quotidien du formateur indépendant (planning, missions, documents et suivi d’activité) et les collaborations de l’OF avec son réseau privé. Le site offre une entrée par profil, des démonstrations fictives, une offre gratuite datée et des guides pratiques. Facturation et Outlook gardent le statut pilote ; aucune ouverture générale n’est promise. [Périmètre](sprints/site-vitrine/PLAN.md).
+
 # PRD — Clementplane
 
 ## Accueil du formateur · V1.9.0

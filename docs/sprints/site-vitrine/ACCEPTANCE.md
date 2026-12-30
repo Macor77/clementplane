@@ -1,0 +1,48 @@
+# Candidate du site Clementplane — 30 décembre 2026
+
+Statut : **en revue, non publiée en production**. Base `775349c8e1c4b8868075ec8e22df81a0050a5c16`, branche `feature/site-vitrine-seo-geo`. Version app conservée : V1.9.0.
+
+## Livrable
+
+17 pages, dont 9 guides ; navigation par profil et sur mobile, gratuité et pilotes, nouveautés, présentation de l’éditeur, formulaire existant, captures actuelles avec données fictives. Textes directement lisibles dans le HTML, titres/descriptions uniques, canonical, données structurées, sitemap, image sociale.
+
+## Contrôles effectués
+
+| Contrôle | Résultat local |
+| --- | --- |
+| Build complet, paramètres API fictifs | Réussi ; avertissement historique sur la taille du bundle applicatif. |
+| ESLint | 0 erreur, 2 avertissements préexistants dans `usePlanningAvailability` et `TrainerSearch`. |
+| Suite Vitest | 73 fichiers, 482 tests réussis, avec configuration Supabase fictive. |
+| Navigateurs : application existante | 24 scénarios réussis : shell PWA, liens/onglets et rôles, navigation formateur, conservation du brouillon lors d’une mise à jour. |
+| Navigateurs : site public | 9 scénarios réussis, incluant les 17 pages et la lecture sans JavaScript, mobile 320/390/768/1440 px, images, formulaire simulé. |
+| Captures | Six fichiers locaux ; données démonstration ; aucune lecture métier réelle. |
+| Aperçu isolé | 17 pages vérifiées, `noindex`, aucun appel aux API privées, aucun service worker, contact désactivé. |
+| Revue d’impact | [Revue technique](LEGAL_REVIEW.md) et documentation synchronisées. |
+
+L’essai initial Vitest sans variables de configuration échouait à initialiser deux fichiers ; il a été repris avec les paramètres fictifs utilisés par la CI. La recette a également détecté puis corrigé la résolution des URL publiques sans barre finale vers leur HTML propre.
+
+## Limites et clôture
+
+- Les parcours de test n’envoient aucun contact réel, ne créent aucun compte et n’activent aucun pilote.
+- Aucun téléphone physique, score terrain Core Web Vitals, classement Google ou citation IA mesuré n’est revendiqué.
+- Les vidéos récentes attendent des URL publiées vérifiées ; les quatre tutoriels illustrés/PDF existants restent disponibles, complétés par cinq nouveaux guides textuels.
+- Aucun changement Supabase : pas de migration, de clé ni de droits à déployer.
+- Les pages « Découvrir Clementplane » de l’application continuent d’utiliser les quatre tutoriels historiques partagés ; les nouveaux guides sont publics. Aucun changement de fonctionnalité dans l’espace membre ne nécessite de modifier cette aide.
+- Aucun e-mail de nouveautés envoyé. Une communication peut être décidée après publication ; elle n’est pas nécessaire à la revue.
+- La production, le tag stable, la version de livraison et l’archive finale restent à traiter après validation de l’aperçu. Le sprint n’est pas déclaré clôturé.
+
+## Reproduire
+
+```bash
+npm ci
+VITE_SUPABASE_URL=https://example.supabase.co VITE_SUPABASE_ANON_KEY=ci-test-anon-key npm test
+npm run lint
+# Build de recette navigateur : utiliser les mêmes variables fictives que la CI.
+npm run build
+npx playwright test tests/e2e/specs/25-public-site.spec.js
+# Aperçu sans accès au backend :
+CLEMENTPLANE_SITE_PREVIEW=1 npm run build -- --outDir /tmp/clementplane-public-preview
+CLEMENTPLANE_SITE_PREVIEW_DIR=/tmp/clementplane-public-preview node scripts/site-preview-check.mjs
+```
+
+`scripts/site-captures.mjs` requiert un build normal fictif dans `dist`, un build `CLEMENTPLANE_LOCAL_RECIPE=1` dans `CLEMENTPLANE_CAPTURE_RECIPE_DIR`, et Chromium Playwright (ou `PLAYWRIGHT_CHROMIUM_EXECUTABLE`). Il démarre ses serveurs locaux et bloque les services externes.

@@ -346,3 +346,7 @@ Les premiers utilisateurs factureront avec leurs coordonnées réelles. Prépare
 Le titulaire déclare son entreprise. Une invitation seule ou la connaissance d’un SIREN ne crée aucun droit de facturer. Pour un double profil, la vue personnelle dans son OF reprend le même émetteur, les mêmes pièces et la même série. Cette décision ne vaut pas autorisation de déploiement. [Conditions de mise en service](sprints/facturation/PILOTE_PRIVE.md).
 
 La confirmation d’une pièce, la déclaration d’un dépôt et l’enregistrement d’un règlement sont trois opérations distinctes. Le titulaire sélectionne sa plateforme et y dépose lui-même les fichiers. La déclaration reste identifiée comme telle. Le service de rendu reprend exclusivement les données contrôlées par le serveur. La désactivation de l’émission conserve la consultation des originaux pour les titulaires toujours habilités.
+
+## Site vitrine — décision du 30 décembre 2026
+
+Vincent a validé la proposition de refonte et l’intégration SEO/GEO, puis autorisé la préparation autonome. Une candidate consultable précède la publication. Le positionnement couvre les deux publics, les preuves restent réelles et les modules pilotes explicitement restreints. Version app V1.9.0 préservée pendant cette revue ; pas de tag stable ni de clôture avant publication autorisée et vérifiée.

@@ -1,3 +1,7 @@
+## 30 décembre 2026 · Recette du site public
+
+Le scénario `25-public-site.spec.js` contrôle les réponses HTML des 17 routes, les métadonnées et le sitemap, la lecture sans JavaScript, 320/390/768/1440 px, les images, le menu et son clavier, le choix du profil, les tutoriels et le formulaire avec erreurs et succès simulés. `scripts/site-preview-check.mjs` contrôle l’aperçu isolé, sans appel API ni service worker. Les comptes et captures sont fictifs. [Résultats et limites](sprints/site-vitrine/ACCEPTANCE.md).
+
 ## Recette de l’espace formateur · V1.9.0
 
 Les parcours ciblent le calendrier à 320, 390 et 1 440 px, l’identité des propositions, les anciens liens, les préférences par compte et les saisies lors des mises à jour PWA. Les cinq rubriques ont été contrôlées avec axe sur ordinateur et en vue mobile. Le bilan distingue les essais automatisés, les contrôles sur le site en ligne et ceux qui demandent un téléphone physique. [Bilan V1.9.0](sprints/v1.9.0/CLOSURE.md)

@@ -11,6 +11,11 @@
   },
   "routes": [
     {
+      "src": "/(connexion|inscription|inscription-organisme|mot-de-passe-oublie|reinitialiser-mot-de-passe|admin(?:/.*)?|formateur(?:/.*)?|formateurs(?:/.*)?|missions(?:/.*)?|planning|listing|carte|parametres|decouvrir|proposition/.*|revalidation/.*|invitation-of/.*|desabonnement-nouveautes)/?",
+      "headers": { "X-Robots-Tag": "noindex, nofollow" },
+      "continue": true
+    },
+    {
       "src": "/(dossier-invite\\.html|formateur/dossier|formateur/facturation(?:/.*)?|dossiers-recus)/?",
       "headers": {
         "Cache-Control": "private, no-store",
@@ -39,6 +44,10 @@
         "X-Robots-Tag": "noindex"
       },
       "continue": true
+    },
+    {
+      "src": "/(formateurs-independants|organismes-de-formation|tutoriels(?:/[a-z0-9-]+)?|gratuite-et-acces|nouveautes|a-propos|contact)/?",
+      "dest": "/$1/index.html"
     },
     {
       "handle": "filesystem"

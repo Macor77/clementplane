@@ -1,0 +1,85 @@
+{
+  "date": "2026-12-30",
+  "engine": "axe-core",
+  "scope": "WCAG2A/AA and WCAG2.1AA automated checks; not a compliance certification",
+  "results": [
+    {
+      "path": "/",
+      "width": 390,
+      "violations": [],
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "path": "/formateurs-independants",
+      "width": 390,
+      "violations": [],
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "path": "/tutoriels",
+      "width": 390,
+      "violations": [],
+      "incomplete": [
+        "aria-prohibited-attr",
+        "color-contrast"
+      ]
+    },
+    {
+      "path": "/tutoriels/dossier-professionnel",
+      "width": 390,
+      "violations": [],
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "path": "/contact",
+      "width": 390,
+      "violations": [],
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "path": "/",
+      "width": 1440,
+      "violations": [],
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "path": "/formateurs-independants",
+      "width": 1440,
+      "violations": [],
+      "incomplete": [
+        "color-contrast"
+      ]
+    },
+    {
+      "path": "/tutoriels",
+      "width": 1440,
+      "violations": [],
+      "incomplete": [
+        "aria-prohibited-attr",
+        "color-contrast"
+      ]
+    },
+    {
+      "path": "/tutoriels/dossier-professionnel",
+      "width": 1440,
+      "violations": [],
+      "incomplete": []
+    },
+    {
+      "path": "/contact",
+      "width": 1440,
+      "violations": [],
+      "incomplete": []
+    }
+  ]
+}

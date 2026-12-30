@@ -1,6 +1,6 @@
 # Journal de mise en service — 30 décembre 2026
 
-**V1.10.0 publiée et protections activées. Test essentiel remis au destinataire autorisé. Exploitation non clôturée : DNS Nouveautés notamment en attente d’accès IONOS.**
+**V1.10.0 publiée, protections activées et archive vérifiée. Test essentiel remis au destinataire autorisé. Exploitation non clôturée : DNS Nouveautés notamment en attente d’accès IONOS.**
 
 ## Base et fonctions serveur
 
@@ -48,9 +48,9 @@ Rétention avant recette : 443 journaux, plus ancien du 19 août 2026 à 08:45:0
 
 ## Interface et contrôles
 
-PR #66 fusionnée au commit `7c903c9f1b2176eaa4ae2d4b56896f56610cd5d1`. Son arbre `6284b35e79d88491d64ecb1b632904c44f83dbf1` est strictement identique au head testé `8d382d445a11ef4977a28b8ba393845bbf6612fa`. Vercel production `dpl_FpNSm8nviQnmuWWRRvG54rmmk9Wj` READY, alias app.clementplane.fr, www.clementplane.fr et clementplane.fr attachés. Notice de confidentialité actualisée relue sur le domaine public dans le navigateur.
+Publication initiale : PR #66 fusionnée au commit `7c903c9f1b2176eaa4ae2d4b56896f56610cd5d1`. Son arbre `6284b35e79d88491d64ecb1b632904c44f83dbf1` est strictement identique au head testé `8d382d445a11ef4977a28b8ba393845bbf6612fa`. Vercel production `dpl_FpNSm8nviQnmuWWRRvG54rmmk9Wj` READY, alias app.clementplane.fr, www.clementplane.fr et clementplane.fr attachés. Notice de confidentialité actualisée relue sur le domaine public dans le navigateur.
 
-Contrôle HTTP du domaine applicatif : réponse 200, bundle servi `appEntry-DI22PzRX.js`, version `1.10.0` et précisions de confidentialité présentes. La version affichée dérive de ce package ; le parcours connecté de réglages est contrôlé en CI, sans prétendre une nouvelle connexion à un compte réel pendant cette recette.
+Contrôle HTTP de cette publication initiale : réponse 200, bundle servi `appEntry-DI22PzRX.js`, version `1.10.0` et précisions de confidentialité présentes. La version affichée dérive de ce package ; le parcours connecté de réglages est contrôlé en CI, sans prétendre une nouvelle connexion à un compte réel pendant cette recette.
 
 Contrôles du head exact : Quality `52792152277`, Facturation `52792152227`, Android `52792152419` réussis. Le contrôle de version a été corrigé pour lire package.json en conservant une comparaison exacte. Le premier essai Chrome virtuel avait dépassé trente secondes au retour à l’agenda ; la reprise du seul job a réussi l’intégralité du parcours. Aucun test affaibli. Cette intermittence reste à surveiller ; aucun appareil Android physique revendiqué.
 
@@ -58,7 +58,7 @@ Contrôles du head exact : Quality `52792152277`, Facturation `52792152227`, And
 
 Brevo a confirmé l’authentification de clementplane.fr et l’expéditeur contact@clementplane.fr. actualites.clementplane.fr est préparé dans l’assistant Brevo, sans authentification attestée : connexion IONOS déclinée. Aucun enregistrement DNS, expéditeur Nouveautés ni campagne activé. Domaines et transport de facturation restent distincts du pilote actuel.
 
-La livraison V1.10.0 conserve les publications éditoriales précédentes. Les éventuels compléments documentaires de clôture ne changent pas le code applicatif. Le tag et l’archive seront liés au commit exact retenu par le workflow de release, après vérification de ses contrôles et téléchargement des pièces jointes.
+La livraison V1.10.0 conserve les publications éditoriales précédentes. Le tag et l’archive validés portent sur le commit final `60853e8af120b9e9703bdd1f03fff7e7ed43557e`, détaillé ci-dessous. Le présent complément documentaire après tag ne change pas le code applicatif et ne déplace pas cette référence de livraison.
 
 ## Dernier correctif du flux Nouveautés fermé
 
@@ -67,3 +67,21 @@ La revue finale a identifié qu’un futur From sur actualites.clementplane.fr f
 Quatre scénarios envoi/test avec garde active/inactive exécutent le handler et inspectent le corps transmis au fetch simulé : From dédié en mode actif, réponse au domaine principal dans les deux modes, destinataire unique, aucune copie et réservation/finalisation conformes. 33 tests ciblés réussis, lint et diff valides. Aucun e-mail supplémentaire envoyé.
 
 Fonction `send-feature-announcement` déployée en **v31**, ACTIVE, JWT requis, à **16:49:37.754 UTC**. Empreinte du bundle : `86b5228b79434b3ba29d361e65e77fc1b6ad082804e34e6439334a96e5e855c6`. Le flux reste en pause, sans expéditeur dédié configuré. La recette réelle de ce flux attend son authentification DNS et un expéditeur validé ; le test essentiel précédent ne la remplace pas.
+
+## Publication finale et archive vérifiée
+
+Commit final **`60853e8af120b9e9703bdd1f03fff7e7ed43557e`**, arbre **`8bf40fa172830bbf884540006cf556ef30bfa79f`**. Il inclut le complément Reply-To ci-dessus et le dossier de livraison. [Quality 52795927032](https://github.com/Macor77/clementplane/actions/runs/52795927032) : **succès sur ce commit exact**, 525 tests Vitest dans 76 fichiers et 134 parcours navigateur. Les CI Android/facturation antérieures restent applicables à leurs périmètres inchangés ; elles ne sont pas revendiquées comme relancées sur ce commit final.
+
+Vercel final **`dpl_9BKwLeQDm19AFvv7uB2dnnYgWXpg`** : **READY** sur `60853e8`, avec les alias `app.clementplane.fr`, `www.clementplane.fr` et `clementplane.fr` attachés. Le contrôle final sur `app.clementplane.fr` renvoie HTTP 200 et sert le même script **`app-CLChTdDA.js`** que le déploiement vérifié. Les preuves de la première publication restent ci-dessus comme historique ; aucune nouvelle session utilisateur réelle n’est revendiquée.
+
+La [release v1.10.0](https://github.com/Macor77/clementplane/releases/tag/v1.10.0) est publique, non brouillon, publiée le **30 décembre 2026 à 16:57:27 UTC (17:57:27 à Paris)**. Tag et cible de release : `60853e8af120b9e9703bdd1f03fff7e7ed43557e`.
+
+| Pièce / contrôle | Preuve vérifiée |
+|---|---|
+| ZIP | `Clementplane_v1.10.0_Sources.zip`, 23 263 510 octets, 1 325 fichiers |
+| SHA-256 | `43a7e32425a5fe7ff3f31b0ca1c53155898c7f1a7eb64a390bb8fb479ee2c4e0` |
+| Fichier de contrôle | `.sha256`, 99 octets |
+| Workflow | [Release 52796937463 / job 163424344507](https://github.com/Macor77/clementplane/actions/runs/52796937463/job/163424344507), succès |
+| Vérification des pièces téléchargées | `ZIP: OK`, test ZIP terminé, `SOURCE_COMMIT` égal au commit exact de livraison |
+
+Le présent ajout de preuves est **strictement documentaire après tag**. Il ne modifie aucun code et ne doit entraîner aucun déplacement de `v1.10.0`, référence immuable sur `60853e8`. L’archive est validée ; **l’exploitation reste non clôturée**, notamment pour le DNS Nouveautés, les circuits SMTP Auth/documentaire distincts et les limites déjà décrites. Aucun envoi additionnel lié à l’archivage.

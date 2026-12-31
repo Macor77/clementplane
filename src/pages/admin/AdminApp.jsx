@@ -117,9 +117,46 @@ function Communications() {
   const toggle=(v)=>setAudiences((a)=>a.includes(v)?a.filter((x)=>x!==v):[...a,v]);
   const refresh=()=>getFeatureNewsHistory().then(setHistory).catch(()=>{});
   useEffect(()=>{refresh()},[]);
-  useEffect(()=>{if(!audiences.length){setPreview(null);return;} previewFeatureNews(audiences).then(setPreview).catch(()=>setPreview(null))},[audiences]);
-  const run=async(test)=>{if(!subject.trim()||!message.trim())return setNotice('Renseigne un objet et un message.');if(!test&&!audiences.length)return setNotice('Sélectionne au moins une population.');if(!test&&!window.confirm(`Envoyer cette nouveauté à ${preview?.eligible||0} destinataire(s) ?`))return;setBusy(true);setNotice('');try{const r=await sendFeatureAnnouncement({subject,message,audiences,test});setNotice(test?'E-mail test envoyé à ton adresse.':`Envoi terminé : ${r.sent} envoyé(s), ${r.failed} échec(s).`);if(!test)refresh();}catch(e){setNotice(e.message||'Envoi impossible.')}finally{setBusy(false)}};
-  return <div><div className="admin-heading"><div><span className="admin-kicker">Communication utilisateurs</span><h1>Nouveautés Clementplane</h1><p>Informe les utilisateurs d’une nouvelle fonctionnalité sans toucher aux e-mails transactionnels.</p></div></div><div className="admin-communication-grid"><section className="admin-section"><h2>Préparer un e-mail</h2><p className="admin-help">Un utilisateur présent dans plusieurs populations ne reçoit qu’un seul e-mail.</p><label>Destinataires<div className="admin-audience-options"><label><input type="checkbox" checked={audiences.includes('organization')} onChange={()=>toggle('organization')}/> Utilisateurs OF</label><label><input type="checkbox" checked={audiences.includes('trainer')} onChange={()=>toggle('trainer')}/> Utilisateurs formateurs</label><label><input type="checkbox" checked={audiences.includes('both')} onChange={()=>toggle('both')}/> Doubles profils</label></div></label><div className="admin-recipient-preview"><strong>{preview?.eligible ?? '…'} destinataire(s) recevront cet e-mail</strong><span>{preview?.unsubscribed_selected ?? 0} utilisateur(s) sélectionné(s) sont désabonné(s) des nouveautés.</span></div><label>Objet<input value={subject} onChange={(e)=>setSubject(e.target.value)} placeholder="Ex. Nouveau : partagez vos disponibilités"/></label><label>Message<textarea rows="10" value={message} onChange={(e)=>setMessage(e.target.value)} placeholder="Explique simplement la nouveauté et son intérêt…"/></label><div className="admin-actions"><button className="admin-secondary" disabled={busy} onClick={()=>run(true)}>M’envoyer un test</button><button className="admin-primary" disabled={busy||!preview?.eligible} onClick={()=>run(false)}>{busy?'Envoi…':'Envoyer aux utilisateurs'}</button></div>{notice&&<div className="admin-notice">{notice}</div>}<p className="admin-help">Le désabonnement concerne uniquement les e-mails « Nouveautés Clementplane ». Les e-mails nécessaires au fonctionnement du service restent actifs.</p></section><section className="admin-section"><h2>Historique</h2>{!history.length?<p className="admin-help">Aucune communication envoyée pour le moment.</p>:<div className="admin-history">{history.map((h)=><div key={h.id} className="admin-history-item"><div className="admin-history-head"><strong>{h.subject}</strong><span>{formatDate(h.sent_at||h.created_at)}</span></div><p className="admin-history-message">{h.message}</p><div className="admin-history-meta"><span><strong>{h.sent_count}</strong> destinataire(s)</span>{h.failed_count>0&&<span>{h.failed_count} échec(s)</span>}<span>{(h.audiences||[]).map((x)=>x==='organization'?'OF':x==='trainer'?'Formateurs':'Doubles profils').join(' · ')}</span></div></div>)}</div>}</section></div></div>;
+  useEffect(() => {
+    if (!audiences.length) return;
+    let active = true;
+    previewFeatureNews(audiences)
+      .then(data => { if (active) setPreview({ audiences, data }); })
+      .catch(() => { if (active) setPreview({ audiences, error: true }); });
+    return () => { active = false; };
+  }, [audiences]);
+  // A changed selection invalidates its previous count immediately, before the next effect.
+  const currentPreview = preview?.audiences === audiences ? preview : null;
+  const eligible = audiences.length ? currentPreview?.data?.eligible : 0;
+  const canSend = audiences.length > 0 && eligible > 0;
+  const run = async (test) => {
+    if (busy) return;
+    if (!subject.trim() || !message.trim()) return setNotice('Renseigne un objet et un message.');
+    if (!test && !audiences.length) return setNotice('Sélectionne au moins une population.');
+    if (!test && !canSend) return setNotice('Attends le calcul des destinataires avant l’envoi.');
+    if (!test && !window.confirm(`Envoyer cette nouveauté à ${eligible} destinataire(s) ?`)) return;
+    setBusy(true); setNotice('');
+    try {
+      const r = await sendFeatureAnnouncement({ subject, message, audiences, test });
+      const sent = Number(r.sent || 0), failed = Number(r.failed || 0), uncertain = Number(r.uncertain || 0);
+      let result;
+      if (test) {
+        if (uncertain > 0) result = 'Résultat du test incertain. Vérifie le suivi des e-mails avant un nouvel essai.';
+        else if (sent === 1 && failed === 0 && uncertain === 0) result = 'E-mail test accepté par le prestataire. La livraison reste à vérifier dans le suivi des e-mails.';
+        else if (failed > 0) result = 'Échec du test : aucun e-mail accepté par le prestataire. Consulte le suivi des e-mails.';
+        else result = 'Aucune prise en charge confirmée pour ce test. Consulte le suivi des e-mails.';
+      } else {
+        result = `Résultat : ${sent} accepté(s) par le prestataire, ${failed} échec(s), ${uncertain} résultat(s) incertain(s).`;
+        if (uncertain > 0) result += ' Vérifie le suivi des e-mails avant un nouvel essai.';
+        refresh();
+      }
+      if (r.warnings > 0) result += ' Certains éléments du suivi doivent être vérifiés.';
+      setNotice(result);
+    } catch (e) {
+      setNotice(`${e.message || 'Résultat non confirmé.'} Vérifie le suivi des e-mails avant un nouvel essai.`);
+    } finally { setBusy(false); }
+  };
+  return <div><div className="admin-heading"><div><span className="admin-kicker">Communication utilisateurs</span><h1>Nouveautés Clementplane</h1><p>Informe les utilisateurs d’une nouvelle fonctionnalité sans toucher aux e-mails transactionnels.</p></div></div><div className="admin-communication-grid"><section className="admin-section"><h2>Préparer un e-mail</h2><p className="admin-help">Un utilisateur présent dans plusieurs populations ne reçoit qu’un seul e-mail.</p><label>Destinataires<div className="admin-audience-options"><label><input type="checkbox" checked={audiences.includes('organization')} onChange={()=>toggle('organization')}/> Utilisateurs OF</label><label><input type="checkbox" checked={audiences.includes('trainer')} onChange={()=>toggle('trainer')}/> Utilisateurs formateurs</label><label><input type="checkbox" checked={audiences.includes('both')} onChange={()=>toggle('both')}/> Doubles profils</label></div></label><div className="admin-recipient-preview" aria-live="polite"><strong>{currentPreview?.error ? 'Calcul des destinataires indisponible' : eligible === undefined ? 'Calcul des destinataires…' : `${eligible} destinataire(s) éligible(s)`}</strong>{eligible !== undefined && <span>{currentPreview?.data?.unsubscribed_selected ?? 0} utilisateur(s) sélectionné(s) sont désabonné(s) des nouveautés.</span>}</div>{currentPreview?.error && <p className="admin-error" role="alert">Impossible de calculer les destinataires. Modifie la sélection pour réessayer.</p>}<label>Objet<input value={subject} onChange={(e)=>setSubject(e.target.value)} placeholder="Ex. Nouveau : partagez vos disponibilités"/></label><label>Message<textarea rows="10" value={message} onChange={(e)=>setMessage(e.target.value)} placeholder="Explique simplement la nouveauté et son intérêt…"/></label><div className="admin-actions"><button className="admin-secondary" disabled={busy} onClick={()=>run(true)}>M’envoyer un test</button><button className="admin-primary" disabled={busy||!canSend} onClick={()=>run(false)}>{busy?'Envoi…':'Envoyer aux utilisateurs'}</button></div>{notice&&<div className="admin-notice" role="status">{notice}</div>}<p className="admin-help">Le désabonnement concerne uniquement les e-mails « Nouveautés Clementplane ». Les e-mails nécessaires au fonctionnement du service restent actifs.</p></section><section className="admin-section"><h2>Historique</h2>{!history.length?<p className="admin-help">Aucune communication envoyée pour le moment.</p>:<div className="admin-history">{history.map((h)=><div key={h.id} className="admin-history-item"><div className="admin-history-head"><strong>{h.subject}</strong><span>{formatDate(h.sent_at||h.created_at)}</span></div><p className="admin-history-message">{h.message}</p><div className="admin-history-meta"><span><strong>{h.sent_count}</strong> destinataire(s)</span>{h.failed_count>0&&<span>{h.failed_count} échec(s)</span>}<span>{(h.audiences||[]).map((x)=>x==='organization'?'OF':x==='trainer'?'Formateurs':'Doubles profils').join(' · ')}</span></div></div>)}</div>}</section></div></div>;
 }
 
 function Organizations() {

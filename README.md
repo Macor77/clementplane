@@ -2,11 +2,11 @@
 
 Agenda devient la page d'arrivée OF, avec Planning et Missions. Formateurs reste directement accessible. Configuration regroupe Mon profil, Mon organisme et Paramètres ; Aide et ressources réunit les guides et le contact. Accueil et Carte retirés du menu, anciens liens conservés. Publiée le 31 décembre et vérifiée dans l’espace OF d’Alter Prévention. PR #70 fusionnée, tag et archive finale vérifiés ; réserves de recette conservées dans le bilan. [Suivi](docs/sprints/of-navigation/CLOSURE.md).
 
-## 30 décembre 2026 — V1.10.0 livrée, fiabilité des e-mails
+## 31 décembre 2026 — V1.10.0 : transport validé, correctif administrateur restant
 
-La [PR #66](https://github.com/Macor77/clementplane/pull/66) est fusionnée et V1.10.0 déployée sur les domaines officiels. Les contrôles par flux et le suivi administrateur sont publiés ; les gardes serveur sont actives. Un seul test autorisé vers `contact@clementplane.fr` a été réservé, accepté par Brevo puis marqué `delivered`. Ce résultat technique ne prouve ni arrivée en boîte principale ni lecture humaine.
+La V1.10.0 et ses protections par flux sont livrées ; le tag, la release et l’archive ont été vérifiés le 30 décembre. Le 31 décembre, le domaine Nouveautés a été authentifié, l’expéditeur dédié configuré et un test autorisé vers le compte administrateur a été livré puis retrouvé en boîte de réception, avec SPF/DKIM/DMARC réussis et Reply-To contrôlé. Le SMTP Auth et l’inventaire documentaire sont vérifiés dans leur périmètre distinct.
 
-**Livraison technique réalisée ; exploitation non clôturée.** Nouveautés, factures et relances restent en pause, sans nouveau transport de facture ou de relance. Le DNS Nouveautés attend toujours la connexion IONOS, déclinée ; le SMTP Auth et le service documentaire restent des circuits distincts. Tag, release et ZIP sont encore à créer et vérifier. Le programme Formateurs partenaires demeure indépendant. [État et réserves](docs/sprints/email-deliverability/CLOSURE.md) · [Preuves de déploiement](docs/sprints/email-deliverability/DEPLOYMENT.md).
+**Non clôturé — configuration et recette de transport finalisées ; correctif de l’écran Communications en préparation.** Nouveautés, factures et relances restent en pause ; aucune campagne ni nouveau transport réel de facturation ouvert. Le toast de succès possible en cas d’échec et le compteur de sélection périmé de l’écran Communications restent à corriger et valider avant clôture ; ils n’ont pas servi de preuve de livraison. Le programme Formateurs partenaires demeure indépendant. [Bilan et suivi](docs/sprints/email-deliverability/CLOSURE.md) · [Preuves de recette](docs/sprints/email-deliverability/DEPLOYMENT.md).
 
 ## 30 décembre 2026 · Nouvelle vitrine publiée
 

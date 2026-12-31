@@ -1,4 +1,25 @@
-# Retour au pilotage — V1.10.0, sprint e-mails #53
+# Retour au pilotage — sprint e-mails #53, état du 31 décembre 2026
+
+**Non clôturé — configuration et recette de transport finalisées ; correctif de l’écran Communications en préparation.** Le programme Formateurs partenaires reste indépendant.
+
+Les quatre flux, pauses ciblées, plafonds, incidents et événements de livraison sont en production. La V1.10.0 a été livrée et archivée le 30 décembre ; la finalisation du 31 décembre lève les derniers points de configuration et de recette du flux Nouveautés, avec un correctif UI V1.11.1 distinct en cours de validation, sans modification des tags historiques.
+
+- Domaine `actualites.clementplane.fr` authentifié dans Brevo après trois ajouts DNS IONOS ; anciens réglages conservés, DMARC hérité reconnu.
+- Expéditeur Clementplane `nouveautes@actualites.clementplane.fr` vérifié ; `EMAIL_NEWS_SENDER` enregistré à 11:04:50 UTC.
+- Un test expressément autorisé vers le compte administrateur connecté de Vincent : une tentative, accepté puis livré à 11:08:42 UTC (12:08:42 à Paris), retrouvé en boîte de réception, catégorie Updates ; SPF/DKIM/DMARC réussis, réponse dirigée vers `contact@clementplane.fr`.
+- SMTP Auth actif sur Brevo 587, expéditeur `contact@clementplane.fr` confirmé ; inventaire documentaire complété avec la recette antérieure du 2 décembre et une file sans message en attente ou incertain au 31 décembre.
+
+`essential` reste ouvert ; `news`, `billing` et `billing_reminders` sont en pause, plafonds inchangés. Le flux Nouveautés a été ouvert uniquement pour la recette autorisée, puis remis en pause. Le transport réel des factures et relances demeure hors du pilote et n’est pas ouvert par cette clôture. Aucune campagne n’a été envoyée.
+
+L’écran Communications peut afficher un toast de succès alors que le résultat contient `failed=1`, et son compteur peut rester à 46 destinataires malgré zéro sélection. Ces défauts sont inclus dans le contrôle des états et erreurs du critère d’acceptation 8 : leur correctif et sa validation sont encore nécessaires avant de déclarer le sprint clôturé. La recette de transport réussie est attestée séparément par le journal serveur, le webhook et les métadonnées de réception ; le toast n’est pas utilisé comme preuve. Aucun défaut n’est réputé accepté ni corrigé par ce document.
+
+La conservation et les blocages anti-abus relèvent du suivi normal : prochaine revue Vincent le 31 mars 2027. Aucune réserve n’est réputée acceptée ; aucune recertification juridique ou garantie de lecture n’est revendiquée. La réception réelle précise est attestée indépendamment du défaut d’affichage.
+
+Le tag `v1.10.0`, la [release](https://github.com/Macor77/clementplane/releases/tag/v1.10.0) et le ZIP restent immuables sur `60853e8af120b9e9703bdd1f03fff7e7ed43557e`. [Preuves actuelles](DEPLOYMENT.md) · [Bilan et historique](CLOSURE.md). Cette finalisation ne lance aucun autre sprint et préserve le travail V1.11.0 ; la réception des factures fournisseurs et la continuité #54 restent à prioriser dans le pilotage.
+
+## Historique du retour au pilotage du 30 décembre 2026
+
+Les statuts ci-dessous sont conservés comme historique avant la finalisation DNS et la recette Nouveautés.
 
 30 décembre 2026. **Livraison technique réalisée ; exploitation non clôturée.** Le programme Formateurs partenaires reste indépendant.
 

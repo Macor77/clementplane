@@ -1,4 +1,39 @@
-# État de livraison V1.10.0 — 30 décembre 2026
+# Finalisation du sprint e-mails #53 — 31 décembre 2026
+
+**Non clôturé — configuration et recette de transport finalisées ; correctif de l’écran Communications en préparation.** Les contrôles serveur et administrateur sont livrés ; le domaine Nouveautés, l’expéditeur et la configuration serveur sont maintenant validés, avec une recette réelle réussie. Les preuves du 30 décembre restent conservées plus bas comme historique. La clôture ne constitue ni une ouverture générale des campagnes, ni une garantie de remise future ou de lecture humaine.
+
+## État courant et preuves du 31 décembre
+
+| Contrôle | Résultat et preuve | Portée |
+|---|---|---|
+| DNS Nouveautés | Trois entrées IONOS ajoutées, TTL 3 600 ; toutes les lignes antérieures conservées à l’identique ; quatre contrôles Brevo concordants | DMARC existant hérité, non modifié |
+| Domaine et expéditeur | `actualites.clementplane.fr` authentifié ; Clementplane `nouveautes@actualites.clementplane.fr` vérifié dans Brevo | Aucun changement des DNS du site, de Google Workspace ou du domaine principal |
+| Configuration | `EMAIL_NEWS_SENDER` enregistré à 11:04:50 UTC (12:04:50 à Paris) | Garde commune déjà active, aucune nouvelle migration |
+| Recette réelle | Un clic « M’envoyer un test » depuis le compte administrateur connecté de Vincent, avec son autorisation explicite ; aucun public sélectionné | Un seul destinataire, aucune campagne |
+| Journal | `8fb09baa-f5d1-478d-8a25-0536216a8087`, une tentative ; réservé, accepté puis `delivered` à 11:08:42 UTC ; erreur NULL | Détail dans [DEPLOYMENT.md](DEPLOYMENT.md) |
+| Réception | Message retrouvé en boîte de réception, catégorie Updates ; SPF, DKIM `actualites.clementplane.fr` et DMARC réussis | En-têtes de réception ; aucune lecture humaine déduite |
+| Identité | From `nouveautes@actualites.clementplane.fr`, Reply-To `contact@clementplane.fr` | Correspondance entre le test reçu et la configuration attendue |
+| Circuits distincts | SMTP Auth actuel vérifié ; inventaire documentaire complété avec preuves antérieures et état de file actuel | Ils restent hors des nouveaux compteurs |
+| État final | Essential ouvert ; nouveautés, factures et relances en pause ; plafonds inchangés | Aucun envoi additionnel après la recette |
+
+Le SMTP Auth est confirmé actif dans Supabase : relais `smtp-relay.brevo.com`, port 587, nom Clementplane, expéditeur `contact@clementplane.fr`. Lecture ciblée des seuls paramètres non secrets ; aucun mot de passe ou clé lu. Le documentaire conserve son circuit séparé : les preuves d’invitation, code et alerte Monit du 2 décembre restent applicables ([recette V1.8.0](../v1.8.0/ACCEPTANCE.md)). Le relevé du 31 décembre compte deux messages `accepted`, deux `cancelled`, aucun en attente, en cours d’envoi ou incertain. Aucun nouveau contrôle SSH/Monit ni nouvelle recette documentaire ne sont revendiqués.
+
+## Exploitation et suivi distincts
+
+`essential` reste ouvert ; `news`, `billing` et `billing_reminders` sont en pause, plafonds inchangés. Le flux Nouveautés a été ouvert uniquement pour la recette autorisée, puis remis en pause. Le transport réel des factures et relances demeure hors du pilote et n’est pas ouvert par cette clôture. Aucune campagne n’a été envoyée.
+
+L’écran Communications peut afficher un toast de succès alors que le résultat contient `failed=1`, et son compteur peut rester à 46 destinataires malgré zéro sélection. Ces défauts sont inclus dans le contrôle des états et erreurs du critère d’acceptation 8 : leur correctif et sa validation sont encore nécessaires avant de déclarer le sprint clôturé. La recette de transport réussie est attestée séparément par le journal serveur, le webhook et les métadonnées de réception ; le toast n’est pas utilisé comme preuve. Aucun défaut n’est réputé accepté ni corrigé par ce document.
+
+La revue de conservation reste attribuée à Vincent au 31 mars 2027 ; aucune purge ou levée de blocage n’a été exécutée. Les suppressions anti-abus, les conditions fournisseur et les réglages de suivi conservent leur suivi opérationnel distinct. Deux images de suivi ont été constatées dans le HTML du message de recette. Lecture Brevo du 31 décembre : suivi anonyme désactivé ; journaux et aperçus conservés un mois pour tous les expéditeurs. Ces réglages préexistants n’ont pas été modifiés ; détails dans PRIVACY.md. Aucune affirmation d’absence de suivi dans le message n’est faite. L’absence de recertification globale des contrats n’est pas présentée comme une certification, ni transformée en nouveau périmètre de développement.
+
+## Version et archivage
+
+Le correctif administrateur est préparé en **V1.11.1**, sur la navigation OF V1.11.0 déjà publiée. Il ne modifie que les retours de Communications et la gestion asynchrone de son aperçu, avec six scénarios de régression dans la suite navigateur. La version est dérivée du package ; aucune dépendance ni migration supplémentaire. Validation CI, publication et vérification de l’archive restent nécessaires avant clôture.
+
+Le tag `v1.10.0`, sa release et son archive vérifiée restent fixés au commit `60853e8af120b9e9703bdd1f03fff7e7ed43557e` ; `v1.11.0` conserve également sa cible. Aucune référence historique n’est déplacée.
+## Historique de la livraison du 30 décembre 2026
+
+Les statuts et restrictions qui suivent décrivent la situation au 30 décembre ; l’état courant ci-dessus les complète et lève le blocage DNS.
 
 **Livraison technique réalisée ; exploitation non clôturée.** Les gardes serveur et l’interface sont publiées, avec un test unique autorisé ayant abouti à `delivered`. Le DNS Nouveautés, les circuits distincts et les actions d’exploitation restent ouverts. Le tag, la release et le ZIP sont publiés et vérifiés ; ces preuves ne ferment pas les réserves d’exploitation.
 
@@ -6,7 +41,7 @@ La [PR #66](https://github.com/Macor77/clementplane/pull/66) a été fusionnée 
 
 Vercel final **`dpl_9BKwLeQDm19AFvv7uB2dnnYgWXpg`** est READY sur `60853e8`, avec `app.clementplane.fr`, `www.clementplane.fr` et `clementplane.fr` attachés. Le contrôle final de `app.clementplane.fr` renvoie HTTP 200 et le même script `app-CLChTdDA.js` que le déploiement vérifié. Le package porte `1.10.0` et l’affichage de version en dérive ; la notice actualisée a été relue dans le navigateur. Aucune session utilisateur connectée en production n’est revendiquée. Les versions serveur, droits et preuves détaillées sont conservés dans [DEPLOYMENT.md](DEPLOYMENT.md).
 
-## Matrice de validation
+### Matrice de validation
 
 | Exigence / contrôle | État, preuve et environnement | Suite / limite |
 |---|---|---|
@@ -33,7 +68,7 @@ Vercel final **`dpl_9BKwLeQDm19AFvv7uB2dnnYgWXpg`** est READY sur `60853e8`, ave
 | Tag, archive et release | `v1.10.0` publié sur `60853e8` ; ZIP téléchargé, SHA-256, intégrité ZIP et SOURCE_COMMIT vérifiés | Tag conservé immuablement sur ce commit ; réserves d’exploitation distinctes |
 | Retour pilotage | RETOUR_PILOTAGE.md, OPERATIONS.md et DEPLOYMENT.md actualisés | DNS et exploitation restent ouverts |
 
-## Activation et test réel unique
+### Activation et test réel unique
 
 La première tentative d’activation a été refusée par le contrôle automatique d’approbation tant que les CI du dernier head n’étaient pas achevées. Aucun flag sauvegardé, aucun test envoyé et aucun contournement pendant ce refus. Après les trois succès, le flag commun a été enregistré à **16:40:51 UTC (17:40:51 à Paris)**.
 
@@ -43,7 +78,7 @@ Un seul test, explicitement autorisé vers `contact@clementplane.fr`, a utilisé
 
 Le contrôle après activation constate exactement une tentative et un événement de chacun des types `reserved`, `accepted`, `delivered`, avec les trois flux optionnels toujours en pause. La demande support synthétique a été clôturée à **16:43:08 UTC**, par mise à jour d’une seule ligne ciblée par identifiant, marqueur, adresse, source et statut initial ; aucune suppression ni nouvel e-mail.
 
-## Preuves CI du code publié
+### Preuves CI du code publié
 
 Le [Quality final 52795927032](https://github.com/Macor77/clementplane/actions/runs/52795927032) est **réussi sur `60853e8af120b9e9703bdd1f03fff7e7ed43557e`** : 525 tests Vitest dans 76 fichiers et 134 parcours navigateur, avec les contrôles de qualité du workflow. Ce commit inclut les quatre nouveaux scénarios Reply-To.
 
@@ -61,7 +96,7 @@ La dernière revue a ajouté un Reply-To explicite vers contact@clementplane.fr 
 
 Les preuves initiales de volumétrie restent accessibles : [Quality 52782450955](https://github.com/Macor77/clementplane/actions/runs/52782450955), 521 tests Vitest et 134 parcours Playwright ; [Facturation 52782451061](https://github.com/Macor77/clementplane/actions/runs/52782451061), 227 tests Node et 216 tests PostgreSQL.
 
-## Conservation et sauvegarde
+### Conservation et sauvegarde
 
 Le tableau de bord Supabase a affiché sept sauvegardes quotidiennes PHYSICAL, dernière au **29 décembre 2026 à 22:39:05 UTC (23:39:05 à Paris)**. Aucune restauration exécutée. Cette preuve porte sur la présence et les métadonnées ; les objets Storage ne sont pas inclus.
 
@@ -69,7 +104,7 @@ Le relevé préalable de **443 journaux** trouve le plus ancien au **19 août 20
 
 La restauration complète de recette utilise des journaux e-mail vides. Les réglages modifiés et leurs timestamps sont vérifiés séparément ; aucune reprise complète de tentatives, événements et suppressions déjà peuplés n’est revendiquée.
 
-## Réserves d’exploitation et archivage
+### Réserves d’exploitation et archivage
 
 - `actualites.clementplane.fr` reste en attente d’authentification DNS après la connexion IONOS déclinée. Aucun expéditeur Nouveautés ni campagne activé.
 - Le SMTP Auth et le service documentaire/VPS restent des circuits essentiels séparés, non couverts par les nouveaux compteurs. Leur inventaire et leurs contrôles d’exploitation demeurent distincts.

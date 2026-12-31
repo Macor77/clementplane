@@ -1,4 +1,32 @@
-# Exploitation et mise en service — V1.10.0
+# Exploitation et mise en service — état au 31 décembre 2026
+
+**Non clôturé — configuration et recette de transport finalisées ; correctif de l’écran Communications en préparation.** Le domaine Nouveautés et son expéditeur sont validés ; la recette réelle a été remise et retrouvée dans la boîte autorisée. [Preuves détaillées](DEPLOYMENT.md) et [bilan de clôture](CLOSURE.md).
+
+## Configuration et conduite actuelle
+
+- `EMAIL_DELIVERY_GUARDS_ENABLED=true` reste actif. `EMAIL_NEWS_SENDER` a été enregistré le 31 décembre à 11:04:50 UTC et désigne `nouveautes@actualites.clementplane.fr`, vérifié par Brevo.
+- `actualites.clementplane.fr` est authentifié : code TXT et deux CNAME DKIM ajoutés chez IONOS, DMARC existant hérité et reconnu ; autres enregistrements conservés.
+- `essential` reste ouvert ; `news`, `billing` et `billing_reminders` sont en pause, plafonds inchangés. Le flux Nouveautés a été ouvert uniquement pour la recette autorisée, puis remis en pause. Le transport réel des factures et relances demeure hors du pilote et n’est pas ouvert par cette clôture. Aucune campagne n’a été envoyée.
+- Avant un futur envoi autorisé, vérifier la cible effective et le résultat serveur ; pour les incertitudes, rapprocher Brevo avant toute nouvelle tentative.
+- La recette du 31 décembre a produit une tentative et une remise, avec SPF/DKIM/DMARC réussis et Reply-To `contact@clementplane.fr`. Elle ne vaut pas autorisation de campagne.
+
+## Couverture des circuits essentiels
+
+Le SMTP Auth est confirmé actif dans Supabase : relais `smtp-relay.brevo.com`, port 587, nom Clementplane, expéditeur `contact@clementplane.fr`. Lecture ciblée des seuls paramètres non secrets ; aucun mot de passe ou clé lu. Le documentaire conserve son circuit séparé : les preuves d’invitation, code et alerte Monit du 2 décembre restent applicables ([recette V1.8.0](../v1.8.0/ACCEPTANCE.md)). Le relevé du 31 décembre compte deux messages `accepted`, deux `cancelled`, aucun en attente, en cours d’envoi ou incertain. Aucun nouveau contrôle SSH/Monit ni nouvelle recette documentaire ne sont revendiqués.
+
+Cette vérification complète l’inventaire d’exploitation. Elle ne rattache pas artificiellement ces services aux compteurs Edge et ne requiert pas de refaire une recette documentaire déjà prouvée.
+
+## Correctif de l’écran Communications restant
+
+L’écran Communications peut afficher un toast de succès alors que le résultat contient `failed=1`, et son compteur peut rester à 46 destinataires malgré zéro sélection. Ces défauts sont inclus dans le contrôle des états et erreurs du critère d’acceptation 8 : leur correctif et sa validation sont encore nécessaires avant de déclarer le sprint clôturé. La recette de transport réussie est attestée séparément par le journal serveur, le webhook et les métadonnées de réception ; le toast n’est pas utilisé comme preuve. Aucun défaut n’est réputé accepté ni corrigé par ce document.
+
+## Archivage et suivi
+
+Tag, release et ZIP V1.10.0 sont publiés et vérifiés au commit `60853e8af120b9e9703bdd1f03fff7e7ed43557e` ; le tag reste immuable. Le complément documentaire ne doit pas déclencher une nouvelle release ni reprendre le marqueur de publication. Les consignes d’incident et de conservation ci-dessous restent applicables ; revue par Vincent le 31 mars 2027, sans purge exécutée à ce jour.
+
+## Historique et consignes de mise en service du 30 décembre 2026
+
+Les mentions de DNS non validé, expéditeur absent et exploitation non clôturée décrivent l’état au 30 décembre. La configuration courante ci-dessus les remplace ; les mesures de reprise et de conservation restent inchangées.
 
 La livraison technique est réalisée, l’exploitation reste non clôturée. La migration et les sept fonctions sont déployées ; `EMAIL_DELIVERY_GUARDS_ENABLED=true` a été enregistré le 30 décembre 2026 à 16:40:51 UTC (17:40:51 à Paris), après les trois CI du head `8d382d445a11ef4977a28b8ba393845bbf6612fa` réussies. Le premier essai avait été refusé par le contrôle automatique d’approbation avant leur fin ; aucun flag enregistré, envoi ni contournement pendant ce refus.
 
@@ -6,7 +34,7 @@ Un seul test autorisé vers `contact@clementplane.fr`, journal `7aefbf96-98df-45
 
 PR #66 fusionnée sur main `7c903c9f1b2176eaa4ae2d4b56896f56610cd5d1`, arbre identique au head testé. Vercel `dpl_FpNSm8nviQnmuWWRRvG54rmmk9Wj` est READY, les trois domaines officiels sont attachés et la notice publiée a été relue. Les preuves effectives font foi dans [DEPLOYMENT.md](DEPLOYMENT.md). L’audit initial ci-dessous reste conservé comme historique avant bascule, pas comme description de l’état actuel.
 
-## Audit initial du 30 décembre 2026, avant bascule
+### Audit initial du 30 décembre 2026, avant bascule
 
 Branche de départ main `775349c8e1c4b8868075ec8e22df81a0050a5c16`. Développement séparé de la refonte du site #65. Aucun changement de production n’avait été effectué au moment de cet audit initial.
 
@@ -22,7 +50,7 @@ Constats de préparation, sans exécution de migration, modification de secret n
 
 Journaux des 30 derniers jours : 64 messages marqués delivered et un blocked, toutes catégories confondues dans email_logs. Ces chiffres ne couvrent pas les messages non journalisés, le SMTP Auth ou le service documentaire. Ils ne démontrent ni arrivée en boîte principale ni lecture.
 
-## Circuits et couverture
+### Circuits et couverture
 
 | Circuit | Nouveau contrôle | Déploiement |
 |---|---|---|
@@ -35,7 +63,7 @@ Journaux des 30 derniers jours : 64 messages marqués delivered et un blocked, t
 | Authentification Supabase par SMTP | Circuit prestataire distinct | Vérifier SPF/DKIM/DMARC et suppressions Brevo |
 | Partages documentaires et alertes VPS | Service distinct, essentiel | Inventaire opérateur restant, non couvert par ces compteurs |
 
-## Bascule réalisée et suites
+### Bascule réalisée et suites
 
 1. La migration source `20261230160000_email_deliverability.sql` a été appliquée seule sous la version distante `20261230161454`, après comparaison à la base cible et contrôle de la sauvegarde. Ne pas la réappliquer sous son horodatage local. Aucun db push global.
 2. Les sept fonctions et leurs modules partagés ont été déployés et comparés aux sources, avec leurs paramètres d’authentification conservés. Le flag commun a ensuite été activé après les CI et la recette unique ci-dessus a vérifié réservation, acceptation fournisseur et retour `delivered` sur le circuit contact essentiel. Les autres circuits raccordés utilisent la même garde ; aucun nouvel envoi réel n’a été déclenché pour les tester séparément.
@@ -44,7 +72,7 @@ Journaux des 30 derniers jours : 64 messages marqués delivered et un blocked, t
 5. Factures et relances restent en pause ; leur transport réel et l’identité serveur de l’expéditeur sont hors du pilote actuel. Ne pas ouvrir ces flux sur la seule existence des cartes de contrôle.
 6. Pour toute évolution ultérieure, revalider en environnement isolé acceptation, remise, erreur définitive, répétition du webhook, notification essentielle pendant pause relances et erreur réseau. Tout nouveau test de transport réel nécessite une boîte et un périmètre autorisés ; le test unique de cette livraison ne doit pas être rejoué par automatisme.
 
-## Incident et retour arrière
+### Incident et retour arrière
 
 Pour les Nouveautés, le Reply-To reste fixé côté serveur à contact@clementplane.fr, indépendamment du futur From actualites.clementplane.fr. Avant ouverture : authentifier le sous-domaine, vérifier l’expéditeur exact, renseigner EMAIL_NEWS_SENDER, puis faire une recette autorisée de ce flux avec contrôle de remise et du Reply-To. La recette essentielle du 30 décembre ne valide pas cette ouverture.
 
@@ -54,7 +82,7 @@ Si la garde fonctionne mal : privilégier un correctif compatible et suspendre l
 
 Le retour aux sources pré-sprint retire les nouvelles protections des fonctions restaurées ; le flag faux les retire de l’ensemble des sept fonctions. Ce repli exige une décision opérateur explicite, une surveillance renforcée et le rapprochement des messages en cours avec Brevo. Conserver les tables, suppressions et journaux ; ne pas supprimer la migration ni les événements pour « débloquer » un envoi. Réactiver seulement après déploiement complet de la version corrigée et nouvelle vérification du flag commun. Les payloads de retour arrière conservent les paramètres JWT constatés en production et n’incluent aucun secret.
 
-## Rétention et revue des blocages
+### Rétention et revue des blocages
 
 Responsable opérationnel : **Vincent, administrateur Clementplane**. La politique existante fixe les journaux techniques d’e-mails à douze mois maximum et prévoit une revue manuelle trimestrielle tant que les purges longues ne sont pas automatisées. Prochaine revue : **31 mars 2027**. Le contrôle préalable porte sur 443 journaux : plus ancien le 19 août 2026 à 08:45:05 UTC, première échéance à douze mois le 19 août 2027, aucun élément au-delà de douze mois. La revue est donc adaptée à ce relevé ; avancer l’intervention si de nouveaux constats font apparaître une échéance antérieure. Le relevé n’est pas une exécution de purge.
 
@@ -68,7 +96,7 @@ Les suppressions contiennent uniquement `recipient_email`, `scope`, `reason`, `c
 
 Le cycle de douze mois s’applique à l’historique technique, pas à une expiration automatique de la liste de blocage. Cette dernière ne doit servir qu’à éviter les envois concernés et rester limitée aux données dont la conservation est justifiée. Une restauration doit réappliquer les effacements et oppositions intervenus après la sauvegarde avant toute reprise d’envoi. Aucune purge, levée de blocage ou restauration n’est exécutée par l’ajout de ces consignes.
 
-## Sources primaires consultées
+### Sources primaires consultées
 
 - https://developers.brevo.com/docs/transactional-webhooks : événement, identifiant message, dates UTC, identifiant du webhook différent de celui de l’événement.
 - https://support.google.com/mail/answer/81126 : authentification des domaines, alignement et réputation. Objectif plaintes <0,1 %, éviter 0,3 % ; le taux interne basé sur webhooks n’est pas le taux Gmail Postmaster.
@@ -78,4 +106,4 @@ La validation DNS et des contrats prestataires reste une opération réelle dist
 
 Les ajouts du site jusqu’à main `f8fbf0ce` ont été intégrés sans perte ; la PR #66 est fusionnée. Quality 52792152277 et Facturation 52792152227 sont réussis. Android 52792152419 est réussi après un timeout initial Chrome au retour Agenda, puis une seule relance ciblée complète sans changement de code ; conserver cet incident dans le bilan.
 
-Le prochain commit documentaire de main portant `release-v1.10.0` doit déclencher le workflow de tag/release/ZIP. Aucune archive produite ou vérifiée n’est encore attestée. Ces opérations et le DNS Nouveautés restent à suivre dans [CLOSURE.md](CLOSURE.md).
+Correction documentaire : l’archivage a été vérifié et publié le 30 décembre à 16:57:27 UTC, workflow Release 52796937463, sur le commit exact `60853e8`. La mention antérieure d’une archive encore à produire était périmée ; les preuves sont conservées dans [CLOSURE.md](CLOSURE.md).

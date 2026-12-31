@@ -21,7 +21,7 @@ describe('tutorial library', () => {
       tutorial.steps.forEach((step) => {
         expect(step.title).toBeTruthy();
         expect(step.description).toBeTruthy();
-        expect(step.image).toMatch(/^\/tutorials\/images\/.+\.jpg$/);
+        expect(step.image).toMatch(/^\/tutorials\/images\/.+\.(?:jpg|png)$/);
         expect(step.consequence).toBeTruthy();
       });
     });

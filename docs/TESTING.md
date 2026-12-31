@@ -204,6 +204,11 @@ Quality 43857208016 : 406 unitaires, 63 parcours navigateur et suites SQL/RLS r�
 
 V1.8.0 prépare des scénarios PostgreSQL, validation de fichiers et parcours mobiles. [Portée et exécution](sprints/v1.8.0/ACCEPTANCE.md).
 
+
+## Navigation OF - candidate du 30 décembre 2026
+
+Le scénario `tests/e2e/specs/26-organization-navigation.spec.js` couvre 390/1440 px, redirections historiques, navigation des comptes à deux espaces, brouillons entre onglets, erreur réseau et absence d’envoi. Les tests de non-régression 05, 10, 12, 23 et 25 couvrent PWA simulée, retour d’onglet, nouveaux onglets, formateurs/admin et site public. Les captures fictives se régénèrent avec `scripts/testing/capture-of-navigation.mjs` sur le build local example.supabase.co. Aucun test destructif ni cible de production.
+
 ## Sprint e-mails #53
 
 Les tests de garde, journal et RPC sont intégrés aux suites Vitest ; les tests de relance au banc facturation isolé. Aucune cible Brevo réelle n’est utilisée. La recette navigateur couvre le suivi administrateur sur desktop/mobile avec API fictive. Le succès local ne prouve ni DNS/authentification d’un domaine ni remise réelle ; voir `sprints/email-deliverability/CLOSURE.md`.

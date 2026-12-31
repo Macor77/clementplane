@@ -1,0 +1,20 @@
+.of-section { min-width: 0; }
+.of-section__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.of-section__header h1 { margin: 0; color: #0f2747; font-size: clamp(24px, 3vw, 32px); }
+.of-section__tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; padding-bottom: 12px; border-bottom: 1px solid #dce5ef; }
+.of-section__tabs a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 18px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #334155; font-weight: 700; text-decoration: none; }
+.of-section__tabs a[aria-current="page"] { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.of-section__tabs a:focus-visible, .of-shell .app-nav__link:focus-visible { outline: 3px solid #60a5fa; outline-offset: 3px; }
+.of-section .page-container { padding: 0; }
+.of-section .of-missions-page { padding: 0 !important; }
+.of-shell .of-help-navigation { margin: 24px 0 16px; }
+.of-settings-organization { max-width: 680px; padding: 24px; background: #fff; border: 1px solid #dde4ef; border-radius: 18px; }
+.of-settings-organization h2 { margin-top: 0; }
+.of-settings-organization dt { color: #64748b; margin-top: 16px; }
+.of-settings-organization dd { margin: 4px 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.of-section [hidden] { display: none !important; }
+@media (max-width: 720px) {
+  .of-section__tabs { gap: 6px; margin-bottom: 18px; }
+  .of-section__tabs a { padding: 8px 12px; font-size: 14px; }
+  .of-section__header { gap: 12px; }
+}

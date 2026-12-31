@@ -1,3 +1,7 @@
+## 31 décembre 2026 - V1.11.0 : publication autorisée
+
+Agenda devient la page d'arrivée OF, avec Planning et Missions. Formateurs reste directement accessible. Configuration regroupe Mon profil, Mon organisme et Paramètres ; Aide et ressources réunit les guides et le contact. Accueil et Carte retirés du menu, anciens liens conservés. Publication autorisée le 31 décembre ; état réel et preuves suivis dans le bilan. [Suivi](docs/sprints/of-navigation/CLOSURE.md).
+
 ## V1.10.0 publiée — 30 décembre 2026 — fiabilité des e-mails
 
 - Contrôles distincts pour messages essentiels, factures, relances et nouveautés ; pauses ciblées et plafonds d’envoi.

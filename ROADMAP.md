@@ -1,3 +1,7 @@
+## 31 décembre 2026 - V1.11.0 : publication autorisée
+
+Agenda devient la page d'arrivée OF, avec Planning et Missions. Formateurs reste directement accessible. Configuration regroupe Mon profil, Mon organisme et Paramètres ; Aide et ressources réunit les guides et le contact. Accueil et Carte retirés du menu, anciens liens conservés. Publication autorisée le 31 décembre ; état réel et preuves suivis dans le bilan. [Suivi](docs/sprints/of-navigation/CLOSURE.md).
+
 ## 30 décembre 2026 — V1.10.0 livrée, fiabilité des e-mails
 
 La [PR #66](https://github.com/Macor77/clementplane/pull/66) est fusionnée et V1.10.0 déployée sur les domaines officiels. Les contrôles par flux et le suivi administrateur sont publiés ; les gardes serveur sont actives. Un seul test autorisé vers `contact@clementplane.fr` a été réservé, accepté par Brevo puis marqué `delivered`. Ce résultat technique ne prouve ni arrivée en boîte principale ni lecture humaine.

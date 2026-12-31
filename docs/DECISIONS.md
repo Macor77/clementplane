@@ -358,6 +358,11 @@ Après la relecture commerciale puis mobile, Vincent a demandé : « OK. Vas-y, 
 
 Version de livraison éditoriale : tag daté `site-vitrine-2026-12-30`, distinct de la version métier V1.9.0 conservée et de ses tags historiques. Le complément documentaire d’archivage ne justifie pas une nouvelle version applicative. Le programme partenaires reste volontaire et indépendant des livraisons techniques. [Preuves et clôture](sprints/site-vitrine/CLOSURE.md).
 
+
+## Navigation OF - candidate du 30 décembre 2026
+
+Vincent valide la proposition de navigation OF le 30 décembre 2026 (« Ça me va. GO ! »). Agenda remplace l’accueil, Planning/Missions deviennent ses onglets ; Formateurs reste en premier niveau ; Configuration regroupe compte et réglages ; Aide et ressources regroupe découverte/contact en bas. Carte retirée. Réalisation sur branche V1.11.0, candidate à valider avant publication. Aucun développement ERP ni envoi de communication inclus.
+
 ## 30 décembre 2026 — sprint délivrabilité #53
 
 Vincent autorise le développement autonome du périmètre : protection des notifications essentielles, séparation des envois, suivi incidents, relances manuelles et administration. Le programme Formateurs partenaires reste indépendant du calendrier technique. Livraison sur branche/PR, activation des expéditeurs et envois réels distincte. Les factures et relances ont des pauses séparées ; aucune garantie de lecture humaine.

@@ -6,12 +6,13 @@ import { getMyAccountDeletionStatus, deleteMyAccount } from '../services/account
 import { sendInfrastructureTestEmail } from '../services/emailService';
 import FeatureNewsPreferenceCard from '../components/FeatureNewsPreferenceCard';
 
-export default function Settings() {
+export default function Settings({ section = null }) {
   const {
     signOut,
     profile,
     user,
     currentOrganization,
+    organizationRole,
     refreshUserContext,
   } = useAuth();
 
@@ -189,14 +190,24 @@ export default function Settings() {
 
   return (
     <div className="page-container of-settings-page">
-      <div className="page-header">
+      <div className="page-header" hidden={Boolean(section)}>
         <div>
           <div className="page-eyebrow">PARAMÈTRES</div>
           <h1>Mon compte</h1>
         </div>
       </div>
 
+      <section className="of-settings-organization" hidden={section !== 'organisme'}>
+        <h2>Mon organisme</h2>
+        <dl>
+          <dt>Organisme de formation</dt><dd>{currentOrganization?.name || 'Aucun organisme sélectionné'}</dd>
+          {currentOrganization?.legal_name && <><dt>Raison sociale</dt><dd>{currentOrganization.legal_name}</dd></>}
+          <dt>Votre rôle</dt><dd>{{ owner: 'Propriétaire', admin: 'Administrateur', manager: 'Dirigeant', coordinator: 'Coordinateur', assistant: 'Assistant', viewer: 'Lecture seule' }[organizationRole] || 'Membre'}</dd>
+        </dl>
+      </section>
+
       <div
+        hidden={section === 'organisme'}
         style={{
           maxWidth: '680px',
           background: '#fff',
@@ -206,286 +217,292 @@ export default function Settings() {
           boxShadow: '0 8px 24px rgba(15, 23, 42, 0.05)',
         }}
       >
-        <div style={{ marginBottom: '28px' }}>
-          <div
-            style={{
-              fontSize: '12px',
-              fontWeight: 800,
-              letterSpacing: '0.08em',
-              color: '#2563eb',
-              marginBottom: '8px',
-            }}
-          >
-            COMPTE UTILISATEUR
-          </div>
+        <div hidden={section === 'parametres'}>
+          {section && <h2>Mon profil</h2>}
+          <div style={{ marginBottom: '28px' }}>
+            <div
+              style={{
+                fontSize: '12px',
+                fontWeight: 800,
+                letterSpacing: '0.08em',
+                color: '#2563eb',
+                marginBottom: '8px',
+              }}
+            >
+              COMPTE UTILISATEUR
+            </div>
 
-          <div style={{ color: '#64748b' }}>
-            {currentOrganization?.name || 'Aucune organisation'}
-          </div>
-        </div>
-
-        <form onSubmit={handleSave}>
-          <div style={{ display: 'grid', gap: '16px' }}>
-            <label style={labelStyle}>
-              Prénom
-              <input
-                type="text"
-                name="firstName"
-                value={form.firstName}
-                onChange={handleChange}
-                autoComplete="given-name"
-                style={inputStyle}
-              />
-            </label>
-
-            <label style={labelStyle}>
-              Nom
-              <input
-                type="text"
-                name="lastName"
-                value={form.lastName}
-                onChange={handleChange}
-                autoComplete="family-name"
-                style={inputStyle}
-              />
-            </label>
-
-            <label style={labelStyle}>
-              Téléphone
-              <input
-                type="tel"
-                name="phone"
-                value={form.phone}
-                onChange={handleChange}
-                autoComplete="tel"
-                style={inputStyle}
-              />
-            </label>
-
-            <label style={labelStyle}>
-              Adresse e-mail de connexion
-              <input
-                type="email"
-                value={user?.email || ''}
-                readOnly
-                style={{
-                  ...inputStyle,
-                  background: '#f8fafc',
-                  color: '#64748b',
-                }}
-              />
-            </label>
-
-            {message ? (
-              <div style={{ color: '#15803d', fontWeight: 700 }}>
-                {message}
-              </div>
-            ) : null}
-
-            {saveError ? (
-              <div style={{ color: '#b42318', fontWeight: 700 }}>
-                {saveError}
-              </div>
-            ) : null}
-
-            <div>
-              <button
-                type="submit"
-                disabled={saving}
-                style={{
-                  border: 'none',
-                  background: '#2563eb',
-                  color: '#fff',
-                  borderRadius: '10px',
-                  padding: '11px 16px',
-                  fontWeight: 700,
-                  cursor: saving ? 'wait' : 'pointer',
-                }}
-              >
-                {saving ? 'Enregistrement…' : 'Enregistrer'}
-              </button>
+            <div style={{ color: '#64748b' }}>
+              {currentOrganization?.name || 'Aucune organisation'}
             </div>
           </div>
-        </form>
 
-        <div
-          style={{
-            borderTop: '1px solid #e5e7eb',
-            paddingTop: '24px',
-            marginTop: '28px',
-          }}
-        >
-          <h3 style={{ marginTop: 0 }}>Changer mon adresse e-mail</h3>
-
-          <p style={{ color: '#64748b', marginBottom: '18px' }}>
-            Saisissez votre nouvelle adresse. Elle ne remplacera votre adresse actuelle qu’après confirmation via l’e-mail reçu.
-          </p>
-
-          <form onSubmit={handleEmailChange}>
-            <div style={{ display: 'grid', gap: '12px' }}>
+          <form onSubmit={handleSave}>
+            <div style={{ display: 'grid', gap: '16px' }}>
               <label style={labelStyle}>
-                Nouvelle adresse e-mail
+                Prénom
                 <input
-                  type="email"
-                  value={newEmail}
-                  onChange={(event) => {
-                    setNewEmail(event.target.value);
-                    setEmailMessage('');
-                    setEmailError('');
-                  }}
-                  autoComplete="email"
-                  placeholder="nouvelle-adresse@exemple.fr"
+                  type="text"
+                  name="firstName"
+                  value={form.firstName}
+                  onChange={handleChange}
+                  autoComplete="given-name"
                   style={inputStyle}
                 />
               </label>
 
-              {emailMessage ? (
+              <label style={labelStyle}>
+                Nom
+                <input
+                  type="text"
+                  name="lastName"
+                  value={form.lastName}
+                  onChange={handleChange}
+                  autoComplete="family-name"
+                  style={inputStyle}
+                />
+              </label>
+
+              <label style={labelStyle}>
+                Téléphone
+                <input
+                  type="tel"
+                  name="phone"
+                  value={form.phone}
+                  onChange={handleChange}
+                  autoComplete="tel"
+                  style={inputStyle}
+                />
+              </label>
+
+              <label style={labelStyle}>
+                Adresse e-mail de connexion
+                <input
+                  type="email"
+                  value={user?.email || ''}
+                  readOnly
+                  style={{
+                    ...inputStyle,
+                    background: '#f8fafc',
+                    color: '#64748b',
+                  }}
+                />
+              </label>
+
+              {message ? (
                 <div style={{ color: '#15803d', fontWeight: 700 }}>
-                  {emailMessage}
+                  {message}
                 </div>
               ) : null}
 
-              {emailError ? (
+              {saveError ? (
                 <div style={{ color: '#b42318', fontWeight: 700 }}>
-                  {emailError}
+                  {saveError}
                 </div>
               ) : null}
 
               <div>
                 <button
                   type="submit"
-                  disabled={emailSaving}
+                  disabled={saving}
                   style={{
-                    border: '1px solid #bfdbfe',
-                    background: '#eff6ff',
-                    color: '#1d4ed8',
+                    border: 'none',
+                    background: '#2563eb',
+                    color: '#fff',
                     borderRadius: '10px',
                     padding: '11px 16px',
                     fontWeight: 700,
-                    cursor: emailSaving ? 'wait' : 'pointer',
+                    cursor: saving ? 'wait' : 'pointer',
                   }}
                 >
-                  {emailSaving ? 'Envoi…' : 'Changer mon adresse e-mail'}
+                  {saving ? 'Enregistrement…' : 'Enregistrer'}
                 </button>
               </div>
             </div>
           </form>
-        </div>
 
-        <FeatureNewsPreferenceCard />
-
-        <div
-          style={{
-            borderTop: '1px solid #e5e7eb',
-            paddingTop: '24px',
-            marginTop: '28px',
-          }}
-        >
-          <h3 style={{ marginTop: 0 }}>Test technique des e-mails</h3>
-
-          <p style={{ color: '#64748b', marginBottom: '18px' }}>
-            Ce bouton envoie un e-mail technique uniquement à l’adresse de votre compte connecté. Il sert à valider le moteur transactionnel centralisé de Clementplane.
-          </p>
-
-          {testEmailMessage ? (
-            <div style={{ color: '#15803d', fontWeight: 700, marginBottom: '12px' }}>
-              {testEmailMessage}
-            </div>
-          ) : null}
-
-          {testEmailError ? (
-            <div style={{ color: '#b42318', fontWeight: 700, marginBottom: '12px' }}>
-              {testEmailError}
-            </div>
-          ) : null}
-
-          <button
-            type="button"
-            onClick={handleTestEmail}
-            disabled={testEmailSending}
+          <div
             style={{
-              border: '1px solid #bfdbfe',
-              background: '#eff6ff',
-              color: '#1d4ed8',
-              borderRadius: '10px',
-              padding: '11px 16px',
-              fontWeight: 700,
-              cursor: testEmailSending ? 'wait' : 'pointer',
+              borderTop: '1px solid #e5e7eb',
+              paddingTop: '24px',
+              marginTop: '28px',
             }}
           >
-            {testEmailSending ? 'Envoi du test…' : 'Envoyer un e-mail de test'}
-          </button>
-        </div>
+            <h3 style={{ marginTop: 0 }}>Changer mon adresse e-mail</h3>
 
-        <div
-          style={{
-            borderTop: '1px solid #e5e7eb',
-            paddingTop: '24px',
-            marginTop: '28px',
-          }}
-        >
-          <h3 style={{ marginTop: 0 }}>Session</h3>
+            <p style={{ color: '#64748b', marginBottom: '18px' }}>
+              Saisissez votre nouvelle adresse. Elle ne remplacera votre adresse actuelle qu’après confirmation via l’e-mail reçu.
+            </p>
 
-          <p style={{ color: '#64748b', marginBottom: '18px' }}>
-            Vous pouvez fermer votre session Clementplane sur cet appareil.
-          </p>
+            <form onSubmit={handleEmailChange}>
+              <div style={{ display: 'grid', gap: '12px' }}>
+                <label style={labelStyle}>
+                  Nouvelle adresse e-mail
+                  <input
+                    type="email"
+                    value={newEmail}
+                    onChange={(event) => {
+                      setNewEmail(event.target.value);
+                      setEmailMessage('');
+                      setEmailError('');
+                    }}
+                    autoComplete="email"
+                    placeholder="nouvelle-adresse@exemple.fr"
+                    style={inputStyle}
+                  />
+                </label>
 
-          <button
-            type="button"
-            onClick={handleLogout}
-            style={{
-              border: '1px solid #fecaca',
-              background: '#fff',
-              color: '#dc2626',
-              borderRadius: '10px',
-              padding: '11px 16px',
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
-          >
-            Se déconnecter
-          </button>
-        </div>
+                {emailMessage ? (
+                  <div style={{ color: '#15803d', fontWeight: 700 }}>
+                    {emailMessage}
+                  </div>
+                ) : null}
 
-        <div
-          style={{
-            borderTop: '1px solid #e5e7eb',
-            paddingTop: '24px',
-            marginTop: '28px',
-          }}
-        >
-          <h3 style={{ marginTop: 0 }}>Informations légales</h3>
+                {emailError ? (
+                  <div style={{ color: '#b42318', fontWeight: 700 }}>
+                    {emailError}
+                  </div>
+                ) : null}
 
-          <p style={{ color: '#64748b', marginBottom: '14px' }}>
-            Consultez les documents juridiques et les informations relatives à la protection de vos données.
-          </p>
-
-          <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
-            <a href="/mentions-legales">Mentions légales</a>
-            <a href="/cgu">CGU</a>
-            <a href="/confidentialite">Confidentialité</a>
-            <a href="/traceurs">Traceurs</a>
-          </div>
-        </div>
-
-        <div style={{ borderTop: '1px solid #fecaca', paddingTop: '24px', marginTop: '28px' }}>
-          <h3 style={{ marginTop: 0, color: '#b42318' }}>Zone de danger</h3>
-          <p style={{ color: '#64748b', marginBottom: '18px' }}>La suppression ferme définitivement votre compte Clementplane. Elle ne supprime pas automatiquement les données métier appartenant à votre organisme. Si vous êtes le dernier utilisateur actif ou le dernier propriétaire de votre organisme, la suppression autonome sera bloquée.</p>
-          {!deleteOpen ? (
-            <button type="button" onClick={() => setDeleteOpen(true)} style={{ border: '1px solid #fecaca', background: '#fff', color: '#b42318', borderRadius: '10px', padding: '11px 16px', fontWeight: 700, cursor: 'pointer' }}>Supprimer mon compte</button>
-          ) : (
-            <div style={{ display: 'grid', gap: '12px' }}>
-              <p style={{ margin: 0 }}>Pour confirmer, saisissez <strong>SUPPRIMER</strong>.</p>
-              <input value={deleteConfirmation} onChange={(e) => { setDeleteConfirmation(e.target.value); setDeleteError(''); }} placeholder="SUPPRIMER" style={inputStyle} />
-              {deleteError ? <div style={{ color: '#b42318', fontWeight: 700 }}>{deleteError}</div> : null}
-              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                <button type="button" onClick={() => { setDeleteOpen(false); setDeleteConfirmation(''); setDeleteError(''); }} style={{ border: '1px solid #cbd5e1', background: '#fff', borderRadius: '10px', padding: '11px 16px', fontWeight: 700 }}>Annuler</button>
-                <button type="button" disabled={deleteBusy || deleteConfirmation !== 'SUPPRIMER'} onClick={handleDeleteAccount} style={{ border: 'none', background: '#b42318', color: '#fff', borderRadius: '10px', padding: '11px 16px', fontWeight: 700, opacity: deleteConfirmation === 'SUPPRIMER' ? 1 : .55 }}>
-                  {deleteBusy ? 'Suppression…' : 'Supprimer définitivement mon compte'}
-                </button>
+                <div>
+                  <button
+                    type="submit"
+                    disabled={emailSaving}
+                    style={{
+                      border: '1px solid #bfdbfe',
+                      background: '#eff6ff',
+                      color: '#1d4ed8',
+                      borderRadius: '10px',
+                      padding: '11px 16px',
+                      fontWeight: 700,
+                      cursor: emailSaving ? 'wait' : 'pointer',
+                    }}
+                  >
+                    {emailSaving ? 'Envoi…' : 'Changer mon adresse e-mail'}
+                  </button>
+                </div>
               </div>
+            </form>
+          </div>
+
+        </div>
+        <div hidden={section === 'profil'}>
+          {section && <h2>Paramètres</h2>}
+          <FeatureNewsPreferenceCard />
+
+          <div
+            style={{
+              borderTop: '1px solid #e5e7eb',
+              paddingTop: '24px',
+              marginTop: '28px',
+            }}
+          >
+            <h3 style={{ marginTop: 0 }}>Test technique des e-mails</h3>
+
+            <p style={{ color: '#64748b', marginBottom: '18px' }}>
+              Ce bouton envoie un e-mail technique uniquement à l’adresse de votre compte connecté. Il sert à valider le moteur transactionnel centralisé de Clementplane.
+            </p>
+
+            {testEmailMessage ? (
+              <div style={{ color: '#15803d', fontWeight: 700, marginBottom: '12px' }}>
+                {testEmailMessage}
+              </div>
+            ) : null}
+
+            {testEmailError ? (
+              <div style={{ color: '#b42318', fontWeight: 700, marginBottom: '12px' }}>
+                {testEmailError}
+              </div>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={handleTestEmail}
+              disabled={testEmailSending}
+              style={{
+                border: '1px solid #bfdbfe',
+                background: '#eff6ff',
+                color: '#1d4ed8',
+                borderRadius: '10px',
+                padding: '11px 16px',
+                fontWeight: 700,
+                cursor: testEmailSending ? 'wait' : 'pointer',
+              }}
+            >
+              {testEmailSending ? 'Envoi du test…' : 'Envoyer un e-mail de test'}
+            </button>
+          </div>
+
+          <div
+            style={{
+              borderTop: '1px solid #e5e7eb',
+              paddingTop: '24px',
+              marginTop: '28px',
+            }}
+          >
+            <h3 style={{ marginTop: 0 }}>Session</h3>
+
+            <p style={{ color: '#64748b', marginBottom: '18px' }}>
+              Vous pouvez fermer votre session Clementplane sur cet appareil.
+            </p>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              style={{
+                border: '1px solid #fecaca',
+                background: '#fff',
+                color: '#dc2626',
+                borderRadius: '10px',
+                padding: '11px 16px',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Se déconnecter
+            </button>
+          </div>
+
+          <div
+            style={{
+              borderTop: '1px solid #e5e7eb',
+              paddingTop: '24px',
+              marginTop: '28px',
+            }}
+          >
+            <h3 style={{ marginTop: 0 }}>Informations légales</h3>
+
+            <p style={{ color: '#64748b', marginBottom: '14px' }}>
+              Consultez les documents juridiques et les informations relatives à la protection de vos données.
+            </p>
+
+            <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
+              <a href="/mentions-legales">Mentions légales</a>
+              <a href="/cgu">CGU</a>
+              <a href="/confidentialite">Confidentialité</a>
+              <a href="/traceurs">Traceurs</a>
             </div>
-          )}
+          </div>
+
+          <div style={{ borderTop: '1px solid #fecaca', paddingTop: '24px', marginTop: '28px' }}>
+            <h3 style={{ marginTop: 0, color: '#b42318' }}>Zone de danger</h3>
+            <p style={{ color: '#64748b', marginBottom: '18px' }}>La suppression ferme définitivement votre compte Clementplane. Elle ne supprime pas automatiquement les données métier appartenant à votre organisme. Si vous êtes le dernier utilisateur actif ou le dernier propriétaire de votre organisme, la suppression autonome sera bloquée.</p>
+            {!deleteOpen ? (
+              <button type="button" onClick={() => setDeleteOpen(true)} style={{ border: '1px solid #fecaca', background: '#fff', color: '#b42318', borderRadius: '10px', padding: '11px 16px', fontWeight: 700, cursor: 'pointer' }}>Supprimer mon compte</button>
+            ) : (
+              <div style={{ display: 'grid', gap: '12px' }}>
+                <p style={{ margin: 0 }}>Pour confirmer, saisissez <strong>SUPPRIMER</strong>.</p>
+                <input value={deleteConfirmation} onChange={(e) => { setDeleteConfirmation(e.target.value); setDeleteError(''); }} placeholder="SUPPRIMER" style={inputStyle} />
+                {deleteError ? <div style={{ color: '#b42318', fontWeight: 700 }}>{deleteError}</div> : null}
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                  <button type="button" onClick={() => { setDeleteOpen(false); setDeleteConfirmation(''); setDeleteError(''); }} style={{ border: '1px solid #cbd5e1', background: '#fff', borderRadius: '10px', padding: '11px 16px', fontWeight: 700 }}>Annuler</button>
+                  <button type="button" disabled={deleteBusy || deleteConfirmation !== 'SUPPRIMER'} onClick={handleDeleteAccount} style={{ border: 'none', background: '#b42318', color: '#fff', borderRadius: '10px', padding: '11px 16px', fontWeight: 700, opacity: deleteConfirmation === 'SUPPRIMER' ? 1 : .55 }}>
+                    {deleteBusy ? 'Suppression…' : 'Supprimer définitivement mon compte'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

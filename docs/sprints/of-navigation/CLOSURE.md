@@ -1,5 +1,7 @@
 # V1.11.0 - Navigation OF
 
+État courant du 31 décembre 2026 : **publication explicitement autorisée, mise en production en cours**. Le [journal de déploiement](DEPLOYMENT.md) prévaut sur les mentions historiques « publication à valider » ci-dessous. Le main V1.10.0 `d970d564` est conservé. Aucune communication ni opération Supabase n'est incluse.
+
 État du 30 décembre 2026 : **non clôturé - candidate développée, publication à valider**.
 
 ## Livré sur la branche

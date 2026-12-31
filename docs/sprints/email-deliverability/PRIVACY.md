@@ -1,4 +1,18 @@
-# Revue technique des données et de l’information
+# Revue technique des données et de l’information — 31 décembre 2026
+
+## Complément d’exploitation du 31 décembre
+
+Le domaine Nouveautés et son expéditeur sont maintenant authentifiés. Une recette supplémentaire, explicitement autorisée par Vincent vers son compte administrateur, a été effectuée : une seule tentative, acceptation puis remise, et réception retrouvée en boîte de réception, catégorie Updates. Les métadonnées et le HTML du message synthétique ont été consultés pour contrôler identité, authentification et présence de suivi ; ni adresse privée du destinataire ni MIME brut ne sont conservés dans les documents de clôture. Les en-têtes attestent SPF, DKIM et DMARC réussis, From dédié et Reply-To `contact@clementplane.fr`. Aucune lecture humaine n’est inférée.
+
+`essential` reste ouvert ; `news`, `billing` et `billing_reminders` sont en pause, plafonds inchangés. Le flux Nouveautés a été ouvert uniquement pour la recette autorisée, puis remis en pause. Le transport réel des factures et relances demeure hors du pilote et n’est pas ouvert par cette clôture. Aucune campagne n’a été envoyée.
+
+Le réglage SMTP Auth et l’inventaire documentaire ont été complétés avec les preuves disponibles ; ces circuits restent distincts des compteurs Edge. Ce complément ne crée ni nouveau prestataire ni finalité. L’inspection du HTML du message de recette a toutefois constaté deux images de suivi, dont une de 1 × 1 pixel et une masquée par style ; elles relèvent du dispositif fournisseur existant. Le réglage Brevo a été consulté en lecture seule le 31 décembre : « Anonymous email tracking? » est sur « No », donc le suivi reste associé aux contacts. La rétention affichée s’applique à tous les expéditeurs : journaux et aperçus conservés un mois. Aucun de ces réglages existants n’a été modifié. Cette durée fournisseur est distincte des douze mois du journal technique Clementplane. L’absence de nouveau code de suivi ajouté par le sprint ne doit pas être interprétée comme l’absence de pixels dans le message reçu. Ce contrôle ne change pas la notice, son identifiant de référence ou les CGU. La revue de conservation reste fixée au 31 mars 2027 ; aucune purge, levée de blocage ou réactivation de destinataire n’a été effectuée.
+
+**Non clôturé — configuration et recette de transport finalisées ; correctif de l’écran Communications en préparation.** Les réglages fournisseur ont été lus ; le suivi des conditions contractuelles existantes demeure une action de gouvernance distincte, sans recertification revendiquée. Le défaut d’affichage de l’écran Communications reste à corriger et valider avant clôture ; il n’est pas utilisé comme preuve de livraison. [Bilan courant](CLOSURE.md) · [Preuves de recette](DEPLOYMENT.md).
+
+## Historique de la revue technique du 30 décembre 2026
+
+La revue ci-dessous est conservée à sa date. Ses mentions de DNS en attente et de recette uniquement essentielle sont remplacées, pour l’état courant, par le complément du 31 décembre.
 
 30 décembre 2026. Revue technique, pas certification juridique des contrats du prestataire.
 

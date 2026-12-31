@@ -1,8 +1,59 @@
-# Journal de mise en service — 30 décembre 2026
+# Journal de mise en service — état au 31 décembre 2026
+
+**Non clôturé — configuration et recette de transport finalisées ; correctif de l’écran Communications en préparation.** La recette réelle Nouveautés complète le test essentiel du 30 décembre. Les configurations et preuves antérieures sont conservées plus bas ; aucun code, secret d’authentification, version ou tag n’a été modifié par ce complément.
+
+## DNS et expéditeur Nouveautés
+
+Après retour du contrôle par Vincent, la zone IONOS a été lue puis trois entrées manquantes ont été créées, TTL 3 600 secondes :
+
+| Type | Nom relatif dans clementplane.fr | Valeur |
+|---|---|---|
+| TXT | `actualites` | `brevo-code:27fee28274d270d0c82d82b2c8842673` |
+| CNAME | `brevo1._domainkey.actualites` | `b1.actualites-clementplane-fr.dkim.brevo.com` |
+| CNAME | `brevo2._domainkey.actualites` | `b2.actualites-clementplane-fr.dkim.brevo.com` |
+
+La comparaison de la table avant/après confirme trois ajouts et toutes les lignes antérieures conservées à l’identique. Le DMARC du domaine principal, `p=none`, est hérité et reconnu par Brevo ; aucun DMARC supplémentaire, SPF, MX ou serveur de noms n’a été modifié. Brevo a validé le code, les deux DKIM et DMARC, puis affiché « Your domain has been authenticated. ». L’expéditeur Clementplane `nouveautes@actualites.clementplane.fr` est `Verified`.
+
+`EMAIL_NEWS_SENDER` a été enregistré dans Supabase à **11:04:50 UTC (12:04:50 à Paris)**. La garde commune est déjà active. La valeur désigne le nouvel expéditeur vérifié ; aucune clé ni aucun mot de passe n’a été lu ou recopié.
+
+## Recette réelle du 31 décembre
+
+Vincent a explicitement autorisé le test vers l’adresse de son compte administrateur connecté. Un seul clic **« M’envoyer un test »**, aucun public sélectionné et aucune campagne. Le flux `news` a été ouvert pour ce test, puis remis en pause.
+
+Journal **`8fb09baa-f5d1-478d-8a25-0536216a8087`** :
+
+| Événement | Horodatage UTC |
+|---|---|
+| Création du journal | 11:08:40.151914 |
+| Réservation, flux news | 11:08:40.620661 |
+| Acceptation Brevo | 11:08:41.383209 |
+| Remise, webhook delivered | 11:08:42 |
+
+Une seule tentative, aucune erreur. Le message correspondant a été retrouvé par ses métadonnées dans la boîte de réception Gmail, catégorie Updates : **SPF pass, DKIM pass pour actualites.clementplane.fr, DMARC pass**. Le From est `nouveautes@actualites.clementplane.fr` et le Reply-To `contact@clementplane.fr`. L’adresse privée du destinataire et le MIME brut ne sont pas conservés dans ce dossier. Ces preuves attestent cette réception précise, sans inférer une lecture humaine ni garantir le classement de futurs messages. L’inspection du HTML a montré deux images de suivi (1 × 1 pixel et masquage par style), issues du dispositif fournisseur existant ; réglage lu le 31 décembre : suivi anonyme sur « No », journaux et aperçus conservés un mois pour tous les expéditeurs. Aucun réglage modifié ; le HTML et les URL de suivi ne sont pas recopiés.
+
+`essential` reste ouvert ; `news`, `billing` et `billing_reminders` sont en pause, plafonds inchangés. Le flux Nouveautés a été ouvert uniquement pour la recette autorisée, puis remis en pause. Le transport réel des factures et relances demeure hors du pilote et n’est pas ouvert par cette clôture. Aucune campagne n’a été envoyée.
+
+## Autres circuits essentiels
+
+Le SMTP Auth est confirmé actif dans Supabase : relais `smtp-relay.brevo.com`, port 587, nom Clementplane, expéditeur `contact@clementplane.fr`. Lecture ciblée des seuls paramètres non secrets ; aucun mot de passe ou clé lu. Le documentaire conserve son circuit séparé : les preuves d’invitation, code et alerte Monit du 2 décembre restent applicables ([recette V1.8.0](../v1.8.0/ACCEPTANCE.md)). Le relevé du 31 décembre compte deux messages `accepted`, deux `cancelled`, aucun en attente, en cours d’envoi ou incertain. Aucun nouveau contrôle SSH/Monit ni nouvelle recette documentaire ne sont revendiqués.
+
+## Correctif de l’écran Communications restant
+
+L’écran Communications peut afficher un toast de succès alors que le résultat contient `failed=1`, et son compteur peut rester à 46 destinataires malgré zéro sélection. Ces défauts sont inclus dans le contrôle des états et erreurs du critère d’acceptation 8 : leur correctif et sa validation sont encore nécessaires avant de déclarer le sprint clôturé. La recette de transport réussie est attestée séparément par le journal serveur, le webhook et les métadonnées de réception ; le toast n’est pas utilisé comme preuve. Aucun défaut n’est réputé accepté ni corrigé par ce document.
+
+La réussite de cette recette repose sur le résultat serveur, les événements et la réception, et non sur le seul toast ou le compteur de l’écran. Aucun renvoi de contrôle ou campagne n’a été déclenché pour examiner cette dette.
+
+## Référence de livraison
+
+La release et l’archive V1.10.0 ont déjà été vérifiées sur `60853e8af120b9e9703bdd1f03fff7e7ed43557e`. Le présent complément est documentaire et opérationnel ; il ne déplace pas le tag et ne modifie pas les travaux V1.11.0.
+
+## Historique du déploiement du 30 décembre 2026
+
+Les mentions « DNS en attente », « expéditeur non configuré » et « exploitation non clôturée » ci-dessous sont l’état historique du 30 décembre, désormais complété par les preuves ci-dessus.
 
 **V1.10.0 publiée, protections activées et archive vérifiée. Test essentiel remis au destinataire autorisé. Exploitation non clôturée : DNS Nouveautés notamment en attente d’accès IONOS.**
 
-## Base et fonctions serveur
+### Base et fonctions serveur
 
 Projet Supabase `hctvkynrgmnxjynbncdi`. Sauvegarde physique du 29 décembre 2026 à 22:39:05 UTC présente ; aucun essai de restauration pendant la bascule. Les objets Storage ne font pas partie de cette sauvegarde.
 
@@ -26,7 +77,7 @@ Contrôle indépendant à 16:18:29 UTC : cinq tables privées RLS, aucun privil�
 
 Contrôles SQL : essential ouvert (1 000/h, 10 000/j), news/billing/billing_reminders en pause (100/h, 1 000/j). Aucun événement ni tentative au contrôle initial.
 
-## Activation et recette
+### Activation et recette
 
 Avant déploiement, EMAIL_DELIVERY_GUARDS_ENABLED, EMAIL_NEWS_SENDER et SENDER_EMAIL étaient absents de l’inventaire des secrets. Aucune valeur secrète lue. Les réglages SQL seuls n’attestent pas l’activation. Le flag commun **EMAIL_DELIVERY_GUARDS_ENABLED=true** a été enregistré dans Supabase le **30 décembre à 16:40:51 UTC (17:40:51 Paris)**, après réussite des trois contrôles CI et publication du frontend testé. Les autres paramètres sont restés absents ; news, billing et billing_reminders restent en pause.
 
@@ -46,7 +97,7 @@ La demande synthétique a été classée `closed` à 16:43:08 UTC par une mise �
 
 Rétention avant recette : 443 journaux, plus ancien du 19 août 2026 à 08:45:05 UTC, première échéance à douze mois le 19 août 2027 ; aucun journal hors durée. La revue opérateur du 31 mars 2027 précède cette échéance. Aucune purge exécutée.
 
-## Interface et contrôles
+### Interface et contrôles
 
 Publication initiale : PR #66 fusionnée au commit `7c903c9f1b2176eaa4ae2d4b56896f56610cd5d1`. Son arbre `6284b35e79d88491d64ecb1b632904c44f83dbf1` est strictement identique au head testé `8d382d445a11ef4977a28b8ba393845bbf6612fa`. Vercel production `dpl_FpNSm8nviQnmuWWRRvG54rmmk9Wj` READY, alias app.clementplane.fr, www.clementplane.fr et clementplane.fr attachés. Notice de confidentialité actualisée relue sur le domaine public dans le navigateur.
 
@@ -54,13 +105,13 @@ Contrôle HTTP de cette publication initiale : réponse 200, bundle servi `appEn
 
 Contrôles du head exact : Quality `52792152277`, Facturation `52792152227`, Android `52792152419` réussis. Le contrôle de version a été corrigé pour lire package.json en conservant une comparaison exacte. Le premier essai Chrome virtuel avait dépassé trente secondes au retour à l’agenda ; la reprise du seul job a réussi l’intégralité du parcours. Aucun test affaibli. Cette intermittence reste à surveiller ; aucun appareil Android physique revendiqué.
 
-## Domaines et périmètre restant
+### Domaines et périmètre restant
 
 Brevo a confirmé l’authentification de clementplane.fr et l’expéditeur contact@clementplane.fr. actualites.clementplane.fr est préparé dans l’assistant Brevo, sans authentification attestée : connexion IONOS déclinée. Aucun enregistrement DNS, expéditeur Nouveautés ni campagne activé. Domaines et transport de facturation restent distincts du pilote actuel.
 
 La livraison V1.10.0 conserve les publications éditoriales précédentes. Le tag et l’archive validés portent sur le commit final `60853e8af120b9e9703bdd1f03fff7e7ed43557e`, détaillé ci-dessous. Le présent complément documentaire après tag ne change pas le code applicatif et ne déplace pas cette référence de livraison.
 
-## Dernier correctif du flux Nouveautés fermé
+### Dernier correctif du flux Nouveautés fermé
 
 La revue finale a identifié qu’un futur From sur actualites.clementplane.fr ferait répondre vers une adresse du sous-domaine sans boîte attestée. Le payload serveur fixe désormais `replyTo` à Clementplane, contact@clementplane.fr ; aucune entrée client ne peut le remplacer. Une seule ligne métier ajoutée, sans modifier la garde commune, les droits ou les autres fonctions.
 
@@ -68,7 +119,7 @@ Quatre scénarios envoi/test avec garde active/inactive exécutent le handler et
 
 Fonction `send-feature-announcement` déployée en **v31**, ACTIVE, JWT requis, à **16:49:37.754 UTC**. Empreinte du bundle : `86b5228b79434b3ba29d361e65e77fc1b6ad082804e34e6439334a96e5e855c6`. Le flux reste en pause, sans expéditeur dédié configuré. La recette réelle de ce flux attend son authentification DNS et un expéditeur validé ; le test essentiel précédent ne la remplace pas.
 
-## Publication finale et archive vérifiée
+### Publication finale et archive vérifiée
 
 Commit final **`60853e8af120b9e9703bdd1f03fff7e7ed43557e`**, arbre **`8bf40fa172830bbf884540006cf556ef30bfa79f`**. Il inclut le complément Reply-To ci-dessus et le dossier de livraison. [Quality 52795927032](https://github.com/Macor77/clementplane/actions/runs/52795927032) : **succès sur ce commit exact**, 525 tests Vitest dans 76 fichiers et 134 parcours navigateur. Les CI Android/facturation antérieures restent applicables à leurs périmètres inchangés ; elles ne sont pas revendiquées comme relancées sur ce commit final.
 

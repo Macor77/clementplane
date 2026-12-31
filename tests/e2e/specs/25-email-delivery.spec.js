@@ -71,3 +71,130 @@ test('un utilisateur sans droit admin ne charge pas la surveillance',async({page
   await expect(page).not.toHaveURL(/\/admin\/emails$/);
   expect(reads).toBe(0);
 });
+
+async function prepareCommunications(page, { result = { sent: 1, failed: 0, uncertain: 0 }, deferredPreviews = false } = {}) {
+  await fixture(page, 'organization', true);
+  await page.route('**/rest/v1/rpc/is_platform_admin', route => route.fulfill({ json: true }));
+  await page.route('**/rest/v1/rpc/admin_feature_news_history', route => route.fulfill({ json: [] }));
+  const previews = [];
+  const sends = [];
+  await page.route('**/functions/v1/send-feature-announcement', async route => {
+    const body = route.request().postDataJSON();
+    if (body.action === 'preview') {
+      previews.push({ route, body });
+      if (deferredPreviews) return;
+      return route.fulfill({ json: { ok: true, eligible: 46, unsubscribed_selected: 0 } });
+    }
+    sends.push(body);
+    return route.fulfill({ json: { ok: true, eligible: 1, ...result } });
+  });
+  await page.goto('/admin/communications');
+  await expect(page.getByRole('heading', { name: 'Nouveautés Clementplane' })).toBeVisible();
+  return { previews, sends };
+}
+
+async function completePreview(page, preview, { eligible = 46, status = 200 } = {}) {
+  const responsePromise = page.waitForResponse(response => response.request() === preview.route.request());
+  await preview.route.fulfill({
+    status,
+    json: status === 200
+      ? { ok: true, eligible, unsubscribed_selected: 0 }
+      : { ok: false, error: 'preview_unavailable' },
+  });
+  await (await responsePromise).finished();
+  // Let the response handler and React paint finish before checking that an old
+  // response did not restore a previous count. This uses frames, not a time delay.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
+async function fillAnnouncement(page) {
+  await page.getByLabel('Objet', { exact: true }).fill('Recette nouveautés fictive');
+  await page.getByLabel('Message', { exact: true }).fill('Message de test simulé, sans destinataire réel.');
+}
+
+for (const outcome of [
+  {
+    name: 'accepté', result: { sent: 1, failed: 0, uncertain: 0 },
+    notice: 'E-mail test accepté par le prestataire. La livraison reste à vérifier dans le suivi des e-mails.',
+  },
+  {
+    name: 'en échec', result: { sent: 0, failed: 1, uncertain: 0 },
+    notice: 'Échec du test : aucun e-mail accepté par le prestataire. Consulte le suivi des e-mails.',
+  },
+  {
+    name: 'incertain', result: { sent: 0, failed: 0, uncertain: 1 },
+    notice: 'Résultat du test incertain. Vérifie le suivi des e-mails avant un nouvel essai.',
+  },
+]) {
+  test(`Nouveautés : le test ${outcome.name} affiche le résultat confirmé, sans relance`, async ({ page }) => {
+    const api = await prepareCommunications(page, { result: outcome.result });
+    await fillAnnouncement(page);
+    await page.getByRole('button', { name: 'M’envoyer un test', exact: true }).click();
+    await expect(page.getByRole('status')).toHaveText(outcome.notice);
+    await expect(page.getByText('E-mail test envoyé à ton adresse.', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'M’envoyer un test', exact: true })).toBeEnabled();
+    expect(api.sends).toEqual([{
+      action: 'test', subject: 'Recette nouveautés fictive',
+      message: 'Message de test simulé, sans destinataire réel.', audiences: ['organization', 'trainer'],
+    }]);
+  });
+}
+
+test('Nouveautés : aucune population reste à zéro après les anciennes réponses', async ({ page }) => {
+  const api = await prepareCommunications(page, { deferredPreviews: true });
+  const count = page.locator('.admin-recipient-preview strong');
+  const send = page.getByRole('button', { name: 'Envoyer aux utilisateurs', exact: true });
+  await expect.poll(() => api.previews.length).toBe(1);
+  await page.getByRole('checkbox', { name: 'Utilisateurs OF', exact: true }).uncheck();
+  await expect.poll(() => api.previews.length).toBe(2);
+  await page.getByRole('checkbox', { name: 'Utilisateurs formateurs', exact: true }).uncheck();
+  await expect(count).toHaveText('0 destinataire(s) éligible(s)');
+  await expect(send).toBeDisabled();
+  await completePreview(page, api.previews[0], { eligible: 46 });
+  await completePreview(page, api.previews[1], { eligible: 23 });
+  await expect(count).toHaveText('0 destinataire(s) éligible(s)');
+  await expect(send).toBeDisabled();
+  expect(api.previews).toHaveLength(2);
+  expect(api.sends).toHaveLength(0);
+});
+
+test('Nouveautés : des réponses inversées conservent le compteur de la sélection courante', async ({ page }) => {
+  const api = await prepareCommunications(page, { deferredPreviews: true });
+  const count = page.locator('.admin-recipient-preview strong');
+  const send = page.getByRole('button', { name: 'Envoyer aux utilisateurs', exact: true });
+  await expect.poll(() => api.previews.length).toBe(1);
+  await page.getByRole('checkbox', { name: 'Utilisateurs formateurs', exact: true }).uncheck();
+  await expect.poll(() => api.previews.length).toBe(2);
+  expect(api.previews[1].body.audiences).toEqual(['organization']);
+  await expect(send).toBeDisabled();
+  await completePreview(page, api.previews[1], { eligible: 7 });
+  await expect(count).toHaveText('7 destinataire(s) éligible(s)');
+  await expect(send).toBeEnabled();
+  await completePreview(page, api.previews[0], { eligible: 46 });
+  await expect(count).toHaveText('7 destinataire(s) éligible(s)');
+  await fillAnnouncement(page);
+  const dialogPromise = page.waitForEvent('dialog');
+  const clickPromise = send.click();
+  const dialog = await dialogPromise;
+  expect(dialog.message()).toBe('Envoyer cette nouveauté à 7 destinataire(s) ?');
+  await dialog.dismiss();
+  await clickPromise;
+  expect(api.sends).toHaveLength(0);
+});
+
+test('Nouveautés : un calcul en échec ne conserve pas le compteur ni l’autorisation d’envoi', async ({ page }) => {
+  const api = await prepareCommunications(page, { deferredPreviews: true });
+  const send = page.getByRole('button', { name: 'Envoyer aux utilisateurs', exact: true });
+  await expect.poll(() => api.previews.length).toBe(1);
+  await completePreview(page, api.previews[0], { eligible: 46 });
+  await expect(send).toBeEnabled();
+  await page.getByRole('checkbox', { name: 'Utilisateurs formateurs', exact: true }).uncheck();
+  await expect.poll(() => api.previews.length).toBe(2);
+  await expect(send).toBeDisabled();
+  await expect(page.getByText('Calcul des destinataires…', { exact: true })).toBeVisible();
+  await completePreview(page, api.previews[1], { status: 503 });
+  await expect(page.getByRole('alert')).toHaveText('Impossible de calculer les destinataires. Modifie la sélection pour réessayer.');
+  await expect(page.locator('.admin-recipient-preview strong')).not.toContainText('46');
+  await expect(send).toBeDisabled();
+  expect(api.sends).toHaveLength(0);
+});

@@ -1,3 +1,9 @@
+## 31 décembre 2026 — V1.11.1 : correctif de l’écran Communications en préparation
+
+Le test de communication affiche une confirmation seulement lorsque le prestataire accepte exactement un message, sans échec ni résultat incertain. Le libellé précise cette acceptation ; les échecs et les situations incertaines ont des retours distincts. Le compteur de destinataires suit la sélection courante, même si les réponses de calcul arrivent dans le désordre ; l’envoi reste désactivé sans sélection, pendant le calcul ou si le calcul échoue.
+
+Correctif d’interface sans migration ni modification des dépendances. Les travaux V1.11.0 de navigation OF sont conservés. Le test réel unique autorisé du 31 décembre a déjà été livré avec SPF, DKIM et DMARC valides ; aucun nouvel envoi réel n’est nécessaire à ce correctif. Nouveautés, factures et relances restent en pause. L’état de validation et de livraison est suivi dans le [bilan e-mails](docs/sprints/email-deliverability/CLOSURE.md).
+
 ## 31 décembre 2026 - V1.11.0 : navigation OF publiée
 
 Agenda devient la page d'arrivée OF, avec Planning et Missions. Formateurs reste directement accessible. Configuration regroupe Mon profil, Mon organisme et Paramètres ; Aide et ressources réunit les guides et le contact. Accueil et Carte retirés du menu, anciens liens conservés. Publiée le 31 décembre et vérifiée dans l’espace OF d’Alter Prévention. PR #70 fusionnée, tag et archive finale vérifiés ; réserves de recette conservées dans le bilan. [Suivi](docs/sprints/of-navigation/CLOSURE.md).

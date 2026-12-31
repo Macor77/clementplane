@@ -1,6 +1,6 @@
 # Journal de mise en service — état au 31 décembre 2026
 
-**Non clôturé — configuration et recette de transport finalisées ; correctif de l’écran Communications en préparation.** La recette réelle Nouveautés complète le test essentiel du 30 décembre. Les configurations et preuves antérieures sont conservées plus bas ; aucun code, secret d’authentification, version ou tag n’a été modifié par ce complément.
+**Clôturé — configuration, recette et correctif Communications V1.11.1 validés.** La recette réelle Nouveautés complète le test essentiel du 30 décembre. La configuration et ses preuves sont distinctes du correctif applicatif V1.11.1 documenté ci-dessous ; aucun secret d’authentification n’est recopié.
 
 ## DNS et expéditeur Nouveautés
 
@@ -37,15 +37,27 @@ Une seule tentative, aucune erreur. Le message correspondant a été retrouvé p
 
 Le SMTP Auth est confirmé actif dans Supabase : relais `smtp-relay.brevo.com`, port 587, nom Clementplane, expéditeur `contact@clementplane.fr`. Lecture ciblée des seuls paramètres non secrets ; aucun mot de passe ou clé lu. Le documentaire conserve son circuit séparé : les preuves d’invitation, code et alerte Monit du 2 décembre restent applicables ([recette V1.8.0](../v1.8.0/ACCEPTANCE.md)). Le relevé du 31 décembre compte deux messages `accepted`, deux `cancelled`, aucun en attente, en cours d’envoi ou incertain. Aucun nouveau contrôle SSH/Monit ni nouvelle recette documentaire ne sont revendiqués.
 
-## Correctif de l’écran Communications restant
+## Correctif Communications V1.11.1 vérifié
 
-L’écran Communications peut afficher un toast de succès alors que le résultat contient `failed=1`, et son compteur peut rester à 46 destinataires malgré zéro sélection. Ces défauts sont inclus dans le contrôle des états et erreurs du critère d’acceptation 8 : leur correctif et sa validation sont encore nécessaires avant de déclarer le sprint clôturé. La recette de transport réussie est attestée séparément par le journal serveur, le webhook et les métadonnées de réception ; le toast n’est pas utilisé comme preuve. Aucun défaut n’est réputé accepté ni corrigé par ce document.
+Les défauts observés le 31 décembre sont corrigés en V1.11.1 : la confirmation du test exige exactement un message accepté, sans échec ni résultat incertain, et précise « accepté par le prestataire ». Échec et incertitude ont des retours distincts. Le compteur ne conserve que la sélection courante ; l’envoi reste désactivé sans sélection, pendant le calcul ou en cas d’échec de ce calcul. Le groupe de choix des populations utilise un fieldset et une legend, avec des noms accessibles individuels. Ces corrections du critère 8 sont validées par la recette simulée et le contrôle de production décrits dans DEPLOYMENT.md. La réception réelle reste attestée séparément par le journal serveur, le webhook et les métadonnées de réception ; le toast ne constitue pas une preuve de livraison.
 
-La réussite de cette recette repose sur le résultat serveur, les événements et la réception, et non sur le seul toast ou le compteur de l’écran. Aucun renvoi de contrôle ou campagne n’a été déclenché pour examiner cette dette.
+La réussite de cette recette repose sur le résultat serveur, les événements et la réception, et non sur le seul toast ou le compteur de l’écran. Aucun renvoi de contrôle ou campagne n’a été déclenché pour vérifier ce correctif.
 
 ## Référence de livraison
 
-La release et l’archive V1.10.0 ont déjà été vérifiées sur `60853e8af120b9e9703bdd1f03fff7e7ed43557e`. Le présent complément est documentaire et opérationnel ; il ne déplace pas le tag et ne modifie pas les travaux V1.11.0.
+La [PR #71](https://github.com/Macor77/clementplane/pull/71) est fusionnée. Commit applicatif `3ac241c384dbb02a834d394e4fedead4e2448cdf`, arbre `68468f8fb2e3d367c9dcd5137eec987bfd80a646`, identique à celui du head testé `890765819a61ea301c41c19933d543eb9a656cc2`.
+
+[Quality PR](https://github.com/Macor77/clementplane/actions/runs/52956441768) et [Quality main](https://github.com/Macor77/clementplane/actions/runs/52957760757) réussis : 533 tests unitaires et 144 parcours navigateur, dont dix scénarios e-mails. [Facturation isolée](https://github.com/Macor77/clementplane/actions/runs/52956441853) réussie. Lint et build réussis ; deux avertissements hooks préexistants, aucune vulnérabilité haute ou critique et cinq avis modérés de l’outillage déjà présents en V1.11.0. Aucun seuil de contrôle abaissé.
+
+La première CI du head `686588e9ef8b63dcd091562d8bf2e86817fafc4a` avait réussi les 533 tests unitaires et 143 parcours navigateur sur 144. L’unique échec concernait le nom accessible de la case OF, réellement mal formé par des labels imbriqués ; le défaut a aussi été constaté dans l’interface de production. Il a été corrigé avec fieldset/legend et le style associé, sans affaiblir ni supprimer l’assertion. Ce résultat initial reste un échec documenté ; les CI finales réussies ci-dessus portent sur le code corrigé.
+
+Vercel `dpl_GKCCS5cKcWMpXqpxEi2LCVgPLABE` est READY sur ce commit ; la version V1.11.1 et le parcours Communications ont été contrôlés en production par lecture et sélection des populations : compteur courant, retour à zéro sans sélection et envoi désactivé sans destinataire. Aucun nouveau test e-mail réel ni campagne n’a été déclenché. Les erreurs et résultats incertains sont couverts par les réponses simulées de la recette navigateur. La session ouverte avant publication affichait encore l’ancien formulaire au premier rechargement ; un nouvel accès aux pages connectées a chargé V1.11.1, puis le formulaire corrigé. Les sélections ont été remises à zéro, les champs sont restés vides et aucun bouton d’envoi n’a été utilisé. Le suivi actualisé confirme une seule tentative Nouveautés, acceptée puis remise, zéro échec ou incertitude et les trois pauses conservées.
+
+La [release publique v1.11.1](https://github.com/Macor77/clementplane/releases/tag/v1.11.1) et son tag désignent exactement `3ac241c384dbb02a834d394e4fedead4e2448cdf`. Publication : `2026-12-31T11:45:07Z` (31/12/2026 à 12:45:07 à Paris). Archive `Clementplane_v1.11.1_Sources.zip` : 26 306 254 octets, 1 360 fichiers. SHA-256 : `34277465433657fb5a98f1dbe3d3e252ade90a937697500aaf847b08f06c357d`. Le [workflow de release](https://github.com/Macor77/clementplane/actions/runs/52958629492/job/163965716653) a réussi après téléchargement du ZIP et de son empreinte, contrôle SHA-256, test d’intégrité ZIP et vérification de `SOURCE_COMMIT.txt`.
+
+Ce complément de clôture est documentaire, après le tag. Il ne modifie aucun code applicatif ni dépendance ; le commit applicatif ci-dessus reste la cible de la release et du tag. Aucun tag publié ne doit être déplacé et aucun marqueur de publication ne doit être repris pour ce seul complément.
+
+Les tags V1.10.0 et V1.11.0 sont conservés avec leurs archives historiques ; aucun changement serveur ni migration n’est nécessaire au correctif V1.11.1.
 
 ## Historique du déploiement du 30 décembre 2026
 

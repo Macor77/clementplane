@@ -1,6 +1,6 @@
 # Exploitation et mise en service — état au 31 décembre 2026
 
-**Non clôturé — configuration et recette de transport finalisées ; correctif de l’écran Communications en préparation.** Le domaine Nouveautés et son expéditeur sont validés ; la recette réelle a été remise et retrouvée dans la boîte autorisée. [Preuves détaillées](DEPLOYMENT.md) et [bilan de clôture](CLOSURE.md).
+**Clôturé — configuration, recette et correctif Communications V1.11.1 validés.** Le domaine Nouveautés et son expéditeur sont validés ; la recette réelle a été remise et retrouvée dans la boîte autorisée. [Preuves détaillées](DEPLOYMENT.md) et [bilan de clôture](CLOSURE.md).
 
 ## Configuration et conduite actuelle
 
@@ -16,13 +16,13 @@ Le SMTP Auth est confirmé actif dans Supabase : relais `smtp-relay.brevo.com`, 
 
 Cette vérification complète l’inventaire d’exploitation. Elle ne rattache pas artificiellement ces services aux compteurs Edge et ne requiert pas de refaire une recette documentaire déjà prouvée.
 
-## Correctif de l’écran Communications restant
+## Conduite de Communications après correctif
 
-L’écran Communications peut afficher un toast de succès alors que le résultat contient `failed=1`, et son compteur peut rester à 46 destinataires malgré zéro sélection. Ces défauts sont inclus dans le contrôle des états et erreurs du critère d’acceptation 8 : leur correctif et sa validation sont encore nécessaires avant de déclarer le sprint clôturé. La recette de transport réussie est attestée séparément par le journal serveur, le webhook et les métadonnées de réception ; le toast n’est pas utilisé comme preuve. Aucun défaut n’est réputé accepté ni corrigé par ce document.
+Les défauts observés le 31 décembre sont corrigés en V1.11.1 : la confirmation du test exige exactement un message accepté, sans échec ni résultat incertain, et précise « accepté par le prestataire ». Échec et incertitude ont des retours distincts. Le compteur ne conserve que la sélection courante ; l’envoi reste désactivé sans sélection, pendant le calcul ou en cas d’échec de ce calcul. Le groupe de choix des populations utilise un fieldset et une legend, avec des noms accessibles individuels. Ces corrections du critère 8 sont validées par la recette simulée et le contrôle de production décrits dans DEPLOYMENT.md. La réception réelle reste attestée séparément par le journal serveur, le webhook et les métadonnées de réception ; le toast ne constitue pas une preuve de livraison.
 
 ## Archivage et suivi
 
-Tag, release et ZIP V1.10.0 sont publiés et vérifiés au commit `60853e8af120b9e9703bdd1f03fff7e7ed43557e` ; le tag reste immuable. Le complément documentaire ne doit pas déclencher une nouvelle release ni reprendre le marqueur de publication. Les consignes d’incident et de conservation ci-dessous restent applicables ; revue par Vincent le 31 mars 2027, sans purge exécutée à ce jour.
+Tag, release et ZIP V1.11.1 sont publiés et vérifiés ; références exactes dans DEPLOYMENT.md. V1.10.0 reste immuable sur `60853e8af120b9e9703bdd1f03fff7e7ed43557e`. Ce complément de clôture est documentaire, après le tag. Il ne modifie aucun code applicatif ni dépendance ; le commit applicatif V1.11.1 référencé dans DEPLOYMENT.md reste la cible de la release et du tag. Aucun tag publié ne doit être déplacé et aucun marqueur de publication ne doit être repris pour ce seul complément. Les consignes d’incident et de conservation ci-dessous restent applicables ; revue par Vincent le 31 mars 2027, sans purge exécutée à ce jour.
 
 ## Historique et consignes de mise en service du 30 décembre 2026
 

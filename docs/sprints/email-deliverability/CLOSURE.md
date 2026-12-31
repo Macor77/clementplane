@@ -1,6 +1,6 @@
 # Finalisation du sprint e-mails #53 — 31 décembre 2026
 
-**Non clôturé — configuration et recette de transport finalisées ; correctif de l’écran Communications en préparation.** Les contrôles serveur et administrateur sont livrés ; le domaine Nouveautés, l’expéditeur et la configuration serveur sont maintenant validés, avec une recette réelle réussie. Les preuves du 30 décembre restent conservées plus bas comme historique. La clôture ne constitue ni une ouverture générale des campagnes, ni une garantie de remise future ou de lecture humaine.
+**Clôturé — configuration, recette et correctif Communications V1.11.1 validés.** Les contrôles serveur et administrateur sont livrés ; le domaine Nouveautés, l’expéditeur et la configuration serveur sont maintenant validés, avec une recette réelle réussie. Les preuves du 30 décembre restent conservées plus bas comme historique. La clôture ne constitue ni une ouverture générale des campagnes, ni une garantie de remise future ou de lecture humaine.
 
 ## État courant et preuves du 31 décembre
 
@@ -18,19 +18,52 @@
 
 Le SMTP Auth est confirmé actif dans Supabase : relais `smtp-relay.brevo.com`, port 587, nom Clementplane, expéditeur `contact@clementplane.fr`. Lecture ciblée des seuls paramètres non secrets ; aucun mot de passe ou clé lu. Le documentaire conserve son circuit séparé : les preuves d’invitation, code et alerte Monit du 2 décembre restent applicables ([recette V1.8.0](../v1.8.0/ACCEPTANCE.md)). Le relevé du 31 décembre compte deux messages `accepted`, deux `cancelled`, aucun en attente, en cours d’envoi ou incertain. Aucun nouveau contrôle SSH/Monit ni nouvelle recette documentaire ne sont revendiqués.
 
+## Matrice courante des neuf critères d’acceptation
+
+| Critère | État, preuve datée et environnement | Action restante |
+|---|---|---|
+| 1 — Droits administrateur | Vérifié : contrats SQL/RLS et refus navigateur du 30 décembre, toujours applicables ; contrôles Quality du correctif réussis | Aucune |
+| 2 — Quotas, concurrence et doublons | Preuve antérieure applicable : contrats SQL du 30 décembre ; transport et règles serveur inchangés par V1.11.1 | Aucune |
+| 3 — Événements répétés et tardifs | Preuve antérieure applicable : déduplication et historique validés le 30 décembre ; serveur inchangé | Aucune |
+| 4 — Rejets et blocages | Preuve antérieure applicable : hard bounce, invalidité, plainte et non-levée par ouverture validés le 30 décembre ; aucune levée exécutée | Suivi périodique normal des blocages |
+| 5 — Flux indépendants et refus sur erreur SQL | Preuves du 30 décembre applicables ; garde active et trois flux optionnels en pause constatés le 31 décembre | Aucune ouverture supplémentaire |
+| 6 — Décisions métier conservées malgré l’échec | Preuve antérieure applicable : contrats métier du 30 décembre ; aucun changement de ces traitements | Aucune |
+| 7 — Relances explicites et confirmation actualisée | Recette facturation du 30 décembre applicable et CI facturation du correctif réussie ; aucun transport réel ajouté | Futur raccordement hors périmètre |
+| 8 — Simulation, acceptation, remise, erreur et incertitude | Vérifié : six nouvelles régressions Communications, dix scénarios e-mails au total ; CI finale et contrôle de sélection en production ; états serveur antérieurs préservés | Aucune |
+| 9 — Recette hors ligne et absence de campagne | Vérifié : régressions sur données fictives/réponses simulées ; contrôle final de production sans envoi ; les tests réels uniques des 30 et 31 décembre disposent de leurs autorisations distinctes documentées dans PLAN.md | Aucune campagne autorisée par la clôture |
+
+Les preuves antérieures ne sont pas présentées comme de nouvelles exécutions. La recette réelle du 31 décembre, ses en-têtes et les réglages Brevo lus sont conservés ci-dessus et dans DEPLOYMENT.md et PRIVACY.md. Aucun appareil physique ou nouvelle recette documentaire n’est revendiqué.
+
 ## Exploitation et suivi distincts
 
 `essential` reste ouvert ; `news`, `billing` et `billing_reminders` sont en pause, plafonds inchangés. Le flux Nouveautés a été ouvert uniquement pour la recette autorisée, puis remis en pause. Le transport réel des factures et relances demeure hors du pilote et n’est pas ouvert par cette clôture. Aucune campagne n’a été envoyée.
 
-L’écran Communications peut afficher un toast de succès alors que le résultat contient `failed=1`, et son compteur peut rester à 46 destinataires malgré zéro sélection. Ces défauts sont inclus dans le contrôle des états et erreurs du critère d’acceptation 8 : leur correctif et sa validation sont encore nécessaires avant de déclarer le sprint clôturé. La recette de transport réussie est attestée séparément par le journal serveur, le webhook et les métadonnées de réception ; le toast n’est pas utilisé comme preuve. Aucun défaut n’est réputé accepté ni corrigé par ce document.
+Les défauts observés le 31 décembre sont corrigés en V1.11.1 : la confirmation du test exige exactement un message accepté, sans échec ni résultat incertain, et précise « accepté par le prestataire ». Échec et incertitude ont des retours distincts. Le compteur ne conserve que la sélection courante ; l’envoi reste désactivé sans sélection, pendant le calcul ou en cas d’échec de ce calcul. Le groupe de choix des populations utilise un fieldset et une legend, avec des noms accessibles individuels. Ces corrections du critère 8 sont validées par la recette simulée et le contrôle de production décrits dans DEPLOYMENT.md. La réception réelle reste attestée séparément par le journal serveur, le webhook et les métadonnées de réception ; le toast ne constitue pas une preuve de livraison.
 
 La revue de conservation reste attribuée à Vincent au 31 mars 2027 ; aucune purge ou levée de blocage n’a été exécutée. Les suppressions anti-abus, les conditions fournisseur et les réglages de suivi conservent leur suivi opérationnel distinct. Deux images de suivi ont été constatées dans le HTML du message de recette. Lecture Brevo du 31 décembre : suivi anonyme désactivé ; journaux et aperçus conservés un mois pour tous les expéditeurs. Ces réglages préexistants n’ont pas été modifiés ; détails dans PRIVACY.md. Aucune affirmation d’absence de suivi dans le message n’est faite. L’absence de recertification globale des contrats n’est pas présentée comme une certification, ni transformée en nouveau périmètre de développement.
 
 ## Version et archivage
 
-Le correctif administrateur est préparé en **V1.11.1**, sur la navigation OF V1.11.0 déjà publiée. Il ne modifie que les retours de Communications et la gestion asynchrone de son aperçu, avec six scénarios de régression dans la suite navigateur. La version est dérivée du package ; aucune dépendance ni migration supplémentaire. Validation CI, publication et vérification de l’archive restent nécessaires avant clôture.
+La [PR #71](https://github.com/Macor77/clementplane/pull/71) est fusionnée. Commit applicatif `3ac241c384dbb02a834d394e4fedead4e2448cdf`, arbre `68468f8fb2e3d367c9dcd5137eec987bfd80a646`, identique à celui du head testé `890765819a61ea301c41c19933d543eb9a656cc2`.
+
+[Quality PR](https://github.com/Macor77/clementplane/actions/runs/52956441768) et [Quality main](https://github.com/Macor77/clementplane/actions/runs/52957760757) réussis : 533 tests unitaires et 144 parcours navigateur, dont dix scénarios e-mails. [Facturation isolée](https://github.com/Macor77/clementplane/actions/runs/52956441853) réussie. Lint et build réussis ; deux avertissements hooks préexistants, aucune vulnérabilité haute ou critique et cinq avis modérés de l’outillage déjà présents en V1.11.0. Aucun seuil de contrôle abaissé.
+
+Vercel `dpl_GKCCS5cKcWMpXqpxEi2LCVgPLABE` est READY sur ce commit ; la version V1.11.1 et le parcours Communications ont été contrôlés en production par lecture et sélection des populations : compteur courant, retour à zéro sans sélection et envoi désactivé sans destinataire. Aucun nouveau test e-mail réel ni campagne n’a été déclenché. Les erreurs et résultats incertains sont couverts par les réponses simulées de la recette navigateur.
+
+La première CI du head `686588e9ef8b63dcd091562d8bf2e86817fafc4a` avait réussi les 533 tests unitaires et 143 parcours navigateur sur 144. L’unique échec concernait le nom accessible de la case OF, réellement mal formé par des labels imbriqués ; le défaut a aussi été constaté dans l’interface de production. Il a été corrigé avec fieldset/legend et le style associé, sans affaiblir ni supprimer l’assertion. Ce résultat initial reste un échec documenté ; les CI finales réussies ci-dessus portent sur le code corrigé.
+
+La [release publique v1.11.1](https://github.com/Macor77/clementplane/releases/tag/v1.11.1) et son tag désignent exactement `3ac241c384dbb02a834d394e4fedead4e2448cdf`. Publication : `2026-12-31T11:45:07Z` (31/12/2026 à 12:45:07 à Paris). Archive `Clementplane_v1.11.1_Sources.zip` : 26 306 254 octets, 1 360 fichiers. SHA-256 : `34277465433657fb5a98f1dbe3d3e252ade90a937697500aaf847b08f06c357d`. Le [workflow de release](https://github.com/Macor77/clementplane/actions/runs/52958629492/job/163965716653) a réussi après téléchargement du ZIP et de son empreinte, contrôle SHA-256, test d’intégrité ZIP et vérification de `SOURCE_COMMIT.txt`.
+
+Ce complément de clôture est documentaire, après le tag. Il ne modifie aucun code applicatif ni dépendance ; le commit applicatif ci-dessus reste la cible de la release et du tag. Aucun tag publié ne doit être déplacé et aucun marqueur de publication ne doit être repris pour ce seul complément.
 
 Le tag `v1.10.0`, sa release et son archive vérifiée restent fixés au commit `60853e8af120b9e9703bdd1f03fff7e7ed43557e` ; `v1.11.0` conserve également sa cible. Aucune référence historique n’est déplacée.
+
+## Documentation, information et communication
+
+Revue de Découvrir Clementplane, FAQ, tutoriels, explications, captures, landing et évolutions publiques : aucun changement supplémentaire nécessaire pour ce correctif réservé à l’administrateur. Il ne modifie aucun parcours formateur/OF ni les promesses publiques. Aucune communication générale Nouveautés n’est nécessaire pour cette correction ; aucune campagne envoyée. Le programme Formateurs partenaires reste indépendant.
+
+La revue technique RGPD est consignée dans PRIVACY.md : informations et conservation précisées, CGU et référence de notice inchangées ; deux images de suivi fournisseur observées, suivi anonyme désactivé et rétention fournisseur d’un mois lus sans modification. Les contrats ne sont pas recertifiés. La revue de conservation du 31 mars 2027 et la gouvernance fournisseur constituent un suivi normal, sans réserve réputée acceptée. Aucun autre sprint n’est lancé.
+
 ## Historique de la livraison du 30 décembre 2026
 
 Les statuts et restrictions qui suivent décrivent la situation au 30 décembre ; l’état courant ci-dessus les complète et lève le blocage DNS.

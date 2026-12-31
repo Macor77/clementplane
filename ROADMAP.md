@@ -2,11 +2,11 @@
 
 Agenda devient la page d'arrivée OF, avec Planning et Missions. Formateurs reste directement accessible. Configuration regroupe Mon profil, Mon organisme et Paramètres ; Aide et ressources réunit les guides et le contact. Accueil et Carte retirés du menu, anciens liens conservés. Publiée le 31 décembre et vérifiée dans l’espace OF d’Alter Prévention. PR #70 fusionnée, tag et archive finale vérifiés ; réserves de recette conservées dans le bilan. [Suivi](docs/sprints/of-navigation/CLOSURE.md).
 
-## 31 décembre 2026 — V1.10.0 : transport validé, correctif administrateur restant
+## 31 décembre 2026 — Sprint e-mails clôturé, correctif V1.11.1 publié
 
 La V1.10.0 et ses protections par flux sont livrées ; le tag, la release et l’archive ont été vérifiés le 30 décembre. Le 31 décembre, le domaine Nouveautés a été authentifié, l’expéditeur dédié configuré et un test autorisé vers le compte administrateur a été livré puis retrouvé en boîte de réception, avec SPF/DKIM/DMARC réussis et Reply-To contrôlé. Le SMTP Auth et l’inventaire documentaire sont vérifiés dans leur périmètre distinct.
 
-**Non clôturé — configuration et recette de transport finalisées ; correctif de l’écran Communications en préparation.** Nouveautés, factures et relances restent en pause ; aucune campagne ni nouveau transport réel de facturation ouvert. Le toast de succès possible en cas d’échec et le compteur de sélection périmé de l’écran Communications restent à corriger et valider avant clôture ; ils n’ont pas servi de preuve de livraison. Le programme Formateurs partenaires demeure indépendant. [Bilan et suivi](docs/sprints/email-deliverability/CLOSURE.md) · [Preuves de recette](docs/sprints/email-deliverability/DEPLOYMENT.md).
+**Clôturé — configuration, recette et correctif Communications V1.11.1 validés.** Nouveautés, factures et relances restent en pause ; aucune campagne ni nouveau transport réel de facturation ouvert. Le retour du test, le compteur courant et les noms accessibles des populations sont corrigés en V1.11.1, validés par les CI et contrôlés en production sans nouvel envoi. Le tag, la release et le ZIP V1.11.1 sont vérifiés ; ils conservent les références historiques. Le programme Formateurs partenaires demeure indépendant. [Bilan et suivi](docs/sprints/email-deliverability/CLOSURE.md) · [Preuves de recette](docs/sprints/email-deliverability/DEPLOYMENT.md).
 
 La réception des factures fournisseurs et la continuité #54 restent à prioriser dans le pilotage ; cette finalisation ne lance pas un autre sprint.
 

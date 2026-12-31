@@ -39,3 +39,7 @@ Livraison préparée sur branche dédiée, PR révisable. Pas de modification DN
 Vincent a demandé la poursuite et la finalisation autonomes, puis autorisé la connexion IONOS, un premier test vers `contact@clementplane.fr` et un test unique vers le compte administrateur connecté. Ces autorisations lèvent, dans ce périmètre, les restrictions de configuration et de recette réelle du plan initial. Aucune campagne générale ni nouveau transport facturation n’est autorisé par ces tests.
 
 La recette a révélé deux défauts préexistants dans Communications, relevant du critère 8 : succès de test annoncé sans lire les compteurs d’échec/incertitude, et aperçu de destinataires remplacé par une réponse asynchrone périmée. Le correctif final doit distinguer les résultats, invalider les aperçus périmés et désactiver l’envoi sans aperçu courant validé. La vérification du correctif s’effectue hors ligne, puis par lecture et sélection dans l’écran de production, sans autre e-mail réel.
+
+## Résultat de la finalisation V1.11.1
+
+**Clôturé — configuration, recette et correctif Communications V1.11.1 validés.** Les critères initiaux et le complément au mandat sont conservés à leur date. La matrice des neuf critères, les résultats des CI, la correction du nom accessible OF, la recette sans envoi et les références exactes de livraison figurent dans [CLOSURE.md](CLOSURE.md) et [DEPLOYMENT.md](DEPLOYMENT.md). Aucun test réel supplémentaire ni campagne n’a été déclenché pour le correctif.

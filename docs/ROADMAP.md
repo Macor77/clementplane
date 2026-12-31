@@ -1,6 +1,6 @@
-## 31 décembre 2026 - V1.11.0 : publication autorisée
+## 31 décembre 2026 - V1.11.0 : navigation OF publiée
 
-Agenda devient la page d'arrivée OF, avec Planning et Missions. Formateurs reste directement accessible. Configuration regroupe Mon profil, Mon organisme et Paramètres ; Aide et ressources réunit les guides et le contact. Accueil et Carte retirés du menu, anciens liens conservés. Publication autorisée le 31 décembre ; état réel et preuves suivis dans le bilan. [Suivi](sprints/of-navigation/CLOSURE.md).
+Agenda devient la page d'arrivée OF, avec Planning et Missions. Formateurs reste directement accessible. Configuration regroupe Mon profil, Mon organisme et Paramètres ; Aide et ressources réunit les guides et le contact. Accueil et Carte retirés du menu, anciens liens conservés. Publiée le 31 décembre et vérifiée dans l’espace OF d’Alter Prévention. PR #70 fusionnée, tag et archive finale vérifiés ; réserves de recette conservées dans le bilan. [Suivi](sprints/of-navigation/CLOSURE.md).
 
 ## 30 décembre 2026 — V1.10.0 livrée, fiabilité des e-mails
 

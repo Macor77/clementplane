@@ -1,6 +1,26 @@
 # V1.11.0 - Navigation OF
 
-État courant du 31 décembre 2026 : **publication explicitement autorisée, mise en production en cours**. Le [journal de déploiement](DEPLOYMENT.md) prévaut sur les mentions historiques « publication à valider » ci-dessous. Le main V1.10.0 `d970d564` est conservé. Aucune communication ni opération Supabase n'est incluse.
+État courant du 31 décembre 2026 : **livraison technique publiée et vérifiée en production**. La [PR #70](https://github.com/Macor77/clementplane/pull/70) est fusionnée au commit `06c6b391406f7959c5e3aab925b01d14a96a1607`, portant le tag `v1.11.0`. Le [journal de déploiement](DEPLOYMENT.md) contient les preuves. Les changements e-mails du main V1.10.0 `d970d564` sont conservés. Aucun message envoyé, aucune opération Supabase.
+
+## Résultat de production du 31 décembre
+
+| Contrôle | Résultat et preuve |
+|---|---|
+| Candidate finale | `0256d734df81ded2d44dcc5d89ff8e3a01012160` ; arbre identique au commit fusionné : `26cc909fdba704c3d72d1b9194f314e012dac3cf` |
+| Tests et CI | 533 tests unitaires/contrats et 138 parcours navigateur réussis ; Quality [52952234207](https://github.com/Macor77/clementplane/actions/runs/52952234207), Facturation isolée 52952234322 et Android virtuel 52952234186 réussis. Quality du commit main [52953729352](https://github.com/Macor77/clementplane/actions/runs/52953729352) également réussi |
+| Lint / build | 0 erreur, 2 avertissements antérieurs ; build Vite/PWA réussi |
+| Audit dépendances | 0 haute/critique après correctifs js-yaml 4.3.3 et ws 8.23.4 ; 5 modérées dans l’outillage de build. Seuil de contrôle inchangé |
+| Production Vercel | `dpl_9MiAJWF5Sf5LNG8FJqwjs2qnhSBA`, READY, commit fusionné exact et domaines officiels ; version 1.11.0 servie |
+| Recette OF connectée | Espace Alter Prévention : Agenda, Missions, trois onglets Configuration, Découvrir/Contact, anciens liens `/planning` et `/parametres` vérifiés. Une actualisation a chargé les nouveaux menus. Consultation seulement |
+| Téléphone et pilote facturation | Pas de recette d’une PWA réellement installée ni de facture personnelle ; tests simulés et banc Android distincts de cette recette |
+| Release et archive finale | [v1.11.0 publiée](https://github.com/Macor77/clementplane/releases/tag/v1.11.0), workflow 52954482149 réussi ; ZIP et empreinte retéléchargés et contrôlés par le workflow, puis digest GitHub comparé à la copie locale sauvegardée dans la Library |
+| Documentation et communication | Documentation, guide PDF, FAQ et captures livrés. Communication préparée, non envoyée ; aucun nouveau sprint lancé |
+
+Archive : `Clementplane_v1.11.0_Sources.zip`, 26 290 276 octets, 1 358 entrées, SHA-256 `775ced1ca285609bcd404bc44e9369783493105a15883fb2396fa1477f8cec00`. Elle contient le commit exact de publication et son manifeste ; les ajouts ultérieurs de preuves documentaires ne déplacent pas le tag.
+
+## Historique de préparation du 30 décembre
+
+Les états ci-dessous décrivent les candidates avant l’autorisation de production et sont remplacés, pour le statut courant, par le bilan ci-dessus.
 
 État du 30 décembre 2026 : **non clôturé - candidate développée, publication à valider**.
 

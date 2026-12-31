@@ -13,3 +13,9 @@ Vincent autorise explicitement la production : « O. Mais vas-y, mets en product
 ## État
 
 Publication autorisée et préparée ; les preuves de fusion, de Vercel, des parcours en ligne et de la release sont à ajouter après exécution. Ne pas déduire une production effective de cette autorisation.
+
+## Contrôle du 31 décembre avant bascule
+
+La candidate `6e812f5` a réussi les 533 tests unitaires/contrats, le build et le lint (deux avertissements antérieurs). La CI Quality 52951168427 a ensuite échoué à l'audit npm : avis de sévérité haute sur `js-yaml` et `ws`. Aucune bascule en production pendant ce blocage. Correctif ciblé du verrouillage : js-yaml 4.3.2 → 4.3.3 et ws 8.23.1 → 8.23.4, dans les plages déjà acceptées ; aucune autre dépendance ni fonction de navigation modifiée.
+
+La suite navigateur de ce contrôle a terminé avec 137 parcours réussis et un parcours Dossiers réussi au réessai (assertion trop précoce sur le HTML initial). Ce résultat n'est pas présenté comme une exécution sans incident. Le seuil de sécurité reste inchangé ; les vulnérabilités modérées de l'outillage glob/Workbox restent documentées séparément.
